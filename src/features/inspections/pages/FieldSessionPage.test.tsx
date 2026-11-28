@@ -7,6 +7,8 @@ import { useToastStore } from '@/shared/ui/Toast';
 
 const mocks = vi.hoisted(() => ({
   list: vi.fn(),
+  listAllFlights: vi.fn(),
+  listSessionFlights: vi.fn(),
   createFlight: vi.fn(),
   deleteFlight: vi.fn(),
   start: vi.fn(),
@@ -17,9 +19,13 @@ const mocks = vi.hoisted(() => ({
   workflowState: vi.fn(),
   decline: vi.fn(),
   uploadFlightPermit: vi.fn(),
+  listEvidence: vi.fn(),
+  getReinspectionVerifications: vi.fn(),
+  listChecklistTemplates: vi.fn(),
   importFlightLog: vi.fn(),
   declareManualFlight: vi.fn(),
   flightReport: vi.fn(),
+  telemetry: vi.fn(),
 }));
 
 vi.mock('../api/fieldSessionApi', async (importOriginal) => {
@@ -29,6 +35,8 @@ vi.mock('../api/fieldSessionApi', async (importOriginal) => {
     fieldSessionApi: {
       ...actual.fieldSessionApi,
       list: mocks.list,
+      listAllFlights: mocks.listAllFlights,
+      listSessionFlights: mocks.listSessionFlights,
       createFlight: mocks.createFlight,
       deleteFlight: mocks.deleteFlight,
       start: mocks.start,
@@ -49,6 +57,19 @@ vi.mock('../api/inspectionApi', async (importOriginal) => {
       workflowState: mocks.workflowState,
       decline: mocks.decline,
       uploadFlightPermit: mocks.uploadFlightPermit,
+      listEvidence: mocks.listEvidence,
+      getReinspectionVerifications: mocks.getReinspectionVerifications,
+    },
+  };
+});
+
+vi.mock('@/features/assets/api/catalogApi', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/features/assets/api/catalogApi')>();
+  return {
+    ...actual,
+    catalogApi: {
+      ...actual.catalogApi,
+      listChecklistTemplates: mocks.listChecklistTemplates,
     },
   };
 });
@@ -64,6 +85,7 @@ vi.mock('../api/smartDroneHubApi', async (importOriginal) => {
       importFlightLog: mocks.importFlightLog,
       declareManualFlight: mocks.declareManualFlight,
       flightReport: mocks.flightReport,
+      telemetry: mocks.telemetry,
     },
   };
 });
@@ -118,6 +140,11 @@ describe('FieldSessionPage', () => {
     mocks.getById.mockResolvedValue(INSPECTION);
     mocks.workflowState.mockResolvedValue({ status: 'SCHEDULED', canWithdrawAssignment: false });
     mocks.list.mockResolvedValue([SESSION]);
+    mocks.listAllFlights.mockResolvedValue([]);
+    mocks.listSessionFlights.mockResolvedValue([]);
+    mocks.listEvidence.mockResolvedValue([]);
+    mocks.getReinspectionVerifications.mockResolvedValue([]);
+    mocks.listChecklistTemplates.mockResolvedValue([]);
     mocks.start.mockResolvedValue(SESSION);
     mocks.complete.mockResolvedValue({
       ...SESSION,
@@ -126,6 +153,7 @@ describe('FieldSessionPage', () => {
     });
     mocks.postpone.mockResolvedValue({ ...SESSION, status: 'POSTPONED' });
     mocks.abort.mockResolvedValue({ ...SESSION, status: 'ABORTED' });
+    mocks.telemetry.mockResolvedValue(null);
     mocks.flightReport.mockResolvedValue({
       inspectionId: 'inspection-1',
       fieldSessionId: 'session-1',
@@ -294,6 +322,57 @@ describe('FieldSessionPage', () => {
     expect(mocks.deleteFlight).toHaveBeenCalledWith('inspection-1', SESSION.id, secondFlight.id);
     expect(screen.queryByRole('button', { name: 'Delete Flight 2' })).toBeNull();
     expect(screen.getByRole('button', { name: /^Flight 1/, pressed: true })).toBeTruthy();
+  });
+
+  it('locks Step 4 and clears abort flight-data warning when the only reported flight is deleted', async () => {
+    useAuthStore.setState({ roles: ['INSPECTOR'] });
+    sessionStorage.setItem(`sdi_has_flown_${SESSION.id}`, 'true');
+    const reportedFlight1 = {
+      id: 'flight-1',
+      fieldSessionId: SESSION.id,
+      flightNumber: 1,
+      flightDate: '2026-10-20',
+      flightLabel: 'Flight #1',
+      startedAt: '2026-10-20T02:05:00Z',
+      hasFlightReport: true,
+    };
+    const emptyFlight2 = {
+      id: 'flight-2',
+      fieldSessionId: SESSION.id,
+      flightNumber: 2,
+      flightDate: '2026-10-20',
+      flightLabel: 'Flight #2',
+      startedAt: null,
+      hasFlightReport: false,
+    };
+    mocks.list.mockResolvedValue([
+      { ...SESSION, hasFlightReport: true, telemetrySource: 'SIMULATION', flights: [reportedFlight1, emptyFlight2] },
+    ]);
+    mocks.deleteFlight.mockImplementationOnce(async () => {
+      mocks.list.mockResolvedValue([
+        { ...SESSION, hasFlightReport: false, telemetrySource: null, flights: [emptyFlight2] },
+      ]);
+    });
+
+    renderWithClient('flight');
+
+    const continueBtn = await screen.findByRole('button', { name: /Continue to Post-flight/ });
+    expect((continueBtn as HTMLButtonElement).disabled).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Flight 1' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete flight' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() =>
+      expect(
+        (screen.getByRole('button', { name: /Continue to Post-flight/ }) as HTMLButtonElement).disabled,
+      ).toBe(true),
+    );
+    expect(sessionStorage.getItem(`sdi_has_flown_${SESSION.id}`)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Abort session' }));
+    const abortDialog = await screen.findByRole('dialog');
+    expect(within(abortDialog).queryByText(/Flight data recorded/i)).toBeNull();
   });
 
   it('shows the permit upload action when inspection status is SCHEDULED', async () => {
@@ -920,5 +999,210 @@ describe('FieldSessionPage', () => {
     expect(screen.queryByText('PO-05')).toBeNull();
     expect(screen.getByText('4/4')).toBeTruthy();
     expect(screen.getByText('2/2')).toBeTruthy();
+  });
+
+  it('does not render Abort session on Step 4 post-flight when flight data is already recorded', async () => {
+    useAuthStore.setState({ roles: ['INSPECTOR'] });
+    mocks.list.mockResolvedValue([
+      { ...SESSION, hasFlightReport: true, telemetrySource: 'IMPORTED_LOG_SRT' },
+    ]);
+
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}
+      >
+        <MemoryRouter initialEntries={['/operations/inspections/inspection-1/post-flight']}>
+          <Routes>
+            <Route
+              path="/operations/inspections/:inspectionId/post-flight"
+              element={<FieldSessionPage stage="post-flight" />}
+            />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText('Post-flight & Inspection Items')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Abort session' })).toBeNull();
+  });
+
+  it('hides Abort session for Manager on Step 3, warns Inspector when flight data exists, and navigates to pre-flight on abort', async () => {
+    useAuthStore.setState({ roles: ['MANAGER'] });
+    mocks.list.mockResolvedValue([
+      { ...SESSION, hasFlightReport: true, telemetrySource: 'IMPORTED_LOG_SRT' },
+    ]);
+
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}
+      >
+        <MemoryRouter initialEntries={['/manager/inspections/inspection-1/field-session']}>
+          <Routes>
+            <Route
+              path="/manager/inspections/:inspectionId/field-session"
+              element={<FieldSessionPage stage="flight" />}
+            />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText('Session in progress')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Abort session' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add flight' })).toBeNull();
+
+    cleanup();
+    useAuthStore.setState({ roles: ['INSPECTOR'] });
+
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}
+      >
+        <MemoryRouter initialEntries={['/operations/inspections/inspection-1/field-session']}>
+          <Routes>
+            <Route path="/operations/inspections/:inspectionId">
+              <Route path="field-session" element={<FieldSessionPage stage="flight" />} />
+              <Route path="pre-flight" element={<div>Pre-flight step</div>} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Abort session' }));
+    expect(
+      await screen.findByText(/Flight data recorded\. Complete in Post-flight instead\?/i),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Weather / high wind' }));
+    expect((screen.getByLabelText(/Abort reason/) as HTMLInputElement).value).toBe(
+      'Weather / high wind',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Other' }));
+    expect((screen.getByLabelText(/Abort reason/) as HTMLInputElement).value).toBe('');
+    fireEvent.change(screen.getByLabelText(/Abort reason/), {
+      target: { value: 'Weather / high wind' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Abort session', hidden: false }));
+
+    await waitFor(() =>
+      expect(mocks.abort).toHaveBeenCalledWith(
+        'inspection-1',
+        'session-1',
+        'Weather / high wind',
+      ),
+    );
+    expect(await screen.findByText('Pre-flight step')).toBeTruthy();
+
+    cleanup();
+    mocks.abort.mockClear();
+    mocks.getById.mockResolvedValue({
+      ...INSPECTION,
+      plannedStartAt: new Date(Date.now() - 7200_000).toISOString(),
+      plannedEndAt: new Date(Date.now() - 1800_000).toISOString(),
+    });
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}
+      >
+        <MemoryRouter initialEntries={['/operations/inspections/inspection-1/field-session']}>
+          <Routes>
+            <Route path="/operations/inspections/:inspectionId">
+              <Route path="field-session" element={<FieldSessionPage stage="flight" />} />
+              <Route path="pre-flight" element={<div>Pre-flight step</div>} />
+            </Route>
+            <Route path="/operations/inspections" element={<div>Inspection list</div>} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Abort session' }));
+    fireEvent.change(await screen.findByLabelText(/Abort reason/), {
+      target: { value: 'Window elapsed before completion' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Abort session', hidden: false }));
+
+    await waitFor(() =>
+      expect(mocks.abort).toHaveBeenCalledWith(
+        'inspection-1',
+        'session-1',
+        'Window elapsed before completion',
+      ),
+    );
+    expect(await screen.findByText('Inspection list')).toBeTruthy();
+  });
+
+  it('preserves completed session state on Step 3 and Step 4 after a newer additional session was aborted', async () => {
+    useAuthStore.setState({ roles: ['INSPECTOR'] });
+    mocks.getById.mockResolvedValue({
+      ...INSPECTION,
+      status: 'FIELD_COMPLETED',
+      flightPermitVerificationStatus: 'APPROVED',
+    });
+    mocks.list.mockResolvedValue([
+      {
+        ...SESSION,
+        id: 'session-1',
+        status: 'FIELD_COMPLETED',
+        endedAt: '2026-10-20T03:00:00Z',
+        hasFlightReport: true,
+        telemetrySource: 'IMPORTED_LOG_SRT',
+        outcomeNotes: 'Day 1 bridge span captured.',
+      },
+      {
+        ...SESSION,
+        id: 'session-2',
+        status: 'ABORTED',
+        startedAt: '2026-10-21T02:00:00Z',
+        endedAt: '2026-10-21T02:15:00Z',
+        abortReason: 'High wind on day 2',
+      },
+    ]);
+    mocks.flightReport.mockResolvedValue({
+      inspectionId: 'inspection-1',
+      fieldSessionId: 'session-1',
+      telemetrySource: 'IMPORTED_LOG_SRT',
+      durationSeconds: 180,
+      flightTrace: [],
+    });
+
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}
+      >
+        <MemoryRouter initialEntries={['/operations/inspections/inspection-1/field-session']}>
+          <Routes>
+            <Route
+              path="/operations/inspections/:inspectionId/field-session"
+              element={<FieldSessionPage stage="flight" />}
+            />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText('Field session complete')).toBeTruthy();
+    expect(screen.getByText('Day 1 bridge span captured.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Continue to evidence' })).toBeTruthy();
+
+    cleanup();
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}
+      >
+        <MemoryRouter initialEntries={['/operations/inspections/inspection-1/post-flight']}>
+          <Routes>
+            <Route
+              path="/operations/inspections/:inspectionId/post-flight"
+              element={<FieldSessionPage stage="post-flight" />}
+            />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText('Post-flight & Inspection Items verified')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Continue to evidence' })).toBeTruthy();
   });
 });

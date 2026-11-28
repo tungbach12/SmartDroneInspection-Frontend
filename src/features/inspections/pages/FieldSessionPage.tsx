@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { Link as RouterLink, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link as RouterLink, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Alert,
   Box,
@@ -21,11 +21,17 @@ import {
   Typography,
 } from '@mui/material';
 import AddRounded from '@mui/icons-material/AddRounded';
+import AirRounded from '@mui/icons-material/AirRounded';
 import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded';
+import BatteryAlertRounded from '@mui/icons-material/BatteryAlertRounded';
 import CheckCircleRounded from '@mui/icons-material/CheckCircleRounded';
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
+import EditNoteRounded from '@mui/icons-material/EditNoteRounded';
+import GpsOffRounded from '@mui/icons-material/GpsOffRounded';
+import ReportProblemOutlined from '@mui/icons-material/ReportProblemOutlined';
 import UploadFileRounded from '@mui/icons-material/UploadFileRounded';
 import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
+import WarningAmberRounded from '@mui/icons-material/WarningAmberRounded';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
 import { LoadingButton } from '@/shared/ui/LoadingButton';
 import { MutationProblemAlert } from '@/shared/ui/MutationProblemAlert';
@@ -207,10 +213,10 @@ const POST_FLIGHT_CHECKLIST_ITEMS: readonly {
 ];
 
 const ABORT_REASON_PRESETS = [
-  'Sudden adverse weather / high wind',
-  'GPS signal loss / magnetic interference',
-  'UAV battery or hardware warning',
-  'Site safety hazard / airspace intrusion',
+  { label: 'Weather / high wind', icon: AirRounded },
+  { label: 'GPS / signal loss', icon: GpsOffRounded },
+  { label: 'UAV / battery issue', icon: BatteryAlertRounded },
+  { label: 'Site / airspace hazard', icon: WarningAmberRounded },
 ] as const;
 
 function parseChecklistNote(raw: string | null | undefined): {
@@ -570,6 +576,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
   const tr = (vi: string, en: string) => (locale === 'vi' ? vi : en);
   const { inspectionId = '' } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const roles = useAuthStore((state) => state.roles);
@@ -579,6 +586,9 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
   const sessions = useFieldSessions(inspectionId);
   const showPermitSection = !stage || stage === 'permit';
   const isInspector = roles.includes('INSPECTOR');
+  const isReviewerRoute =
+    location.pathname.startsWith('/manager/') || location.pathname.startsWith('/admin/');
+  const canOperateSession = !isReviewerRoute && (!isManagerOrAdmin || isInspector);
   const workflowQuery = useInspectionWorkflowState(
     showPermitSection && isInspector ? inspectionId : null,
   );
@@ -733,7 +743,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
 
   const items = sessions.data ?? [];
   const allInspectionFlights =
-    flightsQuery.data && flightsQuery.data.length > 0
+    flightsQuery.data !== undefined
       ? flightsQuery.data
       : items.flatMap((s) => s.flights ?? []);
   const openSession = items.find(
@@ -768,16 +778,39 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
     mutationFn: (flight: FieldSessionFlight) =>
       fieldSessionApi.deleteFlight(inspectionId, flight.fieldSessionId, flight.id),
     onSuccess: async (_, flight) => {
+      const remainingHasReport = openSessionFlights
+        .filter((item) => item.fieldSessionId === flight.fieldSessionId && item.id !== flight.id)
+        .some((item) => item.hasFlightReport);
       queryClient.setQueryData<FieldSession[]>(fieldSessionKeys.forInspection(inspectionId), (sessions) =>
-        sessions?.map((session) => session.id === flight.fieldSessionId && session.flights
-          ? { ...session, flights: session.flights.filter((item) => item.id !== flight.id) }
-          : session),
+        sessions?.map((session) =>
+          session.id === flight.fieldSessionId
+            ? {
+                ...session,
+                ...(session.flights
+                  ? { flights: session.flights.filter((item) => item.id !== flight.id) }
+                  : {}),
+                ...(!remainingHasReport
+                  ? { hasFlightReport: false, telemetrySource: null, flightVideoEvidenceId: null }
+                  : {}),
+              }
+            : session),
       );
       queryClient.setQueryData<FieldSessionFlight[]>(fieldSessionKeys.flightsForInspection(inspectionId), (flights) =>
         flights?.filter((item) => item.id !== flight.id),
       );
       setSelectedFlightId((id) => id === flight.id ? null : id);
       setCompletedFlight((completed) => completed?.flightId === flight.id ? null : completed);
+      if (!remainingHasReport) {
+        setLiveTelemetry(null);
+        try {
+          if (typeof sessionStorage !== 'undefined') {
+            sessionStorage.removeItem(`sdi_has_flown_${flight.fieldSessionId}`);
+          }
+        } catch {
+          // ignore
+        }
+        window.dispatchEvent(new Event('sdi-flight-session-updated'));
+      }
       await refreshFlights();
       setFlightToDelete(null);
     },
@@ -795,6 +828,9 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
     return formatDate(`${flight.flightDate}T00:00:00`, { dateStyle: 'medium' });
   };
   const latestSession = items.at(-1);
+  const latestCompletedSession =
+    [...items].reverse().find((session) => session.status === 'FIELD_COMPLETED') ?? null;
+  const displayCompletedSession = latestCompletedSession ?? latestSession;
   const hasPermit = Boolean(inspection?.flightPermitFileName);
   const permitVerificationStatus = resolveFlightPermitVerificationStatus(inspection);
   const isPermitApproved = isFlightPermitVerified(inspection);
@@ -839,8 +875,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
     toDateTimeLocalValue(inspection?.flightPermitValidTo ?? defaultPermitValidToIso);
   const canContinueToEvidence =
     !openSession &&
-    (inspection?.status === 'FIELD_COMPLETED' ||
-      latestSession?.status === 'FIELD_COMPLETED');
+    (inspection?.status === 'FIELD_COMPLETED' || Boolean(latestCompletedSession));
 
   const handleOpenStart = () => {
     setPreFlightChecked([]);
@@ -926,7 +961,9 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
     }
   }, [liveHasFlown, openSession?.id]);
   const sessionHasFlightReport = Boolean(
-    openSession?.hasFlightReport || openSessionFlights.some((f) => f.hasFlightReport),
+    openSessionFlights.length > 0
+      ? openSessionFlights.some((f) => f.hasFlightReport)
+      : openSession?.hasFlightReport,
   );
   const completedInSession = completedFlight !== null && completedFlight.sessionId === openSession?.id;
   const activeFlightId = activeSessionFlight?.id ?? null;
@@ -1683,7 +1720,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
             loadingLabel={t('Loading pre-flight checklist…')}
           >
             {inspection && (() => {
-              const recordedNote = (openSession ?? latestSession)?.preFlightChecklistNote ?? '';
+              const recordedNote = (openSession ?? displayCompletedSession)?.preFlightChecklistNote ?? '';
               const parsedPreFlight = parseChecklistNote(recordedNote);
               const isCompletedPreFlight =
                 !additionalSessionMode && Boolean(openSession || canContinueToEvidence);
@@ -1743,9 +1780,9 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                               variant="outlined"
                             />
                           </Stack>
-                          {(openSession ?? latestSession)?.startedAt && (
+                          {(openSession ?? displayCompletedSession)?.startedAt && (
                             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
-                              {formatDateTime(new Date((openSession ?? latestSession)!.startedAt!))}
+                              {formatDateTime(new Date((openSession ?? displayCompletedSession)!.startedAt!))}
                             </Typography>
                           )}
                         </Box>
@@ -2197,15 +2234,6 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                               : t('Post-flight & Inspection Items')}
                           </Typography>
                         </Box>
-                        <Button
-                          size="small"
-                          variant="outlined"
-                          color="error"
-                          onClick={() => openOutcomeDialog(openSession, 'abort')}
-                          sx={{ textTransform: 'none', fontWeight: 600 }}
-                        >
-                          {t('Abort session')}
-                        </Button>
                       </Stack>
 
                       {assetInspectionItems.length > 0 && (
@@ -2489,9 +2517,9 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                         <Typography variant="subtitle1" sx={{ fontWeight: 700, lineHeight: 1.25 }}>
                           {t('Post-flight & Inspection Items verified')}
                         </Typography>
-                        {latestSession?.endedAt && (
+                        {displayCompletedSession?.endedAt && (
                           <Typography variant="caption" color="text.secondary">
-                            {formatDateTime(new Date(latestSession.endedAt))}
+                            {formatDateTime(new Date(displayCompletedSession.endedAt))}
                           </Typography>
                         )}
                       </Box>
@@ -2500,7 +2528,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                     {assetInspectionItems.length > 0 && (
                       <ChecklistNoteDisplay
                         title={t('Target Building Inspection Items')}
-                        rawNote={buildBuildingItemsOnlyNote(latestSession?.outcomeNotes)}
+                        rawNote={buildBuildingItemsOnlyNote(displayCompletedSession?.outcomeNotes)}
                         fallbackItems={assetInspectionItems}
                         itemCodePrefix="ITEM"
                       />
@@ -2509,8 +2537,8 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                     <ChecklistNoteDisplay
                       title={t('Post-flight completion checklist')}
                       rawNote={buildPostFlightOnlyNote(
-                        latestSession?.outcomeNotes,
-                        latestSession?.postFlightChecklistSnapshot,
+                        displayCompletedSession?.outcomeNotes,
+                        displayCompletedSession?.postFlightChecklistSnapshot,
                       )}
                       fallbackItems={postFlightItems}
                       itemCodePrefix="PO"
@@ -2751,8 +2779,8 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                         {openSession?.startedAt
                           ? `${t('Started')} ${formatDateTime(new Date(openSession.startedAt))}`
                           : canContinueToEvidence
-                            ? latestSession?.outcomeNotes && !latestSession.outcomeNotes.includes('[✓]')
-                              ? latestSession.outcomeNotes
+                            ? displayCompletedSession?.outcomeNotes && !displayCompletedSession.outcomeNotes.includes('[✓]')
+                              ? displayCompletedSession.outcomeNotes
                               : t('The latest field session is complete.')
                             : !hasPermit
                               ? t('Record the mission flight document before starting the session.')
@@ -2761,7 +2789,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                     </Box>
                   </Stack>
 
-                  {openSession && (
+                  {openSession && canOperateSession && (
                     <Button
                       variant="outlined"
                       size="medium"
@@ -2812,23 +2840,25 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                         <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
                           {tr('Chuyến bay', 'Flights')}
                         </Typography>
-                        <LoadingButton
-                          size="small"
-                          variant="outlined"
-                          color="inherit"
-                          loading={createFlight.isPending}
-                          disabled={deleteFlight.isPending}
-                          startIcon={<AddRounded />}
-                          onClick={() => createFlight.mutate(openSession.id)}
-                          sx={{
-                            textTransform: 'none',
-                            borderRadius: '8px',
-                            borderColor: 'divider',
-                            flexShrink: 0,
-                          }}
-                        >
-                          {tr('Thêm chuyến bay', 'Add flight')}
-                        </LoadingButton>
+                        {canOperateSession && (
+                          <LoadingButton
+                            size="small"
+                            variant="outlined"
+                            color="inherit"
+                            loading={createFlight.isPending}
+                            disabled={deleteFlight.isPending}
+                            startIcon={<AddRounded />}
+                            onClick={() => createFlight.mutate(openSession.id)}
+                            sx={{
+                              textTransform: 'none',
+                              borderRadius: '8px',
+                              borderColor: 'divider',
+                              flexShrink: 0,
+                            }}
+                          >
+                            {tr('Thêm chuyến bay', 'Add flight')}
+                          </LoadingButton>
+                        )}
                       </Stack>
 
                       {createFlight.isError && (
@@ -3070,16 +3100,16 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                 )}
                 {!openSession &&
                   inspection.status === 'FIELD_COMPLETED' &&
-                  latestSession?.status === 'FIELD_COMPLETED' && (
+                  latestCompletedSession && (
                     <SmartDroneHubTelemetryPanel
                       inspectionId={inspectionId}
-                      fieldSessionId={latestSession.id}
+                      fieldSessionId={latestCompletedSession.id}
                       sessionActive={false}
                       allowFlightLogImport
                       hasFlightReport={Boolean(
-                        latestSession.hasFlightReport || latestSession.telemetrySource,
+                        latestCompletedSession.hasFlightReport || latestCompletedSession.telemetrySource,
                       )}
-                      telemetrySource={latestSession.telemetrySource}
+                      telemetrySource={latestCompletedSession.telemetrySource}
                     />
                   )}
                 {!openSession && !canContinueToEvidence && stage === 'flight' && assetInspectionItems.length > 0 && (
@@ -3238,6 +3268,31 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                     >
                       {t('Continue to evidence')}
                     </Button>
+                  ) : stage === 'flight' ? (
+                    canOperateSession ? (
+                      isWindowExpired ? (
+                        <Button
+                          component={RouterLink}
+                          to={getSectionPath('operations', 'inspections')}
+                          variant="outlined"
+                          size="medium"
+                          sx={{ borderRadius: '8px', px: 2.5, py: 1, fontWeight: 600, textTransform: 'none' }}
+                        >
+                          {t('Back to Inspections')}
+                        </Button>
+                      ) : (
+                        <Button
+                          component={RouterLink}
+                          to={hasPermit ? '../pre-flight' : '../permit'}
+                          variant="contained"
+                          size="medium"
+                          endIcon={<ArrowForwardRounded fontSize="small" />}
+                          sx={{ borderRadius: '8px', px: 2.5, py: 1, fontWeight: 600, textTransform: 'none' }}
+                        >
+                          {hasPermit ? t('Go to Pre-flight Check') : t('Upload Flight Permit')}
+                        </Button>
+                      )
+                    ) : undefined
                   ) : (
                     <LoadingButton
                       variant="contained"
@@ -3400,23 +3455,71 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
             if (!outcomeTarget) return;
             const payload = buildOutcomePayload();
             if (!payload) return;
+            const wasAbort = outcomeTarget.kind === 'abort';
+            const abortedSessionId = outcomeTarget.session.id;
+            const hadOtherCompletedSession = items.some(
+              (s) => s.id !== abortedSessionId && s.status === 'FIELD_COMPLETED',
+            );
             outcome.mutate(
               {
-                sessionId: outcomeTarget.session.id,
+                sessionId: abortedSessionId,
                 outcome: outcomeTarget.kind,
                 reason: payload,
               },
-              { onSuccess: () => setOutcomeTarget(null) },
+              {
+                onSuccess: () => {
+                  setOutcomeTarget(null);
+                  if (wasAbort && stage === 'flight' && !hadOtherCompletedSession) {
+                    const expiredAtAbort = Boolean(
+                      inspection?.plannedEndAt &&
+                        new Date(inspection.plannedEndAt).getTime() < Date.now(),
+                    );
+                    if (expiredAtAbort) {
+                      navigate(getSectionPath('operations', 'inspections'));
+                    } else {
+                      navigate('../pre-flight');
+                    }
+                  }
+                },
+              },
             );
           }}
         >
-          <DialogTitle sx={{ fontWeight: 700 }}>
-            {outcomeTarget?.kind === 'abort'
-              ? t('Abort the flight session')
-              : t('Complete the session')}
+          <DialogTitle sx={{ px: 3, pt: 2.5, pb: 1.75 }}>
+            {outcomeTarget?.kind === 'abort' ? (
+              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+                <Box
+                  aria-hidden="true"
+                  sx={{
+                    width: 38,
+                    height: 38,
+                    borderRadius: '10px',
+                    bgcolor: 'rgba(220, 38, 38, 0.1)',
+                    color: 'error.main',
+                    display: 'grid',
+                    placeItems: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  <ReportProblemOutlined fontSize="small" />
+                </Box>
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 700, lineHeight: 1.25 }}>
+                    {t('Abort flight session')}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+                    {t('Manager will be notified.')}
+                  </Typography>
+                </Box>
+              </Stack>
+            ) : (
+              <Typography component="span" variant="subtitle1" sx={{ fontWeight: 700 }}>
+                {t('Complete the session')}
+              </Typography>
+            )}
           </DialogTitle>
-          <DialogContent>
-            <Stack spacing={1.75} sx={{ mt: 0.5 }}>
+          <DialogContent dividers sx={{ px: 3, py: 2.5 }}>
+            <Stack spacing={2}>
               {outcomeTarget?.kind === 'complete' ? (
                 <Stack spacing={1.5}>
                   {assetInspectionItems.length > 0 && (
@@ -3538,53 +3641,175 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                   )}
                 </Stack>
               ) : (
-                <Box>
-                  <Typography
-                    variant="caption"
-                    color="text.secondary"
-                    sx={{ fontWeight: 600, display: 'block', mb: 0.75 }}
+                <Stack spacing={2}>
+                  {hasFlightRecord && (
+                    <Alert
+                      severity="warning"
+                      variant="outlined"
+                      sx={{
+                        borderRadius: '10px',
+                        alignItems: 'center',
+                        py: 0.75,
+                        bgcolor: 'rgba(202, 138, 4, 0.06)',
+                      }}
+                      action={
+                        stage === 'flight' ? (
+                          <Button
+                            size="small"
+                            color="warning"
+                            variant="text"
+                            onClick={() => {
+                              setOutcomeTarget(null);
+                              navigate('../post-flight');
+                            }}
+                            sx={{ textTransform: 'none', fontWeight: 700, whiteSpace: 'nowrap' }}
+                          >
+                            {t('Post-flight')}
+                          </Button>
+                        ) : undefined
+                      }
+                    >
+                      <Typography variant="body2" sx={{ fontWeight: 500 }}>
+                        {t('Flight data recorded. Complete in Post-flight instead?')}
+                      </Typography>
+                    </Alert>
+                  )}
+                  <Box
+                    sx={{
+                      display: 'grid',
+                      gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' },
+                      gap: 1.25,
+                    }}
                   >
-                    {t('Select abort category or describe below')}
-                  </Typography>
-                  <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', rowGap: 0.75 }}>
                     {ABORT_REASON_PRESETS.map((preset) => {
-                      const label = t(preset);
-                      const active = abortCategory === preset || outcomeReason === label;
+                      const label = t(preset.label);
+                      const Icon = preset.icon;
+                      const active = abortCategory === preset.label || outcomeReason === label;
                       return (
-                        <Chip
-                          key={preset}
-                          size="small"
-                          color={active ? 'error' : 'default'}
-                          variant={active ? 'filled' : 'outlined'}
-                          label={label}
+                        <ButtonBase
+                          key={preset.label}
+                          type="button"
+                          aria-pressed={active}
                           onClick={() => {
-                            setAbortCategory(preset);
-                            setOutcomeReason(label);
+                            if (active) {
+                              setAbortCategory(null);
+                              setOutcomeReason('');
+                            } else {
+                              setAbortCategory(preset.label);
+                              setOutcomeReason(label);
+                            }
                           }}
-                        />
+                          sx={{
+                            minHeight: 46,
+                            px: 1.5,
+                            py: 1,
+                            borderRadius: '10px',
+                            border: '1px solid',
+                            borderColor: active ? 'error.main' : 'divider',
+                            bgcolor: active ? 'rgba(220, 38, 38, 0.06)' : 'background.paper',
+                            color: active ? 'error.main' : 'text.primary',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'flex-start',
+                            gap: 1.25,
+                            textAlign: 'left',
+                            transition: 'border-color 150ms ease, background-color 150ms ease',
+                            '&:hover': {
+                              borderColor: active ? 'error.main' : 'text.secondary',
+                              bgcolor: active ? 'rgba(220, 38, 38, 0.08)' : 'action.hover',
+                            },
+                            '&:focus-visible': {
+                              outline: '2px solid',
+                              outlineColor: 'primary.main',
+                              outlineOffset: 2,
+                            },
+                          }}
+                        >
+                          <Icon
+                            fontSize="small"
+                            sx={{ color: active ? 'error.main' : 'text.secondary', flexShrink: 0 }}
+                          />
+                          <Typography
+                            variant="body2"
+                            sx={{ fontWeight: active ? 600 : 500, lineHeight: 1.3 }}
+                          >
+                            {label}
+                          </Typography>
+                        </ButtonBase>
                       );
                     })}
-                    <Chip
-                      size="small"
-                      color={abortCategory === 'other' ? 'error' : 'default'}
-                      variant={abortCategory === 'other' ? 'filled' : 'outlined'}
-                      label={t('Other (specify below)')}
+                    <ButtonBase
+                      type="button"
+                      aria-pressed={abortCategory === 'other'}
                       onClick={() => {
-                        const presetLabels = ABORT_REASON_PRESETS.map((p) => t(p));
+                        const presetLabels = ABORT_REASON_PRESETS.map((p) => t(p.label));
                         setAbortCategory('other');
                         if (presetLabels.includes(outcomeReason)) {
                           setOutcomeReason('');
                         }
                         setTimeout(() => abortReasonInputRef.current?.focus(), 0);
                       }}
-                    />
-                  </Stack>
-                </Box>
+                      sx={{
+                        gridColumn: { xs: 'auto', sm: '1 / -1' },
+                        minHeight: 44,
+                        px: 1.5,
+                        py: 1,
+                        borderRadius: '10px',
+                        border: '1px solid',
+                        borderColor: abortCategory === 'other' ? 'error.main' : 'divider',
+                        bgcolor:
+                          abortCategory === 'other'
+                            ? 'rgba(220, 38, 38, 0.06)'
+                            : 'background.paper',
+                        color: abortCategory === 'other' ? 'error.main' : 'text.primary',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'flex-start',
+                        gap: 1.25,
+                        textAlign: 'left',
+                        transition: 'border-color 150ms ease, background-color 150ms ease',
+                        '&:hover': {
+                          borderColor:
+                            abortCategory === 'other' ? 'error.main' : 'text.secondary',
+                          bgcolor:
+                            abortCategory === 'other'
+                              ? 'rgba(220, 38, 38, 0.08)'
+                              : 'action.hover',
+                        },
+                        '&:focus-visible': {
+                          outline: '2px solid',
+                          outlineColor: 'primary.main',
+                          outlineOffset: 2,
+                        },
+                      }}
+                    >
+                      <EditNoteRounded
+                        fontSize="small"
+                        sx={{
+                          color: abortCategory === 'other' ? 'error.main' : 'text.secondary',
+                          flexShrink: 0,
+                        }}
+                      />
+                      <Typography
+                        variant="body2"
+                        sx={{ fontWeight: abortCategory === 'other' ? 600 : 500, lineHeight: 1.3 }}
+                      >
+                        {t('Other')}
+                      </Typography>
+                    </ButtonBase>
+                  </Box>
+                </Stack>
               )}
 
               <TextField
                 inputRef={abortReasonInputRef}
+                size="small"
                 label={outcomeTarget?.kind === 'complete' ? t('Session notes') : t('Abort reason')}
+                placeholder={
+                  outcomeTarget?.kind === 'complete'
+                    ? undefined
+                    : t('Add details or another reason…')
+                }
                 required={outcomeTarget?.kind === 'abort' || requiresCompletionExplanation}
                 multiline
                 minRows={2}
@@ -3593,8 +3818,8 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                   const val = event.target.value;
                   setOutcomeReason(val);
                   if (outcomeTarget?.kind === 'abort') {
-                    const matched = ABORT_REASON_PRESETS.find((p) => t(p) === val);
-                    setAbortCategory(matched ?? (val.trim() ? 'other' : abortCategory));
+                    const matched = ABORT_REASON_PRESETS.find((p) => t(p.label) === val);
+                    setAbortCategory(matched?.label ?? (val.trim() ? 'other' : null));
                   }
                 }}
                 helperText={
@@ -3602,7 +3827,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                     ? requiresCompletionExplanation
                       ? t('Required when any building item or required check is unchecked.')
                       : t('Optional summary or observations from the flight.')
-                    : t('Explain why this session was aborted (weather, technical defect, etc.). A notification will be sent to the manager.')
+                    : undefined
                 }
               />
               <MutationProblemAlert
@@ -3612,14 +3837,27 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
               />
             </Stack>
           </DialogContent>
-          <DialogActions sx={{ px: 3, pb: 2 }}>
-            <Button onClick={() => setOutcomeTarget(null)}>{t('Cancel')}</Button>
+          <DialogActions sx={{ px: 3, py: 2, gap: 1 }}>
+            <Button
+              color="inherit"
+              onClick={() => setOutcomeTarget(null)}
+              sx={{ textTransform: 'none', borderRadius: '8px', px: 2 }}
+            >
+              {t('Cancel')}
+            </Button>
             <LoadingButton
               type="submit"
               variant="contained"
               color={outcomeTarget?.kind === 'abort' ? 'error' : 'success'}
               loading={outcome.isPending}
               disabled={!canSubmitOutcome}
+              sx={{
+                textTransform: 'none',
+                fontWeight: 600,
+                borderRadius: '8px',
+                px: 2.25,
+                boxShadow: 'none',
+              }}
             >
               {outcomeTarget?.kind === 'abort'
                 ? t('Abort session')

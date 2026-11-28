@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
@@ -1563,5 +1563,97 @@ describe('ContractsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'New service request' }));
     expect(screen.getByRole('dialog', { name: 'Create inspection request' })).toBeTruthy();
     expect(screen.getByText(/Select a date at least 10 days from today\. Earliest date:/)).toBeTruthy();
+  });
+
+  it('shows ready vs active-request assets inline inside CreateRequestDialog and lets the user pick a ready asset', () => {
+    vi.spyOn(contractsHook, 'useServiceRequests').mockReturnValue({
+      data: [
+        {
+          id: 'req-busy',
+          ownerCustomerId: 'org-1',
+          assetId: 'asset-busy',
+          description: 'Busy bridge',
+          requestedFrom: '2026-12-10',
+          requestedUntil: '2026-12-10',
+          timezone: 'Asia/Ho_Chi_Minh',
+          windowStart: '08:00',
+          windowEnd: '17:00',
+          requestType: 'ONE_TIME',
+          recurrenceUnit: null,
+          recurrenceInterval: null,
+          occurrenceCount: null,
+          recurrenceEndDate: null,
+          status: 'OPEN',
+          acceptedQuoteId: null,
+          acceptedAt: null,
+          acceptedByUserId: null,
+          acceptedTermsSnapshot: null,
+          contractFileName: null,
+          contractContentType: null,
+          contractSizeBytes: null,
+          contractUploadedAt: null,
+          createdAt: '2026-11-14T00:00:00Z',
+          currentQuote: null,
+          occurrences: [],
+          messages: [],
+        },
+      ],
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as any);
+    vi.spyOn(assetsHook, 'useAssets').mockReturnValue({
+      data: {
+        items: [
+          {
+            id: 'asset-busy',
+            code: 'AST-BUSY',
+            name: 'Busy Solar Plant',
+            status: 'ACTIVE',
+            locationText: 'Binh Duong',
+            structureHeightMeters: 12,
+            footprintAreaSquareMeters: 5000,
+          },
+          {
+            id: 'asset-ready',
+            code: 'AST-READY',
+            name: 'Ready Bridge',
+            status: 'ACTIVE',
+            locationText: 'Thu Duc, HCMC',
+            structureHeightMeters: 28,
+            footprintAreaSquareMeters: 1200,
+          },
+        ],
+      },
+      isPending: false,
+      isError: false,
+    } as any);
+    vi.spyOn(contractsHook, 'useServiceRequest').mockReturnValue({
+      data: undefined,
+      isFetching: false,
+    } as any);
+    vi.spyOn(contractsHook, 'useCreateServiceRequest').mockReturnValue({
+      mutateAsync: vi.fn(),
+      isPending: false,
+    } as any);
+
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'New service request' }));
+
+    const assetGroup = screen.getByRole('radiogroup', { name: 'Asset / structure' });
+    const [firstRadio, secondRadio] = within(assetGroup).getAllByRole('radio');
+    expect(firstRadio).toBeTruthy();
+    expect(secondRadio).toBeTruthy();
+    if (!firstRadio || !secondRadio) throw new Error('Expected two asset options');
+    // Ready asset sorts first and can be selected; busy asset is disabled with its active status.
+    expect(firstRadio.textContent).toContain('AST-READY');
+    expect(firstRadio.hasAttribute('disabled')).toBe(false);
+    expect(secondRadio.textContent).toContain('AST-BUSY');
+    expect(secondRadio.hasAttribute('disabled')).toBe(true);
+    expect(secondRadio.textContent).toContain('Open');
+
+    fireEvent.click(firstRadio);
+    expect(firstRadio.getAttribute('aria-checked')).toBe('true');
   });
 });

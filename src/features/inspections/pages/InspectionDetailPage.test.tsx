@@ -1067,4 +1067,50 @@ describe('InspectionDetailPage', () => {
     expect(screen.queryByText(/confirm you can obtain the permit before accepting/i)).toBeNull();
     expect(screen.queryByText(/restricted zone · max/i)).toBeNull();
   });
+
+  it('requires Manager to reschedule before reassigning when aborted session window has expired', () => {
+    signInAs('MANAGER');
+    mocks.inspectionQuery = {
+      data: {
+        id: 'inspection-1',
+        assetId: 'asset-1',
+        assetName: 'Cau Nhat Tan',
+        status: 'SCHEDULED',
+        plannedStartAt: new Date(Date.now() - 7200_000).toISOString(),
+        plannedEndAt: new Date(Date.now() - 3600_000).toISOString(),
+      },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+    mocks.workflowQuery = {
+      data: { status: 'SCHEDULED', findingsConfirmedAt: null },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+    mocks.sessionsQuery = {
+      data: [
+        {
+          id: 'session-1',
+          status: 'ABORTED',
+          endedAt: new Date(Date.now() - 1800_000).toISOString(),
+          abortReason: 'Window elapsed during delay',
+        },
+      ],
+      isLoading: false,
+      isError: false,
+    };
+
+    renderInspectionPage({ route: '/manager/inspections/inspection-1/audit' });
+
+    const rescheduleBtn = screen.getByRole('button', { name: 'Reschedule' }) as HTMLButtonElement;
+    const reassignBtn = screen.getByRole('button', {
+      name: 'Reassign Inspector & Drone',
+    }) as HTMLButtonElement;
+    expect(rescheduleBtn.disabled).toBe(false);
+    expect(reassignBtn.disabled).toBe(true);
+  });
 });

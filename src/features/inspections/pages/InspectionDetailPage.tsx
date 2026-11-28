@@ -19,6 +19,7 @@ import {
   Paper,
   Stack,
   TextField,
+  Tooltip,
   Typography,
 } from '@mui/material';
 import { useAuthStore } from '@/features/auth/store/authStore';
@@ -450,6 +451,8 @@ export default function InspectionDetailPage() {
     inspection?.status === 'SCHEDULED' &&
     Boolean(inspection?.overdueNotifiedAt) &&
     !wasAborted;
+  const windowEndMs = inspection?.plannedEndAt ? new Date(inspection.plannedEndAt).getTime() : Number.NaN;
+  const isWindowExpired = Number.isFinite(windowEndMs) && windowEndMs < nowMs;
   const openRescheduleDialog = () => {
     setNewStart(toLocalDateTimeInputValue(inspection?.plannedStartAt));
     setNewEnd(toLocalDateTimeInputValue(inspection?.plannedEndAt));
@@ -464,7 +467,15 @@ export default function InspectionDetailPage() {
       setNewEnd(toLocalDateTimeInputValue(inspection.plannedEndAt));
       setRescheduleOpen(true);
     }
-    if (dispatchAction === 'reassign' && inspection.status === 'SCHEDULED') setReassignOpen(true);
+    if (dispatchAction === 'reassign' && inspection.status === 'SCHEDULED') {
+      if (isWindowExpired) {
+        setNewStart(toLocalDateTimeInputValue(inspection.plannedStartAt));
+        setNewEnd(toLocalDateTimeInputValue(inspection.plannedEndAt));
+        setRescheduleOpen(true);
+      } else {
+        setReassignOpen(true);
+      }
+    }
     if (dispatchAction === 'cancel' && inspection.status === 'SCHEDULED') {
       setCancelReason('');
       setCancelOpen(true);
@@ -474,11 +485,14 @@ export default function InspectionDetailPage() {
       setForceAbortOpen(true);
     }
     navigate(location.pathname, { replace: true, state: {} });
-  }, [dispatchAction, inspection, canDispatch, openSession, sessionsQuery.isLoading, location.pathname, navigate]);
+  }, [dispatchAction, inspection, canDispatch, isWindowExpired, openSession, sessionsQuery.isLoading, location.pathname, navigate]);
   const openDispatchAction = (action: 'reschedule' | 'reassign' | 'cancel' | 'forceAbort') => {
     setActionsAnchor(null);
     if (action === 'reschedule') openRescheduleDialog();
-    else if (action === 'reassign') setReassignOpen(true);
+    else if (action === 'reassign') {
+      if (isWindowExpired) openRescheduleDialog();
+      else setReassignOpen(true);
+    }
     else if (action === 'cancel') {
       setCancelReason('');
       setCancelOpen(true);
@@ -495,27 +509,39 @@ export default function InspectionDetailPage() {
     borderRadius: '8px',
     boxShadow: 'none',
   } as const;
-  const renderDispatchRecoveryActions = (primaryAction: 'reschedule' | 'reassign') =>
-    hasScheduledDispatchActions ? (
+  const renderDispatchRecoveryActions = (primaryAction: 'reschedule' | 'reassign') => {
+    const effectivePrimary = isWindowExpired ? 'reschedule' : primaryAction;
+    return hasScheduledDispatchActions ? (
       <Stack direction="row" spacing={1} sx={{ flexShrink: 0, flexWrap: 'wrap', rowGap: 1 }}>
         <Button
           size="small"
-          variant={primaryAction === 'reschedule' ? 'contained' : 'outlined'}
-          color={primaryAction === 'reschedule' ? 'warning' : 'primary'}
+          variant={effectivePrimary === 'reschedule' ? 'contained' : 'outlined'}
+          color={effectivePrimary === 'reschedule' ? 'warning' : 'primary'}
           onClick={() => openDispatchAction('reschedule')}
           sx={recoveryActionButtonSx}
         >
           {t('Reschedule')}
         </Button>
-        <Button
-          size="small"
-          variant={primaryAction === 'reassign' ? 'contained' : 'outlined'}
-          color={primaryAction === 'reassign' ? 'error' : 'primary'}
-          onClick={() => openDispatchAction('reassign')}
-          sx={recoveryActionButtonSx}
+        <Tooltip
+          title={
+            isWindowExpired
+              ? t('Reschedule the expired flight window before reassigning an inspector.')
+              : ''
+          }
         >
-          {t('Reassign Inspector & Drone')}
-        </Button>
+          <span>
+            <Button
+              size="small"
+              variant={effectivePrimary === 'reassign' ? 'contained' : 'outlined'}
+              color={effectivePrimary === 'reassign' ? 'error' : 'primary'}
+              disabled={isWindowExpired}
+              onClick={() => openDispatchAction('reassign')}
+              sx={recoveryActionButtonSx}
+            >
+              {t('Reassign Inspector & Drone')}
+            </Button>
+          </span>
+        </Tooltip>
         <Button
           size="small"
           variant="outlined"
@@ -527,6 +553,7 @@ export default function InspectionDetailPage() {
         </Button>
       </Stack>
     ) : null;
+  };
   const showDispatchMenu = Boolean(hasScheduledDispatchActions || hasForceAbortAction);
   const canOpenInspectionChat = Boolean(
     (isCustomer || (!isReviewerAdmin && roles.includes('INSPECTOR'))) &&
@@ -581,7 +608,7 @@ export default function InspectionDetailPage() {
                 </MenuItem>
               )}
               {hasScheduledDispatchActions && (
-                <MenuItem onClick={() => openDispatchAction('reassign')}>
+                <MenuItem disabled={isWindowExpired} onClick={() => openDispatchAction('reassign')}>
                   {t('Reassign Inspector & Drone')}
                 </MenuItem>
               )}
@@ -626,8 +653,11 @@ export default function InspectionDetailPage() {
       typeof sessionStorage !== 'undefined' &&
       sessionStorage.getItem(`sdi_has_flown_${openSession.id}`) === 'true',
   );
+  const activeSessionFlights = openSession?.flights ?? [];
   const hasFlightRecordInActiveSession = Boolean(
-    openSession?.hasFlightReport || openSession?.telemetrySource,
+    activeSessionFlights.length > 0
+      ? activeSessionFlights.some((flight) => flight.hasFlightReport)
+      : openSession?.hasFlightReport || openSession?.telemetrySource,
   );
 
   const visibleSteps = isCustomer
@@ -874,8 +904,6 @@ export default function InspectionDetailPage() {
   const currentStep = visibleSteps.find((step) => step.value === tabValue);
   const currentStepState = currentStep ? readinessFor(currentStep) : 'pending';
 
-  const windowEndMs = inspection?.plannedEndAt ? new Date(inspection.plannedEndAt).getTime() : Number.NaN;
-  const isWindowExpired = Number.isFinite(windowEndMs) && windowEndMs < nowMs;
   const abortedGuidance: {
     description: string;
     continueAction: { label: string; to?: string; scrollToContent?: boolean } | null;
