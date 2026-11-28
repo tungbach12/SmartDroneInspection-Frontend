@@ -3,15 +3,16 @@ import {
   Alert,
   Box,
   Button,
+  ButtonBase,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   FormControl,
   IconButton,
+  InputAdornment,
   InputLabel,
   MenuItem,
-  Paper,
   Popover,
   Select,
   Stack,
@@ -19,11 +20,14 @@ import {
   Typography,
 } from '@mui/material';
 import CalendarMonthRoundedIcon from '@mui/icons-material/CalendarMonthRounded';
+import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
 import CloseRounded from '@mui/icons-material/CloseRounded';
+import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { LoadingButton } from '@/shared/ui/LoadingButton';
+import { formatLocationLabel } from '@/shared/ui/formatLocation';
 import { getErrorMessage } from '@/shared/api/errorMessage';
 import { NoFlyFootprintAlert } from '@/shared/airspace/RestrictedAirspaceNotice';
 import { type CreateServiceRequestInput, type ServiceRequest } from '../api/contractApi';
@@ -38,25 +42,67 @@ import {
   useServiceRequestSchedulingPolicy,
 } from '../hooks/useContracts';
 
+interface CreateRequestDialogAsset {
+  id: string;
+  name: string;
+  code: string;
+  status?: string;
+  locationText?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  structureHeightMeters?: number | null;
+  footprintAreaSquareMeters?: number | null;
+}
+
 interface CreateRequestDialogProps {
   open: boolean;
   onClose: () => void;
-  assets: {
-    id: string;
-    name: string;
-    code: string;
-    status?: string;
-    latitude?: number | null;
-    longitude?: number | null;
-    structureHeightMeters?: number | null;
-    footprintAreaSquareMeters?: number | null;
-  }[];
+  assets: CreateRequestDialogAsset[];
   existingRequests?: ServiceRequest[];
   onCreated: (requestId: string) => void;
   onError: (message: string) => void;
   initialAssetId?: string | undefined;
   sourceInspectionId?: string | undefined;
   sourceInspectionLabel?: string | undefined;
+}
+
+function formatAssetMeta(asset: CreateRequestDialogAsset): string {
+  const parts: string[] = [];
+  const location = formatLocationLabel(asset.locationText, '');
+  if (location) {
+    parts.push(location);
+  } else if (
+    asset.latitude != null &&
+    asset.longitude != null &&
+    Number.isFinite(asset.latitude) &&
+    Number.isFinite(asset.longitude)
+  ) {
+    parts.push(`${asset.latitude.toFixed(4)}, ${asset.longitude.toFixed(4)}`);
+  }
+  if (asset.structureHeightMeters != null && asset.structureHeightMeters > 0) {
+    parts.push(`${asset.structureHeightMeters} m`);
+  }
+  if (asset.footprintAreaSquareMeters != null && asset.footprintAreaSquareMeters > 0) {
+    parts.push(`${Number(asset.footprintAreaSquareMeters).toLocaleString('en-US')} m²`);
+  }
+  return parts.join(' · ');
+}
+
+function activeRequestBadgeLabel(request: ServiceRequest, t: (key: string) => string): string {
+  switch (request.status) {
+    case 'OPEN':
+      return t('Open');
+    case 'QUOTED':
+      return t('Quoted');
+    case 'ACCEPTED':
+      return t('Accepted');
+    case 'CONTRACT_SIGNED':
+      return t('Contract Signed');
+    case 'ASSIGNED':
+      return t('In Progress');
+    default:
+      return t('Active request');
+  }
 }
 
 function isActiveServiceRequest(request: ServiceRequest): boolean {
@@ -298,6 +344,7 @@ export function CreateRequestDialog({
   const schedulingPolicy = useServiceRequestSchedulingPolicy(open);
   const minimumLeadDays = schedulingPolicy?.data?.minimumLeadDays ?? MINIMUM_LEAD_DAYS;
   const [assetId, setAssetId] = useState(initialAssetId ?? '');
+  const [assetSearch, setAssetSearch] = useState('');
   const [from, setFrom] = useState('');
   const [requestType, setRequestType] = useState<'ONE_TIME' | 'RECURRING'>('ONE_TIME');
   const [intervalPreset, setIntervalPreset] = useState('1');
@@ -309,21 +356,51 @@ export function CreateRequestDialog({
   const timezone = 'Asia/Ho_Chi_Minh';
   const minStartDate = addCalendarDays(dateInZone(timezone), minimumLeadDays);
 
-  const activeAssetIds = useMemo(() => {
-    const blocked = new Set<string>();
+  const activeRequestByAssetId = useMemo(() => {
+    const blocked = new Map<string, ServiceRequest>();
     if (sourceInspectionId) return blocked;
     for (const req of existingRequests) {
-      if (req.assetId && isActiveServiceRequest(req)) {
-        blocked.add(req.assetId);
+      if (req.assetId && isActiveServiceRequest(req) && !blocked.has(req.assetId)) {
+        blocked.set(req.assetId, req);
       }
     }
     return blocked;
   }, [existingRequests, sourceInspectionId]);
 
+  const activeAssetIds = useMemo(
+    () => new Set(activeRequestByAssetId.keys()),
+    [activeRequestByAssetId],
+  );
+
   const selectableAssets = useMemo(
     () => assets.filter((asset) => asset.status !== 'RETIRED'),
     [assets],
   );
+  const sortedAssets = useMemo(() => {
+    const ready: CreateRequestDialogAsset[] = [];
+    const busy: CreateRequestDialogAsset[] = [];
+    for (const asset of selectableAssets) {
+      if (activeAssetIds.has(asset.id)) {
+        busy.push(asset);
+      } else {
+        ready.push(asset);
+      }
+    }
+    return [...ready, ...busy];
+  }, [activeAssetIds, selectableAssets]);
+  const filteredAssets = useMemo(() => {
+    const q = assetSearch.trim().toLowerCase();
+    if (!q) return sortedAssets;
+    return sortedAssets.filter((asset) => {
+      const location = formatLocationLabel(asset.locationText, '').toLowerCase();
+      return (
+        asset.code.toLowerCase().includes(q) ||
+        asset.name.toLowerCase().includes(q) ||
+        location.includes(q)
+      );
+    });
+  }, [assetSearch, sortedAssets]);
+  const availableAssetsCount = selectableAssets.length - activeAssetIds.size;
   const allAssetsBusy =
     !sourceInspectionId &&
     selectableAssets.length > 0 &&
@@ -413,6 +490,7 @@ export function CreateRequestDialog({
       onCreated(request.id);
       onClose();
       setAssetId('');
+      setAssetSearch('');
       setFrom('');
       setRequestType('ONE_TIME');
       setIntervalPreset('1');
@@ -449,16 +527,16 @@ export function CreateRequestDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      maxWidth="xs"
+      maxWidth="sm"
       fullWidth
       slotProps={{
         paper: {
           sx: {
-            maxWidth: 480,
-            borderRadius: '12px',
+            maxWidth: 540,
+            borderRadius: '10px',
             border: '1px solid',
             borderColor: 'divider',
-            boxShadow: '0 20px 48px rgba(15, 23, 42, 0.14)',
+            boxShadow: '0 12px 32px rgba(15, 23, 42, 0.12)',
             bgcolor: 'background.paper',
           },
         },
@@ -469,9 +547,11 @@ export function CreateRequestDialog({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          px: 3,
-          pt: 2.5,
+          px: 2.5,
+          pt: 2.25,
           pb: 1.5,
+          borderBottom: '1px solid',
+          borderColor: 'divider',
         }}
       >
         <DialogTitle
@@ -495,10 +575,10 @@ export function CreateRequestDialog({
         </IconButton>
       </Box>
 
-      <DialogContent sx={{ px: 3, pt: 0.75, pb: 2.5 }}>
+      <DialogContent sx={{ px: 2.5, pt: 2, pb: 2.5 }}>
         <Stack spacing={2.25}>
           {validationError && (
-            <Alert severity="error" onClose={() => setValidationError('')} sx={{ borderRadius: '10px' }}>
+            <Alert severity="error" onClose={() => setValidationError('')} sx={{ borderRadius: '8px' }}>
               {validationError}
             </Alert>
           )}
@@ -506,12 +586,12 @@ export function CreateRequestDialog({
           {lockedReinspectionAsset ? (
             <Box
               sx={{
-                px: 1.75,
+                px: 1.5,
                 py: 1.25,
-                borderRadius: '10px',
+                borderRadius: '8px',
                 border: '1px solid',
                 borderColor: 'divider',
-                bgcolor: 'background.paper',
+                bgcolor: 'background.default',
               }}
             >
               <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
@@ -529,13 +609,14 @@ export function CreateRequestDialog({
               </Typography>
             </Box>
           ) : (
-            <>
+            <Box>
               {sourceInspectionId && (
                 <Box
                   sx={{
-                    px: 1.75,
+                    mb: 1.5,
+                    px: 1.5,
                     py: 1,
-                    borderRadius: '10px',
+                    borderRadius: '8px',
                     border: '1px solid',
                     borderColor: 'divider',
                   }}
@@ -550,40 +631,270 @@ export function CreateRequestDialog({
               )}
 
               {selectableAssets.length === 0 ? (
-                <Alert severity="info" sx={{ borderRadius: '10px' }}>
+                <Alert severity="info" sx={{ borderRadius: '8px' }}>
                   {t('No active assets found. Register an asset before submitting a service request.')}
                 </Alert>
               ) : (
-                <FormControl
-                  fullWidth
-                  size="small"
-                  required
-                  sx={{ '& .MuiOutlinedInput-root': { borderRadius: '10px' } }}
-                >
-                  <InputLabel id="dialog-asset-label">{t('Asset / structure')}</InputLabel>
-                  <Select
-                    labelId="dialog-asset-label"
-                    label={t('Asset / structure')}
-                    value={activeAssetIds.has(activeAssetSelection) ? '' : activeAssetSelection}
-                    onChange={(event) => setAssetId(event.target.value)}
+                <Stack spacing={1}>
+                  <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+                    <Typography
+                      id="dialog-asset-label"
+                      variant="body2"
+                      sx={{ fontWeight: 650, color: 'text.primary' }}
+                    >
+                      {t('Asset / structure')} *
+                    </Typography>
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        fontWeight: 600,
+                        color: availableAssetsCount > 0 ? '#176B52' : 'text.secondary',
+                        fontVariantNumeric: 'tabular-nums',
+                      }}
+                    >
+                      {Math.max(0, availableAssetsCount)}/{selectableAssets.length} {t('Ready')}
+                    </Typography>
+                  </Stack>
+
+                  {selectableAssets.length > 4 && (
+                    <TextField
+                      size="small"
+                      fullWidth
+                      value={assetSearch}
+                      onChange={(event) => setAssetSearch(event.target.value)}
+                      placeholder={t('Search asset, code, or location…')}
+                      sx={{ '& .MuiOutlinedInput-root': { borderRadius: '8px', bgcolor: 'background.paper' } }}
+                      slotProps={{
+                        input: {
+                          startAdornment: (
+                            <InputAdornment position="start">
+                              <SearchRoundedIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
+                            </InputAdornment>
+                          ),
+                          endAdornment: assetSearch ? (
+                            <InputAdornment position="end">
+                              <IconButton
+                                size="small"
+                                aria-label={t('Clear search')}
+                                onClick={() => setAssetSearch('')}
+                              >
+                                <CloseRounded sx={{ fontSize: 16 }} />
+                              </IconButton>
+                            </InputAdornment>
+                          ) : undefined,
+                        },
+                      }}
+                    />
+                  )}
+
+                  <Box
+                    role="radiogroup"
+                    aria-label={t('Asset / structure')}
+                    sx={{
+                      border: '1px solid',
+                      borderColor: 'divider',
+                      borderRadius: '8px',
+                      bgcolor: 'background.paper',
+                      maxHeight: 248,
+                      overflowY: 'auto',
+                    }}
                   >
-                    {selectableAssets.map((asset) => {
-                      const hasActiveRequest = activeAssetIds.has(asset.id);
-                      return (
-                        <MenuItem key={asset.id} value={asset.id} disabled={hasActiveRequest}>
-                          {asset.code ? `${asset.code} — ${asset.name}` : asset.name}
-                          {hasActiveRequest ? ` (${t('Already has active request')})` : ''}
-                        </MenuItem>
-                      );
-                    })}
-                  </Select>
-                </FormControl>
+                    {filteredAssets.length === 0 ? (
+                      <Stack
+                        direction="row"
+                        sx={{
+                          px: 1.5,
+                          py: 2,
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 1,
+                        }}
+                      >
+                        <Typography variant="body2" color="text.secondary">
+                          {t('No matching assets found.')}
+                        </Typography>
+                        <Button
+                          size="small"
+                          onClick={() => setAssetSearch('')}
+                          sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '6px' }}
+                        >
+                          {t('Clear search')}
+                        </Button>
+                      </Stack>
+                    ) : (
+                      filteredAssets.map((asset, index) => {
+                        const activeReq = activeRequestByAssetId.get(asset.id);
+                        const hasActiveRequest = Boolean(activeReq);
+                        const isSelected = !hasActiveRequest && activeAssetSelection === asset.id;
+                        const metaText = formatAssetMeta(asset);
+                        const isLast = index === filteredAssets.length - 1;
+
+                        return (
+                          <ButtonBase
+                            key={asset.id}
+                            role="radio"
+                            aria-checked={isSelected}
+                            disabled={hasActiveRequest}
+                            onClick={() => setAssetId(asset.id)}
+                            sx={{
+                              width: '100%',
+                              display: 'flex',
+                              alignItems: 'flex-start',
+                              justifyContent: 'space-between',
+                              gap: 1.25,
+                              px: 1.5,
+                              py: 1.125,
+                              textAlign: 'left',
+                              borderBottom: isLast ? 'none' : '1px solid',
+                              borderColor: 'divider',
+                              bgcolor: isSelected
+                                ? 'rgba(55, 88, 249, 0.06)'
+                                : hasActiveRequest
+                                  ? 'action.hover'
+                                  : 'transparent',
+                              opacity: hasActiveRequest ? 0.72 : 1,
+                              transition: 'background-color 150ms ease',
+                              '&:hover': hasActiveRequest
+                                ? undefined
+                                : {
+                                    bgcolor: isSelected
+                                      ? 'rgba(55, 88, 249, 0.09)'
+                                      : 'action.hover',
+                                  },
+                            }}
+                          >
+                            <Box
+                              aria-hidden
+                              sx={{
+                                mt: '3px',
+                                width: 16,
+                                height: 16,
+                                borderRadius: '50%',
+                                flexShrink: 0,
+                                border: '1.5px solid',
+                                borderColor: isSelected
+                                  ? 'primary.main'
+                                  : hasActiveRequest
+                                    ? 'text.disabled'
+                                    : 'divider',
+                                display: 'grid',
+                                placeItems: 'center',
+                                bgcolor: isSelected ? 'primary.main' : 'background.paper',
+                              }}
+                            >
+                              {isSelected && (
+                                <Box
+                                  sx={{
+                                    width: 6,
+                                    height: 6,
+                                    borderRadius: '50%',
+                                    bgcolor: 'primary.contrastText',
+                                  }}
+                                />
+                              )}
+                            </Box>
+
+                            <Box sx={{ minWidth: 0, flex: 1 }}>
+                              <Stack direction="row" sx={{ alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
+                                {asset.code && (
+                                  <Box
+                                    component="span"
+                                    sx={{
+                                      px: 0.75,
+                                      py: 0.125,
+                                      borderRadius: '6px',
+                                      border: '1px solid',
+                                      borderColor: isSelected ? 'primary.main' : 'divider',
+                                      bgcolor: isSelected ? 'background.paper' : 'background.default',
+                                      fontFamily: 'monospace',
+                                      fontSize: '0.72rem',
+                                      fontWeight: 650,
+                                      color: isSelected ? 'primary.main' : 'text.primary',
+                                      lineHeight: 1.4,
+                                    }}
+                                  >
+                                    {asset.code}
+                                  </Box>
+                                )}
+                                <Typography
+                                  variant="body2"
+                                  sx={{
+                                    fontWeight: 600,
+                                    color: hasActiveRequest ? 'text.secondary' : 'text.primary',
+                                    wordBreak: 'break-word',
+                                  }}
+                                >
+                                  {asset.name}
+                                </Typography>
+                              </Stack>
+                              {metaText && (
+                                <Typography
+                                  variant="caption"
+                                  sx={{
+                                    display: 'block',
+                                    color: 'text.secondary',
+                                    mt: 0.35,
+                                    lineHeight: 1.35,
+                                  }}
+                                >
+                                  {metaText}
+                                </Typography>
+                              )}
+                            </Box>
+
+                            <Box
+                              component="span"
+                              sx={{
+                                px: 0.875,
+                                py: 0.25,
+                                mt: '1px',
+                                borderRadius: '6px',
+                                flexShrink: 0,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 0.375,
+                                fontSize: '0.72rem',
+                                fontWeight: 600,
+                                lineHeight: 1.4,
+                                ...(isSelected
+                                  ? {
+                                      bgcolor: 'primary.main',
+                                      color: 'primary.contrastText',
+                                    }
+                                  : hasActiveRequest && activeReq
+                                    ? {
+                                        bgcolor: 'rgba(202, 138, 4, 0.12)',
+                                        color: 'warning.dark',
+                                      }
+                                    : {
+                                        bgcolor: 'rgba(23, 107, 82, 0.1)',
+                                        color: '#176B52',
+                                      }),
+                              }}
+                            >
+                              {isSelected ? (
+                                <>
+                                  <CheckRoundedIcon sx={{ fontSize: 13 }} />
+                                  {t('Selected')}
+                                </>
+                              ) : hasActiveRequest && activeReq ? (
+                                activeRequestBadgeLabel(activeReq, t)
+                              ) : (
+                                t('Ready')
+                              )}
+                            </Box>
+                          </ButtonBase>
+                        );
+                      })
+                    )}
+                  </Box>
+                </Stack>
               )}
-            </>
+            </Box>
           )}
 
           {!lockedReinspectionAsset && allAssetsBusy && (
-            <Alert severity="info" sx={{ borderRadius: '10px' }}>
+            <Alert severity="info" sx={{ borderRadius: '8px' }}>
               {t('All available assets already have an active service request in progress.')}
             </Alert>
           )}
@@ -596,28 +907,65 @@ export function CreateRequestDialog({
             />
           )}
 
-          <FormControl
-            fullWidth
-            size="small"
-            sx={{ '& .MuiOutlinedInput-root': { borderRadius: '10px' } }}
-          >
-            <InputLabel id="dialog-type-label">{t('Inspection frequency')}</InputLabel>
-            <Select
-              labelId="dialog-type-label"
-              label={t('Inspection frequency')}
-              value={requestType}
-              onChange={(event) => {
-                const next = event.target.value as 'ONE_TIME' | 'RECURRING';
-                setRequestType(next);
-                if (next === 'RECURRING' && from && isValidInterval) {
-                  setRecurrenceEndDate(addAnchoredMonths(from, intervalMonths));
-                }
+          <Stack spacing={0.75}>
+            <Typography
+              id="dialog-type-label"
+              variant="body2"
+              sx={{ fontWeight: 650, color: 'text.primary' }}
+            >
+              {t('Inspection frequency')}
+            </Typography>
+            <Box
+              role="radiogroup"
+              aria-labelledby="dialog-type-label"
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr',
+                gap: 0.75,
+                p: 0.5,
+                borderRadius: '8px',
+                border: '1px solid',
+                borderColor: 'divider',
+                bgcolor: 'background.default',
               }}
             >
-              <MenuItem value="ONE_TIME">{t('One-time inspection')}</MenuItem>
-              <MenuItem value="RECURRING">{t('Recurring inspection')}</MenuItem>
-            </Select>
-          </FormControl>
+              {(
+                [
+                  { value: 'ONE_TIME', label: t('One-time inspection') },
+                  { value: 'RECURRING', label: t('Recurring inspection') },
+                ] as const
+              ).map((option) => {
+                const selected = requestType === option.value;
+                return (
+                  <ButtonBase
+                    key={option.value}
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => {
+                      setRequestType(option.value);
+                      if (option.value === 'RECURRING' && from && isValidInterval) {
+                        setRecurrenceEndDate(addAnchoredMonths(from, intervalMonths));
+                      }
+                    }}
+                    sx={{
+                      px: 1.25,
+                      py: 0.875,
+                      borderRadius: '6px',
+                      fontSize: '0.84rem',
+                      fontWeight: selected ? 650 : 500,
+                      color: selected ? 'primary.main' : 'text.secondary',
+                      bgcolor: selected ? 'background.paper' : 'transparent',
+                      border: '1px solid',
+                      borderColor: selected ? 'primary.main' : 'transparent',
+                      transition: 'all 150ms ease',
+                    }}
+                  >
+                    {option.label}
+                  </ButtonBase>
+                );
+              })}
+            </Box>
+          </Stack>
 
           <CalendarDateField
             label={requestType === 'ONE_TIME' ? t('Inspection date') : t('First expected inspection date')}
@@ -628,7 +976,15 @@ export function CreateRequestDialog({
             onChange={changeStartDate}
           />
           {requestType === 'RECURRING' && (
-            <Paper variant="outlined" sx={{ p: 1.5, borderRadius: '8px', bgcolor: 'background.default' }}>
+            <Box
+              sx={{
+                p: 1.5,
+                borderRadius: '8px',
+                border: '1px solid',
+                borderColor: 'divider',
+                bgcolor: 'background.default',
+              }}
+            >
               <Stack spacing={1.5}>
                 <Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'primary.main' }}>
                   {t('Recurring schedule')}
@@ -738,7 +1094,7 @@ export function CreateRequestDialog({
                   {t('Each inspection is quoted per occurrence. The Manager will assign a pilot and drone after the agreement is signed.')}
                 </Typography>
               </Stack>
-            </Paper>
+            </Box>
           )}
         </Stack>
       </DialogContent>

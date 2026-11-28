@@ -3373,4 +3373,6 @@
   "Contract window": "Khung giờ hợp đồng",
   "Coordinate changes in Messages": "Trao đổi đổi giờ qua Messages",
   "Schedule changed — click Find eligible partners to re-verify.": "Thời gian bay đã thay đổi — bấm Find eligible partners để kiểm tra lại.",
+  "Active request": "Đang xử lý",
+  "No matching assets found.": "Không tìm thấy công trình phù hợp.",
 };
