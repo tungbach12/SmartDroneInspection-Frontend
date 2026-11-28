@@ -66,6 +66,9 @@ export function ReassignInspectionDialog({
     inspection?.plannedStartAt && inspection?.plannedEndAt
       ? `${formatDateTime(new Date(inspection.plannedStartAt))} – ${formatDateTime(new Date(inspection.plannedEndAt))}`
       : undefined;
+  const isWindowExpired = Boolean(
+    inspection?.plannedEndAt && new Date(inspection.plannedEndAt).getTime() < Date.now(),
+  );
 
   return (
     <Dialog open={open} onClose={handleClose} maxWidth="md" fullWidth>
@@ -74,6 +77,11 @@ export function ReassignInspectionDialog({
       </DialogTitle>
       <DialogContent dividers>
         <Stack spacing={2}>
+          {isWindowExpired && (
+            <Alert severity="warning" sx={{ borderRadius: '8px' }}>
+              {t('The scheduled flight window has elapsed. Reschedule the inspection to a future window before reassigning an inspector.')}
+            </Alert>
+          )}
           {inspection?.reassignmentRequired && (
             <Alert severity="warning" sx={{ borderRadius: '8px' }}>
               <Typography variant="body2" sx={{ fontWeight: 600 }}>
@@ -119,7 +127,7 @@ export function ReassignInspectionDialog({
         <LoadingButton
           variant="contained"
           loading={reassign.isPending}
-          disabled={!selectedInspectorId}
+          disabled={!selectedInspectorId || isWindowExpired}
           onClick={handleSubmit}
         >
           {t('Confirm reassignment')}

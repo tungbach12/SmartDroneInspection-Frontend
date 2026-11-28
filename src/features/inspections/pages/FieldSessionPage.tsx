@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { Link as RouterLink, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link as RouterLink, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Alert,
   Box,
@@ -570,6 +570,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
   const tr = (vi: string, en: string) => (locale === 'vi' ? vi : en);
   const { inspectionId = '' } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const roles = useAuthStore((state) => state.roles);
@@ -579,6 +580,9 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
   const sessions = useFieldSessions(inspectionId);
   const showPermitSection = !stage || stage === 'permit';
   const isInspector = roles.includes('INSPECTOR');
+  const isReviewerRoute =
+    location.pathname.startsWith('/manager/') || location.pathname.startsWith('/admin/');
+  const canOperateSession = !isReviewerRoute && (!isManagerOrAdmin || isInspector);
   const workflowQuery = useInspectionWorkflowState(
     showPermitSection && isInspector ? inspectionId : null,
   );
@@ -795,6 +799,9 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
     return formatDate(`${flight.flightDate}T00:00:00`, { dateStyle: 'medium' });
   };
   const latestSession = items.at(-1);
+  const latestCompletedSession =
+    [...items].reverse().find((session) => session.status === 'FIELD_COMPLETED') ?? null;
+  const displayCompletedSession = latestCompletedSession ?? latestSession;
   const hasPermit = Boolean(inspection?.flightPermitFileName);
   const permitVerificationStatus = resolveFlightPermitVerificationStatus(inspection);
   const isPermitApproved = isFlightPermitVerified(inspection);
@@ -839,8 +846,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
     toDateTimeLocalValue(inspection?.flightPermitValidTo ?? defaultPermitValidToIso);
   const canContinueToEvidence =
     !openSession &&
-    (inspection?.status === 'FIELD_COMPLETED' ||
-      latestSession?.status === 'FIELD_COMPLETED');
+    (inspection?.status === 'FIELD_COMPLETED' || Boolean(latestCompletedSession));
 
   const handleOpenStart = () => {
     setPreFlightChecked([]);
@@ -1683,7 +1689,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
             loadingLabel={t('Loading pre-flight checklist…')}
           >
             {inspection && (() => {
-              const recordedNote = (openSession ?? latestSession)?.preFlightChecklistNote ?? '';
+              const recordedNote = (openSession ?? displayCompletedSession)?.preFlightChecklistNote ?? '';
               const parsedPreFlight = parseChecklistNote(recordedNote);
               const isCompletedPreFlight =
                 !additionalSessionMode && Boolean(openSession || canContinueToEvidence);
@@ -1743,9 +1749,9 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                               variant="outlined"
                             />
                           </Stack>
-                          {(openSession ?? latestSession)?.startedAt && (
+                          {(openSession ?? displayCompletedSession)?.startedAt && (
                             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
-                              {formatDateTime(new Date((openSession ?? latestSession)!.startedAt!))}
+                              {formatDateTime(new Date((openSession ?? displayCompletedSession)!.startedAt!))}
                             </Typography>
                           )}
                         </Box>
@@ -2197,15 +2203,6 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                               : t('Post-flight & Inspection Items')}
                           </Typography>
                         </Box>
-                        <Button
-                          size="small"
-                          variant="outlined"
-                          color="error"
-                          onClick={() => openOutcomeDialog(openSession, 'abort')}
-                          sx={{ textTransform: 'none', fontWeight: 600 }}
-                        >
-                          {t('Abort session')}
-                        </Button>
                       </Stack>
 
                       {assetInspectionItems.length > 0 && (
@@ -2489,9 +2486,9 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                         <Typography variant="subtitle1" sx={{ fontWeight: 700, lineHeight: 1.25 }}>
                           {t('Post-flight & Inspection Items verified')}
                         </Typography>
-                        {latestSession?.endedAt && (
+                        {displayCompletedSession?.endedAt && (
                           <Typography variant="caption" color="text.secondary">
-                            {formatDateTime(new Date(latestSession.endedAt))}
+                            {formatDateTime(new Date(displayCompletedSession.endedAt))}
                           </Typography>
                         )}
                       </Box>
@@ -2500,7 +2497,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                     {assetInspectionItems.length > 0 && (
                       <ChecklistNoteDisplay
                         title={t('Target Building Inspection Items')}
-                        rawNote={buildBuildingItemsOnlyNote(latestSession?.outcomeNotes)}
+                        rawNote={buildBuildingItemsOnlyNote(displayCompletedSession?.outcomeNotes)}
                         fallbackItems={assetInspectionItems}
                         itemCodePrefix="ITEM"
                       />
@@ -2509,8 +2506,8 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                     <ChecklistNoteDisplay
                       title={t('Post-flight completion checklist')}
                       rawNote={buildPostFlightOnlyNote(
-                        latestSession?.outcomeNotes,
-                        latestSession?.postFlightChecklistSnapshot,
+                        displayCompletedSession?.outcomeNotes,
+                        displayCompletedSession?.postFlightChecklistSnapshot,
                       )}
                       fallbackItems={postFlightItems}
                       itemCodePrefix="PO"
@@ -2751,8 +2748,8 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                         {openSession?.startedAt
                           ? `${t('Started')} ${formatDateTime(new Date(openSession.startedAt))}`
                           : canContinueToEvidence
-                            ? latestSession?.outcomeNotes && !latestSession.outcomeNotes.includes('[✓]')
-                              ? latestSession.outcomeNotes
+                            ? displayCompletedSession?.outcomeNotes && !displayCompletedSession.outcomeNotes.includes('[✓]')
+                              ? displayCompletedSession.outcomeNotes
                               : t('The latest field session is complete.')
                             : !hasPermit
                               ? t('Record the mission flight document before starting the session.')
@@ -2761,7 +2758,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                     </Box>
                   </Stack>
 
-                  {openSession && (
+                  {openSession && canOperateSession && (
                     <Button
                       variant="outlined"
                       size="medium"
@@ -2812,23 +2809,25 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                         <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
                           {tr('Chuyến bay', 'Flights')}
                         </Typography>
-                        <LoadingButton
-                          size="small"
-                          variant="outlined"
-                          color="inherit"
-                          loading={createFlight.isPending}
-                          disabled={deleteFlight.isPending}
-                          startIcon={<AddRounded />}
-                          onClick={() => createFlight.mutate(openSession.id)}
-                          sx={{
-                            textTransform: 'none',
-                            borderRadius: '8px',
-                            borderColor: 'divider',
-                            flexShrink: 0,
-                          }}
-                        >
-                          {tr('Thêm chuyến bay', 'Add flight')}
-                        </LoadingButton>
+                        {canOperateSession && (
+                          <LoadingButton
+                            size="small"
+                            variant="outlined"
+                            color="inherit"
+                            loading={createFlight.isPending}
+                            disabled={deleteFlight.isPending}
+                            startIcon={<AddRounded />}
+                            onClick={() => createFlight.mutate(openSession.id)}
+                            sx={{
+                              textTransform: 'none',
+                              borderRadius: '8px',
+                              borderColor: 'divider',
+                              flexShrink: 0,
+                            }}
+                          >
+                            {tr('Thêm chuyến bay', 'Add flight')}
+                          </LoadingButton>
+                        )}
                       </Stack>
 
                       {createFlight.isError && (
@@ -3070,16 +3069,16 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                 )}
                 {!openSession &&
                   inspection.status === 'FIELD_COMPLETED' &&
-                  latestSession?.status === 'FIELD_COMPLETED' && (
+                  latestCompletedSession && (
                     <SmartDroneHubTelemetryPanel
                       inspectionId={inspectionId}
-                      fieldSessionId={latestSession.id}
+                      fieldSessionId={latestCompletedSession.id}
                       sessionActive={false}
                       allowFlightLogImport
                       hasFlightReport={Boolean(
-                        latestSession.hasFlightReport || latestSession.telemetrySource,
+                        latestCompletedSession.hasFlightReport || latestCompletedSession.telemetrySource,
                       )}
-                      telemetrySource={latestSession.telemetrySource}
+                      telemetrySource={latestCompletedSession.telemetrySource}
                     />
                   )}
                 {!openSession && !canContinueToEvidence && stage === 'flight' && assetInspectionItems.length > 0 && (
@@ -3238,6 +3237,31 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                     >
                       {t('Continue to evidence')}
                     </Button>
+                  ) : stage === 'flight' ? (
+                    canOperateSession ? (
+                      isWindowExpired ? (
+                        <Button
+                          component={RouterLink}
+                          to={getSectionPath('operations', 'inspections')}
+                          variant="outlined"
+                          size="medium"
+                          sx={{ borderRadius: '8px', px: 2.5, py: 1, fontWeight: 600, textTransform: 'none' }}
+                        >
+                          {t('Back to Inspections')}
+                        </Button>
+                      ) : (
+                        <Button
+                          component={RouterLink}
+                          to={hasPermit ? '../pre-flight' : '../permit'}
+                          variant="contained"
+                          size="medium"
+                          endIcon={<ArrowForwardRounded fontSize="small" />}
+                          sx={{ borderRadius: '8px', px: 2.5, py: 1, fontWeight: 600, textTransform: 'none' }}
+                        >
+                          {hasPermit ? t('Go to Pre-flight Check') : t('Upload Flight Permit')}
+                        </Button>
+                      )
+                    ) : undefined
                   ) : (
                     <LoadingButton
                       variant="contained"
@@ -3400,13 +3424,33 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
             if (!outcomeTarget) return;
             const payload = buildOutcomePayload();
             if (!payload) return;
+            const wasAbort = outcomeTarget.kind === 'abort';
+            const abortedSessionId = outcomeTarget.session.id;
+            const hadOtherCompletedSession = items.some(
+              (s) => s.id !== abortedSessionId && s.status === 'FIELD_COMPLETED',
+            );
             outcome.mutate(
               {
-                sessionId: outcomeTarget.session.id,
+                sessionId: abortedSessionId,
                 outcome: outcomeTarget.kind,
                 reason: payload,
               },
-              { onSuccess: () => setOutcomeTarget(null) },
+              {
+                onSuccess: () => {
+                  setOutcomeTarget(null);
+                  if (wasAbort && stage === 'flight' && !hadOtherCompletedSession) {
+                    const expiredAtAbort = Boolean(
+                      inspection?.plannedEndAt &&
+                        new Date(inspection.plannedEndAt).getTime() < Date.now(),
+                    );
+                    if (expiredAtAbort) {
+                      navigate(getSectionPath('operations', 'inspections'));
+                    } else {
+                      navigate('../pre-flight');
+                    }
+                  }
+                },
+              },
             );
           }}
         >
@@ -3538,48 +3582,57 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                   )}
                 </Stack>
               ) : (
-                <Box>
-                  <Typography
-                    variant="caption"
-                    color="text.secondary"
-                    sx={{ fontWeight: 600, display: 'block', mb: 0.75 }}
-                  >
-                    {t('Select abort category or describe below')}
-                  </Typography>
-                  <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', rowGap: 0.75 }}>
-                    {ABORT_REASON_PRESETS.map((preset) => {
-                      const label = t(preset);
-                      const active = abortCategory === preset || outcomeReason === label;
-                      return (
-                        <Chip
-                          key={preset}
-                          size="small"
-                          color={active ? 'error' : 'default'}
-                          variant={active ? 'filled' : 'outlined'}
-                          label={label}
-                          onClick={() => {
-                            setAbortCategory(preset);
-                            setOutcomeReason(label);
-                          }}
-                        />
-                      );
-                    })}
-                    <Chip
-                      size="small"
-                      color={abortCategory === 'other' ? 'error' : 'default'}
-                      variant={abortCategory === 'other' ? 'filled' : 'outlined'}
-                      label={t('Other (specify below)')}
-                      onClick={() => {
-                        const presetLabels = ABORT_REASON_PRESETS.map((p) => t(p));
-                        setAbortCategory('other');
-                        if (presetLabels.includes(outcomeReason)) {
-                          setOutcomeReason('');
-                        }
-                        setTimeout(() => abortReasonInputRef.current?.focus(), 0);
-                      }}
-                    />
-                  </Stack>
-                </Box>
+                <Stack spacing={1.5}>
+                  {hasFlightRecord && (
+                    <Alert severity="warning" sx={{ borderRadius: '10px' }}>
+                      {t(
+                        'Flight data has already been recorded in this session. If usable inspection coverage was captured, continue to Post-flight to complete the session and note any skipped items instead of aborting.',
+                      )}
+                    </Alert>
+                  )}
+                  <Box>
+                    <Typography
+                      variant="caption"
+                      color="text.secondary"
+                      sx={{ fontWeight: 600, display: 'block', mb: 0.75 }}
+                    >
+                      {t('Select abort category or describe below')}
+                    </Typography>
+                    <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', rowGap: 0.75 }}>
+                      {ABORT_REASON_PRESETS.map((preset) => {
+                        const label = t(preset);
+                        const active = abortCategory === preset || outcomeReason === label;
+                        return (
+                          <Chip
+                            key={preset}
+                            size="small"
+                            color={active ? 'error' : 'default'}
+                            variant={active ? 'filled' : 'outlined'}
+                            label={label}
+                            onClick={() => {
+                              setAbortCategory(preset);
+                              setOutcomeReason(label);
+                            }}
+                          />
+                        );
+                      })}
+                      <Chip
+                        size="small"
+                        color={abortCategory === 'other' ? 'error' : 'default'}
+                        variant={abortCategory === 'other' ? 'filled' : 'outlined'}
+                        label={t('Other (specify below)')}
+                        onClick={() => {
+                          const presetLabels = ABORT_REASON_PRESETS.map((p) => t(p));
+                          setAbortCategory('other');
+                          if (presetLabels.includes(outcomeReason)) {
+                            setOutcomeReason('');
+                          }
+                          setTimeout(() => abortReasonInputRef.current?.focus(), 0);
+                        }}
+                      />
+                    </Stack>
+                  </Box>
+                </Stack>
               )}
 
               <TextField

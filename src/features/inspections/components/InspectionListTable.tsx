@@ -302,7 +302,10 @@ export function InspectionListTable({
           </MenuItem>
         )}
         {canDispatch && row.status === 'SCHEDULED' && onReassign && (
-          <MenuItem onClick={() => { closeActionMenu(); onReassign(row.id); }}>
+          <MenuItem
+            disabled={Boolean(row.plannedEndAt && new Date(row.plannedEndAt).getTime() < Date.now())}
+            onClick={() => { closeActionMenu(); onReassign(row.id); }}
+          >
             {t('Reassign Inspector & Drone')}
           </MenuItem>
         )}
