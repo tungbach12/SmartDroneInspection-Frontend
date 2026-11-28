@@ -201,6 +201,7 @@
   "GPS / signal loss": "Mất GPS / nhiễu sóng",
   "UAV / battery issue": "Lỗi UAV / pin yếu",
   "Site / airspace hazard": "Rủi ro hiện trường / không phận",
+  "Other": "Lý do khác",
   "Add details or another reason…": "Nhập chi tiết hoặc lý do khác…",
   "Explain why this session was aborted (weather, technical defect, etc.). A notification will be sent to the manager.": "Giải thích lý do dừng phiên bay (thời tiết, sự cố kỹ thuật...). Thông báo sẽ được gửi tới Quản lý.",
   "Flight data has already been recorded in this session. If usable inspection coverage was captured, continue to Post-flight to complete the session and note any skipped items instead of aborting.": "Phiên này đã có dữ liệu chuyến bay được ghi nhận. Nếu đã thu được dữ liệu kiểm tra hữu ích, hãy chuyển sang bước Sau chuyến bay để hoàn tất phiên và ghi chú các hạng mục bỏ qua thay vì dừng hủy cả phiên.",

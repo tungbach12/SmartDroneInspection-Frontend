@@ -26,6 +26,7 @@ import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded';
 import BatteryAlertRounded from '@mui/icons-material/BatteryAlertRounded';
 import CheckCircleRounded from '@mui/icons-material/CheckCircleRounded';
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
+import EditNoteRounded from '@mui/icons-material/EditNoteRounded';
 import GpsOffRounded from '@mui/icons-material/GpsOffRounded';
 import ReportProblemOutlined from '@mui/icons-material/ReportProblemOutlined';
 import UploadFileRounded from '@mui/icons-material/UploadFileRounded';
@@ -3712,6 +3713,65 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                         </ButtonBase>
                       );
                     })}
+                    <ButtonBase
+                      type="button"
+                      aria-pressed={abortCategory === 'other'}
+                      onClick={() => {
+                        const presetLabels = ABORT_REASON_PRESETS.map((p) => t(p.label));
+                        setAbortCategory('other');
+                        if (presetLabels.includes(outcomeReason)) {
+                          setOutcomeReason('');
+                        }
+                        setTimeout(() => abortReasonInputRef.current?.focus(), 0);
+                      }}
+                      sx={{
+                        gridColumn: { xs: 'auto', sm: '1 / -1' },
+                        minHeight: 44,
+                        px: 1.5,
+                        py: 1,
+                        borderRadius: '10px',
+                        border: '1px solid',
+                        borderColor: abortCategory === 'other' ? 'error.main' : 'divider',
+                        bgcolor:
+                          abortCategory === 'other'
+                            ? 'rgba(220, 38, 38, 0.06)'
+                            : 'background.paper',
+                        color: abortCategory === 'other' ? 'error.main' : 'text.primary',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'flex-start',
+                        gap: 1.25,
+                        textAlign: 'left',
+                        transition: 'border-color 150ms ease, background-color 150ms ease',
+                        '&:hover': {
+                          borderColor:
+                            abortCategory === 'other' ? 'error.main' : 'text.secondary',
+                          bgcolor:
+                            abortCategory === 'other'
+                              ? 'rgba(220, 38, 38, 0.08)'
+                              : 'action.hover',
+                        },
+                        '&:focus-visible': {
+                          outline: '2px solid',
+                          outlineColor: 'primary.main',
+                          outlineOffset: 2,
+                        },
+                      }}
+                    >
+                      <EditNoteRounded
+                        fontSize="small"
+                        sx={{
+                          color: abortCategory === 'other' ? 'error.main' : 'text.secondary',
+                          flexShrink: 0,
+                        }}
+                      />
+                      <Typography
+                        variant="body2"
+                        sx={{ fontWeight: abortCategory === 'other' ? 600 : 500, lineHeight: 1.3 }}
+                      >
+                        {t('Other')}
+                      </Typography>
+                    </ButtonBase>
                   </Box>
                 </Stack>
               )}

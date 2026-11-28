@@ -7,6 +7,8 @@ import { useToastStore } from '@/shared/ui/Toast';
 
 const mocks = vi.hoisted(() => ({
   list: vi.fn(),
+  listAllFlights: vi.fn(),
+  listSessionFlights: vi.fn(),
   createFlight: vi.fn(),
   deleteFlight: vi.fn(),
   start: vi.fn(),
@@ -17,9 +19,13 @@ const mocks = vi.hoisted(() => ({
   workflowState: vi.fn(),
   decline: vi.fn(),
   uploadFlightPermit: vi.fn(),
+  listEvidence: vi.fn(),
+  getReinspectionVerifications: vi.fn(),
+  listChecklistTemplates: vi.fn(),
   importFlightLog: vi.fn(),
   declareManualFlight: vi.fn(),
   flightReport: vi.fn(),
+  telemetry: vi.fn(),
 }));
 
 vi.mock('../api/fieldSessionApi', async (importOriginal) => {
@@ -29,6 +35,8 @@ vi.mock('../api/fieldSessionApi', async (importOriginal) => {
     fieldSessionApi: {
       ...actual.fieldSessionApi,
       list: mocks.list,
+      listAllFlights: mocks.listAllFlights,
+      listSessionFlights: mocks.listSessionFlights,
       createFlight: mocks.createFlight,
       deleteFlight: mocks.deleteFlight,
       start: mocks.start,
@@ -49,6 +57,19 @@ vi.mock('../api/inspectionApi', async (importOriginal) => {
       workflowState: mocks.workflowState,
       decline: mocks.decline,
       uploadFlightPermit: mocks.uploadFlightPermit,
+      listEvidence: mocks.listEvidence,
+      getReinspectionVerifications: mocks.getReinspectionVerifications,
+    },
+  };
+});
+
+vi.mock('@/features/assets/api/catalogApi', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/features/assets/api/catalogApi')>();
+  return {
+    ...actual,
+    catalogApi: {
+      ...actual.catalogApi,
+      listChecklistTemplates: mocks.listChecklistTemplates,
     },
   };
 });
@@ -64,6 +85,7 @@ vi.mock('../api/smartDroneHubApi', async (importOriginal) => {
       importFlightLog: mocks.importFlightLog,
       declareManualFlight: mocks.declareManualFlight,
       flightReport: mocks.flightReport,
+      telemetry: mocks.telemetry,
     },
   };
 });
@@ -118,6 +140,11 @@ describe('FieldSessionPage', () => {
     mocks.getById.mockResolvedValue(INSPECTION);
     mocks.workflowState.mockResolvedValue({ status: 'SCHEDULED', canWithdrawAssignment: false });
     mocks.list.mockResolvedValue([SESSION]);
+    mocks.listAllFlights.mockResolvedValue([]);
+    mocks.listSessionFlights.mockResolvedValue([]);
+    mocks.listEvidence.mockResolvedValue([]);
+    mocks.getReinspectionVerifications.mockResolvedValue([]);
+    mocks.listChecklistTemplates.mockResolvedValue([]);
     mocks.start.mockResolvedValue(SESSION);
     mocks.complete.mockResolvedValue({
       ...SESSION,
@@ -126,6 +153,7 @@ describe('FieldSessionPage', () => {
     });
     mocks.postpone.mockResolvedValue({ ...SESSION, status: 'POSTPONED' });
     mocks.abort.mockResolvedValue({ ...SESSION, status: 'ABORTED' });
+    mocks.telemetry.mockResolvedValue(null);
     mocks.flightReport.mockResolvedValue({
       inspectionId: 'inspection-1',
       fieldSessionId: 'session-1',
@@ -999,6 +1027,11 @@ describe('FieldSessionPage', () => {
     expect((screen.getByLabelText(/Abort reason/) as HTMLInputElement).value).toBe(
       'Weather / high wind',
     );
+    fireEvent.click(screen.getByRole('button', { name: 'Other' }));
+    expect((screen.getByLabelText(/Abort reason/) as HTMLInputElement).value).toBe('');
+    fireEvent.change(screen.getByLabelText(/Abort reason/), {
+      target: { value: 'Weather / high wind' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Abort session', hidden: false }));
 
     await waitFor(() =>
