@@ -21,11 +21,16 @@ import {
   Typography,
 } from '@mui/material';
 import AddRounded from '@mui/icons-material/AddRounded';
+import AirRounded from '@mui/icons-material/AirRounded';
 import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded';
+import BatteryAlertRounded from '@mui/icons-material/BatteryAlertRounded';
 import CheckCircleRounded from '@mui/icons-material/CheckCircleRounded';
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
+import GpsOffRounded from '@mui/icons-material/GpsOffRounded';
+import ReportProblemOutlined from '@mui/icons-material/ReportProblemOutlined';
 import UploadFileRounded from '@mui/icons-material/UploadFileRounded';
 import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
+import WarningAmberRounded from '@mui/icons-material/WarningAmberRounded';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
 import { LoadingButton } from '@/shared/ui/LoadingButton';
 import { MutationProblemAlert } from '@/shared/ui/MutationProblemAlert';
@@ -207,10 +212,10 @@ const POST_FLIGHT_CHECKLIST_ITEMS: readonly {
 ];
 
 const ABORT_REASON_PRESETS = [
-  'Sudden adverse weather / high wind',
-  'GPS signal loss / magnetic interference',
-  'UAV battery or hardware warning',
-  'Site safety hazard / airspace intrusion',
+  { label: 'Weather / high wind', icon: AirRounded },
+  { label: 'GPS / signal loss', icon: GpsOffRounded },
+  { label: 'UAV / battery issue', icon: BatteryAlertRounded },
+  { label: 'Site / airspace hazard', icon: WarningAmberRounded },
 ] as const;
 
 function parseChecklistNote(raw: string | null | undefined): {
@@ -3454,13 +3459,41 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
             );
           }}
         >
-          <DialogTitle sx={{ fontWeight: 700 }}>
-            {outcomeTarget?.kind === 'abort'
-              ? t('Abort the flight session')
-              : t('Complete the session')}
+          <DialogTitle sx={{ px: 3, pt: 2.5, pb: 1.75 }}>
+            {outcomeTarget?.kind === 'abort' ? (
+              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+                <Box
+                  aria-hidden="true"
+                  sx={{
+                    width: 38,
+                    height: 38,
+                    borderRadius: '10px',
+                    bgcolor: 'rgba(220, 38, 38, 0.1)',
+                    color: 'error.main',
+                    display: 'grid',
+                    placeItems: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  <ReportProblemOutlined fontSize="small" />
+                </Box>
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 700, lineHeight: 1.25 }}>
+                    {t('Abort flight session')}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+                    {t('Manager will be notified.')}
+                  </Typography>
+                </Box>
+              </Stack>
+            ) : (
+              <Typography component="span" variant="subtitle1" sx={{ fontWeight: 700 }}>
+                {t('Complete the session')}
+              </Typography>
+            )}
           </DialogTitle>
-          <DialogContent>
-            <Stack spacing={1.75} sx={{ mt: 0.5 }}>
+          <DialogContent dividers sx={{ px: 3, py: 2.5 }}>
+            <Stack spacing={2}>
               {outcomeTarget?.kind === 'complete' ? (
                 <Stack spacing={1.5}>
                   {assetInspectionItems.length > 0 && (
@@ -3582,62 +3615,116 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                   )}
                 </Stack>
               ) : (
-                <Stack spacing={1.5}>
+                <Stack spacing={2}>
                   {hasFlightRecord && (
-                    <Alert severity="warning" sx={{ borderRadius: '10px' }}>
-                      {t(
-                        'Flight data has already been recorded in this session. If usable inspection coverage was captured, continue to Post-flight to complete the session and note any skipped items instead of aborting.',
-                      )}
+                    <Alert
+                      severity="warning"
+                      variant="outlined"
+                      sx={{
+                        borderRadius: '10px',
+                        alignItems: 'center',
+                        py: 0.75,
+                        bgcolor: 'rgba(202, 138, 4, 0.06)',
+                      }}
+                      action={
+                        stage === 'flight' ? (
+                          <Button
+                            size="small"
+                            color="warning"
+                            variant="text"
+                            onClick={() => {
+                              setOutcomeTarget(null);
+                              navigate('../post-flight');
+                            }}
+                            sx={{ textTransform: 'none', fontWeight: 700, whiteSpace: 'nowrap' }}
+                          >
+                            {t('Post-flight')}
+                          </Button>
+                        ) : undefined
+                      }
+                    >
+                      <Typography variant="body2" sx={{ fontWeight: 500 }}>
+                        {t('Flight data recorded. Complete in Post-flight instead?')}
+                      </Typography>
                     </Alert>
                   )}
-                  <Box>
-                    <Typography
-                      variant="caption"
-                      color="text.secondary"
-                      sx={{ fontWeight: 600, display: 'block', mb: 0.75 }}
-                    >
-                      {t('Select abort category or describe below')}
-                    </Typography>
-                    <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', rowGap: 0.75 }}>
-                      {ABORT_REASON_PRESETS.map((preset) => {
-                        const label = t(preset);
-                        const active = abortCategory === preset || outcomeReason === label;
-                        return (
-                          <Chip
-                            key={preset}
-                            size="small"
-                            color={active ? 'error' : 'default'}
-                            variant={active ? 'filled' : 'outlined'}
-                            label={label}
-                            onClick={() => {
-                              setAbortCategory(preset);
+                  <Box
+                    sx={{
+                      display: 'grid',
+                      gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' },
+                      gap: 1.25,
+                    }}
+                  >
+                    {ABORT_REASON_PRESETS.map((preset) => {
+                      const label = t(preset.label);
+                      const Icon = preset.icon;
+                      const active = abortCategory === preset.label || outcomeReason === label;
+                      return (
+                        <ButtonBase
+                          key={preset.label}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => {
+                            if (active) {
+                              setAbortCategory(null);
+                              setOutcomeReason('');
+                            } else {
+                              setAbortCategory(preset.label);
                               setOutcomeReason(label);
-                            }}
+                            }
+                          }}
+                          sx={{
+                            minHeight: 46,
+                            px: 1.5,
+                            py: 1,
+                            borderRadius: '10px',
+                            border: '1px solid',
+                            borderColor: active ? 'error.main' : 'divider',
+                            bgcolor: active ? 'rgba(220, 38, 38, 0.06)' : 'background.paper',
+                            color: active ? 'error.main' : 'text.primary',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'flex-start',
+                            gap: 1.25,
+                            textAlign: 'left',
+                            transition: 'border-color 150ms ease, background-color 150ms ease',
+                            '&:hover': {
+                              borderColor: active ? 'error.main' : 'text.secondary',
+                              bgcolor: active ? 'rgba(220, 38, 38, 0.08)' : 'action.hover',
+                            },
+                            '&:focus-visible': {
+                              outline: '2px solid',
+                              outlineColor: 'primary.main',
+                              outlineOffset: 2,
+                            },
+                          }}
+                        >
+                          <Icon
+                            fontSize="small"
+                            sx={{ color: active ? 'error.main' : 'text.secondary', flexShrink: 0 }}
                           />
-                        );
-                      })}
-                      <Chip
-                        size="small"
-                        color={abortCategory === 'other' ? 'error' : 'default'}
-                        variant={abortCategory === 'other' ? 'filled' : 'outlined'}
-                        label={t('Other (specify below)')}
-                        onClick={() => {
-                          const presetLabels = ABORT_REASON_PRESETS.map((p) => t(p));
-                          setAbortCategory('other');
-                          if (presetLabels.includes(outcomeReason)) {
-                            setOutcomeReason('');
-                          }
-                          setTimeout(() => abortReasonInputRef.current?.focus(), 0);
-                        }}
-                      />
-                    </Stack>
+                          <Typography
+                            variant="body2"
+                            sx={{ fontWeight: active ? 600 : 500, lineHeight: 1.3 }}
+                          >
+                            {label}
+                          </Typography>
+                        </ButtonBase>
+                      );
+                    })}
                   </Box>
                 </Stack>
               )}
 
               <TextField
                 inputRef={abortReasonInputRef}
+                size="small"
                 label={outcomeTarget?.kind === 'complete' ? t('Session notes') : t('Abort reason')}
+                placeholder={
+                  outcomeTarget?.kind === 'complete'
+                    ? undefined
+                    : t('Add details or another reason…')
+                }
                 required={outcomeTarget?.kind === 'abort' || requiresCompletionExplanation}
                 multiline
                 minRows={2}
@@ -3646,8 +3733,8 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                   const val = event.target.value;
                   setOutcomeReason(val);
                   if (outcomeTarget?.kind === 'abort') {
-                    const matched = ABORT_REASON_PRESETS.find((p) => t(p) === val);
-                    setAbortCategory(matched ?? (val.trim() ? 'other' : abortCategory));
+                    const matched = ABORT_REASON_PRESETS.find((p) => t(p.label) === val);
+                    setAbortCategory(matched?.label ?? (val.trim() ? 'other' : null));
                   }
                 }}
                 helperText={
@@ -3655,7 +3742,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                     ? requiresCompletionExplanation
                       ? t('Required when any building item or required check is unchecked.')
                       : t('Optional summary or observations from the flight.')
-                    : t('Explain why this session was aborted (weather, technical defect, etc.). A notification will be sent to the manager.')
+                    : undefined
                 }
               />
               <MutationProblemAlert
@@ -3665,14 +3752,27 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
               />
             </Stack>
           </DialogContent>
-          <DialogActions sx={{ px: 3, pb: 2 }}>
-            <Button onClick={() => setOutcomeTarget(null)}>{t('Cancel')}</Button>
+          <DialogActions sx={{ px: 3, py: 2, gap: 1 }}>
+            <Button
+              color="inherit"
+              onClick={() => setOutcomeTarget(null)}
+              sx={{ textTransform: 'none', borderRadius: '8px', px: 2 }}
+            >
+              {t('Cancel')}
+            </Button>
             <LoadingButton
               type="submit"
               variant="contained"
               color={outcomeTarget?.kind === 'abort' ? 'error' : 'success'}
               loading={outcome.isPending}
               disabled={!canSubmitOutcome}
+              sx={{
+                textTransform: 'none',
+                fontWeight: 600,
+                borderRadius: '8px',
+                px: 2.25,
+                boxShadow: 'none',
+              }}
             >
               {outcomeTarget?.kind === 'abort'
                 ? t('Abort session')

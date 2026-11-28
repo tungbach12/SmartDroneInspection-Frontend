@@ -992,19 +992,20 @@ describe('FieldSessionPage', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Abort session' }));
     expect(
-      await screen.findByText(/Flight data has already been recorded in this session/i),
+      await screen.findByText(/Flight data recorded\. Complete in Post-flight instead\?/i),
     ).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText(/Abort reason/), {
-      target: { value: 'Sudden adverse weather / high wind' },
-    });
+    fireEvent.click(screen.getByRole('button', { name: 'Weather / high wind' }));
+    expect((screen.getByLabelText(/Abort reason/) as HTMLInputElement).value).toBe(
+      'Weather / high wind',
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Abort session', hidden: false }));
 
     await waitFor(() =>
       expect(mocks.abort).toHaveBeenCalledWith(
         'inspection-1',
         'session-1',
-        'Sudden adverse weather / high wind',
+        'Weather / high wind',
       ),
     );
     expect(await screen.findByText('Pre-flight step')).toBeTruthy();
