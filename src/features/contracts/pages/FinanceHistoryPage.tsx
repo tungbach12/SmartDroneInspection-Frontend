@@ -38,6 +38,7 @@ import { LoadingButton } from '@/shared/ui/LoadingButton';
 import { MetricCard } from '@/shared/ui/MetricCard';
 import { StatusChip } from '@/shared/ui/StatusChip';
 import { useToastStore } from '@/shared/ui/Toast';
+import { getErrorMessage } from '@/shared/api/errorMessage';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { InspectorPayoutBankCard } from '@/features/auth/components/profile/InspectorPayoutBankCard';
 import { useAuthStore } from '@/features/auth/store/authStore';
@@ -318,7 +319,9 @@ export default function FinanceHistoryPage({
   const pageSize = manager ? managerPageSize : 20;
   const error =
     requestError ??
-    (activeQuery.isError ? t('Unable to load payment history. Please try again.') : null);
+    (activeQuery.isError
+      ? getErrorMessage(activeQuery.error, t('Unable to load payment history. Please try again.'))
+      : null);
 
   const [detail, setDetail] = useState<OccurrenceFinanceHistoryDetail | null>(null);
   const [selectedManagerItem, setSelectedManagerItem] = useState<ManagerFinanceHistoryItem | null>(null);
@@ -346,8 +349,10 @@ export default function FinanceHistoryPage({
         next.set('occurrence', item.occurrenceId);
         return next;
       }, { replace: false });
-    } catch {
-      setRequestError(t('Unable to load payment details. Please try again.'));
+    } catch (err) {
+      setRequestError(
+        getErrorMessage(err, t('Unable to load payment details. Please try again.')),
+      );
     } finally {
       setDetailLoading(false);
     }

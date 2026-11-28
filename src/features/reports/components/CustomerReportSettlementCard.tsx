@@ -279,6 +279,12 @@ export function CustomerReportSettlementCard({
   const invoiceRef = paymentStatus?.orderCode
     ? `INV-${paymentStatus.orderCode}`
     : `INV-${inspectionId.slice(0, 8).toUpperCase()}`;
+  const isOverdue = Boolean(
+    !isPaid &&
+      isReportAccepted &&
+      paymentStatus?.paymentDueAt &&
+      new Date(paymentStatus.paymentDueAt).getTime() < Date.now(),
+  );
   const dueLabel = paymentStatus?.paymentDueAt
     ? t('Pay by {date}').replace(
         '{date}',
@@ -311,6 +317,13 @@ export function CustomerReportSettlementCard({
               status={isPaid ? 'paid' : 'confirming'}
               label={isPaid ? 'Paid & Fulfilled' : 'Confirming payment…'}
               tone={isPaid ? 'success' : 'info'}
+            />
+          )}
+          {isOverdue && (
+            <StatusChip
+              status="overdue"
+              label={t('Overdue')}
+              tone="error"
             />
           )}
           <Chip
@@ -616,6 +629,32 @@ export function CustomerReportSettlementCard({
                     {getErrorMessage(gatewayError, t('Payment checkout could not be started.'))}
                   </Alert>
                 )}
+
+                <Box sx={{ pt: 0.5 }}>
+                  <Button
+                    variant="outlined"
+                    color="inherit"
+                    size="small"
+                    disabled={documentBusy}
+                    startIcon={<DownloadRounded sx={{ fontSize: 16 }} />}
+                    onClick={() => void downloadPaymentReceipt()}
+                    sx={{
+                      fontWeight: 600,
+                      borderRadius: '8px',
+                      borderColor: 'divider',
+                      bgcolor: 'background.paper',
+                      color: 'text.primary',
+                      textTransform: 'none',
+                      whiteSpace: 'nowrap',
+                      '&:hover': {
+                        borderColor: 'text.secondary',
+                        bgcolor: 'action.hover',
+                      },
+                    }}
+                  >
+                    {documentBusy ? t('Generating PDF…') : t('Download payment notice (PDF)')}
+                  </Button>
+                </Box>
               </Stack>
             ) : (
               <CustomerReportAcceptanceBar

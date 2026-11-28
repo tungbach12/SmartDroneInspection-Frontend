@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Alert, Box, Stack, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, Stack, TextField, Typography } from '@mui/material';
 import { useIsDarkMode } from '@/app/layouts/ColorModeContext';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
+import { getErrorMessage } from '@/shared/api/errorMessage';
 import { LoadingButton } from '@/shared/ui/LoadingButton';
 import type { ServiceRequestOccurrence } from '../api/contractApi';
 import {
@@ -81,9 +82,25 @@ export function RefundControls({ requestId, occurrence, enabled, onChanged, onEr
       await action();
       onChanged();
     } catch (error) {
-      onError(error instanceof Error ? error.message : 'Refund action could not be recorded.');
+      onError(getErrorMessage(error, 'Refund action could not be recorded.'));
     }
   };
+  const committedRefundTotal = refunds
+    .filter((refund) => refund.status === 'INITIATED' || refund.status === 'COMPLETED')
+    .reduce((sum, refund) => sum + refund.amount, 0);
+  const remainingRefundable =
+    occurrence.totalPrice != null ? Math.max(0, occurrence.totalPrice - committedRefundTotal) : null;
+  const refundExceedsRemaining =
+    remainingRefundable != null &&
+    refundAmount !== '' &&
+    amount(refundAmount) > remainingRefundable;
+  const paidPayoutPlanInvalid =
+    occurrence.payout?.status === 'PAID' &&
+    (receivablePlan === '' ||
+      absorbedPlan === '' ||
+      amount(receivablePlan) < 0 ||
+      amount(absorbedPlan) < 0 ||
+      Math.abs(amount(receivablePlan) + amount(absorbedPlan) - amount(refundAmount)) > 0.01);
   const updateAllocation = (
     setter: typeof setCompletionAllocations,
     current: Record<string, Allocation>,
@@ -131,9 +148,37 @@ export function RefundControls({ requestId, occurrence, enabled, onChanged, onEr
 
       <Box sx={cardSx}>
         <Stack spacing={1.75}>
-          <Typography variant="body2" sx={{ fontWeight: 700, color: 'text.primary' }}>
-            {t('1. Initiate refund — creates the payout hold before transfer')}
-          </Typography>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+            <Typography variant="body2" sx={{ fontWeight: 700, color: 'text.primary' }}>
+              {t('1. Initiate refund — creates the payout hold before transfer')}
+            </Typography>
+            <Button
+              size="small"
+              variant="text"
+              onClick={() => {
+                const maxAmt = remainingRefundable ?? occurrence.totalPrice ?? 500000;
+                const sampleAmt = Math.max(
+                  1000,
+                  Math.min(maxAmt, Math.round((maxAmt * 0.1) / 1000) * 1000 || Math.round(maxAmt)),
+                );
+                const suffix = String(Date.now()).slice(-6);
+                setRefundAmount(String(sampleAmt));
+                setRequestReference(`REF-REQ-${suffix}`);
+                setReasonCode('SERVICE_NOT_CONFORMING');
+                setServiceStage('AFTER_CUSTOMER_ACCEPTANCE');
+                setContractClauseReference('Clause 7.2');
+                setEvidenceReference(`EV-REF-${suffix}`);
+                setReason('Partial service adjustment verified against inspection deliverable.');
+                if (occurrence.payout?.status === 'PAID') {
+                  setReceivablePlan('0');
+                  setAbsorbedPlan(String(sampleAmt));
+                }
+              }}
+              sx={{ textTransform: 'none', fontWeight: 600, fontSize: '0.75rem', minWidth: 0, px: 1 }}
+            >
+              {t('Quick fill')}
+            </Button>
+          </Stack>
           <Alert severity="info" sx={{ borderRadius: '8px' }}>
             The amount is entered from the signed service contract and supporting records. This
             screen does not calculate a statutory refund rate, tax adjustment, or legal entitlement.
@@ -146,6 +191,16 @@ export function RefundControls({ requestId, occurrence, enabled, onChanged, onEr
               type="number"
               label="Refund amount (per contract)"
               value={refundAmount}
+              error={refundExceedsRemaining || (refundAmount !== '' && amount(refundAmount) <= 0)}
+              helperText={
+                refundExceedsRemaining
+                  ? t(
+                      'The refund amount exceeds the captured payment or the remaining refundable amount.',
+                    )
+                  : remainingRefundable != null
+                    ? `${t('Remaining refundable')}: ${formatNumber(Math.round(remainingRefundable))} ₫`
+                    : undefined
+              }
               onChange={(e) => setRefundAmount(e.target.value)}
             />
             <TextField
@@ -224,6 +279,7 @@ export function RefundControls({ requestId, occurrence, enabled, onChanged, onEr
                   type="number"
                   label="Inspector receivable plan"
                   value={receivablePlan}
+                  error={receivablePlan !== '' && amount(receivablePlan) < 0}
                   onChange={(e) => setReceivablePlan(e.target.value)}
                 />
                 <TextField
@@ -232,6 +288,17 @@ export function RefundControls({ requestId, occurrence, enabled, onChanged, onEr
                   type="number"
                   label="Platform absorbed plan"
                   value={absorbedPlan}
+                  error={
+                    (absorbedPlan !== '' && amount(absorbedPlan) < 0) ||
+                    (receivablePlan !== '' && absorbedPlan !== '' && paidPayoutPlanInvalid)
+                  }
+                  helperText={
+                    receivablePlan !== '' && absorbedPlan !== '' && paidPayoutPlanInvalid
+                      ? t(
+                          'Receivable plan plus platform absorbed plan must be non-negative and equal the refund amount.',
+                        )
+                      : undefined
+                  }
                   onChange={(e) => setAbsorbedPlan(e.target.value)}
                 />
               </>
@@ -247,16 +314,14 @@ export function RefundControls({ requestId, occurrence, enabled, onChanged, onEr
                 !finance.data ||
                 !refundAmount ||
                 amount(refundAmount) <= 0 ||
+                refundExceedsRemaining ||
                 !requestReference.trim() ||
                 !reasonCode ||
                 !serviceStage ||
                 !contractClauseReference.trim() ||
                 !evidenceReference.trim() ||
                 !reason.trim() ||
-                (occurrence.payout?.status === 'PAID' &&
-                  (!receivablePlan ||
-                    !absorbedPlan ||
-                    amount(receivablePlan) + amount(absorbedPlan) !== amount(refundAmount)))
+                paidPayoutPlanInvalid
               }
               onClick={() =>
                 mutate(() =>
@@ -297,10 +362,36 @@ export function RefundControls({ requestId, occurrence, enabled, onChanged, onEr
               </Typography>
               {refund.status === 'INITIATED' && (
                 <>
-                  <Typography variant="caption" color="text.secondary">
-                    2. Transfer externally, then record the transfer evidence and accounting
-                    allocation.
-                  </Typography>
+                  <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Typography variant="caption" color="text.secondary">
+                      2. Transfer externally, then record the transfer evidence and accounting
+                      allocation.
+                    </Typography>
+                    <Button
+                      size="small"
+                      variant="text"
+                      onClick={() => {
+                        const suffix = String(Date.now()).slice(-6);
+                        setCompletionAllocations({
+                          ...completionAllocations,
+                          [refund.id]: {
+                            inspectorPayoutReduction: '0',
+                            platformCommissionAdjustment: '0',
+                            vatAdjustment: '0',
+                            tncnAdjustment: '0',
+                            platformAbsorbedAmount: String(refund.amount),
+                          },
+                        });
+                        setExternalReferences({
+                          ...externalReferences,
+                          [refund.id]: `FT-REF-${suffix}`,
+                        });
+                      }}
+                      sx={{ textTransform: 'none', fontWeight: 600, fontSize: '0.75rem', minWidth: 0, px: 1 }}
+                    >
+                      {t('Quick fill')}
+                    </Button>
+                  </Stack>
                   <Box sx={twoColGridSx}>
                     {fields.map(([key, label]) => (
                       <TextField
@@ -339,6 +430,7 @@ export function RefundControls({ requestId, occurrence, enabled, onChanged, onEr
                       requestId={requestId}
                       occurrenceId={occurrenceId}
                       refundId={refund.id}
+                      expectedAmount={refund.amount}
                       allocation={completionAllocations[refund.id] ?? emptyAllocation()}
                       reference={externalReferences[refund.id] ?? ''}
                       run={mutate}
@@ -457,6 +549,7 @@ export function RefundControls({ requestId, occurrence, enabled, onChanged, onEr
                       requestId={requestId}
                       occurrenceId={occurrenceId}
                       refundId={refund.id}
+                      expectedAmount={refund.amount}
                       allocation={legacyAllocations[refund.id] ?? emptyAllocation()}
                       plan={legacyPlans[refund.id] ?? { receivable: '', absorbed: '' }}
                       evidence={legacyEvidence[refund.id] ?? { reference: '', note: '' }}
@@ -479,13 +572,33 @@ export function RefundControls({ requestId, occurrence, enabled, onChanged, onEr
           return (
             <Box key={receivable.id} sx={cardSx}>
               <Stack spacing={1.25}>
-                <Typography
-                  variant="body2"
-                  sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}
-                >
-                  Inspector receivable · outstanding{' '}
-                  {formatNumber(Math.round(receivable.outstandingAmount))} ₫
-                </Typography>
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+                  <Typography
+                    variant="body2"
+                    sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}
+                  >
+                    Inspector receivable · outstanding{' '}
+                    {formatNumber(Math.round(receivable.outstandingAmount))} ₫
+                  </Typography>
+                  <Button
+                    size="small"
+                    variant="text"
+                    onClick={() => {
+                      const suffix = String(Date.now()).slice(-6);
+                      setRecoveryDrafts({
+                        ...recoveryDrafts,
+                        [receivable.id]: {
+                          amount: String(receivable.outstandingAmount),
+                          reference: `REC-${suffix}`,
+                          note: 'Inspector transferred recovery balance via bank wire.',
+                        },
+                      });
+                    }}
+                    sx={{ textTransform: 'none', fontWeight: 600, fontSize: '0.75rem', minWidth: 0, px: 1 }}
+                  >
+                    {t('Quick fill')}
+                  </Button>
+                </Stack>
                 <Box sx={twoColGridSx}>
                   <TextField
                     size="small"
@@ -493,6 +606,16 @@ export function RefundControls({ requestId, occurrence, enabled, onChanged, onEr
                     type="number"
                     label="Recovery amount"
                     value={draft.amount}
+                    error={
+                      draft.amount !== '' &&
+                      (amount(draft.amount) <= 0 ||
+                        amount(draft.amount) > receivable.outstandingAmount)
+                    }
+                    helperText={
+                      draft.amount !== '' && amount(draft.amount) > receivable.outstandingAmount
+                        ? t('Recovery amount cannot exceed the outstanding receivable balance.')
+                        : undefined
+                    }
                     onChange={(e) =>
                       setRecoveryDrafts({
                         ...recoveryDrafts,
@@ -532,6 +655,7 @@ export function RefundControls({ requestId, occurrence, enabled, onChanged, onEr
                     requestId={requestId}
                     occurrenceId={occurrenceId}
                     receivableId={receivable.id}
+                    outstandingAmount={receivable.outstandingAmount}
                     draft={draft}
                     run={mutate}
                   />
@@ -554,6 +678,7 @@ function CompleteButton({
   requestId,
   occurrenceId,
   refundId,
+  expectedAmount,
   allocation,
   reference,
   run,
@@ -561,30 +686,44 @@ function CompleteButton({
   requestId: string;
   occurrenceId: string;
   refundId: string;
+  expectedAmount: number;
   allocation: Allocation;
   reference: string;
   run: (action: () => Promise<unknown>) => Promise<void>;
 }) {
   const complete = useCompleteOccurrenceRefund(requestId, occurrenceId, refundId);
-  const disabled = fields.some(([key]) => allocation[key] === '') || !reference.trim();
+  const hasBlank = fields.some(([key]) => allocation[key] === '');
+  const hasNegative = fields.some(([key]) => allocation[key] !== '' && amount(allocation[key]) < 0);
+  const totalAllocated = fields.reduce((sum, [key]) => sum + amount(allocation[key]), 0);
+  const sumMismatch = !hasBlank && Math.abs(totalAllocated - expectedAmount) > 0.01;
+  const disabled = hasBlank || hasNegative || sumMismatch || !reference.trim();
   return (
-    <LoadingButton
-      size="small"
-      variant="outlined"
-      loading={complete.isPending}
-      disabled={disabled}
-      onClick={() =>
-        run(() =>
-          complete.mutateAsync({
-            ...allocationPayload(allocation),
-            externalReference: reference.trim(),
-          }),
-        )
-      }
-      sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '8px', whiteSpace: 'nowrap' }}
-    >
-      Record completed transfer
-    </LoadingButton>
+    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.25} sx={{ alignItems: { sm: 'center' }, justifyContent: 'flex-end', width: '100%' }}>
+      {(hasNegative || sumMismatch) && (
+        <Typography variant="caption" color="error.main" sx={{ fontWeight: 600 }}>
+          {hasNegative
+            ? 'Allocation amounts cannot be negative.'
+            : `5-way allocation sum (${Math.round(totalAllocated).toLocaleString()} ₫) must equal refund amount (${Math.round(expectedAmount).toLocaleString()} ₫).`}
+        </Typography>
+      )}
+      <LoadingButton
+        size="small"
+        variant="outlined"
+        loading={complete.isPending}
+        disabled={disabled}
+        onClick={() =>
+          run(() =>
+            complete.mutateAsync({
+              ...allocationPayload(allocation),
+              externalReference: reference.trim(),
+            }),
+          )
+        }
+        sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '8px', whiteSpace: 'nowrap' }}
+      >
+        Record completed transfer
+      </LoadingButton>
+    </Stack>
   );
 }
 
@@ -627,6 +766,7 @@ function LegacyButton({
   requestId,
   occurrenceId,
   refundId,
+  expectedAmount,
   allocation,
   plan,
   evidence,
@@ -635,39 +775,58 @@ function LegacyButton({
   requestId: string;
   occurrenceId: string;
   refundId: string;
+  expectedAmount: number;
   allocation: Allocation;
   plan: { receivable: string; absorbed: string };
   evidence: { reference: string; note: string };
   run: (action: () => Promise<unknown>) => Promise<void>;
 }) {
   const reconcile = useReconcileRefundAllocation(requestId, occurrenceId, refundId);
+  const hasBlank = fields.some(([key]) => allocation[key] === '');
+  const hasNegative =
+    fields.some(([key]) => allocation[key] !== '' && amount(allocation[key]) < 0) ||
+    (plan.receivable !== '' && amount(plan.receivable) < 0) ||
+    (plan.absorbed !== '' && amount(plan.absorbed) < 0);
+  const totalAllocated = fields.reduce((sum, [key]) => sum + amount(allocation[key]), 0);
+  const sumMismatch = !hasBlank && Math.abs(totalAllocated - expectedAmount) > 0.01;
   return (
-    <LoadingButton
-      size="small"
-      variant="outlined"
-      loading={reconcile.isPending}
-      disabled={
-        fields.some(([key]) => allocation[key] === '') ||
-        !plan.receivable ||
-        !plan.absorbed ||
-        !evidence.reference.trim() ||
-        !evidence.note.trim()
-      }
-      onClick={() =>
-        run(() =>
-          reconcile.mutateAsync({
-            ...allocationPayload(allocation),
-            inspectorReceivableAmount: amount(plan.receivable),
-            platformAbsorbedPlanAmount: amount(plan.absorbed),
-            reconciliationReference: evidence.reference.trim(),
-            note: evidence.note.trim(),
-          }),
-        )
-      }
-      sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '8px', whiteSpace: 'nowrap' }}
-    >
-      Reconcile legacy allocation
-    </LoadingButton>
+    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.25} sx={{ alignItems: { sm: 'center' }, justifyContent: 'flex-end', width: '100%' }}>
+      {(hasNegative || sumMismatch) && (
+        <Typography variant="caption" color="error.main" sx={{ fontWeight: 600 }}>
+          {hasNegative
+            ? 'Allocation and plan amounts cannot be negative.'
+            : `5-way allocation sum (${Math.round(totalAllocated).toLocaleString()} ₫) must equal refund amount (${Math.round(expectedAmount).toLocaleString()} ₫).`}
+        </Typography>
+      )}
+      <LoadingButton
+        size="small"
+        variant="outlined"
+        loading={reconcile.isPending}
+        disabled={
+          hasBlank ||
+          hasNegative ||
+          sumMismatch ||
+          !plan.receivable ||
+          !plan.absorbed ||
+          !evidence.reference.trim() ||
+          !evidence.note.trim()
+        }
+        onClick={() =>
+          run(() =>
+            reconcile.mutateAsync({
+              ...allocationPayload(allocation),
+              inspectorReceivableAmount: amount(plan.receivable),
+              platformAbsorbedPlanAmount: amount(plan.absorbed),
+              reconciliationReference: evidence.reference.trim(),
+              note: evidence.note.trim(),
+            }),
+          )
+        }
+        sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '8px', whiteSpace: 'nowrap' }}
+      >
+        Reconcile legacy allocation
+      </LoadingButton>
+    </Stack>
   );
 }
 
@@ -675,12 +834,14 @@ function RecoveryButton({
   requestId,
   occurrenceId,
   receivableId,
+  outstandingAmount,
   draft,
   run,
 }: {
   requestId: string;
   occurrenceId: string;
   receivableId: string;
+  outstandingAmount: number;
   draft: { amount: string; reference: string; note: string };
   run: (action: () => Promise<unknown>) => Promise<void>;
 }) {
@@ -693,6 +854,7 @@ function RecoveryButton({
       disabled={
         !draft.amount ||
         amount(draft.amount) <= 0 ||
+        amount(draft.amount) > outstandingAmount ||
         !draft.reference.trim() ||
         !draft.note.trim()
       }

@@ -101,8 +101,10 @@ export default function ReportDetailPage() {
   const mockConfirmSepay = useMockConfirmInspectionSepayPayment(inspectionId);
   const vnpayLink = useCreateInspectionVnPayUrl(inspectionId);
   const searchParams = new URLSearchParams(location.search);
-  const isPaymentCancelled = searchParams.get('payment') === 'cancelled';
-  const returnedPaymentSuccess = searchParams.get('payment') === 'success';
+  const paymentParam = searchParams.get('payment');
+  const isPaymentCancelled =
+    paymentParam === 'cancelled' || paymentParam === 'failed' || paymentParam === 'error';
+  const returnedPaymentSuccess = paymentParam === 'success';
   const paymentStatusQuery = useReportPaymentStatus(inspectionId, {
     pollWhenUnpaid: sepayQrOpen || returnedPaymentSuccess,
   });
@@ -522,12 +524,30 @@ export default function ReportDetailPage() {
             />
             {requestClarification.isError && (
               <Alert severity="error" sx={{ borderRadius: '8px' }}>
-                {t('Request not sent. Try again.')}
+                {getErrorMessage(
+                  requestClarification.error,
+                  t('Request not sent. Try again.'),
+                )}
               </Alert>
             )}
           </Stack>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
+          {priorClarificationCount < 2 && (
+            <Button
+              size="small"
+              onClick={() =>
+                setDisputeReason(
+                  t(
+                    'Please clarify the severity rating and exact facade location of the confirmed crack defect.',
+                  ),
+                )
+              }
+              sx={{ textTransform: 'none', fontWeight: 600, mr: 'auto' }}
+            >
+              {t('Quick fill')}
+            </Button>
+          )}
           <Button onClick={() => setDisputeOpen(false)} color="inherit" sx={{ textTransform: 'none' }}>
             {t('Cancel')}
           </Button>

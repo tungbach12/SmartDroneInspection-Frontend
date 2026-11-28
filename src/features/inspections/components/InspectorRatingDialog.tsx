@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  Alert,
   Avatar,
   Box,
   Button,
@@ -22,6 +23,7 @@ import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
 import StarRoundedIcon from '@mui/icons-material/StarRounded';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import { AuthenticatedImage } from '@/shared/ui/AuthenticatedImage';
+import { getErrorMessage } from '@/shared/api/errorMessage';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import {
   useInspectionRating,
@@ -157,6 +159,11 @@ export function InspectorRatingDialog({
 
         <DialogContent dividers sx={{ px: 3, py: 2.5 }}>
           <Stack spacing={2}>
+            {upsert.isError && (
+              <Alert severity="error" sx={{ borderRadius: '10px' }}>
+                {getErrorMessage(upsert.error, t('Could not save inspector rating.'))}
+              </Alert>
+            )}
             <Box
               sx={{
                 display: 'flex',

@@ -333,6 +333,7 @@ export interface ReportPaymentStatusDetails {
   inspectorBankAccountNumber?: string | null;
   inspectorBankAccountHolder?: string | null;
   inspectorBankBranch?: string | null;
+  payoutHeldForRefund?: boolean;
 }
 
 export interface ManualDraftInput {}

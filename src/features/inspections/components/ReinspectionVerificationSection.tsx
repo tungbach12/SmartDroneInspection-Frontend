@@ -24,6 +24,7 @@ import FmdGoodOutlined from '@mui/icons-material/FmdGoodOutlined';
 import FlightTakeoffRounded from '@mui/icons-material/FlightTakeoffRounded';
 import CompareArrowsRounded from '@mui/icons-material/CompareArrowsRounded';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
+import { getErrorMessage } from '@/shared/api/errorMessage';
 import { AuthenticatedImage } from '@/shared/ui/AuthenticatedImage';
 import { inspectionApi } from '../api/inspectionApi';
 import type {
@@ -302,8 +303,8 @@ function DefectVerificationCard({
       });
       setSavedSuccess(true);
       setTimeout(() => setSavedSuccess(false), 3000);
-    } catch {
-      setSaveError(t('Could not save verification assessment.'));
+    } catch (err) {
+      setSaveError(getErrorMessage(err, t('Could not save verification assessment.')));
     } finally {
       setSaving(false);
     }
@@ -324,8 +325,8 @@ function DefectVerificationCard({
       });
       setSavedSuccess(true);
       setTimeout(() => setSavedSuccess(false), 3000);
-    } catch {
-      setUploadError(t('Could not upload evidence photo.'));
+    } catch (err) {
+      setUploadError(getErrorMessage(err, t('Could not upload evidence photo.')));
     } finally {
       setUploading(false);
       e.target.value = '';

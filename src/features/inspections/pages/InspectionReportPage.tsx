@@ -209,11 +209,26 @@ export default function InspectionReportPage() {
 
   return (
     <Stack className="trace-ledger-workspace" spacing={2}>
-      {openVersion && <VerdictExpiryBanner verifications={reinspectionVerifications?.data} />}
+      <VerdictExpiryBanner verifications={reinspectionVerifications?.data} />
       {!isInspector && (
         <Alert severity="info" sx={{ borderRadius: '12px' }}>
           {t('Manager review actions are available on the Review report tab. This stage is retained for read-only status and version history.')}
         </Alert>
+      )}
+      {!openVersion && createDraft.isPending && <DraftProgressTracker />}
+      {!openVersion && createDraft.isError && (
+        <MutationProblemAlert
+          error={createDraft.error}
+          isError
+          fallbackMessage={t('The report was not generated.')}
+        />
+      )}
+      {!openVersion && submit.isError && (
+        <MutationProblemAlert
+          error={submit.error}
+          isError
+          fallbackMessage={t('Could not submit this report.')}
+        />
       )}
 
       {openVersion && (
@@ -652,6 +667,24 @@ export default function InspectionReportPage() {
             )}
           </Typography>
         </Alert>
+        {createDraft.isError && (
+          <Box sx={{ mt: 1.5 }}>
+            <MutationProblemAlert
+              error={createDraft.error}
+              isError
+              fallbackMessage={t('The report was not generated.')}
+            />
+          </Box>
+        )}
+        {submit.isError && (
+          <Box sx={{ mt: 1.5 }}>
+            <MutationProblemAlert
+              error={submit.error}
+              isError
+              fallbackMessage={t('Could not submit this report.')}
+            />
+          </Box>
+        )}
       </ConfirmDialog>
     </Stack>
   );

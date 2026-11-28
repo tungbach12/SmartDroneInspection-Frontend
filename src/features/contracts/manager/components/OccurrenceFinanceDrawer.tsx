@@ -353,6 +353,14 @@ export function OccurrenceFinanceDrawer({
                 </Box>
               )}
 
+              {canConfirmManualPayment && hasUnpaidGatewayOrder && (
+                <Alert severity="warning" sx={{ borderRadius: '8px' }}>
+                  {t(
+                    'An earlier payment attempt is unresolved. Reset the active payment order above before recording a manual wire confirmation.',
+                  )}
+                </Alert>
+              )}
+
               {canConfirmManualPayment && (
                 <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.25}>
                   <TextField
