@@ -653,8 +653,11 @@ export default function InspectionDetailPage() {
       typeof sessionStorage !== 'undefined' &&
       sessionStorage.getItem(`sdi_has_flown_${openSession.id}`) === 'true',
   );
+  const activeSessionFlights = openSession?.flights ?? [];
   const hasFlightRecordInActiveSession = Boolean(
-    openSession?.hasFlightReport || openSession?.telemetrySource,
+    activeSessionFlights.length > 0
+      ? activeSessionFlights.some((flight) => flight.hasFlightReport)
+      : openSession?.hasFlightReport || openSession?.telemetrySource,
   );
 
   const visibleSteps = isCustomer

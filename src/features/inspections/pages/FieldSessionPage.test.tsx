@@ -324,6 +324,57 @@ describe('FieldSessionPage', () => {
     expect(screen.getByRole('button', { name: /^Flight 1/, pressed: true })).toBeTruthy();
   });
 
+  it('locks Step 4 and clears abort flight-data warning when the only reported flight is deleted', async () => {
+    useAuthStore.setState({ roles: ['INSPECTOR'] });
+    sessionStorage.setItem(`sdi_has_flown_${SESSION.id}`, 'true');
+    const reportedFlight1 = {
+      id: 'flight-1',
+      fieldSessionId: SESSION.id,
+      flightNumber: 1,
+      flightDate: '2026-10-20',
+      flightLabel: 'Flight #1',
+      startedAt: '2026-10-20T02:05:00Z',
+      hasFlightReport: true,
+    };
+    const emptyFlight2 = {
+      id: 'flight-2',
+      fieldSessionId: SESSION.id,
+      flightNumber: 2,
+      flightDate: '2026-10-20',
+      flightLabel: 'Flight #2',
+      startedAt: null,
+      hasFlightReport: false,
+    };
+    mocks.list.mockResolvedValue([
+      { ...SESSION, hasFlightReport: true, telemetrySource: 'SIMULATION', flights: [reportedFlight1, emptyFlight2] },
+    ]);
+    mocks.deleteFlight.mockImplementationOnce(async () => {
+      mocks.list.mockResolvedValue([
+        { ...SESSION, hasFlightReport: false, telemetrySource: null, flights: [emptyFlight2] },
+      ]);
+    });
+
+    renderWithClient('flight');
+
+    const continueBtn = await screen.findByRole('button', { name: /Continue to Post-flight/ });
+    expect((continueBtn as HTMLButtonElement).disabled).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Flight 1' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete flight' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() =>
+      expect(
+        (screen.getByRole('button', { name: /Continue to Post-flight/ }) as HTMLButtonElement).disabled,
+      ).toBe(true),
+    );
+    expect(sessionStorage.getItem(`sdi_has_flown_${SESSION.id}`)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Abort session' }));
+    const abortDialog = await screen.findByRole('dialog');
+    expect(within(abortDialog).queryByText(/Flight data recorded/i)).toBeNull();
+  });
+
   it('shows the permit upload action when inspection status is SCHEDULED', async () => {
     mocks.getById.mockResolvedValue({
       ...INSPECTION,

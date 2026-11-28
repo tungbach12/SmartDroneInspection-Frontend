@@ -743,7 +743,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
 
   const items = sessions.data ?? [];
   const allInspectionFlights =
-    flightsQuery.data && flightsQuery.data.length > 0
+    flightsQuery.data !== undefined
       ? flightsQuery.data
       : items.flatMap((s) => s.flights ?? []);
   const openSession = items.find(
@@ -778,16 +778,39 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
     mutationFn: (flight: FieldSessionFlight) =>
       fieldSessionApi.deleteFlight(inspectionId, flight.fieldSessionId, flight.id),
     onSuccess: async (_, flight) => {
+      const remainingHasReport = openSessionFlights
+        .filter((item) => item.fieldSessionId === flight.fieldSessionId && item.id !== flight.id)
+        .some((item) => item.hasFlightReport);
       queryClient.setQueryData<FieldSession[]>(fieldSessionKeys.forInspection(inspectionId), (sessions) =>
-        sessions?.map((session) => session.id === flight.fieldSessionId && session.flights
-          ? { ...session, flights: session.flights.filter((item) => item.id !== flight.id) }
-          : session),
+        sessions?.map((session) =>
+          session.id === flight.fieldSessionId
+            ? {
+                ...session,
+                ...(session.flights
+                  ? { flights: session.flights.filter((item) => item.id !== flight.id) }
+                  : {}),
+                ...(!remainingHasReport
+                  ? { hasFlightReport: false, telemetrySource: null, flightVideoEvidenceId: null }
+                  : {}),
+              }
+            : session),
       );
       queryClient.setQueryData<FieldSessionFlight[]>(fieldSessionKeys.flightsForInspection(inspectionId), (flights) =>
         flights?.filter((item) => item.id !== flight.id),
       );
       setSelectedFlightId((id) => id === flight.id ? null : id);
       setCompletedFlight((completed) => completed?.flightId === flight.id ? null : completed);
+      if (!remainingHasReport) {
+        setLiveTelemetry(null);
+        try {
+          if (typeof sessionStorage !== 'undefined') {
+            sessionStorage.removeItem(`sdi_has_flown_${flight.fieldSessionId}`);
+          }
+        } catch {
+          // ignore
+        }
+        window.dispatchEvent(new Event('sdi-flight-session-updated'));
+      }
       await refreshFlights();
       setFlightToDelete(null);
     },
@@ -938,7 +961,9 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
     }
   }, [liveHasFlown, openSession?.id]);
   const sessionHasFlightReport = Boolean(
-    openSession?.hasFlightReport || openSessionFlights.some((f) => f.hasFlightReport),
+    openSessionFlights.length > 0
+      ? openSessionFlights.some((f) => f.hasFlightReport)
+      : openSession?.hasFlightReport,
   );
   const completedInSession = completedFlight !== null && completedFlight.sessionId === openSession?.id;
   const activeFlightId = activeSessionFlight?.id ?? null;
