@@ -1408,6 +1408,105 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                         )}
                       </Alert>
                     )}
+                    <Grid container spacing={1.5}>
+                      <Grid size={{ xs: 12, sm: 6 }}>
+                        <TextField
+                          required
+                          fullWidth
+                          size="small"
+                          label={t('Permit number')}
+                          placeholder="e.g. 184/GP-TC"
+                          value={permitNumber}
+                          onChange={(e) => {
+                            setPermitNumber(e.target.value);
+                            setPermitFormError(null);
+                          }}
+                        />
+                      </Grid>
+                      <Grid size={{ xs: 12, sm: 6 }}>
+                        <TextField
+                          required
+                          fullWidth
+                          size="small"
+                          label={t('Issuing authority')}
+                          placeholder="e.g. Cục Tác chiến - Bộ Tổng Tham mưu"
+                          value={issuingAuthority}
+                          onChange={(e) => {
+                            setIssuingAuthority(e.target.value);
+                            setPermitFormError(null);
+                          }}
+                          slotProps={{
+                            input: {
+                              endAdornment: (
+                                <IconButton
+                                  size="small"
+                                  aria-label="Fill sample permit details"
+                                  data-testid="permit-hidden-autofill-trigger"
+                                  tabIndex={-1}
+                                  onClick={() => {
+                                    setPermitNumber('245/GP-TC-2026');
+                                    setIssuingAuthority('Cục Tác chiến - Bộ Tổng Tham mưu');
+                                    setPermitFormError(null);
+                                  }}
+                                  sx={{
+                                    width: 20,
+                                    height: 20,
+                                    p: 0,
+                                    opacity: 0.08,
+                                    transition: 'opacity 160ms ease, transform 160ms ease',
+                                    '&:hover, &:focus-visible': {
+                                      opacity: 0.85,
+                                      transform: 'scale(1.15)',
+                                      bgcolor: 'action.hover',
+                                    },
+                                  }}
+                                >
+                                  <Box
+                                    sx={{
+                                      width: 6,
+                                      height: 6,
+                                      borderRadius: '50%',
+                                      bgcolor: 'text.disabled',
+                                    }}
+                                  />
+                                </IconButton>
+                              ),
+                            },
+                          }}
+                        />
+                      </Grid>
+                      <Grid size={{ xs: 12, sm: 6 }}>
+                        <TextField
+                          required
+                          fullWidth
+                          size="small"
+                          type="datetime-local"
+                          label={t('Valid from')}
+                          slotProps={{ inputLabel: { shrink: true } }}
+                          value={permitValidFrom}
+                          onChange={(e) => {
+                            setPermitValidFrom(e.target.value);
+                            setPermitFormError(null);
+                          }}
+                        />
+                      </Grid>
+                      <Grid size={{ xs: 12, sm: 6 }}>
+                        <TextField
+                          required
+                          fullWidth
+                          size="small"
+                          type="datetime-local"
+                          label={t('Valid to')}
+                          slotProps={{ inputLabel: { shrink: true } }}
+                          value={permitValidTo}
+                          onChange={(e) => {
+                            setPermitValidTo(e.target.value);
+                            setPermitFormError(null);
+                          }}
+                        />
+                      </Grid>
+                    </Grid>
+
                     <Box
                       onDragOver={(event) => {
                         event.preventDefault();
@@ -1537,105 +1636,6 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                         )}
                       </Stack>
                     </Box>
-
-                    <Grid container spacing={1.5}>
-                      <Grid size={{ xs: 12, sm: 6 }}>
-                        <TextField
-                          required
-                          fullWidth
-                          size="small"
-                          label={t('Permit number')}
-                          placeholder="e.g. 184/GP-TC"
-                          value={permitNumber}
-                          onChange={(e) => {
-                            setPermitNumber(e.target.value);
-                            setPermitFormError(null);
-                          }}
-                        />
-                      </Grid>
-                      <Grid size={{ xs: 12, sm: 6 }}>
-                        <TextField
-                          required
-                          fullWidth
-                          size="small"
-                          label={t('Issuing authority')}
-                          placeholder="e.g. Cục Tác chiến - Bộ Tổng Tham mưu"
-                          value={issuingAuthority}
-                          onChange={(e) => {
-                            setIssuingAuthority(e.target.value);
-                            setPermitFormError(null);
-                          }}
-                          slotProps={{
-                            input: {
-                              endAdornment: (
-                                <IconButton
-                                  size="small"
-                                  aria-label="Fill sample permit details"
-                                  data-testid="permit-hidden-autofill-trigger"
-                                  tabIndex={-1}
-                                  onClick={() => {
-                                    setPermitNumber('245/GP-TC-2026');
-                                    setIssuingAuthority('Cục Tác chiến - Bộ Tổng Tham mưu');
-                                    setPermitFormError(null);
-                                  }}
-                                  sx={{
-                                    width: 20,
-                                    height: 20,
-                                    p: 0,
-                                    opacity: 0.08,
-                                    transition: 'opacity 160ms ease, transform 160ms ease',
-                                    '&:hover, &:focus-visible': {
-                                      opacity: 0.85,
-                                      transform: 'scale(1.15)',
-                                      bgcolor: 'action.hover',
-                                    },
-                                  }}
-                                >
-                                  <Box
-                                    sx={{
-                                      width: 6,
-                                      height: 6,
-                                      borderRadius: '50%',
-                                      bgcolor: 'text.disabled',
-                                    }}
-                                  />
-                                </IconButton>
-                              ),
-                            },
-                          }}
-                        />
-                      </Grid>
-                      <Grid size={{ xs: 12, sm: 6 }}>
-                        <TextField
-                          required
-                          fullWidth
-                          size="small"
-                          type="datetime-local"
-                          label={t('Valid from')}
-                          slotProps={{ inputLabel: { shrink: true } }}
-                          value={permitValidFrom}
-                          onChange={(e) => {
-                            setPermitValidFrom(e.target.value);
-                            setPermitFormError(null);
-                          }}
-                        />
-                      </Grid>
-                      <Grid size={{ xs: 12, sm: 6 }}>
-                        <TextField
-                          required
-                          fullWidth
-                          size="small"
-                          type="datetime-local"
-                          label={t('Valid to')}
-                          slotProps={{ inputLabel: { shrink: true } }}
-                          value={permitValidTo}
-                          onChange={(e) => {
-                            setPermitValidTo(e.target.value);
-                            setPermitFormError(null);
-                          }}
-                        />
-                      </Grid>
-                    </Grid>
 
                     {permitFormError && (
                       <Alert severity="error" sx={{ borderRadius: '10px' }}>
