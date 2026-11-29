@@ -5,6 +5,7 @@ export interface InspectionFinanceSettings {
   vatRate: number | null;
   tncnRate: number | null;
   tncnThresholdAmount: number | null;
+  depositRate?: number | null;
   configured: boolean;
   updatedByUserId: string | null;
   updatedAt: string | null;
@@ -16,6 +17,7 @@ export interface UpdateInspectionFinanceSettingsPayload {
   vatRate: number;
   tncnRate: number;
   tncnThresholdAmount: number;
+  depositRate?: number;
 }
 
 export interface ServiceInvoiceSummary {
