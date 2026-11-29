@@ -3429,4 +3429,8 @@
   "Message sent to the Manager.": "Đã gửi tin nhắn tới Manager.",
   "Open Manager chat": "Mở hộp thoại với Manager",
   "Send to Manager": "Gửi tới Manager",
+  "Urgency level": "Mức độ cần hỗ trợ",
+  "Normal": "Bình thường",
+  "High priority": "Ưu tiên cao",
+  "Urgent": "Khẩn cấp",
 };

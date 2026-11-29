@@ -31,6 +31,7 @@ import {
   PartnerChatPanel,
   RequestChatPanel,
 } from '../components/RequestChatPanel';
+import { parseNeedHelpMessage } from '../shared/needHelpMessage';
 import {
   getEffectiveRequestStatus,
   getInspectionStatusLabel,
@@ -829,6 +830,10 @@ export default function ContractInboxPage() {
                     !isMulti &&
                     Boolean(group.singleItemTitle) &&
                     group.singleItemTitle !== group.personName;
+                  const parsedLatestHelp = parseNeedHelpMessage(group.latestMessage?.body);
+                  const latestPreviewText = parsedLatestHelp
+                    ? parsedLatestHelp.message
+                    : group.latestMessage?.body;
 
                   return (
                     <ListItemButton
@@ -910,21 +915,59 @@ export default function ContractInboxPage() {
                             noWrap
                           >
                             {isMulti ? (
-                              group.latestMessage ? group.latestMessage.body : group.multiItemMeta
+                              latestPreviewText ?? group.multiItemMeta
                             ) : showTitleSpan ? (
                               <>
                                 <Box component="span">{group.singleItemTitle}</Box>
-                                {group.latestMessage
-                                  ? ` · ${group.latestMessage.body}`
+                                {latestPreviewText
+                                  ? ` · ${latestPreviewText}`
                                   : group.singleItemMeta
                                     ? ` · ${group.singleItemMeta}`
                                     : ''}
                               </>
                             ) : (
-                              group.latestMessage ? group.latestMessage.body : group.singleItemMeta
+                              latestPreviewText ?? group.singleItemMeta
                             )}
                           </Typography>
-                          {isMulti && (
+                          {parsedLatestHelp && (
+                            <Typography
+                              component="span"
+                              variant="caption"
+                              sx={{
+                                px: 0.75,
+                                py: 0.1,
+                                borderRadius: '999px',
+                                bgcolor:
+                                  parsedLatestHelp.urgency === 'URGENT'
+                                    ? 'rgba(220, 38, 38, 0.14)'
+                                    : parsedLatestHelp.urgency === 'HIGH'
+                                      ? 'rgba(217, 119, 6, 0.14)'
+                                      : 'rgba(37, 99, 235, 0.12)',
+                                color:
+                                  parsedLatestHelp.urgency === 'URGENT'
+                                    ? '#DC2626'
+                                    : parsedLatestHelp.urgency === 'HIGH'
+                                      ? '#D97706'
+                                      : '#2563EB',
+                                fontSize: '0.68rem',
+                                fontWeight: 700,
+                                flexShrink: 0,
+                              }}
+                            >
+                              {parsedLatestHelp.urgency === 'URGENT'
+                                ? locale === 'vi'
+                                  ? 'Khẩn cấp'
+                                  : 'Urgent'
+                                : parsedLatestHelp.urgency === 'HIGH'
+                                  ? locale === 'vi'
+                                    ? 'Ưu tiên'
+                                    : 'Priority'
+                                  : locale === 'vi'
+                                    ? 'Hỗ trợ'
+                                    : 'Help'}
+                            </Typography>
+                          )}
+                          {isMulti && !parsedLatestHelp && (
                             <Typography
                               component="span"
                               variant="caption"

@@ -559,4 +559,94 @@ describe('ContractInboxPage', () => {
     });
     expect(postInsp1).not.toHaveBeenCalled();
   });
+
+  it('renders urgent Need help messages as a highlighted escalation card and sidebar badge', () => {
+    useAuthStore.setState({
+      status: 'authenticated',
+      roles: ['MANAGER'],
+      user: {
+        id: 'mgr-1',
+        email: 'manager@test.local',
+        fullName: 'Test Manager',
+        roles: ['MANAGER'],
+      } as any,
+      userId: 'mgr-1',
+      userName: 'Test Manager',
+      email: 'manager@test.local',
+    });
+
+    vi.spyOn(contractsHook, 'useServiceRequests').mockReturnValue({
+      data: [],
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as any);
+    vi.spyOn(contractsHook, 'useInspectionChatThreads').mockReturnValue({
+      data: [],
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as any);
+    vi.spyOn(contractsHook, 'usePartnerChatThreads').mockReturnValue({
+      data: [
+        {
+          requestId: 'req-help-1',
+          inspectorId: 'insp-1',
+          managerId: 'mgr-1',
+          ownerCustomerId: 'cust-1',
+          customerName: 'Saigon Customer',
+          assetId: 'asset-1',
+          assetName: 'Binh Duong Solar Farm',
+          assetCode: 'BDS-01',
+          requestDescription: 'Panel thermal check',
+          requestStatus: 'ASSIGNED',
+          counterpartUserId: 'insp-1',
+          counterpartName: 'Pham Van Bay',
+          counterpartRole: 'INSPECTOR',
+          counterpartAvatarUrl: null,
+          occurrenceCount: 1,
+          nextPlannedStartAt: '2026-12-21T01:00:00Z',
+          nextPlannedEndAt: '2026-12-21T03:00:00Z',
+          messages: [
+            {
+              id: 'pm-urgent-1',
+              requestId: 'req-help-1',
+              inspectorId: 'insp-1',
+              authorUserId: 'insp-1',
+              authorName: 'Pham Van Bay',
+              authorRole: 'INSPECTOR',
+              body: '[Need help · URGENT] Binh Duong Solar Farm (Dec 21, 2026, 8:00 AM)\nUnable to obtain flight permit today.',
+              readAt: null,
+              createdAt: '2026-11-29T10:00:00Z',
+              attachments: [],
+            },
+          ],
+        },
+      ],
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as any);
+    vi.spyOn(contractsHook, 'usePostPartnerMessage').mockReturnValue({
+      mutateAsync: vi.fn(),
+      isPending: false,
+    } as any);
+    vi.spyOn(contractsHook, 'useMarkPartnerMessagesRead').mockReturnValue({
+      mutate: vi.fn(),
+      isPending: false,
+    } as any);
+
+    renderInbox(['/manager/messages']);
+
+    expect(screen.getByRole('button', { name: /Inspector/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Inspector/ }));
+
+    expect(screen.getByText('Urgent')).toBeTruthy();
+    expect(screen.getByText('URGENT · Need help')).toBeTruthy();
+    expect(screen.getByText('Binh Duong Solar Farm (Dec 21, 2026, 8:00 AM)')).toBeTruthy();
+    expect(screen.getAllByText('Unable to obtain flight permit today.').length).toBeGreaterThan(0);
+  });
 });

@@ -152,6 +152,10 @@ function renderInspectionPage({ route = '/operations/inspections/inspection-1/fi
           { path: '*', element: <InspectionStageTestOutlet /> },
         ],
       },
+      {
+        path: '/operations/messages',
+        element: <output data-testid="messages-page" />,
+      },
     ],
     { initialEntries: initialEntries ?? [route] },
   );
@@ -1174,6 +1178,16 @@ describe('InspectionDetailPage', () => {
     expect(helpBtn).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Messages' })).toBeNull();
 
+    fireEvent.click(screen.getByText('Tran Minh Quan Ly'));
+    const managerDialog = await screen.findByRole('dialog');
+    const managerChatLink = managerDialog.querySelector('a[href*="/operations/messages"]');
+    expect(managerChatLink?.getAttribute('href')).toBe(
+      '/operations/messages?partnerRequestId=req-1&inspectorId=insp-1',
+    );
+    const [closeBtn] = screen.getAllByRole('button', { name: 'Close' });
+    if (!closeBtn) throw new Error('Expected Close button in manager dialog');
+    fireEvent.click(closeBtn);
+
     fireEvent.click(helpBtn);
     expect(await screen.findByRole('dialog', { name: 'Need help from Manager?' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Request schedule adjustment' })).toBeNull();
@@ -1181,20 +1195,18 @@ describe('InspectionDetailPage', () => {
     expect(screen.getByRole('link', { name: 'Open Manager chat' }).getAttribute('href')).toBe(
       '/operations/messages?partnerRequestId=req-1&inspectorId=insp-1',
     );
+    fireEvent.click(screen.getByRole('button', { name: 'Urgent' }));
     fireEvent.change(screen.getByLabelText(/Message to Manager/), {
-      target: { value: 'Could we shift the morning window by 1 hour?' },
+      target: { value: 'Could not secure permit and family emergency.' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Send to Manager' }));
     await waitFor(() =>
       expect(mocks.postPartnerMessage).toHaveBeenCalledWith('req-1', 'insp-1', {
-        body: '[Need help] Cau Nhat Tan\nCould we shift the morning window by 1 hour?',
+        body: '[Need help · URGENT] Cau Nhat Tan\nCould not secure permit and family emergency.',
       }),
     );
-
-    fireEvent.click(screen.getByText('Tran Minh Quan Ly'));
-    const dialog = await screen.findByRole('dialog');
-    const managerChatLink = dialog.querySelector('a[href*="/operations/messages"]');
-    expect(managerChatLink?.getAttribute('href')).toBe(
+    expect(await screen.findByTestId('messages-page')).toBeTruthy();
+    expect(navigateMock).toHaveBeenCalledWith(
       '/operations/messages?partnerRequestId=req-1&inspectorId=insp-1',
     );
   });

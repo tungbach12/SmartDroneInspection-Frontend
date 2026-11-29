@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Link as RouterLink } from 'react-router-dom';
+import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import {
   Box,
   Button,
+  ButtonBase,
   Dialog,
   DialogActions,
   DialogContent,
@@ -12,13 +13,22 @@ import {
   Typography,
 } from '@mui/material';
 import ChatOutlined from '@mui/icons-material/ChatOutlined';
+import PriorityHighRounded from '@mui/icons-material/PriorityHighRounded';
 import SupportAgentOutlined from '@mui/icons-material/SupportAgentOutlined';
+import WarningAmberRounded from '@mui/icons-material/WarningAmberRounded';
 import { usePostPartnerMessage } from '@/features/contracts/hooks/useContracts';
+import {
+  formatNeedHelpMessage,
+  HELP_URGENCY_OPTIONS,
+  type HelpUrgency,
+} from '@/features/contracts/shared/needHelpMessage';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { LoadingButton } from '@/shared/ui/LoadingButton';
 import { MutationProblemAlert } from '@/shared/ui/MutationProblemAlert';
 import { useToastStore } from '@/shared/ui/Toast';
 import type { InspectionDetail } from '../api/inspectionApi';
+
+export type { HelpUrgency };
 
 export interface NeedHelpManagerDialogProps {
   open: boolean;
@@ -32,8 +42,8 @@ export interface NeedHelpManagerDialogProps {
 }
 
 /**
- * Lets the assigned Inspector send a free-form message to the Service Manager inside the
- * private Manager <-> Inspector coordination thread.
+ * Lets the assigned Inspector send a prioritized message to the Service Manager inside the
+ * private Manager <-> Inspector coordination thread and jumps straight into the conversation.
  */
 export function NeedHelpManagerDialog({
   open,
@@ -43,9 +53,11 @@ export function NeedHelpManagerDialog({
   inspectorId,
 }: NeedHelpManagerDialogProps) {
   const { t, locale, formatDateTime } = useLocale();
+  const navigate = useNavigate();
   const showToast = useToastStore((state) => state.showToast);
   const postMessage = usePostPartnerMessage(serviceRequestId, inspectorId);
 
+  const [urgency, setUrgency] = useState<HelpUrgency>('NORMAL');
   const [message, setMessage] = useState('');
 
   const managerChatPath = `/operations/messages?partnerRequestId=${serviceRequestId}&inspectorId=${inspectorId}`;
@@ -64,11 +76,13 @@ export function NeedHelpManagerDialog({
     const schedulePart = inspection.plannedStartAt
       ? ` (${formatDateTime(new Date(inspection.plannedStartAt))})`
       : '';
-    const prefix =
-      locale === 'vi'
-        ? `[Cần hỗ trợ] ${assetLabel}${schedulePart}`
-        : `[Need help] ${assetLabel}${schedulePart}`;
-    const body = `${prefix}\n${trimmed}`;
+    const body = formatNeedHelpMessage({
+      urgency,
+      assetLabel,
+      schedulePart,
+      message: trimmed,
+      locale,
+    });
 
     postMessage.mutate(
       { body },
@@ -77,6 +91,7 @@ export function NeedHelpManagerDialog({
           showToast(t('Message sent to the Manager.'));
           setMessage('');
           onClose();
+          navigate(managerChatPath);
         },
       },
     );
@@ -121,6 +136,46 @@ export function NeedHelpManagerDialog({
                 ? `${t('Send a direct message to')} ${inspection.managerName}`
                 : t('Send a direct message to the Service Manager')}
             </Typography>
+
+            <Stack spacing={0.75}>
+              <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                {t('Urgency level')}
+              </Typography>
+              <Stack direction="row" spacing={1}>
+                {HELP_URGENCY_OPTIONS.map((option) => {
+                  const selected = urgency === option.id;
+                  return (
+                    <ButtonBase
+                      key={option.id}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => setUrgency(option.id)}
+                      sx={{
+                        flex: 1,
+                        py: 0.85,
+                        px: 1.25,
+                        borderRadius: '8px',
+                        border: '1.5px solid',
+                        borderColor: selected ? option.accent : 'divider',
+                        bgcolor: selected ? option.badgeBg : 'background.paper',
+                        color: selected ? option.accent : 'text.secondary',
+                        fontSize: '0.8125rem',
+                        fontWeight: selected ? 700 : 500,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 0.6,
+                        transition: 'all 140ms ease',
+                      }}
+                    >
+                      {option.id === 'URGENT' && <PriorityHighRounded sx={{ fontSize: 15 }} />}
+                      {option.id === 'HIGH' && <WarningAmberRounded sx={{ fontSize: 15 }} />}
+                      <span>{t(option.label)}</span>
+                    </ButtonBase>
+                  );
+                })}
+              </Stack>
+            </Stack>
 
             <TextField
               label={t('Message to Manager')}

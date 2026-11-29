@@ -30,6 +30,9 @@ import { api } from '@/shared/api/client';
 import SendRoundedIcon from '@mui/icons-material/SendRounded';
 import ForumOutlinedIcon from '@mui/icons-material/ForumOutlined';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
+import PriorityHighRoundedIcon from '@mui/icons-material/PriorityHighRounded';
+import SupportAgentOutlinedIcon from '@mui/icons-material/SupportAgentOutlined';
+import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
 import { Link } from 'react-router-dom';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
@@ -56,6 +59,11 @@ import {
   getStatusLabel,
   resolveCurrentQuote,
 } from '../shared/contractStage';
+import {
+  getHelpUrgencyOption,
+  parseNeedHelpMessage,
+  type ParsedNeedHelpMessage,
+} from '../shared/needHelpMessage';
 
 const MAX_MESSAGE_LENGTH = 4000;
 const MAX_ATTACHMENT_COUNT = 5;
@@ -401,6 +409,82 @@ interface ChatConversationPanelProps {
   getAttachmentPath: (messageId: string, attachmentId: string) => string;
   onError: (message: string) => void;
   onBack?: (() => void) | undefined;
+}
+
+function NeedHelpMessageCard({
+  parsed,
+  locale,
+}: {
+  parsed: ParsedNeedHelpMessage;
+  locale: string;
+}) {
+  const palette = getHelpUrgencyOption(parsed.urgency);
+  const badgeLabel = locale === 'vi' ? palette.chatLabelVi : palette.chatLabelEn;
+
+  return (
+    <Box
+      sx={{
+        px: 1.75,
+        py: 1.25,
+        borderRadius: '14px',
+        border: '1px solid',
+        borderColor: palette.border,
+        borderLeftWidth: 4,
+        borderLeftColor: palette.accent,
+        bgcolor: palette.cardBg,
+        minWidth: 220,
+      }}
+    >
+      <Stack spacing={0.75}>
+        <Box
+          sx={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 0.5,
+            alignSelf: 'flex-start',
+            px: 0.9,
+            py: 0.25,
+            borderRadius: '999px',
+            bgcolor: palette.badgeBg,
+            color: palette.accent,
+            fontSize: '0.72rem',
+            fontWeight: 700,
+            letterSpacing: '0.01em',
+          }}
+        >
+          {parsed.urgency === 'URGENT' ? (
+            <PriorityHighRoundedIcon sx={{ fontSize: 14 }} />
+          ) : parsed.urgency === 'HIGH' ? (
+            <WarningAmberRoundedIcon sx={{ fontSize: 14 }} />
+          ) : (
+            <SupportAgentOutlinedIcon sx={{ fontSize: 14 }} />
+          )}
+          <span>{badgeLabel}</span>
+        </Box>
+
+        <Typography
+          variant="caption"
+          sx={{ fontWeight: 600, color: 'text.secondary', fontSize: '0.75rem', lineHeight: 1.3 }}
+        >
+          {parsed.contextLabel}
+        </Typography>
+
+        <Typography
+          variant="body2"
+          sx={{
+            whiteSpace: 'pre-wrap',
+            wordBreak: 'break-word',
+            lineHeight: 1.45,
+            fontSize: '0.875rem',
+            color: 'text.primary',
+            fontWeight: 500,
+          }}
+        >
+          {parsed.message}
+        </Typography>
+      </Stack>
+    </Box>
+  );
 }
 
 const MESSAGE_GROUP_GAP_MS = 15 * 60 * 1000;
@@ -854,6 +938,7 @@ function ChatConversationPanel({
           timelineEntries.map((entry, index) => {
             const { message } = entry;
             const isSystemNotice = isSystemNoticeMessage(message);
+            const parsedHelp = isSystemNotice ? null : parseNeedHelpMessage(message.body);
             const isMe = currentUser?.id === message.authorUserId;
             const isLastFromMe = !isSystemNotice && isMe && message.id === lastMyMessage?.id;
             const prevEntry = index > 0 ? timelineEntries[index - 1] : null;
@@ -1039,28 +1124,34 @@ function ChatConversationPanel({
                   >
                     {message.body && (
                       <Tooltip title={messageTimeTitle} placement="left" enterDelay={400}>
-                        <Box
-                          sx={{
-                            px: 1.75,
-                            py: 0.9,
-                            borderRadius: outgoingBorderRadius,
-                            bgcolor: 'primary.main',
-                            color: '#ffffff',
-                            boxShadow: 'none',
-                          }}
-                        >
-                          <Typography
-                            variant="body2"
+                        {parsedHelp ? (
+                          <Box>
+                            <NeedHelpMessageCard parsed={parsedHelp} locale={locale} />
+                          </Box>
+                        ) : (
+                          <Box
                             sx={{
-                              whiteSpace: 'pre-wrap',
-                              wordBreak: 'break-word',
-                              lineHeight: 1.45,
-                              fontSize: '0.875rem',
+                              px: 1.75,
+                              py: 0.9,
+                              borderRadius: outgoingBorderRadius,
+                              bgcolor: 'primary.main',
+                              color: '#ffffff',
+                              boxShadow: 'none',
                             }}
                           >
-                            {message.body}
-                          </Typography>
-                        </Box>
+                            <Typography
+                              variant="body2"
+                              sx={{
+                                whiteSpace: 'pre-wrap',
+                                wordBreak: 'break-word',
+                                lineHeight: 1.45,
+                                fontSize: '0.875rem',
+                              }}
+                            >
+                              {message.body}
+                            </Typography>
+                          </Box>
+                        )}
                       </Tooltip>
                     )}
 
@@ -1174,32 +1265,38 @@ function ChatConversationPanel({
 
                       {message.body && (
                         <Tooltip title={messageTimeTitle} placement="right" enterDelay={400}>
-                          <Box
-                            sx={(theme) => ({
-                              px: 1.75,
-                              py: 0.9,
-                              borderRadius: incomingBorderRadius,
-                              bgcolor: '#F0F2F5',
-                              color: 'text.primary',
-                              boxShadow: 'none',
-                              ...theme.applyStyles('dark', {
-                                bgcolor: '#303033',
-                                color: '#F4F4F5',
-                              }),
-                            })}
-                          >
-                            <Typography
-                              variant="body2"
-                              sx={{
-                                whiteSpace: 'pre-wrap',
-                                wordBreak: 'break-word',
-                                lineHeight: 1.45,
-                                fontSize: '0.875rem',
-                              }}
+                          {parsedHelp ? (
+                            <Box>
+                              <NeedHelpMessageCard parsed={parsedHelp} locale={locale} />
+                            </Box>
+                          ) : (
+                            <Box
+                              sx={(theme) => ({
+                                px: 1.75,
+                                py: 0.9,
+                                borderRadius: incomingBorderRadius,
+                                bgcolor: '#F0F2F5',
+                                color: 'text.primary',
+                                boxShadow: 'none',
+                                ...theme.applyStyles('dark', {
+                                  bgcolor: '#303033',
+                                  color: '#F4F4F5',
+                                }),
+                              })}
                             >
-                              {message.body}
-                            </Typography>
-                          </Box>
+                              <Typography
+                                variant="body2"
+                                sx={{
+                                  whiteSpace: 'pre-wrap',
+                                  wordBreak: 'break-word',
+                                  lineHeight: 1.45,
+                                  fontSize: '0.875rem',
+                                }}
+                              >
+                                {message.body}
+                              </Typography>
+                            </Box>
+                          )}
                         </Tooltip>
                       )}
 
