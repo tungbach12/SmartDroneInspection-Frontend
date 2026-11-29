@@ -29,7 +29,6 @@ import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import EditNoteRounded from '@mui/icons-material/EditNoteRounded';
 import GpsOffRounded from '@mui/icons-material/GpsOffRounded';
 import ReportProblemOutlined from '@mui/icons-material/ReportProblemOutlined';
-import SupportAgentOutlined from '@mui/icons-material/SupportAgentOutlined';
 import UploadFileRounded from '@mui/icons-material/UploadFileRounded';
 import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
 import WarningAmberRounded from '@mui/icons-material/WarningAmberRounded';
@@ -56,7 +55,6 @@ import { TargetFlightShotList } from '../components/TargetFlightShotList';
 import { SmartDroneHubTelemetryPanel } from '../components/SmartDroneHubTelemetryPanel';
 import { FlightPermitPreviewDialog } from '../components/FlightPermitPreviewDialog';
 import { FlightPermitVerificationPanel } from '../components/FlightPermitVerificationPanel';
-import { NeedHelpManagerDialog } from '../components/NeedHelpManagerDialog';
 import { StepActionBar } from '../components/StepActionBar';
 import {
   isFlightPermitVerified,
@@ -610,7 +608,6 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
   const [permitValidToDraft, setPermitValidTo] = useState<string | null>(null);
   const [permitFormError, setPermitFormError] = useState<string | null>(null);
   const [permitPreviewOpen, setPermitPreviewOpen] = useState(false);
-  const [needHelpOpen, setNeedHelpOpen] = useState(false);
   const [replacePermitOpen, setReplacePermitOpen] = useState(false);
   const [pendingPermitPayload, setPendingPermitPayload] = useState<UploadFlightPermitInput | null>(null);
   const [startOpen, setStartOpen] = useState(false);
@@ -1282,24 +1279,6 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
   const showPreFlightStage = stage === 'pre-flight';
   const showFlightStage = !stage || stage === 'flight';
   const showPostFlightStage = stage === 'post-flight';
-  const canAskManagerHelp = Boolean(
-    isInspector &&
-      !isReviewerRoute &&
-      inspection?.serviceRequestId &&
-      inspection?.inspectorId &&
-      ['SCHEDULED', 'IN_PROGRESS'].includes(inspection.status) &&
-      inspection.assignmentStatus !== 'DECLINED',
-  );
-  const needHelpButton = canAskManagerHelp ? (
-    <Button
-      color="inherit"
-      startIcon={<SupportAgentOutlined fontSize="small" />}
-      onClick={() => setNeedHelpOpen(true)}
-      sx={{ alignSelf: 'flex-start', mr: { sm: 'auto' }, minHeight: 40, textTransform: 'none', fontWeight: 600 }}
-    >
-      {t('Need help?')}
-    </Button>
-  ) : null;
 
   return (
     <Box className="workspace-page workspace-page--inspections trace-ledger-workspace">
@@ -1724,7 +1703,6 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                       >
                         {t('Save flight permit')}
                       </LoadingButton>
-                      {needHelpButton}
                     </Stack>
                   </Stack>
                 ) : null}
@@ -1738,7 +1716,6 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
           {inspection && stage === 'permit' && isPermitApproved && (
             <Box sx={{ mt: 2 }}>
               <StepActionBar
-                secondaryActions={!showPermitForm ? needHelpButton : undefined}
                 primaryAction={
                   <Button
                     component={RouterLink}
@@ -1759,15 +1736,6 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                 }
               />
             </Box>
-          )}
-          {needHelpOpen && inspection?.serviceRequestId && inspection?.inspectorId && (
-            <NeedHelpManagerDialog
-              open
-              onClose={() => setNeedHelpOpen(false)}
-              inspection={inspection}
-              serviceRequestId={inspection.serviceRequestId}
-              inspectorId={inspection.inspectorId}
-            />
           )}
           {inspection && (hasPermit || permitFile) && (
             <FlightPermitPreviewDialog

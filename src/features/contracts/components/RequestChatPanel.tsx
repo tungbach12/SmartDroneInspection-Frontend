@@ -29,7 +29,6 @@ import LinkRoundedIcon from '@mui/icons-material/LinkRounded';
 import { api } from '@/shared/api/client';
 import SendRoundedIcon from '@mui/icons-material/SendRounded';
 import ForumOutlinedIcon from '@mui/icons-material/ForumOutlined';
-import DoneAllRoundedIcon from '@mui/icons-material/DoneAllRounded';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
 import { Link } from 'react-router-dom';
 import { useAuthStore } from '@/features/auth/store/authStore';
@@ -403,20 +402,34 @@ interface ChatConversationPanelProps {
   onBack?: (() => void) | undefined;
 }
 
+const MESSAGE_GROUP_GAP_MS = 15 * 60 * 1000;
+
 function getDateGroupKey(isoDate: string): string {
   const date = new Date(isoDate);
   if (Number.isNaN(date.getTime())) return '';
   return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
 }
 
-function formatDateHeading(isoDate: string, locale: string): string {
+function formatMessengerTimestamp(isoDate: string, locale: string, includeDate: boolean): string {
   const date = new Date(isoDate);
   if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleDateString(locale === 'vi' ? 'vi-VN' : 'en-US', {
-    month: 'long',
-    day: 'numeric',
-    year: 'numeric',
+  const timeText = date.toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
   });
+  if (!includeDate) return timeText;
+  const now = new Date();
+  const isSameDay =
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate();
+  if (isSameDay) return timeText;
+  const dateText = date.toLocaleDateString(locale === 'vi' ? 'vi-VN' : 'en-US', {
+    month: 'short',
+    day: 'numeric',
+    ...(date.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}),
+  });
+  return `${dateText}, ${timeText}`;
 }
 
 function ChatConversationPanel({
@@ -634,11 +647,11 @@ function ChatConversationPanel({
           flex: 1,
           minHeight: 0,
           overflowY: 'auto',
-          px: { xs: 2, sm: 3 },
-          py: 2.5,
+          px: { xs: 1.75, sm: 2.5 },
+          py: 2,
           display: 'flex',
           flexDirection: 'column',
-          gap: 1.75,
+          gap: 0,
           bgcolor: 'background.paper',
           scrollBehavior: 'smooth',
         }}
@@ -685,12 +698,47 @@ function ChatConversationPanel({
             const isMe = currentUser?.id === message.authorUserId;
             const isLastFromMe = isMe && message.id === lastMyMessage?.id;
             const prevEntry = index > 0 ? timelineEntries[index - 1] : null;
-            const showDateHeader =
+            const nextEntry =
+              index + 1 < timelineEntries.length ? timelineEntries[index + 1] : null;
+
+            const currentTs = Date.parse(message.createdAt) || 0;
+            const prevTs = prevEntry ? Date.parse(prevEntry.message.createdAt) || 0 : 0;
+            const nextTs = nextEntry ? Date.parse(nextEntry.message.createdAt) || 0 : 0;
+
+            const dayChangedFromPrev =
               !prevEntry ||
               getDateGroupKey(prevEntry.message.createdAt) !== getDateGroupKey(message.createdAt);
+            const showTimeDivider =
+              dayChangedFromPrev || currentTs - prevTs >= MESSAGE_GROUP_GAP_MS;
+
+            const dayChangesBeforeNext =
+              !nextEntry ||
+              getDateGroupKey(message.createdAt) !== getDateGroupKey(nextEntry.message.createdAt);
+            const nextHasTimeDivider =
+              Boolean(nextEntry) &&
+              (dayChangesBeforeNext || nextTs - currentTs >= MESSAGE_GROUP_GAP_MS);
+
             const showContextTag =
               Boolean(entry.contextActionTo || hasMultipleContexts) &&
               (!prevEntry || prevEntry.contextId !== entry.contextId);
+            const nextHasContextTag =
+              Boolean(nextEntry) &&
+              Boolean(nextEntry!.contextActionTo || hasMultipleContexts) &&
+              nextEntry!.contextId !== entry.contextId;
+
+            const sameGroupAsPrev =
+              Boolean(prevEntry) &&
+              !showTimeDivider &&
+              !showContextTag &&
+              prevEntry!.message.authorUserId === message.authorUserId;
+            const sameGroupAsNext =
+              Boolean(nextEntry) &&
+              !nextHasTimeDivider &&
+              !nextHasContextTag &&
+              nextEntry!.message.authorUserId === message.authorUserId;
+
+            const isGroupStart = !sameGroupAsPrev;
+            const isGroupEnd = !sameGroupAsNext;
             const isActiveContext = entry.contextId === threadId;
             const contextChipLabel = `${entry.contextTitle}${
               entry.contextSubtitle && !entry.contextSubtitle.startsWith(entry.contextTitle)
@@ -698,22 +746,45 @@ function ChatConversationPanel({
                 : ''
             }`;
 
+            const messageTimeTitle = new Date(message.createdAt).toLocaleTimeString([], {
+              hour: '2-digit',
+              minute: '2-digit',
+            });
+            const incomingBorderRadius = `${isGroupStart ? 18 : 4}px 18px 18px ${isGroupEnd ? 18 : 4}px`;
+            const outgoingBorderRadius = `18px ${isGroupStart ? 18 : 4}px ${isGroupEnd ? 18 : 4}px 18px`;
+            const hasDistinctSenderLabel =
+              !isMe &&
+              isGroupStart &&
+              Boolean(message.authorName?.trim()) &&
+              message.authorName!.trim() !== partnerName.trim();
+
             return (
               <Fragment key={entry.key}>
-                {showDateHeader && (
-                  <Box sx={{ textAlign: 'center', my: 0.5 }}>
+                {showTimeDivider && (
+                  <Box sx={{ textAlign: 'center', mt: prevEntry ? 2 : 0.25, mb: 1 }}>
                     <Typography
                       variant="caption"
                       color="text.secondary"
-                      sx={{ fontWeight: 500, fontSize: '0.75rem' }}
+                      sx={{ fontWeight: 500, fontSize: '0.72rem', opacity: 0.85 }}
                     >
-                      {formatDateHeading(message.createdAt, locale)}
+                      {formatMessengerTimestamp(
+                        message.createdAt,
+                        locale,
+                        dayChangedFromPrev,
+                      )}
                     </Typography>
                   </Box>
                 )}
 
                 {showContextTag && (
-                  <Box sx={{ display: 'flex', justifyContent: 'center', my: 0.25 }}>
+                  <Box
+                    sx={{
+                      display: 'flex',
+                      justifyContent: 'center',
+                      mt: showTimeDivider ? 0 : prevEntry ? 1.5 : 0.25,
+                      mb: 1,
+                    }}
+                  >
                     {entry.contextActionTo ? (
                       <Chip
                         component={Link}
@@ -739,7 +810,7 @@ function ChatConversationPanel({
                             ? 'color-mix(in srgb, var(--mui-palette-primary-main) 10%, transparent)'
                             : 'action.hover',
                           color: isActiveContext ? 'primary.main' : 'text.secondary',
-                          borderRadius: '6px',
+                          borderRadius: '999px',
                           '&:hover': {
                             bgcolor:
                               'color-mix(in srgb, var(--mui-palette-primary-main) 16%, transparent)',
@@ -762,126 +833,213 @@ function ChatConversationPanel({
                             ? 'color-mix(in srgb, var(--mui-palette-primary-main) 10%, transparent)'
                             : 'action.hover',
                           color: isActiveContext ? 'primary.main' : 'text.secondary',
-                          borderRadius: '6px',
+                          borderRadius: '999px',
                         }}
                       />
                     )}
                   </Box>
                 )}
 
-                <Box
-                  sx={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignSelf: isMe ? 'flex-end' : 'flex-start',
-                    alignItems: isMe ? 'flex-end' : 'flex-start',
-                    maxWidth: { xs: '86%', sm: '70%' },
-                  }}
-                >
-                  {!isMe && message.authorName && (
-                    <Typography
-                      variant="caption"
-                      color="text.secondary"
-                      sx={{ mb: 0.4, px: 0.5, fontWeight: 600, fontSize: '0.75rem' }}
-                    >
-                      {message.authorName}
-                    </Typography>
-                  )}
+                {isMe ? (
+                  <Box
+                    sx={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignSelf: 'flex-end',
+                      alignItems: 'flex-end',
+                      maxWidth: { xs: '82%', sm: '66%' },
+                      mt: showTimeDivider || showContextTag ? 0 : isGroupStart ? 1.25 : 0.35,
+                    }}
+                  >
+                    {message.body && (
+                      <Tooltip title={messageTimeTitle} placement="left" enterDelay={400}>
+                        <Box
+                          sx={{
+                            px: 1.75,
+                            py: 0.9,
+                            borderRadius: outgoingBorderRadius,
+                            bgcolor: 'primary.main',
+                            color: '#ffffff',
+                            boxShadow: 'none',
+                          }}
+                        >
+                          <Typography
+                            variant="body2"
+                            sx={{
+                              whiteSpace: 'pre-wrap',
+                              wordBreak: 'break-word',
+                              lineHeight: 1.45,
+                              fontSize: '0.875rem',
+                            }}
+                          >
+                            {message.body}
+                          </Typography>
+                        </Box>
+                      </Tooltip>
+                    )}
 
-                  {message.body && (
-                    <Box
-                      sx={(theme) => ({
-                        px: 2,
-                        py: 1.25,
-                        borderRadius: isMe ? '10px 10px 2px 10px' : '10px 10px 10px 2px',
-                        bgcolor: isMe ? 'primary.main' : 'background.paper',
-                        color: isMe ? '#ffffff' : 'text.primary',
-                        border: isMe ? 'none' : '1px solid',
-                        borderColor: 'divider',
-                        boxShadow: 'none',
-                        ...theme.applyStyles('dark', {
-                          bgcolor: isMe ? 'primary.main' : '#27272A',
-                          color: isMe ? '#FFFFFF' : '#F4F4F5',
-                        }),
-                      })}
-                    >
-                      <Typography
-                        variant="body2"
+                    {(message.attachments ?? []).length > 0 && (
+                      <Stack
+                        spacing={0.5}
                         sx={{
-                          whiteSpace: 'pre-wrap',
-                          wordBreak: 'break-word',
-                          lineHeight: 1.55,
-                          fontSize: '0.875rem',
+                          mt: message.body ? 0.5 : 0,
+                          alignItems: 'flex-end',
+                          width: '100%',
                         }}
                       >
-                        {message.body}
-                      </Typography>
-                    </Box>
-                  )}
+                        {(message.attachments ?? []).map((attachment) => (
+                          <MessageAttachment
+                            key={attachment.id}
+                            attachmentPath={entry.getAttachmentPath(message.id, attachment.id)}
+                            attachment={attachment}
+                            locale={locale}
+                            onError={onError}
+                          />
+                        ))}
+                      </Stack>
+                    )}
 
-                  {(message.attachments ?? []).length > 0 && (
-                    <Stack
-                      spacing={1}
-                      sx={{
-                        mt: message.body ? 1 : 0,
-                        alignItems: isMe ? 'flex-end' : 'flex-start',
-                        width: '100%',
-                      }}
-                    >
-                      {(message.attachments ?? []).map((attachment) => (
-                        <MessageAttachment
-                          key={attachment.id}
-                          attachmentPath={entry.getAttachmentPath(message.id, attachment.id)}
-                          attachment={attachment}
-                          locale={locale}
-                          onError={onError}
-                        />
-                      ))}
-                    </Stack>
-                  )}
-
-                  <Stack
-                    direction="row"
-                    spacing={0.5}
-                    sx={{ alignItems: 'center', mt: 0.4, px: 0.5 }}
-                  >
-                    <Typography
-                      variant="caption"
-                      sx={{ color: 'text.secondary', fontSize: '0.75rem' }}
-                    >
-                      {new Date(message.createdAt).toLocaleTimeString([], {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
-                    </Typography>
-                    {isLastFromMe &&
-                      (message.readAt ? (
-                        <Stack direction="row" spacing={0.35} sx={{ alignItems: 'center' }}>
-                          <DoneAllRoundedIcon sx={{ fontSize: 13, color: 'primary.main' }} />
-                          <Typography
-                            variant="caption"
-                            sx={{ fontSize: '0.75rem', fontWeight: 600, color: 'primary.main' }}
-                          >
-                            {locale === 'vi' ? 'Đã xem' : 'Seen'}{' '}
-                            {new Date(message.readAt).toLocaleTimeString([], {
+                    {isLastFromMe && (
+                      <Box sx={{ mt: 0.35, pr: 0.25, display: 'flex', justifyContent: 'flex-end' }}>
+                        {message.readAt ? (
+                          <Tooltip
+                            title={`${locale === 'vi' ? 'Đã xem' : 'Seen'} ${new Date(
+                              message.readAt,
+                            ).toLocaleTimeString([], {
                               hour: '2-digit',
                               minute: '2-digit',
-                            })}
-                          </Typography>
-                        </Stack>
-                      ) : (
-                        <Stack direction="row" spacing={0.35} sx={{ alignItems: 'center' }}>
-                          <CheckRoundedIcon sx={{ fontSize: 13, color: 'text.secondary' }} />
-                          <Typography
-                            variant="caption"
-                            sx={{ fontSize: '0.75rem', color: 'text.secondary' }}
+                            })}`}
                           >
-                            {locale === 'vi' ? 'Đã gửi' : 'Sent'}
-                          </Typography>
+                            <Avatar
+                              src={partnerAvatarUrl?.trim() || undefined}
+                              alt={`${locale === 'vi' ? 'Đã xem' : 'Seen'}`}
+                              sx={{
+                                width: 16,
+                                height: 16,
+                                fontSize: '0.625rem',
+                                fontWeight: 700,
+                                bgcolor:
+                                  'color-mix(in srgb, var(--mui-palette-primary-main) 18%, transparent)',
+                                color: 'primary.main',
+                              }}
+                            >
+                              {partnerInitial}
+                            </Avatar>
+                          </Tooltip>
+                        ) : (
+                          <Tooltip title={locale === 'vi' ? 'Đã gửi' : 'Sent'}>
+                            <CheckRoundedIcon
+                              aria-label={locale === 'vi' ? 'Đã gửi' : 'Sent'}
+                              sx={{ fontSize: 13, color: 'text.disabled' }}
+                            />
+                          </Tooltip>
+                        )}
+                      </Box>
+                    )}
+                  </Box>
+                ) : (
+                  <Stack
+                    direction="row"
+                    spacing={1}
+                    sx={{
+                      alignSelf: 'flex-start',
+                      alignItems: 'flex-end',
+                      maxWidth: { xs: '84%', sm: '68%' },
+                      mt: showTimeDivider || showContextTag ? 0 : isGroupStart ? 1.25 : 0.35,
+                    }}
+                  >
+                    {isGroupEnd ? (
+                      <Avatar
+                        src={partnerAvatarUrl?.trim() || undefined}
+                        alt={partnerName}
+                        sx={{
+                          width: 28,
+                          height: 28,
+                          fontSize: '0.75rem',
+                          fontWeight: 700,
+                          bgcolor:
+                            'color-mix(in srgb, var(--mui-palette-primary-main) 14%, transparent)',
+                          color: 'primary.main',
+                          flexShrink: 0,
+                        }}
+                      >
+                        {partnerInitial}
+                      </Avatar>
+                    ) : (
+                      <Box sx={{ width: 28, flexShrink: 0 }} />
+                    )}
+                    <Box
+                      sx={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'flex-start',
+                        minWidth: 0,
+                      }}
+                    >
+                      {hasDistinctSenderLabel && (
+                        <Typography
+                          variant="caption"
+                          color="text.secondary"
+                          sx={{ mb: 0.25, px: 0.75, fontWeight: 600, fontSize: '0.72rem' }}
+                        >
+                          {message.authorName}
+                        </Typography>
+                      )}
+
+                      {message.body && (
+                        <Tooltip title={messageTimeTitle} placement="right" enterDelay={400}>
+                          <Box
+                            sx={(theme) => ({
+                              px: 1.75,
+                              py: 0.9,
+                              borderRadius: incomingBorderRadius,
+                              bgcolor: '#F0F2F5',
+                              color: 'text.primary',
+                              boxShadow: 'none',
+                              ...theme.applyStyles('dark', {
+                                bgcolor: '#303033',
+                                color: '#F4F4F5',
+                              }),
+                            })}
+                          >
+                            <Typography
+                              variant="body2"
+                              sx={{
+                                whiteSpace: 'pre-wrap',
+                                wordBreak: 'break-word',
+                                lineHeight: 1.45,
+                                fontSize: '0.875rem',
+                              }}
+                            >
+                              {message.body}
+                            </Typography>
+                          </Box>
+                        </Tooltip>
+                      )}
+
+                      {(message.attachments ?? []).length > 0 && (
+                        <Stack
+                          spacing={0.5}
+                          sx={{
+                            mt: message.body ? 0.5 : 0,
+                            alignItems: 'flex-start',
+                            width: '100%',
+                          }}
+                        >
+                          {(message.attachments ?? []).map((attachment) => (
+                            <MessageAttachment
+                              key={attachment.id}
+                              attachmentPath={entry.getAttachmentPath(message.id, attachment.id)}
+                              attachment={attachment}
+                              locale={locale}
+                              onError={onError}
+                            />
+                          ))}
                         </Stack>
-                      ))}
+                      )}
+                    </Box>
                   </Stack>
-                </Box>
+                )}
               </Fragment>
             );
           })
@@ -892,7 +1050,7 @@ function ChatConversationPanel({
         <Box
           sx={{
             border: '1px solid var(--mui-palette-divider)',
-            borderRadius: '12px',
+            borderRadius: '20px',
             bgcolor: 'background.paper',
             overflow: 'hidden',
             transition: 'border-color 150ms ease',
@@ -1062,7 +1220,7 @@ function ChatConversationPanel({
                 width: 36,
                 height: 36,
                 p: 0,
-                borderRadius: '8px',
+                borderRadius: '50%',
                 boxShadow: 'none',
                 flexShrink: 0,
               }}
@@ -1075,21 +1233,16 @@ function ChatConversationPanel({
         <Stack
           direction="row"
           sx={{
-            px: 0.5,
-            pt: 0.6,
+            px: 0.75,
+            pt: 0.45,
             alignItems: 'center',
-            justifyContent: 'space-between',
+            justifyContent: 'flex-end',
           }}
         >
-          <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.72rem', opacity: 0.78 }}>
-            {locale === 'vi'
-              ? 'Enter để gửi · Shift + Enter để xuống dòng · Tối đa 5 tệp / 20 MB'
-              : 'Enter to send · Shift + Enter for new line · Up to 5 files / 20 MB'}
-          </Typography>
           <Typography
             variant="caption"
             color="text.secondary"
-            sx={{ fontSize: '0.72rem', opacity: 0.78, fontVariantNumeric: 'tabular-nums', flexShrink: 0, ml: 1 }}
+            sx={{ fontSize: '0.72rem', opacity: 0.78, fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}
           >
             {body.length}/{MAX_MESSAGE_LENGTH}
           </Typography>

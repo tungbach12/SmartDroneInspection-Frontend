@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryRouter, RouterProvider, useLocation, useNavigate, useOutletContext } from 'react-router-dom';
@@ -43,6 +44,7 @@ const mocks = vi.hoisted(() => ({
     isLoading: false,
     isError: false,
   },
+  postPartnerMessage: vi.fn(),
 }));
 
 vi.mock('../hooks/useInspections', () => ({
@@ -87,6 +89,17 @@ vi.mock('@/features/admin/api/platformUserApi', () => ({
   },
 }));
 
+vi.mock('@/features/contracts/api/contractApi', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/features/contracts/api/contractApi')>();
+  return {
+    ...actual,
+    partnerChatApi: {
+      ...actual.partnerChatApi,
+      postMessage: mocks.postPartnerMessage,
+    },
+  };
+});
+
 const navigateMock = vi.hoisted(() => vi.fn());
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom');
@@ -126,6 +139,9 @@ function renderInspectionPage({ route = '/operations/inspections/inspection-1/fi
   route?: string;
   initialEntries?: string[];
 } = {}) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
   const router = createMemoryRouter(
     [
       {
@@ -139,7 +155,14 @@ function renderInspectionPage({ route = '/operations/inspections/inspection-1/fi
     ],
     { initialEntries: initialEntries ?? [route] },
   );
-  return { ...render(<RouterProvider router={router} />), router };
+  return {
+    ...render(<RouterProvider router={router} />, {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      ),
+    }),
+    router,
+  };
 }
 
 function signInAs(role: 'INSPECTOR' | 'CUSTOMER' | 'MANAGER' | 'ADMIN') {
@@ -1114,8 +1137,13 @@ describe('InspectionDetailPage', () => {
     expect(reassignBtn.disabled).toBe(true);
   });
 
-  it('shows Need help? button for Inspector and links Manager modal Messages directly to partner chat', async () => {
+  it('shows Need help? button for Inspector to chat freely with Manager and links Manager modal Messages directly to partner chat', async () => {
     useAuthStore.setState({ roles: ['INSPECTOR'] });
+    mocks.postPartnerMessage.mockResolvedValue({
+      requestId: 'req-1',
+      inspectorId: 'insp-1',
+      messages: [],
+    });
     mocks.inspectionQuery = {
       data: {
         id: 'inspection-1',
@@ -1142,9 +1170,27 @@ describe('InspectionDetailPage', () => {
 
     renderInspectionPage({ route: '/operations/inspections/inspection-1/permit' });
 
-    expect(screen.getByRole('button', { name: 'Need help?' })).toBeTruthy();
+    const helpBtn = screen.getByRole('button', { name: 'Need help?' });
+    expect(helpBtn).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Messages' }).getAttribute('href')).toBe(
       '/operations/messages?inspectionId=inspection-1',
+    );
+
+    fireEvent.click(helpBtn);
+    expect(await screen.findByRole('dialog', { name: 'Need help from Manager?' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Request schedule adjustment' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Request reassignment / drone swap' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Open Manager chat' }).getAttribute('href')).toBe(
+      '/operations/messages?partnerRequestId=req-1&inspectorId=insp-1',
+    );
+    fireEvent.change(screen.getByLabelText(/Message to Manager/), {
+      target: { value: 'Could we shift the morning window by 1 hour?' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send to Manager' }));
+    await waitFor(() =>
+      expect(mocks.postPartnerMessage).toHaveBeenCalledWith('req-1', 'insp-1', {
+        body: '[Need help] Cau Nhat Tan\nCould we shift the morning window by 1 hour?',
+      }),
     );
 
     fireEvent.click(screen.getByText('Tran Minh Quan Ly'));

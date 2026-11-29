@@ -177,6 +177,7 @@ describe('ContractInboxPage', () => {
     expect(screen.getByText('Tower inspection B')).toBeTruthy();
 
     const input = screen.getByPlaceholderText('Type your message...');
+    expect(screen.queryByText(/Enter to send/)).toBeNull();
     fireEvent.change(input, { target: { value: 'Confirmed for 08:00.' } });
     expect(screen.getByText('20/4000')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
@@ -309,7 +310,7 @@ describe('ContractInboxPage', () => {
     fireEvent.click(managerTab);
 
     const managerAvatars = document.querySelectorAll('img[src="data:image/jpeg;base64,MGRAVATAR"]');
-    expect(managerAvatars.length).toBe(2);
+    expect(managerAvatars.length).toBe(3);
     expect(screen.getAllByText('Tran Manager').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Please verify permit before takeoff.').length).toBeGreaterThan(0);
 

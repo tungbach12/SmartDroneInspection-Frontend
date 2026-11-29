@@ -3423,6 +3423,7 @@
   "Request reassignment / drone swap": "Yêu cầu chuyển Inspector / Drone",
   "Flight permit assistance": "Hỗ trợ giấy phép bay",
   "Message to Manager": "Nội dung gửi Manager",
+  "Write a message so the Manager can review and assist…": "Nhập tin nhắn để Manager kiểm tra và hỗ trợ…",
   "Describe your request (preferred flight window, reassignment reason, or permit issue)…": "Mô tả yêu cầu của bạn (khung giờ mong muốn, lý do cần chuyển hoặc vướng mắc giấy phép)…",
   "Could not send message to the Manager.": "Không thể gửi tin nhắn tới Manager.",
   "Message sent to the Manager.": "Đã gửi tin nhắn tới Manager.",
