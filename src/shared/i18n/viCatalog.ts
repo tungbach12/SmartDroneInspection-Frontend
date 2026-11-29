@@ -3440,6 +3440,9 @@
   "Evidence / report issue": "Tư liệu / báo cáo",
   "Describe the issue…": "Mô tả ngắn gọn vấn đề…",
   "Window elapsed — reschedule or cancel.": "Đã quá khung giờ — cần dời lịch hoặc hủy.",
+  "Inspection Cancelled": "Đợt kiểm tra đã hủy",
+  "This inspection was cancelled and will not proceed.": "Đợt kiểm tra này đã bị hủy và sẽ không tiếp tục.",
+  "This inspection has been cancelled.": "Đợt kiểm tra này đã bị hủy.",
   "Execution resumes once the mission assignment is confirmed.": "Tiếp tục thực hiện sau khi xác nhận nhiệm vụ.",
   "Session paused on site. The Inspector will resume within the scheduled window.": "Phiên bay tạm dừng tại hiện trường, sẽ tiếp tục trong khung giờ bay.",
 };

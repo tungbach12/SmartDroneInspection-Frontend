@@ -860,6 +860,9 @@ export default function InspectionDetailPage() {
     ['FIELD_COMPLETED', 'UNDER_REVIEW', 'COMPLETED'].includes(workflowStatus);
   const findingsComplete = isStepCompleted('findings');
   const readinessFor = (step: WorkflowStep): WorkflowStepState => {
+    if (workflowStatus === 'CANCELLED') {
+      return isStepCompleted(step.value) ? 'complete' : 'blocked';
+    }
     if (isCustomer) {
       if (isStepCompleted(step.value)) return 'complete';
       if (
@@ -910,6 +913,9 @@ export default function InspectionDetailPage() {
   };
 
   const blockedReason = (step: WorkflowStep): string | null => {
+    if (workflowStatus === 'CANCELLED') {
+      return t('This inspection has been cancelled.');
+    }
     if (isPendingAcceptance) {
       return t('Accept this mission assignment before starting flight preparation.');
     }
@@ -1226,6 +1232,20 @@ export default function InspectionDetailPage() {
                         }}
                       />
                     )}
+                    {!isCustomer && inspection.status === 'CANCELLED' && (
+                      <Chip
+                        size="small"
+                        variant="outlined"
+                        label={t('Cancelled')}
+                        sx={{
+                          height: 22,
+                          fontSize: '0.75rem',
+                          fontWeight: 600,
+                          color: '#B91C1C',
+                          borderColor: 'rgba(185, 28, 28, 0.35)',
+                        }}
+                      />
+                    )}
                     <RestrictedAirspaceChip
                       latitude={inspection.assetLatitude}
                       longitude={inspection.assetLongitude}
@@ -1431,6 +1451,29 @@ export default function InspectionDetailPage() {
               {renderDispatchRecoveryActions('reassign')}
             </Stack>
           </Alert>
+        )}
+
+        {!isCustomer && inspection?.status === 'CANCELLED' && (
+          <Paper
+            variant="outlined"
+            sx={{
+              mt: 1.5,
+              px: 2,
+              py: 1.5,
+              borderRadius: '12px',
+              borderColor: 'divider',
+              bgcolor: 'background.paper',
+            }}
+          >
+            <Typography variant="subtitle2" sx={{ fontWeight: 600, color: 'text.primary' }}>
+              {t('Inspection Cancelled')}
+            </Typography>
+            {inspection.cancellationReason && (
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+                {t('Reason')}: “{inspection.cancellationReason}”
+              </Typography>
+            )}
+          </Paper>
         )}
 
         {wasAborted && (

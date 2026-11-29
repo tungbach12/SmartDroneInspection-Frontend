@@ -70,6 +70,7 @@ export default function InspectionProgressPage() {
   }, [inspectionId]);
 
   const status = workflow?.status ?? inspection?.status ?? 'SCHEDULED';
+  const isCancelled = status === 'CANCELLED';
 
   // Determine stage progression:
   // 1. Mission setup & dispatch
@@ -83,7 +84,9 @@ export default function InspectionProgressPage() {
   const isStage4Complete = ['COMPLETED'].includes(status) || hasPublishedVersion;
   const isStage5Complete = hasPublishedVersion;
 
-  const currentStageIndex = isStage5Complete
+  const currentStageIndex = isCancelled
+    ? -1
+    : isStage5Complete
     ? 4
     : isStage4Complete
       ? 4
@@ -185,7 +188,11 @@ export default function InspectionProgressPage() {
                   {t('Collected Imagery')}
                 </Typography>
                 <Typography variant="body2" sx={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
-                  {activeCaptures > 0 ? `${activeCaptures} ${t('photos')}` : t('Pending flight')}
+                  {activeCaptures > 0
+                    ? `${activeCaptures} ${t('photos')}`
+                    : isCancelled
+                      ? t('Cancelled')
+                      : t('Pending flight')}
                 </Typography>
               </Box>
             </Stack>
@@ -205,9 +212,11 @@ export default function InspectionProgressPage() {
                 >
                   {hasPublishedVersion
                     ? `${t('Published')} (v${publishedVersion?.versionNo ?? 1})`
-                    : status === 'UNDER_REVIEW'
-                      ? t('In technical quality review')
-                      : t('Not yet published')}
+                    : isCancelled
+                      ? t('Cancelled')
+                      : status === 'UNDER_REVIEW'
+                        ? t('In technical quality review')
+                        : t('Not yet published')}
                 </Typography>
               </Box>
             </Stack>
@@ -222,17 +231,19 @@ export default function InspectionProgressPage() {
                   variant="body2"
                   sx={{ fontWeight: 650, fontVariantNumeric: 'tabular-nums' }}
                 >
-                  {paymentDetails?.amount
-                    ? `${paymentDetails.amount.toLocaleString('en-US')} ₫ · ${
-                        paymentDetails.paid || paymentDetails.paymentStatus === 'PAID'
-                          ? t('Paid')
-                          : paymentDetails.paymentStatus === 'PAYMENT_DUE'
-                            ? t('Payment due')
-                            : t('Billed upon report acceptance')
-                      }`
-                    : hasPublishedVersion
-                      ? t('Ready for acceptance')
-                      : t('Billed upon report publication')}
+                  {isCancelled
+                    ? t('Cancelled')
+                    : paymentDetails?.amount
+                      ? `${paymentDetails.amount.toLocaleString('en-US')} ₫ · ${
+                          paymentDetails.paid || paymentDetails.paymentStatus === 'PAID'
+                            ? t('Paid')
+                            : paymentDetails.paymentStatus === 'PAYMENT_DUE'
+                              ? t('Payment due')
+                              : t('Billed upon report acceptance')
+                        }`
+                      : hasPublishedVersion
+                        ? t('Ready for acceptance')
+                        : t('Billed upon report publication')}
                 </Typography>
               </Box>
             </Stack>
@@ -253,7 +264,27 @@ export default function InspectionProgressPage() {
       </Paper>
 
       {/* Contextual Status Guidance */}
-      {!hasPublishedVersion ? (
+      {!hasPublishedVersion && isCancelled ? (
+        <Paper
+          variant="outlined"
+          sx={{
+            px: 2,
+            py: 1.5,
+            borderRadius: '10px',
+            borderColor: 'divider',
+            bgcolor: 'background.paper',
+          }}
+        >
+          <Typography variant="subtitle2" sx={{ fontWeight: 600, color: 'text.primary' }}>
+            {t('Inspection Cancelled')}
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+            {inspection?.cancellationReason
+              ? `${t('Reason')}: “${inspection.cancellationReason}”`
+              : t('This inspection was cancelled and will not proceed.')}
+          </Typography>
+        </Paper>
+      ) : !hasPublishedVersion ? (
         <Alert severity="info" sx={{ borderRadius: '10px' }}>
           <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.25 }}>
             {status === 'UNDER_REVIEW'

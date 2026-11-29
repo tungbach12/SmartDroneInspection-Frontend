@@ -1336,4 +1336,36 @@ describe('InspectionDetailPage', () => {
       screen.queryByText(/The Manager will reschedule or reassign this inspection as needed/i),
     ).toBeNull();
   });
+
+  it('shows Cancelled header badge, reason card, and non-active stage rail for Manager when CANCELLED', () => {
+    signInAs('MANAGER');
+    mocks.inspectionQuery = {
+      data: {
+        id: 'inspection-1',
+        assetId: 'asset-1',
+        assetName: 'Tower A',
+        status: 'CANCELLED',
+        cancellationReason: 'Hardware fault',
+        assignmentStatus: 'ACCEPTED',
+      },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+    mocks.workflowQuery = {
+      data: { status: 'CANCELLED', findingsConfirmedAt: null },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    renderInspectionPage({ route: '/manager/inspections/inspection-1/audit' });
+
+    expect(screen.getByText('Cancelled')).toBeTruthy();
+    expect(screen.getByText('Inspection Cancelled')).toBeTruthy();
+    expect(screen.getByText(/Hardware fault/)).toBeTruthy();
+    expect(screen.queryByLabelText(/Field & Evidence Audit: In progress/i)).toBeNull();
+  });
 });
