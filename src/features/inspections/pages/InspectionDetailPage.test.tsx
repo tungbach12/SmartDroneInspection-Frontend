@@ -1172,9 +1172,7 @@ describe('InspectionDetailPage', () => {
 
     const helpBtn = screen.getByRole('button', { name: 'Need help?' });
     expect(helpBtn).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Messages' }).getAttribute('href')).toBe(
-      '/operations/messages?inspectionId=inspection-1',
-    );
+    expect(screen.queryByRole('link', { name: 'Messages' })).toBeNull();
 
     fireEvent.click(helpBtn);
     expect(await screen.findByRole('dialog', { name: 'Need help from Manager?' })).toBeTruthy();

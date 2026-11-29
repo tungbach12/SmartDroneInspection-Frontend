@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
-import { Link as RouterLink, NavLink, Outlet, useBlocker, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { NavLink, Outlet, useBlocker, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   Alert,
   Avatar,
@@ -32,7 +32,6 @@ import CloudUploadOutlined from '@mui/icons-material/CloudUploadOutlined';
 import AssignmentTurnedInOutlined from '@mui/icons-material/AssignmentTurnedInOutlined';
 import ExpandLessRounded from '@mui/icons-material/ExpandLessRounded';
 import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded';
-import ChatOutlined from '@mui/icons-material/ChatOutlined';
 import MoreVertRounded from '@mui/icons-material/MoreVertRounded';
 import SupportAgentOutlined from '@mui/icons-material/SupportAgentOutlined';
 import { AuthenticatedImage } from '@/shared/ui/AuthenticatedImage';
@@ -580,7 +579,7 @@ export default function InspectionDetailPage() {
       inspection.assignmentStatus !== 'DECLINED',
   );
   const workspaceActions =
-    showDispatchMenu || canOpenInspectionChat || canAskManagerHelp ? (
+    showDispatchMenu || canAskManagerHelp ? (
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
         {canAskManagerHelp && (
           <Button
@@ -592,18 +591,6 @@ export default function InspectionDetailPage() {
             sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}
           >
             {t('Need help?')}
-          </Button>
-        )}
-        {canOpenInspectionChat && (
-          <Button
-            component={RouterLink}
-            to={chatInboxPath}
-            size="small"
-            variant="outlined"
-            startIcon={<ChatOutlined fontSize="small" />}
-            sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}
-          >
-            {t('Messages')}
           </Button>
         )}
         {showDispatchMenu && (
