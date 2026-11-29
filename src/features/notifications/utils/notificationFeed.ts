@@ -53,16 +53,6 @@ export function resolveNotificationCategory(eventType: string): NotificationCate
     return 'message';
   }
   if (
-    upper.includes('PAY') ||
-    upper.includes('INVOICE') ||
-    upper.includes('SETTLEMENT') ||
-    upper.includes('QUOTE') ||
-    upper.includes('REFUND') ||
-    upper.includes('RECEIVABLE')
-  ) {
-    return 'payment';
-  }
-  if (
     upper.includes('DECLINE') ||
     upper.includes('ABORT') ||
     upper.includes('OVERDUE') ||
@@ -79,6 +69,18 @@ export function resolveNotificationCategory(eventType: string): NotificationCate
     upper.includes('WITHDRAWN')
   ) {
     return 'warning';
+  }
+  if (
+    upper.includes('PAY') ||
+    upper.includes('DEPOSIT') ||
+    upper.includes('REMITTANCE') ||
+    upper.includes('INVOICE') ||
+    upper.includes('SETTLEMENT') ||
+    upper.includes('QUOTE') ||
+    upper.includes('REFUND') ||
+    upper.includes('RECEIVABLE')
+  ) {
+    return 'payment';
   }
   if (
     upper.includes('INSPECTION') ||
