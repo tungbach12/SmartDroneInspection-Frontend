@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  Alert,
   Box,
   Button,
   Paper,
@@ -16,6 +17,7 @@ import {
 } from '@mui/material';
 import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded';
 import QrCode2Rounded from '@mui/icons-material/QrCode2Rounded';
+import ChatOutlinedIcon from '@mui/icons-material/ChatOutlined';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { StatusChip } from '@/shared/ui/StatusChip';
@@ -29,13 +31,15 @@ import { resolveOccurrenceStatusChipProps } from '../../shared/contractStage';
 interface CustomerOccurrencesStepProps {
   request: ServiceRequest;
   onError: (message: string) => void;
+  onOpenInbox?: ((requestId: string) => void) | undefined;
 }
 
 export function CustomerOccurrencesStep({
   request,
   onError,
+  onOpenInbox,
 }: CustomerOccurrencesStepProps) {
-  const { formatNumber, t } = useLocale();
+  const { formatNumber, locale, t } = useLocale();
   const queryClient = useQueryClient();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'), { noSsr: true });
@@ -68,8 +72,91 @@ export function CustomerOccurrencesStep({
     }
   };
 
+  const activeOccurrences = request.occurrences.filter(
+    (occurrence) => occurrence.status !== 'CANCELLED',
+  );
+  const unassignedCount = activeOccurrences.filter(
+    (occurrence) => occurrence.status === 'PENDING_ASSIGNMENT',
+  ).length;
+  const paymentDueCount = activeOccurrences.filter(
+    (occurrence) => occurrence.paymentStatus === 'PAYMENT_DUE',
+  ).length;
+  const assignedWithInspectionCount = activeOccurrences.filter((occurrence) =>
+    Boolean(occurrence.inspectionId),
+  ).length;
+
+  const stageGuidance: { severity: 'info' | 'success' | 'warning'; message: string } = (() => {
+    if (activeOccurrences.length === 0) {
+      return {
+        severity: 'warning',
+        message:
+          locale === 'vi'
+            ? 'Tất cả đợt kiểm tra trong yêu cầu này đã bị hủy.'
+            : 'All inspection flights in this request have been cancelled.',
+      };
+    }
+    if (paymentDueCount > 0) {
+      return {
+        severity: 'warning',
+        message:
+          locale === 'vi'
+            ? 'Đã có kết quả kiểm tra chờ quyết toán. Bấm Mở kiểm tra tại đợt tương ứng hoặc vào Lịch sử thanh toán để xem báo cáo và thanh toán phần còn lại.'
+            : 'Inspection deliverable(s) are ready for settlement. Click Open inspection on the relevant row or go to Payment history to review and settle the balance.',
+      };
+    }
+    if (unassignedCount > 0 && assignedWithInspectionCount === 0) {
+      return {
+        severity: 'info',
+        message:
+          locale === 'vi'
+            ? 'Đã hoàn tất đặt cọc hợp đồng. Hiện bạn không cần thao tác thêm — Quản lý đang chọn Kỹ thuật viên & Drone đạt chuẩn để phân công lịch bay; hệ thống sẽ gửi thông báo ngay khi tổ bay được gán.'
+            : 'Contract deposit verified. No action is required from you right now — the Manager is assigning a qualified Inspector and drone to your schedule, and you will be notified once dispatched.',
+      };
+    }
+    if (unassignedCount > 0) {
+      return {
+        severity: 'info',
+        message:
+          locale === 'vi'
+            ? 'Một số đợt bay đã có tổ bay phụ trách, các đợt còn lại đang được Quản lý tiếp tục phân công. Bấm Mở kiểm tra tại đợt đã gán để theo dõi tiến độ.'
+            : 'Some flights have been dispatched while remaining occurrences are still being scheduled by the Manager. Click Open inspection on assigned rows to track progress.',
+      };
+    }
+    return {
+      severity: 'success',
+      message:
+        locale === 'vi'
+          ? 'Tổ bay đã được phân công cho lịch kiểm tra. Bấm Mở kiểm tra bên dưới để theo dõi tiến độ thực hiện và xem báo cáo khi hoàn tất.'
+          : 'Crew assigned for your inspection schedule. Click Open inspection below to track execution progress and review reports once completed.',
+    };
+  })();
+
   return (
     <Stack spacing={2}>
+      <Alert
+        severity={stageGuidance.severity}
+        sx={{ borderRadius: '8px', alignItems: 'center' }}
+        action={
+          onOpenInbox ? (
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<ChatOutlinedIcon fontSize="small" />}
+              onClick={() => onOpenInbox(request.id)}
+              sx={{
+                borderRadius: '8px',
+                textTransform: 'none',
+                fontWeight: 600,
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {t('Messages')}
+            </Button>
+          ) : undefined
+        }
+      >
+        {stageGuidance.message}
+      </Alert>
       <Paper
         variant="outlined"
         sx={{

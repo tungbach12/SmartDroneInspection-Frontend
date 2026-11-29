@@ -49,6 +49,7 @@ import {
   getEffectiveRequestStatus,
   getRequestStageSubtitle,
   getStatusLabel,
+  isContractDepositSatisfied,
   resolveAssetDisplay,
   statusTone,
   summarizeDispatchProgress,
@@ -367,6 +368,7 @@ export function ServiceRequestListView({
                   role,
                   t,
                   req.occurrences.length > 0,
+                  isContractDepositSatisfied(req),
                 );
                 const canClaim = role === 'MANAGER' && Boolean(req.canClaim) && Boolean(onClaimRequest);
                 const canOpen = requestCanOpenDetails(req);
@@ -498,6 +500,7 @@ export function ServiceRequestListView({
                       role,
                       t,
                       req.occurrences.length > 0,
+                      isContractDepositSatisfied(req),
                     );
                     const canClaim = role === 'MANAGER' && Boolean(req.canClaim) && Boolean(onClaimRequest);
 
@@ -795,6 +798,7 @@ export function ServiceRequestListView({
                           role,
                           t,
                           overviewRequest.occurrences.length > 0,
+                          isContractDepositSatisfied(overviewRequest),
                         ) || requestStatus}
                       </Typography>
                     ),

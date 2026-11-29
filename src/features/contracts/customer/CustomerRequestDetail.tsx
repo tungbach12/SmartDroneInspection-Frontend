@@ -11,6 +11,7 @@ import { QuoteTermsSummary } from '../shared/QuoteTermsSummary';
 import {
   formatFlightTimeRange,
   getEffectiveRequestStatus,
+  isContractDepositSatisfied,
   resolveActiveStepIndex,
   resolveCurrentQuote,
 } from '../shared/contractStage';
@@ -40,8 +41,9 @@ export function CustomerRequestDetail({
   const effectiveStatus = getEffectiveRequestStatus(request);
   const currentQuote = resolveCurrentQuote(request);
   const hasOccurrences = request.occurrences.length > 0;
-  const activeStep = resolveActiveStepIndex(effectiveStatus, hasOccurrences);
-  const stageKey = `${request.id}:${effectiveStatus}:${hasOccurrences}`;
+  const depositPaid = isContractDepositSatisfied(request);
+  const activeStep = resolveActiveStepIndex(effectiveStatus, hasOccurrences, depositPaid);
+  const stageKey = `${request.id}:${effectiveStatus}:${hasOccurrences}:${depositPaid}`;
   const [viewedState, setViewedState] = useState<{ key: string; step: number } | null>(null);
   const viewedStep = viewedState?.key === stageKey ? viewedState.step : activeStep;
   const isViewingPastStep = viewedStep < activeStep;
@@ -166,13 +168,33 @@ export function CustomerRequestDetail({
     }
 
     if (viewedStep === 2) {
-      return <CustomerSignedContractStep request={request} onError={onError} />;
+      return (
+        <CustomerSignedContractStep
+          request={request}
+          onChanged={onChanged}
+          onError={onError}
+          onOpenInbox={onOpenInbox}
+        />
+      );
     }
 
-    if (request.occurrences.length > 0) {
-      return <CustomerOccurrencesStep request={request} onError={onError} />;
+    if (request.occurrences.length > 0 && depositPaid) {
+      return (
+        <CustomerOccurrencesStep
+          request={request}
+          onError={onError}
+          onOpenInbox={onOpenInbox}
+        />
+      );
     }
-    return <CustomerSignedContractStep request={request} onError={onError} />;
+    return (
+      <CustomerSignedContractStep
+        request={request}
+        onChanged={onChanged}
+        onError={onError}
+        onOpenInbox={onOpenInbox}
+      />
+    );
   };
 
   return (
@@ -202,6 +224,7 @@ export function CustomerRequestDetail({
         status={effectiveStatus}
         role="CUSTOMER"
         hasOccurrences={hasOccurrences}
+        depositPaid={depositPaid}
         selectedStep={viewedStep}
         onSelectStep={(stepIndex) =>
           setViewedState(stepIndex === activeStep ? null : { key: stageKey, step: stepIndex })

@@ -18,7 +18,7 @@ export default function ContractsPage() {
 
   const requests = useServiceRequests();
   const [searchParams, setSearchParams] = useSearchParams();
-  const selectedRequestId = isAdmin ? '' : searchParams.get('requestId') ?? '';
+  const selectedRequestId = searchParams.get('requestId') ?? '';
   const selectedRequest = useServiceRequest(selectedRequestId || undefined);
   const [error, setError] = useState('');
 

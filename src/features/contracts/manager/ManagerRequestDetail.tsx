@@ -10,6 +10,7 @@ import { QuoteTermsSummary } from '../shared/QuoteTermsSummary';
 import {
   formatFlightTimeRange,
   getEffectiveRequestStatus,
+  isContractDepositSatisfied,
   isQuoteAccepted,
   resolveActiveStepIndex,
   resolveCurrentQuote,
@@ -42,9 +43,10 @@ export function ManagerRequestDetail({
   const accepted = isQuoteAccepted(request);
   const currentQuote = resolveCurrentQuote(request);
   const hasOccurrences = request.occurrences.length > 0;
+  const depositPaid = isContractDepositSatisfied(request);
 
-  const activeStep = resolveActiveStepIndex(effectiveStatus, hasOccurrences);
-  const stageKey = `${request.id}:${effectiveStatus}:${hasOccurrences}`;
+  const activeStep = resolveActiveStepIndex(effectiveStatus, hasOccurrences, depositPaid);
+  const stageKey = `${request.id}:${effectiveStatus}:${hasOccurrences}:${depositPaid}`;
   const [viewedState, setViewedState] = useState<{ key: string; step: number } | null>(null);
   const viewedStep = viewedState?.key === stageKey ? viewedState.step : activeStep;
   const isViewingPastStep = viewedStep < activeStep && effectiveStatus !== 'OPEN';
@@ -163,7 +165,7 @@ export function ManagerRequestDetail({
     if (
       viewedStep === 2 ||
       effectiveStatus === 'ACCEPTED' ||
-      (effectiveStatus === 'CONTRACT_SIGNED' && request.occurrences.length === 0)
+      (effectiveStatus === 'CONTRACT_SIGNED' && (request.occurrences.length === 0 || !depositPaid))
     ) {
       return (
         <ManagerContractUploadStep
@@ -210,6 +212,7 @@ export function ManagerRequestDetail({
         status={effectiveStatus}
         role="MANAGER"
         hasOccurrences={hasOccurrences}
+        depositPaid={depositPaid}
         selectedStep={viewedStep}
         onSelectStep={(stepIndex) =>
           setViewedState(stepIndex === activeStep ? null : { key: stageKey, step: stepIndex })

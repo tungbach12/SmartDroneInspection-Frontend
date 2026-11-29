@@ -4,18 +4,23 @@ import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import type { ServiceRequest } from '../../api/contractApi';
 import { resolveCurrentQuote } from '../../shared/contractStage';
+import { ContractDepositCard } from '../../shared/ContractDepositCard';
 import { ContractFileBanner } from '../../shared/ContractFileBanner';
 import { LegalBasisDialog } from '../../shared/LegalBasisDialog';
 import { QuoteTermsSummary } from '../../shared/QuoteTermsSummary';
 
 interface CustomerSignedContractStepProps {
   request: ServiceRequest;
+  onChanged?: (() => void) | undefined;
   onError: (message: string) => void;
+  onOpenInbox?: ((requestId: string) => void) | undefined;
 }
 
 export function CustomerSignedContractStep({
   request,
+  onChanged,
   onError,
+  onOpenInbox,
 }: CustomerSignedContractStepProps) {
   const { t } = useLocale();
   const [legalOpen, setLegalOpen] = useState(false);
@@ -25,6 +30,13 @@ export function CustomerSignedContractStep({
     return (
       <Stack spacing={2}>
         <ContractFileBanner request={request} onError={onError} />
+        <ContractDepositCard
+          request={request}
+          role="CUSTOMER"
+          onChanged={onChanged}
+          onError={onError}
+          onOpenInbox={onOpenInbox}
+        />
         {currentQuote && (
           <Box
             sx={{

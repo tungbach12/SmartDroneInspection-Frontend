@@ -166,11 +166,28 @@ export interface OccurrenceFinanceHistoryItem {
   confirmedAt: string | null;
 }
 
+export interface ContractDepositHistoryItem {
+  requestId: string;
+  requestDescription: string | null;
+  assetId: string | null;
+  assetName: string | null;
+  customerId: string | null;
+  customerName: string | null;
+  currency: string;
+  depositRate: number | null;
+  amount: number | null;
+  depositMethod: string | null;
+  reference: string | null;
+  receiptFileName: string | null;
+  confirmedAt: string | null;
+}
+
 export interface OccurrenceFinanceHistoryPage {
   content: OccurrenceFinanceHistoryItem[];
   totalElements: number;
   page: number;
   size: number;
+  contractDeposits?: ContractDepositHistoryItem[];
 }
 
 export interface OccurrenceFinanceHistoryDetail {
@@ -257,6 +274,7 @@ export interface ManagerFinanceHistoryPage {
   totalElements: number;
   page: number;
   size: number;
+  contractDeposits?: ContractDepositHistoryItem[];
 }
 
 
@@ -276,6 +294,7 @@ export interface ServiceRequestOccurrence {
   contractUploadedAt?: string | null;
   currency?: string | null;
   totalPrice?: number | null;
+  depositAllocatedAmount?: number | null;
   serviceBaseAmount?: number | null;
   vatRate?: number | null;
   vatAmount?: number | null;
@@ -344,6 +363,15 @@ export interface ServiceRequest {
   contractContentType: string | null;
   contractSizeBytes: number | null;
   contractUploadedAt: string | null;
+  depositRate?: number | null;
+  depositStatus?: 'PENDING' | 'PAID' | null;
+  depositAmount?: number | null;
+  depositMethod?: string | null;
+  depositOrderCode?: number | null;
+  depositReference?: string | null;
+  depositNote?: string | null;
+  depositReceiptFileName?: string | null;
+  depositConfirmedAt?: string | null;
   createdAt: string;
   currentQuote: ServiceRequestQuote | null;
   assignedManagerId?: string | null;
@@ -670,6 +698,64 @@ export const contractApi = {
       `/contracts/requests/${requestId}/signed-contract`,
       { responseType: 'blob' },
     );
+    return data;
+  },
+
+  async getDepositPolicy(): Promise<{ depositRate: number }> {
+    const { data } = await api.get<{ depositRate: number }>('/contracts/requests/deposit-policy');
+    return data;
+  },
+
+  async createDepositSepayLink(requestId: string): Promise<{
+    orderCode: number;
+    amount: number;
+    paymentLinkId: string;
+    checkoutUrl: string | null;
+    qrCode: string;
+  }> {
+    const { data } = await api.post<{
+      orderCode: number;
+      amount: number;
+      paymentLinkId: string;
+      checkoutUrl: string | null;
+      qrCode: string;
+    }>(`/contracts/requests/${requestId}/deposit/sepay-link`);
+    return data;
+  },
+
+  async mockConfirmDepositSepayPayment(requestId: string): Promise<ServiceRequest> {
+    const { data } = await api.post<ServiceRequest>(
+      `/contracts/requests/${requestId}/deposit/sepay/mock-pay`,
+    );
+    return data;
+  },
+
+  async createDepositVnPayUrl(requestId: string): Promise<{
+    orderCode: number;
+    checkoutUrl: string | null;
+    amount: number;
+    txnRef: string;
+  }> {
+    const { data } = await api.post<{
+      orderCode: number;
+      checkoutUrl: string | null;
+      amount: number;
+      txnRef: string;
+    }>(`/contracts/requests/${requestId}/deposit/vnpay-url`);
+    return data;
+  },
+
+  async cancelUnpaidDepositOrder(requestId: string): Promise<ServiceRequest> {
+    const { data } = await api.post<ServiceRequest>(
+      `/contracts/requests/${requestId}/deposit/cancel-order`,
+    );
+    return data;
+  },
+
+  async downloadDepositReceipt(requestId: string): Promise<Blob> {
+    const { data } = await api.get<Blob>(`/contracts/requests/${requestId}/deposit/receipt`, {
+      responseType: 'blob',
+    });
     return data;
   },
 

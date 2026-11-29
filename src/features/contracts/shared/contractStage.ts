@@ -19,6 +19,12 @@ export function extractContractErrorText(
 
 export function getEffectiveRequestStatus(request: ServiceRequest): ServiceRequest['status'] {
   if (
+    request.occurrences.length > 0 &&
+    request.occurrences.every((occurrence) => occurrence.status === 'CANCELLED')
+  ) {
+    return 'CANCELLED';
+  }
+  if (
     request.status === 'OPEN' &&
     request.occurrences.some(
       (occurrence) =>
@@ -116,6 +122,7 @@ export function getRequestStageSubtitle(
   role: ContractRole,
   t: (key: string) => string,
   hasOccurrences = false,
+  depositSatisfied = true,
 ): string {
   switch (status) {
     case 'OPEN':
@@ -125,7 +132,7 @@ export function getRequestStageSubtitle(
     case 'ACCEPTED':
       return `${t('Step')} 3/4 · ${t('Acceptance recorded')}`;
     case 'CONTRACT_SIGNED':
-      return hasOccurrences
+      return hasOccurrences && depositSatisfied
         ? `${t('Step')} 4/4 · ${t(role === 'MANAGER' ? 'Assign team' : 'Preparing schedule')}`
         : `${t('Step')} 3/4 · ${t('Signed contract')}`;
     case 'ASSIGNED':
@@ -202,7 +209,58 @@ export function isQuoteAccepted(request: ServiceRequest): boolean {
   );
 }
 
-export function resolveActiveStepIndex(status: string, hasOccurrences = false): number {
+export function isContractDepositSatisfied(request: ServiceRequest): boolean {
+  return (
+    request.depositStatus === undefined ||
+    request.depositStatus === null ||
+    request.depositStatus === 'PAID'
+  );
+}
+
+export function computeContractDepositPreview(
+  request: ServiceRequest,
+  fallbackDepositRate = 30,
+): {
+  depositRate: number;
+  totalContractVnd: number;
+  depositAmount: number;
+  occurrenceCount: number;
+} {
+  const rate =
+    request.depositRate != null && !Number.isNaN(Number(request.depositRate))
+      ? Number(request.depositRate)
+      : fallbackDepositRate;
+  const activeOccurrences = (request.occurrences ?? []).filter((occ) => occ.status !== 'CANCELLED');
+  const occurrenceTotal = activeOccurrences.reduce(
+    (sum, occ) => sum + Number(occ.totalPrice ?? 0),
+    0,
+  );
+  const quote = resolveCurrentQuote(request);
+  const unitPrice = Number(quote?.pricePerOccurrenceVnd ?? quote?.pricePerOccurrenceUsd ?? 0);
+  const count =
+    activeOccurrences.length > 0
+      ? activeOccurrences.length
+      : request.requestType === 'RECURRING'
+        ? Math.max(1, request.occurrenceCount ?? 1)
+        : 1;
+  const totalContractVnd = occurrenceTotal > 0 ? occurrenceTotal : unitPrice * count;
+  const depositAmount =
+    request.depositAmount != null
+      ? Number(request.depositAmount)
+      : Math.round((totalContractVnd * rate) / 100);
+  return {
+    depositRate: rate,
+    totalContractVnd,
+    depositAmount,
+    occurrenceCount: count,
+  };
+}
+
+export function resolveActiveStepIndex(
+  status: string,
+  hasOccurrences = false,
+  depositPaid = true,
+): number {
   switch (status) {
     case 'OPEN':
       return 0;
@@ -211,9 +269,11 @@ export function resolveActiveStepIndex(status: string, hasOccurrences = false): 
     case 'ACCEPTED':
       return 2;
     case 'CONTRACT_SIGNED':
-      return hasOccurrences ? 3 : 2;
+      return hasOccurrences && depositPaid ? 3 : 2;
     case 'ASSIGNED':
       return 3;
+    case 'CANCELLED':
+      return hasOccurrences ? (depositPaid ? 3 : 2) : 0;
     default:
       return 0;
   }
