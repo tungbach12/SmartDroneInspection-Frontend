@@ -429,8 +429,6 @@ function NeedHelpMessageCard({
         borderRadius: '14px',
         border: '1px solid',
         borderColor: palette.border,
-        borderLeftWidth: 4,
-        borderLeftColor: palette.accent,
         bgcolor: palette.cardBg,
         minWidth: 220,
       }}
