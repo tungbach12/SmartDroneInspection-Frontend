@@ -171,6 +171,19 @@ export const fieldSessionApi = {
       .then((r) => r.data);
   },
 
+  /** Update post-flight checklist and outcome notes on a completed session before report submission. */
+  updatePostFlight: (
+    inspectionId: string,
+    sessionId: string,
+    payload: CompleteFieldSessionPayload,
+  ) =>
+    api
+      .put<FieldSession>(
+        `/inspections/${inspectionId}/field-sessions/${sessionId}/post-flight`,
+        payload,
+      )
+      .then((r) => r.data),
+
   /** MF2-11: abort the open session with recorded reason. */
   abort: (inspectionId: string, sessionId: string, reason: string) =>
     api

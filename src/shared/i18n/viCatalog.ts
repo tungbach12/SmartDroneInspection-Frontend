@@ -3408,4 +3408,10 @@
   "Unable to download receipt.": "Không thể tải biên nhận.",
   "Loading receipt…": "Đang tải biên nhận…",
   "Preview is unavailable for this file type. Use Download to open it locally.": "Không hỗ trợ xem trực tiếp định dạng này. Vui lòng bấm Tải xuống để mở trên máy.",
+  "Post-flight checklist updated": "Đã cập nhật danh sách kiểm tra sau bay",
+  "Could not update the post-flight checklist.": "Không thể cập nhật danh sách kiểm tra sau bay.",
+  "Post-flight checklist is locked because the report is submitted for review or completed.": "Danh sách kiểm tra sau bay đang được khóa vì báo cáo đã gửi chờ xét duyệt hoặc đã hoàn tất.",
+  "Save changes & Continue to Evidence": "Lưu thay đổi & Tiếp tục tới Bằng chứng",
+  "Save changes & Continue to Defect Verification": "Lưu thay đổi & Tiếp tục tới Xác minh lỗi",
+  "Edit Post-flight & Items": "Chỉnh sửa Hạng mục & Sau bay",
 };

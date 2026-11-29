@@ -1186,6 +1186,45 @@ export function useFieldSessionOutcome(inspectionId: string | null) {
   });
 }
 
+export function useUpdatePostFlightChecklist(inspectionId: string | null) {
+  const client = useQueryClient();
+  const showToast = useToastStore((s) => s.showToast);
+  return useMutation({
+    mutationFn: ({
+      sessionId,
+      outcomeNotes,
+      postFlightChecklistSnapshot,
+    }: {
+      sessionId: string;
+      outcomeNotes: string;
+      postFlightChecklistSnapshot?: import('../api/fieldSessionApi').ChecklistItemSnapshot[];
+    }) =>
+      fieldSessionApi.updatePostFlight(inspectionId!, sessionId, {
+        outcomeNotes,
+        ...(postFlightChecklistSnapshot && postFlightChecklistSnapshot.length > 0
+          ? { postFlightChecklistSnapshot }
+          : {}),
+      }),
+    onSuccess: () => {
+      if (inspectionId) {
+        void client.invalidateQueries({
+          queryKey: fieldSessionKeys.forInspection(inspectionId),
+        });
+        void client.invalidateQueries({
+          queryKey: fieldSessionKeys.flightsForInspection(inspectionId),
+        });
+        void client.invalidateQueries({
+          queryKey: inspectionKeys.workflowState(inspectionId),
+        });
+        void client.invalidateQueries({ queryKey: inspectionKeys.detail(inspectionId) });
+        void client.invalidateQueries({ queryKey: inspectionKeys.reportVersions(inspectionId) });
+        void client.invalidateQueries({ queryKey: inspectionKeys.all });
+      }
+      showToast('Post-flight checklist updated');
+    },
+  });
+}
+
 export function useRescheduleInspection(inspectionId: string | null) {
   const client = useQueryClient();
   const showToast = useToastStore((s) => s.showToast);

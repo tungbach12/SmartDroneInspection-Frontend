@@ -39,15 +39,15 @@ import { QueryState } from '@/shared/ui/QueryState';
 import { getSectionPath } from '@/app/permissions/accessPolicy';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import {
-  useDeclineInspection,
   useFieldSessionOutcome,
   useFieldSessions,
   useInspection,
   useInspectionEvidence,
   useInspectionFlights,
-  useInspectionWorkflowState,
   useReinspectionVerifications,
+  useReportVersions,
   useStartFieldSession,
+  useUpdatePostFlightChecklist,
   useUploadFlightPermit,
   type UploadFlightPermitInput,
 } from '../hooks/useInspections';
@@ -589,16 +589,13 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
   const isReviewerRoute =
     location.pathname.startsWith('/manager/') || location.pathname.startsWith('/admin/');
   const canOperateSession = !isReviewerRoute && (!isManagerOrAdmin || isInspector);
-  const workflowQuery = useInspectionWorkflowState(
-    showPermitSection && isInspector ? inspectionId : null,
-  );
   const flightsQuery = useInspectionFlights(inspectionId);
   const startSession = useStartFieldSession(inspectionId);
   const outcome = useFieldSessionOutcome(inspectionId);
+  const updatePostFlight = useUpdatePostFlightChecklist(inspectionId);
   const uploadPermit = useUploadFlightPermit(inspectionId);
-  const withdrawAssignment = useDeclineInspection(
-    inspectionId,
-    t('You withdrew from the assignment. The Manager has been notified.'),
+  const versionsQuery = useReportVersions(
+    stage === 'post-flight' || stage === 'flight' ? inspectionId : null,
   );
   const isReinspection = inspection?.inspectionType === 'RE_INSPECTION';
   const verifications = useReinspectionVerifications?.(isReinspection ? inspectionId : '');
@@ -610,8 +607,6 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
   const [permitValidFromDraft, setPermitValidFrom] = useState<string | null>(null);
   const [permitValidToDraft, setPermitValidTo] = useState<string | null>(null);
   const [permitFormError, setPermitFormError] = useState<string | null>(null);
-  const [withdrawAssignmentOpen, setWithdrawAssignmentOpen] = useState(false);
-  const [withdrawReason, setWithdrawReason] = useState('');
   const [permitPreviewOpen, setPermitPreviewOpen] = useState(false);
   const [replacePermitOpen, setReplacePermitOpen] = useState(false);
   const [pendingPermitPayload, setPendingPermitPayload] = useState<UploadFlightPermitInput | null>(null);
@@ -632,8 +627,11 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
     session: FieldSession;
     kind: 'abort' | 'complete';
   } | null>(null);
-  const [postFlightChecked, setPostFlightChecked] = useState<string[]>([]);
-  const [inspectedAssetItems, setInspectedAssetItems] = useState<string[]>(() => {
+  const [postFlightCheckedState, setPostFlightCheckedState] = useState<{
+    key: string | null;
+    items: string[];
+  }>({ key: null, items: [] });
+  const [inspectedAssetItemsCache, setInspectedAssetItemsCache] = useState<string[]>(() => {
     if (!inspectionId) return [];
     try {
       const raw = sessionStorage.getItem(`sdi_inspected_items_${inspectionId}`);
@@ -646,10 +644,17 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
     }
     return [];
   });
+  const [inspectedAssetItemsDraft, setInspectedAssetItemsDraft] = useState<{
+    key: string | null;
+    items: string[];
+  } | null>(null);
   const [liveTelemetry, setLiveTelemetry] = useState<SmartDroneHubTelemetry | null>(null);
   const [completedFlight, setCompletedFlight] = useState<{ sessionId: string; flightId: string | null } | null>(null);
   const [abortCategory, setAbortCategory] = useState<string | null>(null);
-  const [outcomeReason, setOutcomeReason] = useState('');
+  const [outcomeReasonState, setOutcomeReasonState] = useState<{
+    key: string | null;
+    value: string;
+  }>({ key: null, value: '' });
   const [simDemoOpen, setSimDemoOpen] = useState(false);
   const abortReasonInputRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
 
@@ -841,8 +846,6 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
       permitVerificationStatus === 'REJECTED' ||
       permitVerificationStatus === 'PENDING_REVIEW' ||
       replacePermitOpen);
-  const canWithdrawAssignment =
-    isInspector && workflowQuery.data?.canWithdrawAssignment === true;
   const windowEndMs = inspection?.plannedEndAt ? new Date(inspection.plannedEndAt).getTime() : Number.NaN;
   const isWindowExpired = Number.isFinite(windowEndMs) && windowEndMs < nowMs;
   const canStart =
@@ -876,6 +879,117 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
   const canContinueToEvidence =
     !openSession &&
     (inspection?.status === 'FIELD_COMPLETED' || Boolean(latestCompletedSession));
+  const latestReportVersion = versionsQuery.data?.[0] ?? null;
+  const isPostFlightLocked =
+    Boolean(
+      latestReportVersion &&
+        ['SUBMITTED', 'APPROVED', 'PUBLISHED', 'SUPERSEDED'].includes(
+          latestReportVersion.status,
+        ),
+    ) ||
+    ['UNDER_REVIEW', 'COMPLETED', 'CANCELLED'].includes(inspection?.status ?? '');
+  const canEditCompletedPostFlight =
+    !openSession &&
+    canContinueToEvidence &&
+    displayCompletedSession?.status === 'FIELD_COMPLETED' &&
+    canOperateSession &&
+    !isPostFlightLocked;
+  const completedPostFlightKey =
+    stage === 'post-flight' && canEditCompletedPostFlight && displayCompletedSession
+      ? [
+          displayCompletedSession.id,
+          displayCompletedSession.endedAt ?? '',
+          displayCompletedSession.outcomeNotes ?? '',
+          (displayCompletedSession.postFlightChecklistSnapshot ?? [])
+            .map((entry) => `${entry.code}:${entry.checked ? '1' : '0'}`)
+            .join(','),
+        ].join('::')
+      : null;
+  const completedPostFlightDefaults = (() => {
+    if (!completedPostFlightKey || !displayCompletedSession) {
+      return null;
+    }
+    const parsed = parseChecklistNote(displayCompletedSession.outcomeNotes);
+    const snapshot = displayCompletedSession.postFlightChecklistSnapshot ?? [];
+    const postChecked =
+      snapshot.length > 0
+        ? postFlightSpecItems
+            .filter((spec) =>
+              snapshot.some(
+                (entry) =>
+                  entry.checked &&
+                  (entry.code === spec.code ||
+                    entry.label === spec.label ||
+                    entry.label === t(spec.label)),
+              ),
+            )
+            .map((spec) => spec.label)
+        : (() => {
+            const postCheckedNotes = parsed.checkedItems
+              .filter((item) => !OUTCOME_BUILDING_ITEM_PREFIX.test(item))
+              .map((item) => localizeChecklistText(item, locale));
+            return postFlightSpecItems
+              .filter((spec) => {
+                const localizedSpec = localizeChecklistText(spec.label, locale);
+                const translatedSpec = t(spec.label);
+                return (
+                  postCheckedNotes.includes(spec.label) ||
+                  postCheckedNotes.includes(translatedSpec) ||
+                  postCheckedNotes.includes(localizedSpec)
+                );
+              })
+              .map((spec) => spec.label);
+          })();
+    const hasStructuredItems =
+      Boolean(displayCompletedSession.outcomeNotes?.includes('[✓]')) ||
+      Boolean(displayCompletedSession.outcomeNotes?.includes('[!]'));
+    const checkedBuildingNotes = parsed.checkedItems
+      .filter((item) => OUTCOME_BUILDING_ITEM_PREFIX.test(item))
+      .map((item) => item.replace(OUTCOME_BUILDING_ITEM_PREFIX, '').trim());
+    const assetChecked = hasStructuredItems
+      ? assetInspectionItems.filter(
+          (item) =>
+            checkedBuildingNotes.includes(item) ||
+            checkedBuildingNotes.includes(localizeInspectionItemLabel(item, locale)),
+        )
+      : inspectedAssetItemsCache;
+    return {
+      postChecked,
+      assetChecked,
+      remark: parsed.remark ?? '',
+    };
+  })();
+  const postFlightChecked =
+    completedPostFlightKey !== null
+      ? postFlightCheckedState.key === completedPostFlightKey
+        ? postFlightCheckedState.items
+        : (completedPostFlightDefaults?.postChecked ?? [])
+      : postFlightCheckedState.key === null
+        ? postFlightCheckedState.items
+        : [];
+  const inspectedAssetItems =
+    completedPostFlightKey !== null
+      ? inspectedAssetItemsDraft && inspectedAssetItemsDraft.key === completedPostFlightKey
+        ? inspectedAssetItemsDraft.items
+        : (completedPostFlightDefaults?.assetChecked ?? [])
+      : inspectedAssetItemsCache;
+  const outcomeReason =
+    completedPostFlightKey !== null
+      ? outcomeReasonState.key === completedPostFlightKey
+        ? outcomeReasonState.value
+        : (completedPostFlightDefaults?.remark ?? '')
+      : outcomeReasonState.key === null
+        ? outcomeReasonState.value
+        : '';
+
+  const setPostFlightChecked = (next: string[] | ((prev: string[]) => string[])) => {
+    const resolved = typeof next === 'function' ? next(postFlightChecked) : next;
+    setPostFlightCheckedState({ key: completedPostFlightKey, items: resolved });
+  };
+
+  const setOutcomeReason = (next: string) => {
+    setOutcomeReasonState({ key: completedPostFlightKey, value: next });
+  };
 
   const handleOpenStart = () => {
     setPreFlightChecked([]);
@@ -887,9 +1001,9 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
     session: FieldSession,
     kind: 'abort' | 'complete',
   ) => {
-    setPostFlightChecked([]);
+    setPostFlightCheckedState({ key: null, items: [] });
     setAbortCategory(null);
-    setOutcomeReason('');
+    setOutcomeReasonState({ key: null, value: '' });
     setOutcomeTarget({ session, kind });
   };
 
@@ -905,22 +1019,12 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
     );
   };
 
-  const toggleInspectedAssetItem = (item: string) => {
-    setInspectedAssetItems((prev) => {
-      const next = prev.includes(item) ? prev.filter((x) => x !== item) : [...prev, item];
-      try {
-        if (inspectionId) {
-          sessionStorage.setItem(`sdi_inspected_items_${inspectionId}`, JSON.stringify(next));
-        }
-      } catch {
-        // ignore
-      }
-      return next;
-    });
-  };
-
   const updateInspectedAssetItems = (next: string[]) => {
-    setInspectedAssetItems(next);
+    if (completedPostFlightKey !== null) {
+      setInspectedAssetItemsDraft({ key: completedPostFlightKey, items: next });
+    } else {
+      setInspectedAssetItemsCache(next);
+    }
     try {
       if (inspectionId) {
         sessionStorage.setItem(`sdi_inspected_items_${inspectionId}`, JSON.stringify(next));
@@ -928,6 +1032,13 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
     } catch {
       // ignore
     }
+  };
+
+  const toggleInspectedAssetItem = (item: string) => {
+    const next = inspectedAssetItems.includes(item)
+      ? inspectedAssetItems.filter((x) => x !== item)
+      : [...inspectedAssetItems, item];
+    updateInspectedAssetItems(next);
   };
 
   const sessionTelemetryQuery = useQuery({
@@ -1128,23 +1239,46 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
     return buildCompleteOutcomePayload();
   };
 
+  const submitPostFlightStage = () => {
+    const payload = buildCompleteOutcomePayload();
+    if (!payload) return;
+    const snapshot = buildChecklistSnapshot(postFlightSpecItems, postFlightChecked);
+    const nextRoute = isReinspection ? '../findings' : '../evidence';
+    if (openSession && hasFlightRecord) {
+      outcome.mutate(
+        {
+          sessionId: openSession.id,
+          outcome: 'complete',
+          reason: payload,
+          postFlightChecklistSnapshot: snapshot,
+        },
+        {
+          onSuccess: () => {
+            navigate(nextRoute);
+          },
+        },
+      );
+      return;
+    }
+    if (canEditCompletedPostFlight && displayCompletedSession) {
+      updatePostFlight.mutate(
+        {
+          sessionId: displayCompletedSession.id,
+          outcomeNotes: payload,
+          postFlightChecklistSnapshot: snapshot,
+        },
+        {
+          onSuccess: () => {
+            navigate(nextRoute);
+          },
+        },
+      );
+    }
+  };
+
   const showPreFlightStage = stage === 'pre-flight';
   const showFlightStage = !stage || stage === 'flight';
   const showPostFlightStage = stage === 'post-flight';
-  const withdrawAction = canWithdrawAssignment ? (
-    <Button
-      color="inherit"
-      disabled={uploadPermit.isPending}
-      onClick={() => {
-        withdrawAssignment.reset();
-        setWithdrawReason('');
-        setWithdrawAssignmentOpen(true);
-      }}
-      sx={{ alignSelf: 'flex-start', mr: { sm: 'auto' }, minHeight: 44, textTransform: 'none' }}
-    >
-      {t('Withdraw from assignment')}
-    </Button>
-  ) : null;
 
   return (
     <Box className="workspace-page workspace-page--inspections trace-ledger-workspace">
@@ -1569,10 +1703,9 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                       >
                         {t('Save flight permit')}
                       </LoadingButton>
-                      {withdrawAction}
                     </Stack>
                   </Stack>
-                ) : withdrawAction}
+                ) : null}
               </Stack>
             </Paper>
           ) : inspection && inspection.status !== 'SCHEDULED' && !hasPermit ? (
@@ -1580,65 +1713,6 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
               {t('No flight document is recorded. Contact the inspection manager before starting field work.')}
             </Alert>
           ) : null}
-          {withdrawAssignmentOpen && (
-            <Dialog
-              open
-              onClose={() => !withdrawAssignment.isPending && setWithdrawAssignmentOpen(false)}
-              aria-labelledby="withdraw-assignment-title"
-              aria-describedby="withdraw-assignment-description"
-              maxWidth="xs"
-              fullWidth
-            >
-              <DialogTitle id="withdraw-assignment-title" sx={{ fontWeight: 700 }}>
-                {t('Withdraw from assignment?')}
-              </DialogTitle>
-              <DialogContent>
-                <Stack spacing={2} sx={{ mt: 1 }}>
-                  <Typography id="withdraw-assignment-description" variant="body2" color="text.secondary">
-                    {t('The Manager will receive your reason and can reschedule or reassign this inspection.')}
-                  </Typography>
-                  <TextField
-                    label={t('Reason for withdrawing')}
-                    multiline
-                    minRows={3}
-                    required
-                    disabled={withdrawAssignment.isPending}
-                    value={withdrawReason}
-                    onChange={(event) => setWithdrawReason(event.target.value)}
-                    slotProps={{ htmlInput: { maxLength: 2000 } }}
-                  />
-                  <MutationProblemAlert
-                    error={withdrawAssignment.error}
-                    isError={withdrawAssignment.isError}
-                    fallbackMessage={t('Could not withdraw from the assignment.')}
-                  />
-                </Stack>
-              </DialogContent>
-              <DialogActions sx={{ px: 3, pb: 2.5 }}>
-                <Button
-                  onClick={() => setWithdrawAssignmentOpen(false)}
-                  disabled={withdrawAssignment.isPending}
-                >
-                  {t('Go back')}
-                </Button>
-                <LoadingButton
-                  variant="contained"
-                  color="error"
-                  loading={withdrawAssignment.isPending}
-                  disabled={!canWithdrawAssignment || !withdrawReason.trim()}
-                  onClick={() => {
-                    withdrawAssignment.mutate(withdrawReason.trim(), {
-                      onSuccess: () => {
-                        navigate(getSectionPath('operations', 'inspections'), { replace: true });
-                      },
-                    });
-                  }}
-                >
-                  {t('Confirm withdrawal')}
-                </LoadingButton>
-              </DialogActions>
-            </Dialog>
-          )}
           {inspection && stage === 'permit' && isPermitApproved && (
             <Box sx={{ mt: 2 }}>
               <StepActionBar
@@ -2191,28 +2265,11 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                 variant="outlined"
                 sx={{ p: { xs: 2, sm: 2.5 }, borderRadius: '10px', bgcolor: 'background.paper' }}
               >
-                {openSession && hasFlightRecord ? (
+                {(openSession && hasFlightRecord) || canEditCompletedPostFlight ? (
                   <form
                     onSubmit={(event) => {
                       event.preventDefault();
-                      const payload = buildCompleteOutcomePayload();
-                      if (!payload) return;
-                      outcome.mutate(
-                        {
-                          sessionId: openSession.id,
-                          outcome: 'complete',
-                          reason: payload,
-                          postFlightChecklistSnapshot: buildChecklistSnapshot(
-                            postFlightSpecItems,
-                            postFlightChecked,
-                          ),
-                        },
-                        {
-                          onSuccess: () => {
-                            navigate(isReinspection ? '../findings' : '../evidence');
-                          },
-                        },
-                      );
+                      submitPostFlightStage();
                     }}
                   >
                     <Stack spacing={2.5}>
@@ -2233,6 +2290,11 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                               ? t('Post-flight Completion Checklist')
                               : t('Post-flight & Inspection Items')}
                           </Typography>
+                          {canEditCompletedPostFlight && displayCompletedSession?.endedAt && (
+                            <Typography variant="caption" color="text.secondary">
+                              {formatDateTime(new Date(displayCompletedSession.endedAt))}
+                            </Typography>
+                          )}
                         </Box>
                       </Stack>
 
@@ -2494,9 +2556,13 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                       />
 
                       <MutationProblemAlert
-                        error={outcome.error}
-                        isError={outcome.isError}
-                        fallbackMessage={t('Could not record the session outcome.')}
+                        error={canEditCompletedPostFlight ? updatePostFlight.error : outcome.error}
+                        isError={canEditCompletedPostFlight ? updatePostFlight.isError : outcome.isError}
+                        fallbackMessage={
+                          canEditCompletedPostFlight
+                            ? t('Could not update the post-flight checklist.')
+                            : t('Could not record the session outcome.')
+                        }
                       />
                     </Stack>
                   </form>
@@ -2524,6 +2590,14 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                         )}
                       </Box>
                     </Stack>
+
+                    {isInspector && !isReviewerRoute && isPostFlightLocked && (
+                      <Alert severity="info" sx={{ borderRadius: '10px' }}>
+                        {t(
+                          'Post-flight checklist is locked because the report is submitted for review or completed.',
+                        )}
+                      </Alert>
+                    )}
 
                     {assetInspectionItems.length > 0 && (
                       <ChecklistNoteDisplay
@@ -2621,39 +2695,24 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                   backTo="../field-session"
                   backLabel={t('Flight Operation')}
                   primaryAction={
-                    openSession && hasFlightRecord ? (
+                    (openSession && hasFlightRecord) || canEditCompletedPostFlight ? (
                       <LoadingButton
                         type="button"
                         variant="contained"
                         color="success"
-                        loading={outcome.isPending}
+                        loading={canEditCompletedPostFlight ? updatePostFlight.isPending : outcome.isPending}
                         disabled={hasIncompleteRequiredChecks && !outcomeReason.trim()}
-                        onClick={() => {
-                          const payload = buildCompleteOutcomePayload();
-                          if (!payload) return;
-                          outcome.mutate(
-                            {
-                              sessionId: openSession.id,
-                              outcome: 'complete',
-                              reason: payload,
-                              postFlightChecklistSnapshot: buildChecklistSnapshot(
-                                postFlightSpecItems,
-                                postFlightChecked,
-                              ),
-                            },
-                            {
-                              onSuccess: () => {
-                                navigate(isReinspection ? '../findings' : '../evidence');
-                              },
-                            },
-                          );
-                        }}
+                        onClick={submitPostFlightStage}
                         endIcon={<ArrowForwardRounded fontSize="small" />}
                         sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}
                       >
-                        {isReinspection
-                          ? t('Complete session & Continue to Defect Verification')
-                          : t('Complete session & Continue to Evidence')}
+                        {canEditCompletedPostFlight
+                          ? isReinspection
+                            ? t('Save changes & Continue to Defect Verification')
+                            : t('Save changes & Continue to Evidence')
+                          : isReinspection
+                            ? t('Complete session & Continue to Defect Verification')
+                            : t('Complete session & Continue to Evidence')}
                       </LoadingButton>
                     ) : canContinueToEvidence ? (
                       <Button
@@ -3213,7 +3272,9 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                         size="medium"
                         sx={{ borderRadius: '8px', px: 2, py: 1, fontWeight: 600, textTransform: 'none' }}
                       >
-                        {t('View Post-flight & Items')}
+                        {!isPostFlightLocked && canOperateSession
+                          ? t('Edit Post-flight & Items')
+                          : t('View Post-flight & Items')}
                       </Button>
                     </Stack>
                   ) : undefined
