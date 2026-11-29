@@ -3439,5 +3439,7 @@
   "Schedule / personal issue": "Lịch trình / cá nhân",
   "Evidence / report issue": "Tư liệu / báo cáo",
   "Describe the issue…": "Mô tả ngắn gọn vấn đề…",
+  "Window elapsed — reschedule or cancel.": "Đã quá khung giờ — cần dời lịch hoặc hủy.",
+  "Execution resumes once the mission assignment is confirmed.": "Tiếp tục thực hiện sau khi xác nhận nhiệm vụ.",
   "Session paused on site. The Inspector will resume within the scheduled window.": "Phiên bay tạm dừng tại hiện trường, sẽ tiếp tục trong khung giờ bay.",
 };

@@ -56,7 +56,7 @@ export function NeedHelpManagerDialog({
   serviceRequestId,
   inspectorId,
 }: NeedHelpManagerDialogProps) {
-  const { t, locale, formatDateTime } = useLocale();
+  const { t, locale } = useLocale();
   const navigate = useNavigate();
   const showToast = useToastStore((state) => state.showToast);
   const postMessage = usePostPartnerMessage(serviceRequestId, inspectorId);
@@ -86,14 +86,10 @@ export function NeedHelpManagerDialog({
     if (!trimmed) return;
 
     const assetLabel = inspection.assetName || `#${inspection.id.slice(0, 8)}`;
-    const schedulePart = inspection.plannedStartAt
-      ? ` (${formatDateTime(new Date(inspection.plannedStartAt))})`
-      : '';
     const body = formatNeedHelpMessage({
       urgency,
       reason,
       assetLabel,
-      schedulePart,
       message: trimmed,
       locale,
     });

@@ -414,80 +414,90 @@ interface ChatConversationPanelProps {
 function NeedHelpMessageCard({
   parsed,
   locale,
+  entryContextLabel,
 }: {
   parsed: ParsedNeedHelpMessage;
   locale: string;
+  entryContextLabel?: string | null;
 }) {
   const { t } = useLocale();
   const palette = getHelpUrgencyOption(parsed.urgency);
   const badgeLabel = locale === 'vi' ? palette.chatLabelVi : palette.chatLabelEn;
+  const showCardContext =
+    Boolean(parsed.contextLabel) &&
+    parsed.contextLabel.trim().toLowerCase() !== (entryContextLabel ?? '').trim().toLowerCase();
 
   return (
     <Box
-      sx={{
+      sx={(theme) => ({
         px: 1.75,
         py: 1.25,
-        borderRadius: '14px',
+        borderRadius: '12px',
         border: '1px solid',
-        borderColor: palette.border,
-        bgcolor: palette.cardBg,
+        borderColor: 'divider',
+        borderLeft: '3px solid',
+        borderLeftColor: palette.accent,
+        bgcolor: 'background.paper',
+        boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
         minWidth: 220,
-      }}
+        ...theme.applyStyles('dark', {
+          bgcolor: '#242528',
+          boxShadow: 'none',
+        }),
+      })}
     >
-      <Stack spacing={0.75}>
-        <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', alignItems: 'center', gap: 0.5 }}>
+      <Stack spacing={0.65}>
+        <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', alignItems: 'center', rowGap: 0.4 }}>
           <Box
             sx={{
               display: 'inline-flex',
               alignItems: 'center',
-              gap: 0.5,
-              px: 0.9,
-              py: 0.25,
-              borderRadius: '999px',
+              gap: 0.45,
+              px: 0.8,
+              py: 0.2,
+              borderRadius: '6px',
               bgcolor: palette.badgeBg,
               color: palette.accent,
               fontSize: '0.72rem',
-              fontWeight: 700,
+              fontWeight: 600,
               letterSpacing: '0.01em',
             }}
           >
             {parsed.urgency === 'URGENT' ? (
-              <PriorityHighRoundedIcon sx={{ fontSize: 14 }} />
+              <PriorityHighRoundedIcon sx={{ fontSize: 13 }} />
             ) : parsed.urgency === 'HIGH' ? (
-              <WarningAmberRoundedIcon sx={{ fontSize: 14 }} />
+              <WarningAmberRoundedIcon sx={{ fontSize: 13 }} />
             ) : (
-              <SupportAgentOutlinedIcon sx={{ fontSize: 14 }} />
+              <SupportAgentOutlinedIcon sx={{ fontSize: 13 }} />
             )}
             <span>{badgeLabel}</span>
           </Box>
           {parsed.reasonLabel && (
-            <Box
-              component="span"
-              sx={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                px: 0.85,
-                py: 0.25,
-                borderRadius: '999px',
-                border: '1px solid',
-                borderColor: 'divider',
-                bgcolor: 'background.paper',
-                color: 'text.secondary',
-                fontSize: '0.72rem',
-                fontWeight: 600,
-              }}
-            >
-              {t(parsed.reasonLabel)}
-            </Box>
+            <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+              <Typography component="span" variant="caption" color="text.disabled" sx={{ fontSize: '0.75rem' }}>
+                ·
+              </Typography>
+              <Typography
+                component="span"
+                variant="caption"
+                color="text.secondary"
+                sx={{ fontSize: '0.75rem', fontWeight: 500 }}
+              >
+                {t(parsed.reasonLabel)}
+              </Typography>
+            </Stack>
           )}
         </Stack>
 
-        <Typography
-          variant="caption"
-          sx={{ fontWeight: 600, color: 'text.secondary', fontSize: '0.75rem', lineHeight: 1.3 }}
-        >
-          {parsed.contextLabel}
-        </Typography>
+        {showCardContext && (
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            sx={{ fontSize: '0.72rem', lineHeight: 1.3 }}
+          >
+            {parsed.contextLabel}
+          </Typography>
+        )}
 
         <Typography
           variant="body2"
@@ -497,7 +507,7 @@ function NeedHelpMessageCard({
             lineHeight: 1.45,
             fontSize: '0.875rem',
             color: 'text.primary',
-            fontWeight: 500,
+            fontWeight: 400,
           }}
         >
           {parsed.message}
@@ -1146,7 +1156,11 @@ function ChatConversationPanel({
                       <Tooltip title={messageTimeTitle} placement="left" enterDelay={400}>
                         {parsedHelp ? (
                           <Box>
-                            <NeedHelpMessageCard parsed={parsedHelp} locale={locale} />
+                            <NeedHelpMessageCard
+                              parsed={parsedHelp}
+                              locale={locale}
+                              entryContextLabel={entry.contextTitle}
+                            />
                           </Box>
                         ) : (
                           <Box
@@ -1287,7 +1301,11 @@ function ChatConversationPanel({
                         <Tooltip title={messageTimeTitle} placement="right" enterDelay={400}>
                           {parsedHelp ? (
                             <Box>
-                              <NeedHelpMessageCard parsed={parsedHelp} locale={locale} />
+                              <NeedHelpMessageCard
+                                parsed={parsedHelp}
+                                locale={locale}
+                                entryContextLabel={entry.contextTitle}
+                              />
                             </Box>
                           ) : (
                             <Box

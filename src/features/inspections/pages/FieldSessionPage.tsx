@@ -3568,9 +3568,6 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                   <Typography variant="subtitle1" sx={{ fontWeight: 700, lineHeight: 1.25 }}>
                     {t('Abort flight session')}
                   </Typography>
-                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
-                    {t('Manager will be notified.')}
-                  </Typography>
                 </Box>
               </Stack>
             ) : (
