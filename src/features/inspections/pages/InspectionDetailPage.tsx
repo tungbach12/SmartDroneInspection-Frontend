@@ -969,7 +969,7 @@ export default function InspectionDetailPage() {
     return {
       description: isWindowExpired
         ? t('The flight session was stopped before completion. The Manager will reschedule or reassign this inspection as needed.')
-        : t('The flight session is temporarily paused on site. The Inspector will resume within the scheduled window once conditions are safe.'),
+        : t('Session paused on site. The Inspector will resume within the scheduled window.'),
       continueAction: null,
     };
   })();

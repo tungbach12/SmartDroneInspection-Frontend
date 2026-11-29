@@ -1330,7 +1330,7 @@ describe('InspectionDetailPage', () => {
     renderInspectionPage({ route: '/client/inspections/inspection-1/tracking' });
 
     expect(
-      screen.getByText(/temporarily paused on site\. The Inspector will resume within the scheduled window/i),
+      screen.getByText(/Session paused on site\. The Inspector will resume within the scheduled window/i),
     ).toBeTruthy();
     expect(
       screen.queryByText(/The Manager will reschedule or reassign this inspection as needed/i),

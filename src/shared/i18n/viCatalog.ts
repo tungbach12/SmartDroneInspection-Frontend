@@ -3438,5 +3438,6 @@
   "Weather / site access": "Thời tiết / tiếp cận hiện trường",
   "Schedule / personal issue": "Lịch trình / cá nhân",
   "Evidence / report issue": "Tư liệu / báo cáo",
-  "The flight session is temporarily paused on site. The Inspector will resume within the scheduled window once conditions are safe.": "Phiên bay đang tạm dừng tại hiện trường. Kiểm định viên sẽ tiếp tục thực hiện trong khung giờ đã lên lịch khi điều kiện an toàn.",
+  "Describe the issue…": "Mô tả ngắn gọn vấn đề…",
+  "Session paused on site. The Inspector will resume within the scheduled window.": "Phiên bay tạm dừng tại hiện trường, sẽ tiếp tục trong khung giờ bay.",
 };

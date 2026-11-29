@@ -145,12 +145,6 @@ export function NeedHelpManagerDialog({
 
         <DialogContent dividers sx={{ px: 3, py: 2.5 }}>
           <Stack spacing={2}>
-            <Typography variant="body2" color="text.secondary">
-              {inspection.managerName
-                ? `${t('Send a direct message to')} ${inspection.managerName}`
-                : t('Send a direct message to the Service Manager')}
-            </Typography>
-
             <Stack spacing={0.75}>
               <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
                 {t('Urgency level')}
@@ -208,9 +202,9 @@ export function NeedHelpManagerDialog({
 
             <TextField
               label={t('Message to Manager')}
-              placeholder={t('Write a message so the Manager can review and assist…')}
+              placeholder={t('Describe the issue…')}
               multiline
-              minRows={4}
+              minRows={3}
               required
               disabled={postMessage.isPending}
               value={message}
