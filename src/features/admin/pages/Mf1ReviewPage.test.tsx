@@ -34,6 +34,7 @@ vi.mock('@/features/auth/api/inspectorApplicationApi', () => ({
     listPending: vi.fn().mockResolvedValue([]),
     listApprovedAwaitingContract: vi.fn().mockResolvedValue([]),
     getLicenseScanBlob: vi.fn().mockResolvedValue(new Blob(['img'], { type: 'image/png' })),
+    getCitizenIdScanBlob: vi.fn().mockResolvedValue(new Blob(['img'], { type: 'image/jpeg' })),
     approve: vi.fn(),
     reject: vi.fn(),
     uploadSignedContract: vi.fn(),
@@ -141,6 +142,8 @@ describe('MF1 review queues', () => {
         pilotLicenseClass: 'Hạng A',
         pilotLicenseExpiresAt: '2028-12-31',
         hasLicenseScan: true,
+        hasCitizenIdFrontScan: true,
+        hasCitizenIdBackScan: true,
         status: 'PENDING_REVIEW',
         createdAt: '2026-11-14T00:00:00Z',
       },
@@ -158,6 +161,8 @@ describe('MF1 review queues', () => {
       await screen.findByText(/Review Inspector Application|Thẩm định Đơn đăng ký Inspector/i),
     ).toBeTruthy();
     expect(inspectorApplicationApi.getLicenseScanBlob).toHaveBeenCalledWith('app-1');
+    expect(inspectorApplicationApi.getCitizenIdScanBlob).toHaveBeenCalledWith('app-1', 'front');
+    expect(inspectorApplicationApi.getCitizenIdScanBlob).toHaveBeenCalledWith('app-1', 'back');
   });
 
   it('keeps outside table row concise with drone photo and applicant avatar and shows details inside modal', async () => {

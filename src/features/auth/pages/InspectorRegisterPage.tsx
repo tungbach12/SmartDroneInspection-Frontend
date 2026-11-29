@@ -4,7 +4,6 @@ import {
   Box,
   CircularProgress,
   Button,
-  Chip,
   Dialog,
   DialogActions,
   DialogContent,
@@ -113,6 +112,8 @@ export default function InspectorRegisterPage() {
   const [address, setAddress] = useState('');
   const [cccdFrontPreview, setCccdFrontPreview] = useState<string | null>(null);
   const [cccdBackPreview, setCccdBackPreview] = useState<string | null>(null);
+  const [cccdFrontFileKey, setCccdFrontFileKey] = useState<string | null>(null);
+  const [cccdBackFileKey, setCccdBackFileKey] = useState<string | null>(null);
   const [cccdFrontText, setCccdFrontText] = useState('');
   const [cccdBackText, setCccdBackText] = useState('');
   const [scanningCccd, setScanningCccd] = useState<'front' | 'back' | null>(null);
@@ -131,7 +132,6 @@ export default function InspectorRegisterPage() {
   // Step 2: OTP Verification & Submission
   const [otpCode, setOtpCode] = useState('');
   const [challengeToken, setChallengeToken] = useState<string | null>(null);
-  const [otpChannel, setOtpChannel] = useState<'EMAIL' | 'SMS'>('EMAIL');
   const [sendingOtp, setSendingOtp] = useState(false);
   const [submittingApplication, setSubmittingApplication] = useState(false);
   const [countdown, setCountdown] = useState(0);
@@ -238,17 +238,23 @@ export default function InspectorRegisterPage() {
     event.target.value = '';
     if (!file) return;
     if (!file.type.startsWith('image/')) {
-      setErrorMessage('Vui lòng chọn tệp hình ảnh (JPG, PNG, WEBP) để quét CCCD.');
+      setErrorMessage('Vui lòng chọn tệp hình ảnh (JPG, PNG, WEBP) để chụp / tải CCCD.');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setErrorMessage('Kích thước ảnh CCCD không được vượt quá 10MB.');
       return;
     }
 
     const previewUrl = URL.createObjectURL(file);
     if (side === 'front') {
+      setCccdFrontFileKey(null);
       setCccdFrontPreview((prev) => {
         if (prev) URL.revokeObjectURL(prev);
         return previewUrl;
       });
     } else {
+      setCccdBackFileKey(null);
       setCccdBackPreview((prev) => {
         if (prev) URL.revokeObjectURL(prev);
         return previewUrl;
@@ -260,11 +266,21 @@ export default function InspectorRegisterPage() {
     setScanningCccd(side);
 
     try {
-      const extractedText = await extractCccdImageText(file);
+      const [fileKey, extractedText] = await Promise.all([
+        inspectorApplicationApi.uploadCitizenIdScan(file),
+        extractCccdImageText(file).catch(() => ''),
+      ]);
+
+      if (side === 'front') {
+        setCccdFrontFileKey(fileKey);
+        setCccdFrontText(extractedText);
+      } else {
+        setCccdBackFileKey(fileKey);
+        setCccdBackText(extractedText);
+      }
+
       const nextFrontText = side === 'front' ? extractedText : cccdFrontText;
       const nextBackText = side === 'back' ? extractedText : cccdBackText;
-      if (side === 'front') setCccdFrontText(extractedText);
-      else setCccdBackText(extractedText);
 
       const parsed = parseCccdOcrText({
         frontText: nextFrontText,
@@ -288,14 +304,29 @@ export default function InspectorRegisterPage() {
       if (filledLabels.length > 0) {
         setCccdScanNotice({
           severity: 'success',
-          text: `Đã quét và tự động điền: ${filledLabels.join(', ')}. Vui lòng kiểm tra lại thông tin trước khi tiếp tục.`,
+          text: `Đã lưu ảnh CCCD lên hệ thống và tự động điền: ${filledLabels.join(', ')}. Vui lòng kiểm tra lại thông tin trước khi tiếp tục.`,
         });
       } else {
         setCccdScanNotice({
           severity: 'info',
-          text: 'Chưa nhận diện được thông tin rõ nét từ ảnh CCCD. Bạn có thể chụp rõ hơn hoặc nhập thủ công bên dưới.',
+          text: `Đã lưu ảnh CCCD ${side === 'front' ? 'mặt trước' : 'mặt sau'} lên hệ thống. Chưa nhận diện được chữ rõ nét — bạn có thể nhập hoặc chỉnh sửa thủ công bên dưới.`,
         });
       }
+    } catch (err) {
+      if (side === 'front') {
+        setCccdFrontFileKey(null);
+        setCccdFrontPreview((prev) => {
+          if (prev) URL.revokeObjectURL(prev);
+          return null;
+        });
+      } else {
+        setCccdBackFileKey(null);
+        setCccdBackPreview((prev) => {
+          if (prev) URL.revokeObjectURL(prev);
+          return null;
+        });
+      }
+      setErrorMessage(getAuthErrorMessage(err));
     } finally {
       setScanningCccd(null);
     }
@@ -303,12 +334,14 @@ export default function InspectorRegisterPage() {
 
   const handleRemoveCccdSide = (side: 'front' | 'back') => {
     if (side === 'front') {
+      setCccdFrontFileKey(null);
       setCccdFrontPreview((prev) => {
         if (prev) URL.revokeObjectURL(prev);
         return null;
       });
       setCccdFrontText('');
     } else {
+      setCccdBackFileKey(null);
       setCccdBackPreview((prev) => {
         if (prev) URL.revokeObjectURL(prev);
         return null;
@@ -320,6 +353,14 @@ export default function InspectorRegisterPage() {
 
   const validateStep1 = (): boolean => {
     setErrorMessage(null);
+    if (!cccdFrontFileKey) {
+      setErrorMessage('Vui lòng chụp hoặc tải lên ảnh CCCD mặt trước.');
+      return false;
+    }
+    if (!cccdBackFileKey) {
+      setErrorMessage('Vui lòng chụp hoặc tải lên ảnh CCCD mặt sau.');
+      return false;
+    }
     if (!citizenId.trim() || citizenId.trim().length < 9) {
       setErrorMessage('Vui lòng nhập số CCCD / Hộ chiếu hợp lệ (tối thiểu 9 ký tự).');
       return false;
@@ -345,11 +386,10 @@ export default function InspectorRegisterPage() {
     setSendingOtp(true);
     setErrorMessage(null);
     try {
-      const channel = phoneNumber.trim() ? otpChannel : 'EMAIL';
       const otpRes = await sendRegistrationOtp({
         email: email.trim(),
         phoneNumber: phoneNumber.trim() || undefined,
-        channel,
+        channel: 'EMAIL',
       });
       setChallengeToken(otpRes.challengeToken);
       setOtpCode('');
@@ -362,17 +402,15 @@ export default function InspectorRegisterPage() {
     }
   };
 
-  const handleResendOtp = async (targetChannel?: 'EMAIL' | 'SMS') => {
-    const ch = targetChannel ?? otpChannel;
+  const handleResendOtp = async () => {
     setSendingOtp(true);
     setErrorMessage(null);
     try {
       const otpRes = await sendRegistrationOtp({
         email: email.trim(),
         phoneNumber: phoneNumber.trim() || undefined,
-        channel: ch,
+        channel: 'EMAIL',
       });
-      setOtpChannel(ch);
       setChallengeToken(otpRes.challengeToken);
       setCountdown(60);
     } catch (err) {
@@ -383,7 +421,14 @@ export default function InspectorRegisterPage() {
   };
 
   const handleSubmitApplication = async () => {
-    if (!challengeToken || otpCode.length !== 6 || !licenseScanFileKey) return;
+    if (
+      !challengeToken ||
+      otpCode.length !== 6 ||
+      !licenseScanFileKey ||
+      !cccdFrontFileKey ||
+      !cccdBackFileKey
+    )
+      return;
     setSubmittingApplication(true);
     setErrorMessage(null);
     try {
@@ -400,6 +445,8 @@ export default function InspectorRegisterPage() {
           ? new Date(pilotLicenseExpiresAt).toISOString()
           : undefined,
         licenseScanFileKey,
+        citizenIdFrontFileKey: cccdFrontFileKey,
+        citizenIdBackFileKey: cccdBackFileKey,
         otpChallengeToken: challengeToken,
         otpCode: otpCode.trim(),
       });
@@ -521,7 +568,6 @@ export default function InspectorRegisterPage() {
       subtitleLinkTo="/inspector/login"
       backLabel="Quay lại trang chủ"
       backTo="/inspector"
-      showSocial={false}
       formMaxWidth="430px"
       heroTagline={{
         line1: 'Partner UAV Network,',
@@ -645,14 +691,14 @@ export default function InspectorRegisterPage() {
                   <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
                     <DocumentScannerOutlined sx={{ color: '#087E8B', fontSize: 19 }} />
                     <Typography sx={{ fontWeight: 700, fontSize: '13.5px', color: '#173B36' }}>
-                      Quét ảnh CCCD tự động điền
+                      Ảnh CCCD mặt trước &amp; mặt sau *
                     </Typography>
                   </Stack>
                   {scanningCccd && (
                     <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
                       <CircularProgress size={14} sx={{ color: '#087E8B' }} />
                       <Typography sx={{ fontSize: '11.5px', color: '#087E8B', fontWeight: 600 }}>
-                        {scanningCccd === 'front' ? 'Đang quét mặt trước…' : 'Đang quét mặt sau…'}
+                        {scanningCccd === 'front' ? 'Đang tải & quét mặt trước…' : 'Đang tải & quét mặt sau…'}
                       </Typography>
                     </Stack>
                   )}
@@ -670,24 +716,28 @@ export default function InspectorRegisterPage() {
                       {
                         side: 'front' as const,
                         label: 'CCCD mặt trước',
+                        shortLabel: 'Mặt trước',
                         inputId: 'cccd-front-scan-input',
                         preview: cccdFrontPreview,
+                        fileKey: cccdFrontFileKey,
                       },
                       {
                         side: 'back' as const,
                         label: 'CCCD mặt sau',
+                        shortLabel: 'Mặt sau',
                         inputId: 'cccd-back-scan-input',
                         preview: cccdBackPreview,
+                        fileKey: cccdBackFileKey,
                       },
                     ] as const
-                  ).map(({ side, label, inputId, preview }) => (
+                  ).map(({ side, label, shortLabel, inputId, preview, fileKey }) => (
                     <Box
                       key={side}
                       sx={{
                         minWidth: 0,
                         overflow: 'hidden',
                         border: '1px dashed',
-                        borderColor: preview ? '#087E8B' : '#CBD5E1',
+                        borderColor: fileKey ? '#087E8B' : '#CBD5E1',
                         borderRadius: '8px',
                         bgcolor: '#FFFFFF',
                         p: 1,
@@ -709,9 +759,14 @@ export default function InspectorRegisterPage() {
                                 flexShrink: 0,
                               }}
                             />
-                            <Typography sx={{ fontSize: '12px', fontWeight: 600, color: '#0F766E' }} noWrap>
-                              {label}
-                            </Typography>
+                            <Box sx={{ minWidth: 0 }}>
+                              <Typography sx={{ fontSize: '12.5px', fontWeight: 700, color: '#0F766E', lineHeight: 1.25 }}>
+                                {shortLabel}
+                              </Typography>
+                              <Typography sx={{ fontSize: '11px', color: fileKey ? '#15803D' : '#64748B', lineHeight: 1.2 }}>
+                                {fileKey ? 'Đã lưu hệ thống' : 'Đang tải lên…'}
+                              </Typography>
+                            </Box>
                           </Stack>
                           <IconButton
                             size="small"
@@ -745,11 +800,11 @@ export default function InspectorRegisterPage() {
                             justifyContent: 'center',
                           }}
                         >
-                          {`Quét ${label}`}
+                          {shortLabel}
                           <input
                             id={inputId}
                             type="file"
-                            accept="image/*"
+                            accept="image/png,image/jpeg,image/webp"
                             disabled={scanningCccd !== null}
                             onChange={(e) => void handleCccdScan(side, e)}
                             style={{ display: 'none' }}
@@ -977,7 +1032,13 @@ export default function InspectorRegisterPage() {
                 type="button"
                 variant="contained"
                 endIcon={sendingOtp ? <CircularProgress size={16} color="inherit" /> : <VerifiedUserOutlined />}
-                disabled={sendingOtp || uploadingScan || licenseClassesQuery.isLoading || licenseClassesQuery.isError}
+                disabled={
+                  sendingOtp ||
+                  uploadingScan ||
+                  scanningCccd !== null ||
+                  licenseClassesQuery.isLoading ||
+                  licenseClassesQuery.isError
+                }
                 onClick={() => void handleProceedToOtp()}
                 sx={{
                   flex: 1,
@@ -1018,23 +1079,6 @@ export default function InspectorRegisterPage() {
                 Mã OTP đã được gửi đến địa chỉ <strong>{email}</strong>. Vui lòng nhập mã để hoàn tất gửi đơn đăng ký đối tác phi công.
               </Typography>
             </Paper>
-
-            {phoneNumber.trim() && (
-              <Stack direction="row" spacing={1}>
-                <Chip
-                  label="Nhận qua Email"
-                  clickable
-                  color={otpChannel === 'EMAIL' ? 'primary' : 'default'}
-                  onClick={() => void handleResendOtp('EMAIL')}
-                />
-                <Chip
-                  label="Nhận qua SMS"
-                  clickable
-                  color={otpChannel === 'SMS' ? 'primary' : 'default'}
-                  onClick={() => void handleResendOtp('SMS')}
-                />
-              </Stack>
-            )}
 
             <TextField
               autoFocus

@@ -254,6 +254,8 @@ export default function Mf1ReviewPage({
   const [appRejectReason, setAppRejectReason] = useState('');
   const [appScanUrl, setAppScanUrl] = useState<string | null>(null);
   const [appScanIsPdf, setAppScanIsPdf] = useState(false);
+  const [appCccdFrontUrl, setAppCccdFrontUrl] = useState<string | null>(null);
+  const [appCccdBackUrl, setAppCccdBackUrl] = useState<string | null>(null);
   const [appScanLoading, setAppScanLoading] = useState(false);
   const [appPending, setAppPending] = useState(false);
   const [appError, setAppError] = useState<string | null>(null);
@@ -656,7 +658,11 @@ export default function Mf1ReviewPage({
     setAppPendingDecision(null);
     setAppRejectReason('');
     if (appScanUrl) URL.revokeObjectURL(appScanUrl);
+    if (appCccdFrontUrl) URL.revokeObjectURL(appCccdFrontUrl);
+    if (appCccdBackUrl) URL.revokeObjectURL(appCccdBackUrl);
     setAppScanUrl(null);
+    setAppCccdFrontUrl(null);
+    setAppCccdBackUrl(null);
     setAppScanIsPdf(false);
     setAppScanLoading(false);
     setAppError(null);
@@ -664,20 +670,46 @@ export default function Mf1ReviewPage({
 
   const openInspectorAppReview = async (application: InspectorApplication) => {
     if (appScanUrl) URL.revokeObjectURL(appScanUrl);
+    if (appCccdFrontUrl) URL.revokeObjectURL(appCccdFrontUrl);
+    if (appCccdBackUrl) URL.revokeObjectURL(appCccdBackUrl);
     setAppScanUrl(null);
+    setAppCccdFrontUrl(null);
+    setAppCccdBackUrl(null);
     setAppScanIsPdf(false);
     setSelectedApplication(application);
     setAppPendingDecision(null);
     setAppRejectReason('');
     setAppError(null);
-    if (!application.hasLicenseScan) return;
+    const shouldFetchAny =
+      application.hasLicenseScan ||
+      application.hasCitizenIdFrontScan ||
+      application.hasCitizenIdBackScan;
+    if (!shouldFetchAny) return;
     setAppScanLoading(true);
     try {
-      const blob = await inspectorApplicationApi.getLicenseScanBlob(application.id);
-      setAppScanUrl(URL.createObjectURL(blob));
-      setAppScanIsPdf(blob.type.toLowerCase().includes('pdf'));
-    } catch {
-      setAppError(tr('Không thể tải bản scan bằng lái.', 'Could not load the license scan.'));
+      const [licenseResult, frontResult, backResult] = await Promise.allSettled([
+        application.hasLicenseScan
+          ? inspectorApplicationApi.getLicenseScanBlob(application.id)
+          : Promise.resolve(null),
+        application.hasCitizenIdFrontScan
+          ? inspectorApplicationApi.getCitizenIdScanBlob(application.id, 'front')
+          : Promise.resolve(null),
+        application.hasCitizenIdBackScan
+          ? inspectorApplicationApi.getCitizenIdScanBlob(application.id, 'back')
+          : Promise.resolve(null),
+      ]);
+      if (licenseResult.status === 'fulfilled' && licenseResult.value) {
+        setAppScanUrl(URL.createObjectURL(licenseResult.value));
+        setAppScanIsPdf(licenseResult.value.type.toLowerCase().includes('pdf'));
+      } else if (licenseResult.status === 'rejected') {
+        setAppError(tr('Không thể tải bản scan bằng lái.', 'Could not load the license scan.'));
+      }
+      if (frontResult.status === 'fulfilled' && frontResult.value) {
+        setAppCccdFrontUrl(URL.createObjectURL(frontResult.value));
+      }
+      if (backResult.status === 'fulfilled' && backResult.value) {
+        setAppCccdBackUrl(URL.createObjectURL(backResult.value));
+      }
     } finally {
       setAppScanLoading(false);
     }
@@ -1033,6 +1065,21 @@ export default function Mf1ReviewPage({
                       size="small"
                       label={application.hasLicenseScan ? tr('Bằng lái', 'License scan') : tr('Thiếu bằng lái', 'Missing license')}
                       color={application.hasLicenseScan ? 'success' : 'error'}
+                      variant="outlined"
+                      sx={{ fontWeight: 600 }}
+                    />
+                    <Chip
+                      size="small"
+                      label={
+                        application.hasCitizenIdFrontScan && application.hasCitizenIdBackScan
+                          ? tr('CCCD 2 mặt', '2-sided ID')
+                          : tr('Thiếu ảnh CCCD', 'Missing ID photos')
+                      }
+                      color={
+                        application.hasCitizenIdFrontScan && application.hasCitizenIdBackScan
+                          ? 'success'
+                          : 'warning'
+                      }
                       variant="outlined"
                       sx={{ fontWeight: 600 }}
                     />
@@ -1685,6 +1732,59 @@ export default function Mf1ReviewPage({
                     value={selectedApplication.pilotLicenseExpiresAt}
                   />
                   <DetailField label={tr('Địa chỉ', 'Address')} value={selectedApplication.address} />
+                </Box>
+
+                <Divider />
+
+                <Box>
+                  <Typography sx={{ fontWeight: 700, fontSize: '0.9375rem', mb: 1 }}>
+                    {tr('Ảnh CCCD mặt trước & mặt sau', 'Citizen ID Front & Back Photos')}
+                  </Typography>
+                  {appScanLoading ? (
+                    <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', py: 2 }}>
+                      <CircularProgress size={22} />
+                      <Typography color="text.secondary">{tr('Đang tải ảnh CCCD…', 'Loading ID photos…')}</Typography>
+                    </Stack>
+                  ) : (
+                    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.5 }}>
+                      {[
+                        { label: tr('CCCD mặt trước', 'Front photo'), url: appCccdFrontUrl },
+                        { label: tr('CCCD mặt sau', 'Back photo'), url: appCccdBackUrl },
+                      ].map((item) => (
+                        <Box
+                          key={item.label}
+                          sx={{
+                            border: '1px solid',
+                            borderColor: 'divider',
+                            borderRadius: '8px',
+                            p: 1,
+                          }}
+                        >
+                          <Typography variant="caption" sx={{ fontWeight: 700, display: 'block', mb: 0.75 }}>
+                            {item.label}
+                          </Typography>
+                          {item.url ? (
+                            <Box
+                              component="img"
+                              src={item.url}
+                              alt={item.label}
+                              sx={{
+                                width: '100%',
+                                maxHeight: 200,
+                                objectFit: 'contain',
+                                borderRadius: '6px',
+                                bgcolor: 'action.hover',
+                              }}
+                            />
+                          ) : (
+                            <Alert severity="warning" sx={{ py: 0.25 }}>
+                              {tr('Chưa có ảnh.', 'No photo.')}
+                            </Alert>
+                          )}
+                        </Box>
+                      ))}
+                    </Box>
+                  )}
                 </Box>
 
                 <Divider />

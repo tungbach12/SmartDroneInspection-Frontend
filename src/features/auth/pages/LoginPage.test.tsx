@@ -111,6 +111,7 @@ describe('role-aware sign-in flow', () => {
     renderLogin();
     expect(screen.getByRole('link', { name: 'Sign up' }).getAttribute('href')).toBe('/register');
     expect(screen.queryByRole('link', { name: /inspector/i })).toBeNull();
+    expect(screen.queryByText(/Continue with Google/i)).toBeNull();
 
     fireEvent.change(screen.getByRole('textbox', { name: /email address/i }), { target: { value: 'field@example.test' } });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'valid-password' } });

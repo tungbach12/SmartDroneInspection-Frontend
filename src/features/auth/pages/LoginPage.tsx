@@ -102,11 +102,6 @@ export default function LoginPage({ audience = 'default' }: LoginPageProps) {
     }
   }, [searchParams, t]);
 
-  const onGoogleLogin = () => {
-    const apiBase = import.meta.env.VITE_API_URL ?? '/api/v1';
-    window.location.href = `${apiBase}/auth/oauth2/authorize/google?client_type=web`;
-  };
-
   const from = (location.state as { from?: unknown } | null)?.from;
   const returnToParam = searchParams.get('returnTo');
   const returnTo = getLoginReturnTo(from, returnToParam);
@@ -401,7 +396,6 @@ export default function LoginPage({ audience = 'default' }: LoginPageProps) {
         }
         backLabel={t('Back to sign in')}
         backTo={loginPath}
-        showSocial={false}
         heroTagline={{
           line1: 'Precision View,',
           line2: 'Intelligent Insights',
@@ -735,7 +729,6 @@ export default function LoginPage({ audience = 'default' }: LoginPageProps) {
 
   return (
     <AuthPageLayout
-      onGoogleClick={onGoogleLogin}
       title={t(audience === 'default' ? 'Welcome back' : LOGIN_PAGES[audience].title)}
       description={null}
       {...(!isStaffPortal && {
@@ -745,8 +738,6 @@ export default function LoginPage({ audience = 'default' }: LoginPageProps) {
       })}
       backLabel={t('Back to website')}
       backTo={audience === 'default' ? '/' : `/${audience}`}
-      showSocial={!isInspectorPortal}
-      socialPrompt={t('Or sign in with')}
       heroTagline={
         isInspectorPortal
           ? {

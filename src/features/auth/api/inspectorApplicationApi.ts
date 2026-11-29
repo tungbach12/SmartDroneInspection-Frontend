@@ -11,6 +11,8 @@ export interface InspectorApplication {
   pilotLicenseClass: string;
   pilotLicenseExpiresAt: string | null;
   hasLicenseScan: boolean;
+  hasCitizenIdFrontScan?: boolean;
+  hasCitizenIdBackScan?: boolean;
   hasSignedContract?: boolean;
   signedContractSha256?: string | null;
   status: 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | string;
@@ -37,6 +39,15 @@ export const inspectorApplicationApi = {
     );
     return unwrap(data).fileKey;
   },
+  uploadCitizenIdScan: async (file: File): Promise<string> => {
+    const form = new FormData();
+    form.append('file', file);
+    const { data } = await postWithBrowserCsrf<{ fileKey: string } | { data: { fileKey: string } }>(
+      '/inspector-applications/citizen-id-scan',
+      form,
+    );
+    return unwrap(data).fileKey;
+  },
   submit: async (input: {
     email: string;
     fullName: string;
@@ -47,6 +58,8 @@ export const inspectorApplicationApi = {
     pilotLicenseClass: string;
     pilotLicenseExpiresAt?: string | undefined;
     licenseScanFileKey: string;
+    citizenIdFrontFileKey: string;
+    citizenIdBackFileKey: string;
     password: string;
     otpChallengeToken: string;
     otpCode: string;
@@ -71,6 +84,12 @@ export const inspectorApplicationApi = {
   },
   getLicenseScanBlob: async (id: string): Promise<Blob> => {
     const response = await api.get(`/inspector-applications/${id}/license-scan`, {
+      responseType: 'blob',
+    });
+    return response.data as Blob;
+  },
+  getCitizenIdScanBlob: async (id: string, side: 'front' | 'back'): Promise<Blob> => {
+    const response = await api.get(`/inspector-applications/${id}/citizen-id-scan/${side}`, {
       responseType: 'blob',
     });
     return response.data as Blob;

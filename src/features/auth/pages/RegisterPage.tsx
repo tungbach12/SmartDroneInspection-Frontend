@@ -253,7 +253,6 @@ export default function RegisterPage() {
       subtitleLinkTo="/login"
       backLabel={t('Back to website')}
       backTo="/"
-      socialPrompt={t('Or register with')}
       formMaxWidth="420px"
       heroTagline={{
         line1: 'Protect Your Critical Infrastructure',
