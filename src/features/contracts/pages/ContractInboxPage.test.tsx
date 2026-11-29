@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
@@ -163,18 +163,19 @@ describe('ContractInboxPage', () => {
 
     renderInbox();
 
-    expect(screen.getByText('Bridge inspection A')).toBeTruthy();
-    expect(screen.getByText('Tower inspection B')).toBeTruthy();
+    const sidebarList = screen.getByRole('list');
+    expect(within(sidebarList).getByText('Bridge inspection A')).toBeTruthy();
+    expect(within(sidebarList).getByText('Tower inspection B')).toBeTruthy();
     expect(screen.getAllByText('Can we schedule morning flight?').length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByRole('button', { name: /Unread/ }));
-    expect(screen.getByText('Bridge inspection A')).toBeTruthy();
-    expect(screen.queryByText('Tower inspection B')).toBeNull();
+    expect(within(sidebarList).getByText('Bridge inspection A')).toBeTruthy();
+    expect(within(sidebarList).queryByText('Tower inspection B')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'All' }));
     fireEvent.change(screen.getByPlaceholderText('Search...'), { target: { value: 'Tower' } });
-    expect(screen.queryByText('Bridge inspection A')).toBeNull();
-    expect(screen.getByText('Tower inspection B')).toBeTruthy();
+    expect(within(sidebarList).queryByText('Bridge inspection A')).toBeNull();
+    expect(within(sidebarList).getByText('Tower inspection B')).toBeTruthy();
 
     const input = screen.getByPlaceholderText('Type your message...');
     expect(screen.queryByText(/Enter to send/)).toBeNull();

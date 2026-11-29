@@ -868,12 +868,17 @@ export default function ContractInboxPage() {
                       </Avatar>
 
                       <Box sx={{ minWidth: 0, flex: 1 }}>
-                        <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+                        <Stack
+                          direction="row"
+                          spacing={0.75}
+                          sx={{ alignItems: 'center', justifyContent: 'space-between' }}
+                        >
                           <Typography
                             variant="body2"
                             sx={{
                               fontWeight: isSelected || group.unreadCount > 0 ? 700 : 600,
                               color: 'text.primary',
+                              minWidth: 0,
                             }}
                             noWrap
                           >
@@ -883,43 +888,61 @@ export default function ContractInboxPage() {
                             <Typography
                               variant="caption"
                               color="text.secondary"
-                              sx={{ flexShrink: 0, fontSize: '0.75rem' }}
+                              sx={{ flexShrink: 0, fontSize: '0.72rem' }}
                             >
-                              · {latestTime}
+                              {latestTime}
                             </Typography>
                           )}
                         </Stack>
-                        <Typography
-                          variant="caption"
-                          color="text.secondary"
-                          sx={{ display: 'block', fontSize: '0.75rem' }}
-                          noWrap
+                        <Stack
+                          direction="row"
+                          spacing={0.75}
+                          sx={{ alignItems: 'center', justifyContent: 'space-between', mt: 0.2 }}
                         >
-                          {isMulti ? (
-                            group.multiItemMeta
-                          ) : showTitleSpan ? (
-                            <>
-                              <Box component="span">{group.singleItemTitle}</Box>
-                              {group.singleItemMeta ? ` · ${group.singleItemMeta}` : ''}
-                            </>
-                          ) : (
-                            group.singleItemMeta
-                          )}
-                        </Typography>
-                        {group.latestMessage && (
                           <Typography
                             variant="caption"
                             sx={{
-                              display: 'block',
-                              mt: 0.15,
+                              minWidth: 0,
+                              flex: 1,
                               fontWeight: group.unreadCount > 0 ? 600 : 400,
                               color: group.unreadCount > 0 ? 'text.primary' : 'text.secondary',
                             }}
                             noWrap
                           >
-                            {group.latestMessage.body}
+                            {isMulti ? (
+                              group.latestMessage ? group.latestMessage.body : group.multiItemMeta
+                            ) : showTitleSpan ? (
+                              <>
+                                <Box component="span">{group.singleItemTitle}</Box>
+                                {group.latestMessage
+                                  ? ` · ${group.latestMessage.body}`
+                                  : group.singleItemMeta
+                                    ? ` · ${group.singleItemMeta}`
+                                    : ''}
+                              </>
+                            ) : (
+                              group.latestMessage ? group.latestMessage.body : group.singleItemMeta
+                            )}
                           </Typography>
-                        )}
+                          {isMulti && (
+                            <Typography
+                              component="span"
+                              variant="caption"
+                              sx={{
+                                px: 0.75,
+                                py: 0.1,
+                                borderRadius: '999px',
+                                bgcolor: 'action.hover',
+                                color: 'text.secondary',
+                                fontSize: '0.68rem',
+                                fontWeight: 600,
+                                flexShrink: 0,
+                              }}
+                            >
+                              {group.multiItemMeta.split(' · ')[0]}
+                            </Typography>
+                          )}
+                        </Stack>
                       </Box>
 
                       {group.unreadCount > 0 && (
