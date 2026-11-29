@@ -283,17 +283,9 @@ export function OccurrenceFinanceDrawer({
                         value={`${formatNumber(Math.round(occurrence.serviceBaseAmount))} ₫`}
                       />
                     )}
-                    {occurrence.vatAmount != null && (
-                      <SummaryRow
-                        label={
-                          invoice?.vatRate != null ? `VAT (${invoice.vatRate}%)` : 'VAT'
-                        }
-                        value={`+${formatNumber(Math.round(occurrence.vatAmount))} ₫`}
-                      />
-                    )}
                     {feeVnd && (
                       <SummaryRow
-                        label={isPaid ? t('Total paid') : t('Order total (incl. VAT)')}
+                        label={isPaid ? t('Total paid') : t('Order total')}
                         value={feeVnd}
                         bold
                       />

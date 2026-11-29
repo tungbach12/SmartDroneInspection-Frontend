@@ -26,40 +26,11 @@ export interface KnownInspectionMetadata {
   objective: string;
 }
 
-export const KNOWN_INSPECTIONS: Record<string, KnownInspectionMetadata> = {
-  '11111111-1111-4111-8111-111111111111': {
-    price: 4500000,
-    paid: true,
-    assetName: 'Cau Nhat Tan - Tru Thap & Day Vang',
-    assetCode: 'BRIDGE-NHAT-TAN',
-    objective: 'Khao sat doan duong day truyen tai 220kV Dong Ha',
-  },
-  '44444444-4444-4444-8444-444444444444': {
-    price: 3000000,
-    paid: true,
-    assetName: 'Cau Nhat Tan - Tru Thap & Day Vang',
-    assetCode: 'BRIDGE-NHAT-TAN',
-    objective: 'Khao sat bay lai nghiem thu sua chua tru dien T-12',
-  },
-  '22222222-2222-4222-8222-222222222222': {
-    price: 6000000,
-    paid: true,
-    assetName: 'Keangnam Landmark 72 - External Facade',
-    assetCode: 'BLD-LANDMARK-01',
-    objective: 'Khao sat cau vuot tuyen metro Binh Thai',
-  },
-  '33333333-3333-4333-8333-333333333333': {
-    price: 5000000,
-    paid: true,
-    assetName: 'Wind Turbine Unit WTG-07 - Tuy Phong Farm',
-    assetCode: 'WT-BINH-THUAN-01',
-    objective: 'Khao sat dinh ky canh quat turbine WTG-07',
-  },
-};
+export const KNOWN_INSPECTIONS: Record<string, KnownInspectionMetadata> = {};
 
 /**
- * Resolves human-friendly asset name, code, and mission scope/objective for an inspection.
- * Uses live backend properties when present and falls back to platform service occurrence data.
+ * Resolves human-friendly asset name, code, and mission scope/objective for an inspection
+ * strictly from live backend API properties.
  */
 export function resolveInspectionMetadata(row?: Partial<InspectionListItem> | null) {
   if (!row) {
@@ -71,10 +42,9 @@ export function resolveInspectionMetadata(row?: Partial<InspectionListItem> | nu
     };
   }
 
-  const known = row.id ? KNOWN_INSPECTIONS[row.id] : undefined;
-  const assetName = row.assetName || known?.assetName || null;
-  const assetCode = row.assetCode || known?.assetCode || null;
-  const objective = row.objective || known?.objective || null;
+  const assetName = row.assetName || null;
+  const assetCode = row.assetCode || null;
+  const objective = row.objective || null;
 
   const displayName =
     assetName ||
@@ -90,20 +60,17 @@ export function resolveInspectionMetadata(row?: Partial<InspectionListItem> | nu
 }
 
 /**
- * Computes the order value, platform commission, after-commission earnings, and net payout
- * for an inspection occurrence. Uses exact snapshotted backend figures when available and
- * falls back to the standard platform formula (10% VAT, 15% Commission, 10% TNCN) otherwise.
+ * Resolves the order value, platform commission, and net payout for an inspection occurrence
+ * strictly from live backend API figures (no fabricated fallback prices or tax rates).
  */
 export function resolveInspectorFinanceBreakdown(
-  inspectionId: string,
+  _inspectionId: string,
   listRow?: Partial<InspectionListItem> | null,
   paymentDetails?: Partial<ReportPaymentStatusDetails> | null,
 ): InspectorOrderFinanceBreakdown | null {
-  const known = KNOWN_INSPECTIONS[inspectionId];
   const rawTotal =
     paymentDetails?.amount ??
     listRow?.paymentAmount ??
-    known?.price ??
     null;
 
   if (rawTotal == null || rawTotal <= 0) {
@@ -111,11 +78,11 @@ export function resolveInspectorFinanceBreakdown(
   }
 
   const totalPrice = Number(rawTotal);
-  const vatRate = Number(paymentDetails?.vatRate ?? 10);
+  const vatRate = Number(paymentDetails?.vatRate ?? 0);
   const commissionRate = Number(
     paymentDetails?.commissionRate ?? listRow?.commissionRate ?? 15,
   );
-  const tncnRate = Number(paymentDetails?.tncnRate ?? 10);
+  const tncnRate = Number(paymentDetails?.tncnRate ?? 0);
   const tncnThresholdAmount = Number(paymentDetails?.tncnThresholdAmount ?? 0);
 
   const serviceBaseAmount =
@@ -158,13 +125,13 @@ export function resolveInspectorFinanceBreakdown(
   const paymentStatus = (
     paymentDetails?.paymentStatus ??
     listRow?.paymentStatus ??
-    (known?.paid ? 'PAID' : 'PENDING')
+    'PENDING'
   ).toUpperCase();
   const isPaid = Boolean(paymentDetails?.paid || paymentStatus === 'PAID');
   const payoutStatus = (
     paymentDetails?.payoutStatus ??
     listRow?.payoutStatus ??
-    (isPaid ? 'ELIGIBLE' : 'PENDING')
+    'PENDING'
   ).toUpperCase();
   const isDisbursed = payoutStatus === 'PAID' || payoutStatus === 'SETTLED';
   const isPayoutEligible = payoutStatus === 'ELIGIBLE';

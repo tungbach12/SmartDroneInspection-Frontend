@@ -334,6 +334,11 @@ export interface ReportPaymentStatusDetails {
   inspectorBankAccountHolder?: string | null;
   inspectorBankBranch?: string | null;
   payoutHeldForRefund?: boolean;
+  depositRate?: number | null;
+  depositAmount?: number | null;
+  balanceAmount?: number | null;
+  depositStatus?: 'UNPAID' | 'PAID' | string | null;
+  depositPaidAt?: string | null;
 }
 
 export interface ManualDraftInput {}

@@ -27,7 +27,7 @@ export function OverviewFinanceSection({
           {t('Service fee summary')}
         </Typography>
         <Grid container spacing={2} sx={{ mt: 0.25 }}>
-          <Grid size={{ xs: 4 }}>
+          <Grid size={{ xs: 6 }}>
             <Typography variant="caption" color="text.secondary">
               {t('Service Base Fee')}
             </Typography>
@@ -35,15 +35,7 @@ export function OverviewFinanceSection({
               {formatNumber(finance.serviceBaseAmount)} ₫
             </Typography>
           </Grid>
-          <Grid size={{ xs: 4 }}>
-            <Typography variant="caption" color="text.secondary">
-              {t('VAT')} ({finance.vatRate}%)
-            </Typography>
-            <Typography variant="body2" sx={{ fontWeight: 600, color: '#64748b', fontVariantNumeric: 'tabular-nums' }}>
-              +{formatNumber(finance.vatAmount)} ₫
-            </Typography>
-          </Grid>
-          <Grid size={{ xs: 4 }}>
+          <Grid size={{ xs: 6 }}>
             <Typography variant="caption" color="text.secondary">
               {t('Total Contract Fee')}
             </Typography>
@@ -73,10 +65,10 @@ export function OverviewFinanceSection({
           </Grid>
           <Grid size={{ xs: 4 }}>
             <Typography variant="caption" color="text.secondary">
-              {t('Platform & Tax Deductions')} ({finance.commissionRate}% + {finance.tncnRate}% TNCN)
+              {t('Platform Commission')} ({finance.commissionRate}%)
             </Typography>
             <Typography variant="body2" sx={{ fontWeight: 600, color: '#64748b', fontVariantNumeric: 'tabular-nums' }}>
-              -{formatNumber(finance.commissionAmount + finance.tncnAmount)} ₫
+              -{formatNumber(finance.commissionAmount)} ₫
             </Typography>
           </Grid>
           <Grid size={{ xs: 4 }}>
