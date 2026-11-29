@@ -575,7 +575,7 @@ export default function InspectionDetailPage() {
   const canAskManagerHelp = Boolean(
     managerChatInboxPath &&
       inspection &&
-      ['SCHEDULED', 'IN_PROGRESS'].includes(inspection.status) &&
+      !['COMPLETED', 'CANCELLED'].includes(inspection.status) &&
       inspection.assignmentStatus !== 'DECLINED',
   );
   const workspaceActions =
@@ -967,7 +967,9 @@ export default function InspectionDetailPage() {
       };
     }
     return {
-      description: t('The flight session was stopped before completion. The Manager will reschedule or reassign this inspection as needed.'),
+      description: isWindowExpired
+        ? t('The flight session was stopped before completion. The Manager will reschedule or reassign this inspection as needed.')
+        : t('The flight session is temporarily paused on site. The Inspector will resume within the scheduled window once conditions are safe.'),
       continueAction: null,
     };
   })();

@@ -1196,18 +1196,144 @@ describe('InspectionDetailPage', () => {
       '/operations/messages?partnerRequestId=req-1&inspectorId=insp-1',
     );
     fireEvent.click(screen.getByRole('button', { name: 'Urgent' }));
+    expect(screen.getByRole('combobox', { name: 'Reason' })).toBeTruthy();
     fireEvent.change(screen.getByLabelText(/Message to Manager/), {
       target: { value: 'Could not secure permit and family emergency.' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Send to Manager' }));
     await waitFor(() =>
       expect(mocks.postPartnerMessage).toHaveBeenCalledWith('req-1', 'insp-1', {
-        body: '[Need help · URGENT] Cau Nhat Tan\nCould not secure permit and family emergency.',
+        body: '[Need help · URGENT · Flight permit / airspace] Cau Nhat Tan\nCould not secure permit and family emergency.',
       }),
     );
     expect(await screen.findByTestId('messages-page')).toBeTruthy();
     expect(navigateMock).toHaveBeenCalledWith(
       '/operations/messages?partnerRequestId=req-1&inspectorId=insp-1',
     );
+  });
+
+  it('keeps Need help? available through FIELD_COMPLETED and UNDER_REVIEW, hides it in COMPLETED, and supports Other reason', async () => {
+    useAuthStore.setState({ roles: ['INSPECTOR'] });
+    mocks.postPartnerMessage.mockResolvedValue({
+      requestId: 'req-1',
+      inspectorId: 'insp-1',
+      messages: [],
+    });
+    mocks.inspectionQuery = {
+      data: {
+        id: 'inspection-1',
+        assetId: 'asset-1',
+        assetName: 'Cau Nhat Tan',
+        status: 'FIELD_COMPLETED',
+        assignmentStatus: 'ACCEPTED',
+        inspectorId: 'insp-1',
+        serviceRequestId: 'req-1',
+        managerName: 'Tran Minh Quan Ly',
+      } as any,
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+    mocks.workflowQuery = {
+      data: { status: 'FIELD_COMPLETED', findingsConfirmedAt: null },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    const { rerender } = renderInspectionPage({
+      route: '/operations/inspections/inspection-1/evidence',
+    });
+
+    const helpBtn = screen.getByRole('button', { name: 'Need help?' });
+    expect(helpBtn).toBeTruthy();
+    fireEvent.click(helpBtn);
+    await screen.findByRole('dialog', { name: 'Need help from Manager?' });
+
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Reason' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Other' }));
+    fireEvent.change(screen.getByLabelText(/Message to Manager/), {
+      target: { value: 'Need clarification on upload format.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send to Manager' }));
+    await waitFor(() =>
+      expect(mocks.postPartnerMessage).toHaveBeenCalledWith('req-1', 'insp-1', {
+        body: '[Need help · Other] Cau Nhat Tan\nNeed clarification on upload format.',
+      }),
+    );
+
+    cleanup();
+    mocks.inspectionQuery = {
+      ...mocks.inspectionQuery,
+      data: { ...mocks.inspectionQuery.data, status: 'UNDER_REVIEW' },
+    };
+    mocks.workflowQuery = {
+      ...mocks.workflowQuery,
+      data: { status: 'UNDER_REVIEW', findingsConfirmedAt: '2026-11-20T09:00:00Z' },
+    };
+    renderInspectionPage({ route: '/operations/inspections/inspection-1/report' });
+    expect(screen.getByRole('button', { name: 'Need help?' })).toBeTruthy();
+
+    cleanup();
+    mocks.inspectionQuery = {
+      ...mocks.inspectionQuery,
+      data: { ...mocks.inspectionQuery.data, status: 'COMPLETED' },
+    };
+    mocks.workflowQuery = {
+      ...mocks.workflowQuery,
+      data: { status: 'COMPLETED', findingsConfirmedAt: '2026-11-20T09:00:00Z' },
+    };
+    renderInspectionPage({ route: '/operations/inspections/inspection-1/report' });
+    expect(screen.queryByRole('button', { name: 'Need help?' })).toBeNull();
+    void rerender;
+  });
+
+  it('shows calm on-site pause banner to CUSTOMER when aborted session window is still open', () => {
+    signInAs('CUSTOMER');
+    mocks.inspectionQuery = {
+      data: {
+        id: 'inspection-1',
+        assetId: 'asset-1',
+        status: 'SCHEDULED',
+        assignmentStatus: 'ACCEPTED',
+        flightPermitFileName: 'permit.pdf',
+        plannedStartAt: new Date(Date.now() - 1800_000).toISOString(),
+        plannedEndAt: new Date(Date.now() + 7200_000).toISOString(),
+      },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+    mocks.workflowQuery = {
+      data: { status: 'SCHEDULED', findingsConfirmedAt: null },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+    mocks.sessionsQuery = {
+      data: [
+        {
+          id: 'session-1',
+          status: 'ABORTED',
+          endedAt: new Date(Date.now() - 300_000).toISOString(),
+          abortReason: 'Battery swap',
+        },
+      ],
+      isLoading: false,
+      isError: false,
+    };
+
+    renderInspectionPage({ route: '/client/inspections/inspection-1/tracking' });
+
+    expect(
+      screen.getByText(/temporarily paused on site\. The Inspector will resume within the scheduled window/i),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText(/The Manager will reschedule or reassign this inspection as needed/i),
+    ).toBeNull();
   });
 });

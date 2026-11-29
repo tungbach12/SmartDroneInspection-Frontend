@@ -418,6 +418,7 @@ function NeedHelpMessageCard({
   parsed: ParsedNeedHelpMessage;
   locale: string;
 }) {
+  const { t } = useLocale();
   const palette = getHelpUrgencyOption(parsed.urgency);
   const badgeLabel = locale === 'vi' ? palette.chatLabelVi : palette.chatLabelEn;
 
@@ -434,31 +435,52 @@ function NeedHelpMessageCard({
       }}
     >
       <Stack spacing={0.75}>
-        <Box
-          sx={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 0.5,
-            alignSelf: 'flex-start',
-            px: 0.9,
-            py: 0.25,
-            borderRadius: '999px',
-            bgcolor: palette.badgeBg,
-            color: palette.accent,
-            fontSize: '0.72rem',
-            fontWeight: 700,
-            letterSpacing: '0.01em',
-          }}
-        >
-          {parsed.urgency === 'URGENT' ? (
-            <PriorityHighRoundedIcon sx={{ fontSize: 14 }} />
-          ) : parsed.urgency === 'HIGH' ? (
-            <WarningAmberRoundedIcon sx={{ fontSize: 14 }} />
-          ) : (
-            <SupportAgentOutlinedIcon sx={{ fontSize: 14 }} />
+        <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', alignItems: 'center', gap: 0.5 }}>
+          <Box
+            sx={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 0.5,
+              px: 0.9,
+              py: 0.25,
+              borderRadius: '999px',
+              bgcolor: palette.badgeBg,
+              color: palette.accent,
+              fontSize: '0.72rem',
+              fontWeight: 700,
+              letterSpacing: '0.01em',
+            }}
+          >
+            {parsed.urgency === 'URGENT' ? (
+              <PriorityHighRoundedIcon sx={{ fontSize: 14 }} />
+            ) : parsed.urgency === 'HIGH' ? (
+              <WarningAmberRoundedIcon sx={{ fontSize: 14 }} />
+            ) : (
+              <SupportAgentOutlinedIcon sx={{ fontSize: 14 }} />
+            )}
+            <span>{badgeLabel}</span>
+          </Box>
+          {parsed.reasonLabel && (
+            <Box
+              component="span"
+              sx={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                px: 0.85,
+                py: 0.25,
+                borderRadius: '999px',
+                border: '1px solid',
+                borderColor: 'divider',
+                bgcolor: 'background.paper',
+                color: 'text.secondary',
+                fontSize: '0.72rem',
+                fontWeight: 600,
+              }}
+            >
+              {t(parsed.reasonLabel)}
+            </Box>
           )}
-          <span>{badgeLabel}</span>
-        </Box>
+        </Stack>
 
         <Typography
           variant="caption"

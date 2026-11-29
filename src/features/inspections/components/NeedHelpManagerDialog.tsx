@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import {
   Box,
@@ -8,6 +8,7 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  MenuItem,
   Stack,
   TextField,
   Typography,
@@ -18,8 +19,11 @@ import SupportAgentOutlined from '@mui/icons-material/SupportAgentOutlined';
 import WarningAmberRounded from '@mui/icons-material/WarningAmberRounded';
 import { usePostPartnerMessage } from '@/features/contracts/hooks/useContracts';
 import {
+  defaultHelpReasonForStatus,
   formatNeedHelpMessage,
+  HELP_REASON_OPTIONS,
   HELP_URGENCY_OPTIONS,
+  type HelpReasonId,
   type HelpUrgency,
 } from '@/features/contracts/shared/needHelpMessage';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
@@ -28,14 +32,14 @@ import { MutationProblemAlert } from '@/shared/ui/MutationProblemAlert';
 import { useToastStore } from '@/shared/ui/Toast';
 import type { InspectionDetail } from '../api/inspectionApi';
 
-export type { HelpUrgency };
+export type { HelpReasonId, HelpUrgency };
 
 export interface NeedHelpManagerDialogProps {
   open: boolean;
   onClose: () => void;
   inspection: Pick<
     InspectionDetail,
-    'id' | 'assetName' | 'plannedStartAt' | 'plannedEndAt' | 'managerName'
+    'id' | 'status' | 'assetName' | 'plannedStartAt' | 'plannedEndAt' | 'managerName'
   >;
   serviceRequestId: string;
   inspectorId: string;
@@ -58,7 +62,16 @@ export function NeedHelpManagerDialog({
   const postMessage = usePostPartnerMessage(serviceRequestId, inspectorId);
 
   const [urgency, setUrgency] = useState<HelpUrgency>('NORMAL');
+  const [reason, setReason] = useState<HelpReasonId>(() =>
+    defaultHelpReasonForStatus(inspection.status),
+  );
   const [message, setMessage] = useState('');
+
+  useEffect(() => {
+    if (open) {
+      setReason(defaultHelpReasonForStatus(inspection.status));
+    }
+  }, [open, inspection.status]);
 
   const managerChatPath = `/operations/messages?partnerRequestId=${serviceRequestId}&inspectorId=${inspectorId}`;
 
@@ -78,6 +91,7 @@ export function NeedHelpManagerDialog({
       : '';
     const body = formatNeedHelpMessage({
       urgency,
+      reason,
       assetLabel,
       schedulePart,
       message: trimmed,
@@ -176,6 +190,21 @@ export function NeedHelpManagerDialog({
                 })}
               </Stack>
             </Stack>
+
+            <TextField
+              select
+              label={t('Reason')}
+              size="small"
+              disabled={postMessage.isPending}
+              value={reason}
+              onChange={(event) => setReason(event.target.value as HelpReasonId)}
+            >
+              {HELP_REASON_OPTIONS.map((opt) => (
+                <MenuItem key={opt.id} value={opt.id}>
+                  {t(opt.labelEn)}
+                </MenuItem>
+              ))}
+            </TextField>
 
             <TextField
               label={t('Message to Manager')}

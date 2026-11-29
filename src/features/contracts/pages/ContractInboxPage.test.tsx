@@ -622,6 +622,18 @@ describe('ContractInboxPage', () => {
               createdAt: '2026-11-29T10:00:00Z',
               attachments: [],
             },
+            {
+              id: 'pm-priority-reason-2',
+              requestId: 'req-help-1',
+              inspectorId: 'insp-1',
+              authorUserId: 'insp-1',
+              authorName: 'Pham Van Bay',
+              authorRole: 'INSPECTOR',
+              body: '[Need help · PRIORITY · Drone / equipment issue] Binh Duong Solar Farm\nGimbal calibration failed on site.',
+              readAt: null,
+              createdAt: '2026-11-29T10:05:00Z',
+              attachments: [],
+            },
           ],
         },
       ],
@@ -644,9 +656,12 @@ describe('ContractInboxPage', () => {
     expect(screen.getByRole('button', { name: /Inspector/ })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Inspector/ }));
 
-    expect(screen.getByText('Urgent')).toBeTruthy();
+    expect(screen.getByText('Priority')).toBeTruthy();
     expect(screen.getByText('URGENT · Need help')).toBeTruthy();
+    expect(screen.getByText('PRIORITY · Need help')).toBeTruthy();
+    expect(screen.getByText('Drone / equipment issue')).toBeTruthy();
     expect(screen.getByText('Binh Duong Solar Farm (Dec 21, 2026, 8:00 AM)')).toBeTruthy();
-    expect(screen.getAllByText('Unable to obtain flight permit today.').length).toBeGreaterThan(0);
+    expect(screen.getByText('Unable to obtain flight permit today.')).toBeTruthy();
+    expect(screen.getAllByText('Gimbal calibration failed on site.').length).toBeGreaterThan(0);
   });
 });

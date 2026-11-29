@@ -3433,4 +3433,10 @@
   "Normal": "Bình thường",
   "High priority": "Ưu tiên cao",
   "Urgent": "Khẩn cấp",
+  "Flight permit / airspace": "Giấy phép bay / vùng trời",
+  "Drone / equipment issue": "Sự cố Drone / thiết bị",
+  "Weather / site access": "Thời tiết / tiếp cận hiện trường",
+  "Schedule / personal issue": "Lịch trình / cá nhân",
+  "Evidence / report issue": "Tư liệu / báo cáo",
+  "The flight session is temporarily paused on site. The Inspector will resume within the scheduled window once conditions are safe.": "Phiên bay đang tạm dừng tại hiện trường. Kiểm định viên sẽ tiếp tục thực hiện trong khung giờ đã lên lịch khi điều kiện an toàn.",
 };
