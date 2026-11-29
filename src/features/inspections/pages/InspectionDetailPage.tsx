@@ -34,6 +34,7 @@ import ExpandLessRounded from '@mui/icons-material/ExpandLessRounded';
 import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded';
 import ChatOutlined from '@mui/icons-material/ChatOutlined';
 import MoreVertRounded from '@mui/icons-material/MoreVertRounded';
+import SupportAgentOutlined from '@mui/icons-material/SupportAgentOutlined';
 import { AuthenticatedImage } from '@/shared/ui/AuthenticatedImage';
 import { PageBreadcrumbs } from '@/shared/ui/PageBreadcrumbs';
 import { PageHeader } from '@/shared/ui/PageHeader';
@@ -64,6 +65,7 @@ import {
   InspectionContextDialogs,
   type InspectionContextModalType,
 } from '../components/InspectionContextDialogs';
+import { NeedHelpManagerDialog } from '../components/NeedHelpManagerDialog';
 import { ReassignInspectionDialog } from '../components/ReassignInspectionDialog';
 import {
   resolveInspectionMetadata,
@@ -335,6 +337,7 @@ export default function InspectionDetailPage() {
   const [forceAbortReason, setForceAbortReason] = useState('');
   const [actionsAnchor, setActionsAnchor] = useState<HTMLElement | null>(null);
   const [contextModal, setContextModal] = useState<InspectionContextModalType>(null);
+  const [needHelpOpen, setNeedHelpOpen] = useState(false);
   const stageContentRef = useRef<HTMLDivElement>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => {
@@ -562,9 +565,35 @@ export default function InspectionDetailPage() {
       inspection.assignmentStatus !== 'DECLINED',
   );
   const chatInboxPath = `/${isCustomer ? 'client' : 'operations'}/messages?inspectionId=${inspection?.id ?? ''}`;
+  const managerChatInboxPath =
+    !isCustomer &&
+    !isReviewerAdmin &&
+    roles.includes('INSPECTOR') &&
+    inspection?.serviceRequestId &&
+    inspection?.inspectorId
+      ? `/operations/messages?partnerRequestId=${inspection.serviceRequestId}&inspectorId=${inspection.inspectorId}`
+      : null;
+  const canAskManagerHelp = Boolean(
+    managerChatInboxPath &&
+      inspection &&
+      ['SCHEDULED', 'IN_PROGRESS'].includes(inspection.status) &&
+      inspection.assignmentStatus !== 'DECLINED',
+  );
   const workspaceActions =
-    showDispatchMenu || canOpenInspectionChat ? (
-      <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+    showDispatchMenu || canOpenInspectionChat || canAskManagerHelp ? (
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+        {canAskManagerHelp && (
+          <Button
+            size="small"
+            variant="outlined"
+            color="inherit"
+            startIcon={<SupportAgentOutlined fontSize="small" />}
+            onClick={() => setNeedHelpOpen(true)}
+            sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}
+          >
+            {t('Need help?')}
+          </Button>
+        )}
         {canOpenInspectionChat && (
           <Button
             component={RouterLink}
@@ -1307,11 +1336,21 @@ export default function InspectionDetailPage() {
                 portal={reviewerPortal}
                 droneShortName={droneShortName}
                 chatInboxPath={chatInboxPath}
+                managerChatInboxPath={managerChatInboxPath}
                 canOpenInspectionChat={canOpenInspectionChat}
                 customerAvatarUrl={customerAvatarUrl}
                 managerAvatarUrl={managerAvatarUrl}
                 inspectorAvatarUrl={inspectorAvatarUrl}
               />
+              {needHelpOpen && inspection.serviceRequestId && inspection.inspectorId && (
+                <NeedHelpManagerDialog
+                  open
+                  onClose={() => setNeedHelpOpen(false)}
+                  inspection={inspection}
+                  serviceRequestId={inspection.serviceRequestId}
+                  inspectorId={inspection.inspectorId}
+                />
+              )}
 
               {hasOverviewPanel && (
                 <Collapse in={contextOverviewOpen} unmountOnExit>

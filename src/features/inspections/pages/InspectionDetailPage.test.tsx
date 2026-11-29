@@ -1113,4 +1113,45 @@ describe('InspectionDetailPage', () => {
     expect(rescheduleBtn.disabled).toBe(false);
     expect(reassignBtn.disabled).toBe(true);
   });
+
+  it('shows Need help? button for Inspector and links Manager modal Messages directly to partner chat', async () => {
+    useAuthStore.setState({ roles: ['INSPECTOR'] });
+    mocks.inspectionQuery = {
+      data: {
+        id: 'inspection-1',
+        assetId: 'asset-1',
+        assetName: 'Cau Nhat Tan',
+        status: 'SCHEDULED',
+        assignmentStatus: 'ACCEPTED',
+        inspectorId: 'insp-1',
+        serviceRequestId: 'req-1',
+        managerName: 'Tran Minh Quan Ly',
+      } as any,
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+    mocks.workflowQuery = {
+      data: { status: 'SCHEDULED', findingsConfirmedAt: null },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    renderInspectionPage({ route: '/operations/inspections/inspection-1/permit' });
+
+    expect(screen.getByRole('button', { name: 'Need help?' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Messages' }).getAttribute('href')).toBe(
+      '/operations/messages?inspectionId=inspection-1',
+    );
+
+    fireEvent.click(screen.getByText('Tran Minh Quan Ly'));
+    const dialog = await screen.findByRole('dialog');
+    const managerChatLink = dialog.querySelector('a[href*="/operations/messages"]');
+    expect(managerChatLink?.getAttribute('href')).toBe(
+      '/operations/messages?partnerRequestId=req-1&inspectorId=insp-1',
+    );
+  });
 });

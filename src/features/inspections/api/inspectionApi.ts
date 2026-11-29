@@ -626,6 +626,7 @@ export interface InspectionDetail {
   findingsConfirmedAt?: string | null;
   workOrderId?: string | null;
   sourceReportVersionId?: string | null;
+  serviceRequestId?: string | null;
 }
 
 export interface ReinspectionVerificationItem {

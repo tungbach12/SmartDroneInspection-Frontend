@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   declareManualFlight: vi.fn(),
   flightReport: vi.fn(),
   telemetry: vi.fn(),
+  postPartnerMessage: vi.fn(),
 }));
 
 vi.mock('../api/fieldSessionApi', async (importOriginal) => {
@@ -74,6 +75,17 @@ vi.mock('@/features/assets/api/catalogApi', async (importOriginal) => {
     catalogApi: {
       ...actual.catalogApi,
       listChecklistTemplates: mocks.listChecklistTemplates,
+    },
+  };
+});
+
+vi.mock('@/features/contracts/api/contractApi', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/features/contracts/api/contractApi')>();
+  return {
+    ...actual,
+    partnerChatApi: {
+      ...actual.partnerChatApi,
+      postMessage: mocks.postPartnerMessage,
     },
   };
 });
@@ -406,16 +418,48 @@ describe('FieldSessionPage', () => {
     ).toBe(true);
   });
 
-  it('does not render Withdraw from assignment on Step 1 Flight Permit', async () => {
+  it('does not render Withdraw from assignment on Step 1 Flight Permit and lets Inspector message Manager via Need help', async () => {
     useAuthStore.setState({ roles: ['INSPECTOR'] });
-    mocks.getById.mockResolvedValue({ ...INSPECTION, assignmentStatus: 'ACCEPTED' });
+    mocks.getById.mockResolvedValue({
+      ...INSPECTION,
+      assignmentStatus: 'ACCEPTED',
+      inspectorId: 'inspector-1',
+      serviceRequestId: 'request-1',
+      managerName: 'Tran Minh Manager',
+    });
     mocks.workflowState.mockResolvedValue({ status: 'SCHEDULED', canWithdrawAssignment: true });
     mocks.list.mockResolvedValue([]);
+    mocks.postPartnerMessage.mockResolvedValue({
+      requestId: 'request-1',
+      inspectorId: 'inspector-1',
+      messages: [],
+    });
 
     renderWithClient('permit');
 
     expect(await screen.findByText('Flight permit')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Withdraw from assignment' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Need help?' }));
+    expect(await screen.findByRole('dialog', { name: 'Need help from Manager?' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Open Manager chat' }).getAttribute('href')).toBe(
+      '/operations/messages?partnerRequestId=request-1&inspectorId=inspector-1',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Request reassignment / drone swap' }));
+    fireEvent.change(screen.getByLabelText(/Message to Manager/), {
+      target: { value: 'Assigned drone needs battery replacement, please swap or reassign.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send to Manager' }));
+
+    await waitFor(() =>
+      expect(mocks.postPartnerMessage).toHaveBeenCalledWith('request-1', 'inspector-1', {
+        body: expect.stringContaining(
+          '[Need help · Request reassignment / drone swap] Red River Bridge',
+        ),
+      }),
+    );
+    expect(useToastStore.getState().message).toBe('Message sent to the Manager.');
   });
 
   it('blocks starting a field session while flight permit verification is PENDING_REVIEW or REJECTED', async () => {

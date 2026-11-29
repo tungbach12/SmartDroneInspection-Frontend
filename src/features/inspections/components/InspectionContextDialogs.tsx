@@ -53,6 +53,7 @@ export interface InspectionContextDialogsProps {
   portal?: PortalId;
   droneShortName: string;
   chatInboxPath?: string | undefined;
+  managerChatInboxPath?: string | null | undefined;
   canOpenInspectionChat?: boolean;
   customerAvatarUrl?: string | null | undefined;
   managerAvatarUrl?: string | null | undefined;
@@ -142,6 +143,7 @@ export function InspectionContextDialogs({
   portal = 'manager',
   droneShortName,
   chatInboxPath,
+  managerChatInboxPath = null,
   canOpenInspectionChat = false,
   customerAvatarUrl,
   managerAvatarUrl,
@@ -632,18 +634,26 @@ export function InspectionContextDialogs({
 
         <DialogActions sx={{ px: 3, py: 2, justifyContent: 'space-between' }}>
           <Box>
-            {canOpenInspectionChat && chatInboxPath && (
-              <Button
-                component={RouterLink}
-                to={chatInboxPath}
-                onClick={onClose}
-                variant="outlined"
-                startIcon={<ChatOutlined fontSize="small" />}
-                sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '8px' }}
-              >
-                {t('Messages')}
-              </Button>
-            )}
+            {(() => {
+              const targetChatPath =
+                openModal === 'manager' ? managerChatInboxPath : chatInboxPath;
+              const canShowChat =
+                openModal === 'manager'
+                  ? Boolean(targetChatPath)
+                  : Boolean(canOpenInspectionChat && targetChatPath);
+              return canShowChat && targetChatPath ? (
+                <Button
+                  component={RouterLink}
+                  to={targetChatPath}
+                  onClick={onClose}
+                  variant="outlined"
+                  startIcon={<ChatOutlined fontSize="small" />}
+                  sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '8px' }}
+                >
+                  {t('Messages')}
+                </Button>
+              ) : null;
+            })()}
           </Box>
           <Button onClick={onClose} variant="contained" sx={{ textTransform: 'none', borderRadius: '8px' }}>
             {t('Close')}
