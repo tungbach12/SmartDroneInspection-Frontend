@@ -1982,7 +1982,7 @@
   "Partner order value & payout breakdown": "Giá trị đơn hàng & Thực nhận của phi công đối tác",
   "Auto-disbursed · Paid": "Đã tự động giải ngân",
   "Auto-disburses on customer payment": "Tự động giải ngân khi khách thanh toán",
-  "Order total (incl. VAT)": "Giá trị đơn (gồm VAT)",
+  "Order total": "Tổng tiền đơn hàng",
   "Pre-VAT base": "Giá trước thuế",
   "Platform commission": "Hoa hồng nền tảng",
   "Platform commission revenue": "Doanh thu hoa hồng nền tảng",

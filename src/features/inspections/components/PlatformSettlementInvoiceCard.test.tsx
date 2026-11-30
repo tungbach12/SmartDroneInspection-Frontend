@@ -96,4 +96,30 @@ describe('PlatformSettlementInvoiceCard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Collection & refund controls' }));
     expect(onManageFinance).toHaveBeenCalledTimes(1);
   });
+
+  it('omits the VAT row for a saved nonzero rate without changing the order total', () => {
+    render(
+      <LocaleProvider>
+        <PlatformSettlementInvoiceCard
+          inspectionId="insp-3"
+          paymentDetails={{
+            reportAccepted: false,
+            paid: false,
+            paymentStatus: 'PENDING',
+            orderCode: 1048968707,
+            amount: 5000000,
+            serviceBaseAmount: 4629629.63,
+            vatRate: 8,
+            vatAmount: 370370.37,
+          }}
+        />
+      </LocaleProvider>,
+    );
+
+    expect(screen.queryByText('VAT (8%)')).toBeNull();
+    expect(screen.queryByText('+370,370 ₫')).toBeNull();
+    expect(screen.getByText('4,629,630 ₫')).toBeTruthy();
+    const orderTotal = screen.getByText('Order total');
+    expect(orderTotal.parentElement?.nextElementSibling?.textContent).toBe('5,000,000 ₫');
+  });
 });
