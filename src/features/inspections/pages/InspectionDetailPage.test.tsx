@@ -1368,4 +1368,98 @@ describe('InspectionDetailPage', () => {
     expect(screen.getByText(/Hardware fault/)).toBeTruthy();
     expect(screen.queryByLabelText(/Field & Evidence Audit: In progress/i)).toBeNull();
   });
+
+  it('shows aborted banner and Manager dispatch recovery actions in FIELD_COMPLETED after session 2 abort', () => {
+    signInAs('MANAGER');
+    mocks.inspectionQuery = {
+      data: {
+        id: 'inspection-1',
+        assetId: 'asset-1',
+        assetName: 'Tower B',
+        status: 'FIELD_COMPLETED',
+        assignmentStatus: 'ACCEPTED',
+        plannedStartAt: new Date(Date.now() + 3600_000).toISOString(),
+        plannedEndAt: new Date(Date.now() + 7200_000).toISOString(),
+      },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+    mocks.workflowQuery = {
+      data: { status: 'FIELD_COMPLETED', findingsConfirmedAt: null },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+    mocks.versionsQuery = {
+      ...mocks.versionsQuery,
+      data: [],
+    };
+    mocks.sessionsQuery = {
+      data: [
+        { id: 'session-1', status: 'FIELD_COMPLETED', endedAt: new Date(Date.now() - 1800_000).toISOString() },
+        {
+          id: 'session-2',
+          status: 'ABORTED',
+          endedAt: new Date(Date.now() - 300_000).toISOString(),
+          abortReason: 'Motor overheating',
+        },
+      ],
+      isLoading: false,
+      isError: false,
+    };
+
+    renderInspectionPage({ route: '/manager/inspections/inspection-1/audit' });
+
+    expect(screen.getByText('Previous flight session was aborted')).toBeTruthy();
+    expect(screen.getByText(/Motor overheating/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Reschedule' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Reassign Inspector & Drone' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Cancel inspection' })).toBeTruthy();
+
+    cleanup();
+    mocks.versionsQuery = {
+      ...mocks.versionsQuery,
+      data: [{ id: 'report-1', status: 'SUBMITTED' }],
+    };
+    renderInspectionPage({ route: '/manager/inspections/inspection-1/audit' });
+
+    expect(screen.queryByRole('button', { name: 'Reschedule' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reassign Inspector & Drone' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Cancel inspection' })).toBeNull();
+  });
+
+  it('shows pending acceptance prompt to newly reassigned Inspector in FIELD_COMPLETED', () => {
+    signInAs('INSPECTOR');
+    mocks.inspectionQuery = {
+      data: {
+        id: 'inspection-1',
+        assetId: 'asset-1',
+        assetName: 'Tower B',
+        status: 'FIELD_COMPLETED',
+        assignmentStatus: 'PENDING_ACCEPTANCE',
+        plannedStartAt: new Date(Date.now() + 3600_000).toISOString(),
+        plannedEndAt: new Date(Date.now() + 7200_000).toISOString(),
+      },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+    mocks.workflowQuery = {
+      data: { status: 'FIELD_COMPLETED', findingsConfirmedAt: null },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    renderInspectionPage({ route: '/operations/inspections/inspection-1/field-session' });
+
+    expect(screen.getByText('Assignment pending confirmation')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Accept mission' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Decline mission' })).toBeTruthy();
+  });
 });
