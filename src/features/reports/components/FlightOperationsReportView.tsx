@@ -446,33 +446,37 @@ export function FlightOperationsReportView({
         >
           <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
             {locale === 'vi'
-              ? `Nhật ký nhiều chuyến bay (${multiFlightTotals.count} chuyến · ${multiFlightTotals.days} ngày)`
-              : `Multi-day Flight Log (${multiFlightTotals.count} flights · ${multiFlightTotals.days} days)`}
+              ? multiFlightTotals.days > 1
+                ? `Nhật ký nhiều ngày (${multiFlightTotals.count} chuyến · ${multiFlightTotals.days} ngày)`
+                : `Các chuyến bay (${multiFlightTotals.count} chuyến)`
+              : multiFlightTotals.days > 1
+                ? `Multi-day Flight Log (${multiFlightTotals.count} flights · ${multiFlightTotals.days} days)`
+                : `Flights (${multiFlightTotals.count} flights · 1 day)`}
           </Typography>
-          <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', rowGap: 0.5 }}>
-            <Chip
-              size="small"
-              variant="outlined"
-              label={`${t('Total time')}: ${fmtDuration(multiFlightTotals.totalDurationSeconds)}`}
-            />
-            <Chip
-              size="small"
-              variant="outlined"
-              label={`${t('Total distance')}: ${fmtNum(multiFlightTotals.totalDistanceMeters, 0)} m`}
-            />
-            {multiFlightTotals.maxAltitudeMeters > 0 && (
-              <Chip
-                size="small"
-                variant="outlined"
-                label={`${t('Max altitude')}: ${fmtNum(multiFlightTotals.maxAltitudeMeters, 1)} m`}
-              />
-            )}
-          </Stack>
+          <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+            {[
+              `${t('Total')}: ${fmtDuration(multiFlightTotals.totalDurationSeconds)}`,
+              `${fmtNum(multiFlightTotals.totalDistanceMeters, 0)} m`,
+              multiFlightTotals.maxAltitudeMeters > 0
+                ? `${t('Max altitude')} ${fmtNum(multiFlightTotals.maxAltitudeMeters, 1)} m`
+                : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </Typography>
         </Stack>
 
         <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', rowGap: 0.75 }}>
           {allFlights.map((flight) => {
             const selected = flight.id === effectiveFlightId;
+            const rawLabel = flight.flightLabel?.trim();
+            const cleanedLabel = rawLabel ? rawLabel.replace(/^#\s*/, '').replace(/\b(Flight|Chuyến)\s*#\s*/gi, '$1 ') : '';
+            const primaryLabel = cleanedLabel || `${t('Flight')} ${flight.flightNumber}`;
+            const labelParts = [
+              multiFlightTotals.days > 1 ? flight.flightDate : null,
+              primaryLabel,
+            ].filter(Boolean);
+            const chipText = `${labelParts.join(' · ')}${flight.flightDurationSeconds ? ` (${fmtDuration(flight.flightDurationSeconds)})` : ''}`;
             return (
               <Chip
                 key={flight.id}
@@ -484,7 +488,7 @@ export function FlightOperationsReportView({
                   setHoverIdx(null);
                   setSelectedFlightId(flight.id);
                 }}
-                label={`#${flight.flightNumber} · ${flight.flightDate}${flight.flightLabel ? ` · ${flight.flightLabel}` : ''}${flight.flightDurationSeconds ? ` (${fmtDuration(flight.flightDurationSeconds)})` : ''}`}
+                label={chipText}
                 sx={{ fontWeight: selected ? 700 : 500 }}
               />
             );
@@ -619,12 +623,21 @@ export function FlightOperationsReportView({
                 gridTemplateColumns: {
                   xs: '1fr',
                   sm: 'repeat(2, 1fr)',
-                  md: 'repeat(3, 1fr)',
+                  md: parsedNote.importedFileName ? 'repeat(4, 1fr)' : 'repeat(3, 1fr)',
                 },
                 gap: 1.75,
               }}
             >
-              <MetaItem label={t('Target Asset')} value={resolvedAsset} />
+              <MetaItem
+                label={t('Flight time')}
+                value={
+                  report.startedAt && report.endedAt
+                    ? `${formatDateTime(report.startedAt)} – ${formatDateTime(report.endedAt)}`
+                    : report.startedAt
+                      ? formatDateTime(report.startedAt)
+                      : '—'
+                }
+              />
               <MetaItem label={t('Assigned UAV / Drone')} value={resolvedDrone} />
               <Box sx={{ minWidth: 0 }}>
                 <Typography
@@ -664,22 +677,12 @@ export function FlightOperationsReportView({
                   )}
                 </Stack>
               </Box>
-              <MetaItem
-                label={t('Started at')}
-                value={report.startedAt ? formatDateTime(report.startedAt) : '—'}
-              />
-              <MetaItem
-                label={t('Ended at')}
-                value={report.endedAt ? formatDateTime(report.endedAt) : '—'}
-              />
-              <MetaItem
-                label={t('Data source')}
-                value={
-                  parsedNote.importedFileName
-                    ? `${acquisitionMethodLabel} · ${parsedNote.importedFileName}`
-                    : acquisitionMethodLabel
-                }
-              />
+              {parsedNote.importedFileName && (
+                <MetaItem
+                  label={t('Log file')}
+                  value={`${acquisitionMethodLabel} · ${parsedNote.importedFileName}`}
+                />
+              )}
               {parsedNote.conciseNote && (
                 <MetaItem label={t('Flight data note')} value={parsedNote.conciseNote} />
               )}
@@ -701,14 +704,14 @@ export function FlightOperationsReportView({
               {t('This view shows simulated telemetry from SmartDroneHub rather than aircraft hardware sensors.')}
             </Alert>
           )}
-          {/* 2. Automated 6 KPI Stat Tiles */}
+          {/* 2. Core 5 KPI Stat Tiles */}
           <Box
             sx={{
               display: 'grid',
               gridTemplateColumns: {
                 xs: 'repeat(2, 1fr)',
                 md: 'repeat(3, 1fr)',
-                lg: 'repeat(6, 1fr)',
+                lg: 'repeat(5, 1fr)',
               },
               gap: 1.5,
             }}
@@ -735,11 +738,6 @@ export function FlightOperationsReportView({
               label={t('Battery')}
               value={metrics.startBat == null || metrics.endBat == null ? '—' : `${metrics.startBat}% → ${metrics.endBat}%`}
               sub={metrics.batUsed == null ? null : `-${metrics.batUsed}%`}
-            />
-            <StatTile
-              label={t('Samples')}
-              value={`${enrichedSamples.length}`}
-              sub={evidenceList.length > 0 ? `${evidenceList.length} ${t('captures')}` : null}
             />
           </Box>
 
@@ -769,7 +767,6 @@ export function FlightOperationsReportView({
               <SingleSeriesTimelineCard
                 icon={<TerrainRounded fontSize="small" color="primary" />}
                 title={t('Altitude Profile (m)')}
-                summaryLabel={`${t('Avg')} ${fmtNum(metrics.avgAlt, 1)} m · ${t('Peak')} ${fmtNum(metrics.maxAlt, 1)} m`}
                 unit="m"
                 color={pal.series1}
                 samples={enrichedSamples}
@@ -789,7 +786,6 @@ export function FlightOperationsReportView({
               <SingleSeriesTimelineCard
                 icon={<SpeedRounded fontSize="small" color="primary" />}
                 title={t('Ground Speed (m/s)')}
-                summaryLabel={`${t('Avg')} ${fmtNum(metrics.avgSpeed, 1)} m/s · ${t('Peak')} ${fmtNum(metrics.maxSpeed, 1)} m/s`}
                 unit="m/s"
                 color={pal.series2}
                 samples={enrichedSamples}
@@ -812,8 +808,6 @@ export function FlightOperationsReportView({
             ) : (
               <BatteryAndModeSummaryCard
                 samples={enrichedSamples}
-                startBat={metrics.startBat}
-                endBat={metrics.endBat}
                 modeBreakdown={metrics.modeBreakdown}
                 pal={pal}
                 hoverIdx={hoverIdx}
@@ -1197,7 +1191,6 @@ function GpsTrajectoryMapCard({
 function SingleSeriesTimelineCard({
   icon,
   title,
-  summaryLabel,
   unit,
   color,
   samples,
@@ -1209,7 +1202,6 @@ function SingleSeriesTimelineCard({
 }: {
   icon: React.ReactNode;
   title: string;
-  summaryLabel: string;
   unit: string;
   color: string;
   samples: EnrichedSample[];
@@ -1296,16 +1288,14 @@ function SingleSeriesTimelineCard({
           </Typography>
         </Stack>
 
-        <Chip
-          size="small"
-          variant="outlined"
-          label={
-            hoveredCoord
-              ? `${fmtOffsetSec(hoveredCoord.sample.elapsedSec)} · ${hoveredCoord.val.toFixed(1)} ${unit}`
-              : summaryLabel
-          }
-          sx={{ fontWeight: 600, height: 22, fontSize: '0.75rem' }}
-        />
+        {hoveredCoord && (
+          <Chip
+            size="small"
+            variant="outlined"
+            label={`${fmtOffsetSec(hoveredCoord.sample.elapsedSec)} · ${hoveredCoord.val.toFixed(1)} ${unit}`}
+            sx={{ fontWeight: 600, height: 22, fontSize: '0.75rem' }}
+          />
+        )}
       </Stack>
 
       <Box
@@ -1357,7 +1347,7 @@ function SingleSeriesTimelineCard({
 
           {/* X-axis time ticks (Start, Mid, End) */}
           {coords.length > 1 &&
-            [0, Math.floor((coords.length - 1) / 2), coords.length - 1].map(
+            [...new Set([0, Math.floor((coords.length - 1) / 2), coords.length - 1])].map(
               (idx) => {
                 const c = coords[idx]!;
                 return (
@@ -1462,16 +1452,12 @@ function SingleSeriesTimelineCard({
 
 function BatteryAndModeSummaryCard({
   samples,
-  startBat,
-  endBat,
   modeBreakdown,
   pal,
   hoverIdx,
   onHoverIdx,
 }: {
   samples: EnrichedSample[];
-  startBat: number | null;
-  endBat: number | null;
   modeBreakdown: Array<{ mode: string; count: number; pct: number; color: string }>;
   pal: typeof VIZ_PALETTE.light;
   hoverIdx: number | null;
@@ -1479,7 +1465,7 @@ function BatteryAndModeSummaryCard({
 }) {
   const { t } = useLocale();
   const w = 480;
-  const h = 145;
+  const h = modeBreakdown.length > 0 ? 165 : 235;
   const padL = 44;
   const padR = 24;
   const padT = 16;
@@ -1544,18 +1530,14 @@ function BatteryAndModeSummaryCard({
             {t('Battery & Flight Mode')}
           </Typography>
         </Stack>
-        <Chip
-          size="small"
-          variant="outlined"
-          label={
-            hovered
-              ? `${fmtOffsetSec(hovered.sample.elapsedSec)} · ${hovered.sample.batteryAvailable ? `${hovered.bat}%` : '—'} · ${hovered.sample.mode}`
-              : startBat == null || endBat == null
-                ? t('Battery data not included in this log')
-                : `${startBat}% → ${endBat}% (-${Math.max(0, startBat - endBat)}%)`
-          }
-          sx={{ fontWeight: 600, height: 22, fontSize: '0.75rem' }}
-        />
+        {hovered && (
+          <Chip
+            size="small"
+            variant="outlined"
+            label={`${fmtOffsetSec(hovered.sample.elapsedSec)} · ${hovered.sample.batteryAvailable ? `${hovered.bat}%` : '—'} · ${hovered.sample.mode}`}
+            sx={{ fontWeight: 600, height: 22, fontSize: '0.75rem' }}
+          />
+        )}
       </Stack>
 
       <Box
@@ -1865,10 +1847,19 @@ function AutomatedEventLogTable({
 
   return (
     <Paper variant="outlined" sx={{ p: 2.25, borderRadius: '10px' }}>
-      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1.5 }}>
-        <CameraAltRounded fontSize="small" color="primary" />
-        <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-          {t('Recorded telemetry samples & evidence geotags')}
+      <Stack
+        direction="row"
+        spacing={1}
+        sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', mb: 1.5 }}
+      >
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+          <CameraAltRounded fontSize="small" color="primary" />
+          <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+            {t('Recorded telemetry samples & evidence geotags')}
+          </Typography>
+        </Stack>
+        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+          {`${samples.length} ${t('Samples')}${evidenceList.length > 0 ? ` · ${evidenceList.length} ${t('captures')}` : ''}`}
         </Typography>
       </Stack>
 

@@ -360,7 +360,8 @@ describe('FlightOperationsReportView', () => {
     const map = await screen.findByTestId('trajectory-map');
     expect(map.getAttribute('data-count')).toBe('2');
     // Excludes idle 0 m/s ground wait sample: avg(2, 3) = 2.5 m/s
-    expect(screen.getByText('Avg 2.5 m/s · Peak 3.0 m/s')).toBeTruthy();
+    expect(screen.getAllByText('3.0 m/s').length).toBeGreaterThan(0);
+    expect(screen.getByText('Avg: 2.5 m/s')).toBeTruthy();
   });
 });
 
