@@ -482,16 +482,20 @@ export default function InspectionReportPage() {
         </Stack>
       ) : (
         openVersion && (
-          <Box>
-            <Paper
-              variant="outlined"
+          <Paper
+            variant="outlined"
+            sx={{
+              borderRadius: '12px',
+              borderColor: 'divider',
+              bgcolor: 'background.paper',
+            }}
+          >
+            <Box
               sx={{
-                px: 2,
-                pt: 1,
-                borderRadius: '12px 12px 0 0',
-                borderBottom: 0,
+                px: { xs: 2, sm: 2.5 },
+                pt: 0.75,
+                borderBottom: '1px solid',
                 borderColor: 'divider',
-                bgcolor: 'background.paper',
               }}
             >
               <Tabs
@@ -513,11 +517,12 @@ export default function InspectionReportPage() {
                   sx={{ textTransform: 'none', fontWeight: 700 }}
                 />
               </Tabs>
-            </Paper>
+            </Box>
 
-            <Box sx={{ '& > .MuiPaper-root': { borderTopLeftRadius: 0, borderTopRightRadius: 0 } }}>
+            <Box sx={{ p: { xs: 2, sm: 2.5 } }}>
               {activeDocTab === 'inspection' ? (
                 <ReportAuthoringPanel
+                  embedded
                   key={openVersion.id}
                   version={openVersion}
                   findings={findings.data ?? []}
@@ -549,6 +554,11 @@ export default function InspectionReportPage() {
                   version={openVersion}
                   evidenceList={activeEvidenceList}
                   assetName={openVersion.reportContext?.assetName ?? inspectionData?.assetName}
+                  droneSummary={
+                    [inspectionData?.droneModel, inspectionData?.droneSerialNumber]
+                      .filter(Boolean)
+                      .join(' · ') || null
+                  }
                   flightPermitFileName={
                     openVersion.reportContext?.flightPermitFileName ??
                     inspectionData?.flightPermitFileName
@@ -556,7 +566,7 @@ export default function InspectionReportPage() {
                 />
               )}
             </Box>
-          </Box>
+          </Paper>
         )
       )}
 

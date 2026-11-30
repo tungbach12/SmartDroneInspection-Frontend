@@ -17,6 +17,7 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  Tooltip,
   Typography,
   useTheme,
 } from '@mui/material';
@@ -623,9 +624,9 @@ export function FlightOperationsReportView({
                 gridTemplateColumns: {
                   xs: '1fr',
                   sm: 'repeat(2, 1fr)',
-                  md: parsedNote.importedFileName ? 'repeat(4, 1fr)' : 'repeat(3, 1fr)',
+                  md: parsedNote.importedFileName ? 'repeat(4, minmax(0, 1fr))' : 'repeat(3, minmax(0, 1fr))',
                 },
-                gap: 1.75,
+                gap: 2,
               }}
             >
               <MetaItem
@@ -642,40 +643,42 @@ export function FlightOperationsReportView({
               <Box sx={{ minWidth: 0 }}>
                 <Typography
                   variant="caption"
-                  sx={{ color: 'text.secondary', fontWeight: 600, display: 'block' }}
+                  sx={{ color: 'text.secondary', fontWeight: 600, display: 'block', mb: 0.25 }}
                 >
                   {t('Permit document')}
                 </Typography>
-                <Stack
-                  direction="row"
-                  spacing={1}
-                  sx={{ alignItems: 'center', flexWrap: 'wrap', mt: 0.25 }}
-                >
-                  <Typography
-                    variant="body2"
-                    sx={{ fontWeight: 600, color: 'text.primary', wordBreak: 'break-word' }}
-                  >
-                    {resolvedPermit ?? t('No permit document details available')}
-                  </Typography>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
+                  <Tooltip title={resolvedPermit ?? ''}>
+                    <Typography
+                      variant="body2"
+                      noWrap
+                      sx={{ fontWeight: 600, color: 'text.primary', minWidth: 0 }}
+                    >
+                      {resolvedPermit ?? t('No permit document details available')}
+                    </Typography>
+                  </Tooltip>
                   {resolvedPermit && (
                     <Button
                       size="small"
-                      variant="outlined"
+                      variant="text"
                       startIcon={<VisibilityOutlined sx={{ fontSize: 14 }} />}
                       onClick={() => setPermitDialogOpen(true)}
                       sx={{
-                        height: 22,
-                        px: 1,
+                        minWidth: 0,
+                        minHeight: 20,
+                        py: 0,
+                        px: 0.5,
+                        flexShrink: 0,
+                        whiteSpace: 'nowrap',
                         fontSize: '0.75rem',
-                        fontWeight: 650,
+                        fontWeight: 600,
                         textTransform: 'none',
-                        borderRadius: '8px',
                       }}
                     >
                       {t('View document')}
                     </Button>
                   )}
-                </Stack>
+                </Box>
               </Box>
               {parsedNote.importedFileName && (
                 <MetaItem
@@ -895,20 +898,24 @@ export function FlightOperationsReportView({
 }
 
 function MetaItem({ label, value }: { label: string; value: string }) {
+  const display = value || '—';
   return (
     <Box sx={{ minWidth: 0 }}>
       <Typography
         variant="caption"
-        sx={{ color: 'text.secondary', fontWeight: 600, display: 'block' }}
+        sx={{ color: 'text.secondary', fontWeight: 600, display: 'block', mb: 0.25 }}
       >
         {label}
       </Typography>
-      <Typography
-        variant="body2"
-        sx={{ fontWeight: 600, color: 'text.primary', wordBreak: 'break-word' }}
-      >
-        {value || '—'}
-      </Typography>
+      <Tooltip title={display}>
+        <Typography
+          variant="body2"
+          noWrap
+          sx={{ fontWeight: 600, color: 'text.primary' }}
+        >
+          {display}
+        </Typography>
+      </Tooltip>
     </Box>
   );
 }

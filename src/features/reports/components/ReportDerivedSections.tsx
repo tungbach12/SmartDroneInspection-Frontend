@@ -10,6 +10,7 @@ import {
   DialogTitle,
   IconButton,
   Stack,
+  Tooltip,
   Typography,
 } from '@mui/material';
 import CheckCircleRounded from '@mui/icons-material/CheckCircleRounded';
@@ -535,12 +536,14 @@ function SummaryItem({ label, value }: { label: string; value: string | null | u
   if (!value?.trim()) return null;
   return (
     <Box sx={{ minWidth: 0 }}>
-      <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600, display: 'block' }}>
+      <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600, display: 'block', mb: 0.25 }}>
         {label}
       </Typography>
-      <Typography variant="body2" sx={{ color: 'text.primary', fontWeight: 500, fontSize: '0.875rem', wordBreak: 'break-word' }}>
-        {value}
-      </Typography>
+      <Tooltip title={value}>
+        <Typography variant="body2" noWrap sx={{ color: 'text.primary', fontWeight: 600, fontSize: '0.875rem' }}>
+          {value}
+        </Typography>
+      </Tooltip>
     </Box>
   );
 }
@@ -767,9 +770,9 @@ export function ReportDerivedSections({
       >
         <Box
           sx={{
-            p: 1.75,
+            p: 2,
             borderRadius: '10px',
-            bgcolor: 'action.hover',
+            bgcolor: 'background.paper',
             border: '1px solid',
             borderColor: 'divider',
           }}
@@ -778,7 +781,7 @@ export function ReportDerivedSections({
             sx={{
               display: 'grid',
               gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', md: 'repeat(4, minmax(0, 1fr))' },
-              gap: 1.5,
+              gap: 2,
             }}
           >
             {!isDraftPreview && (
@@ -814,27 +817,33 @@ export function ReportDerivedSections({
                 >
                   {t('Flight permit')}
                 </Typography>
-                <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-                  <Typography
-                    variant="body2"
-                    sx={{
-                      color: 'text.primary',
-                      fontWeight: 500,
-                      fontSize: '0.875rem',
-                      wordBreak: 'break-word',
-                    }}
-                  >
-                    {resolvedPermitFileName}
-                  </Typography>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
+                  <Tooltip title={resolvedPermitFileName}>
+                    <Typography
+                      variant="body2"
+                      noWrap
+                      sx={{
+                        color: 'text.primary',
+                        fontWeight: 600,
+                        fontSize: '0.875rem',
+                        minWidth: 0,
+                      }}
+                    >
+                      {resolvedPermitFileName}
+                    </Typography>
+                  </Tooltip>
                   <Button
                     size="small"
                     variant="text"
                     startIcon={<VisibilityOutlined sx={{ fontSize: 14 }} />}
                     onClick={() => setPermitDialogOpen(true)}
                     sx={{
+                      minWidth: 0,
                       minHeight: 20,
                       py: 0,
                       px: 0.5,
+                      flexShrink: 0,
+                      whiteSpace: 'nowrap',
                       fontSize: '0.75rem',
                       fontWeight: 600,
                       textTransform: 'none',
@@ -842,7 +851,7 @@ export function ReportDerivedSections({
                   >
                     {t('View permit')}
                   </Button>
-                </Stack>
+                </Box>
               </Box>
             )}
             {context?.findingsConfirmedAt && (

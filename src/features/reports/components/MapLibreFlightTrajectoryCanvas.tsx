@@ -363,24 +363,24 @@ export function MapLibreFlightTrajectoryCanvas({
     duration = 0,
   ) => {
     const is3D = dim === '3d';
-    const altPadDeg = is3D ? Math.max(0.00025, (geoData.maxAlt || 30) / 95000) : 0.00008;
+    const altPadDeg = is3D ? Math.max(0.00008, (geoData.maxAlt || 20) / 280000) : 0.00003;
     map.fitBounds(
       [
-        [boundsInfo.minLon - altPadDeg, boundsInfo.minLat - altPadDeg * 0.6],
-        [boundsInfo.maxLon + altPadDeg, boundsInfo.maxLat + altPadDeg * 1.15],
+        [boundsInfo.minLon - altPadDeg, boundsInfo.minLat - altPadDeg * 0.4],
+        [boundsInfo.maxLon + altPadDeg, boundsInfo.maxLat + altPadDeg * 0.75],
       ],
       {
         padding: is3D
           ? {
-              top: isDialog ? 140 : 88,
-              bottom: isDialog ? 54 : 32,
-              left: isDialog ? 80 : 40,
-              right: isDialog ? 80 : 40,
+              top: isDialog ? 72 : 42,
+              bottom: isDialog ? 28 : 14,
+              left: isDialog ? 44 : 18,
+              right: isDialog ? 44 : 18,
             }
           : isDialog
-            ? 80
-            : 44,
-        maxZoom: is3D ? 18.1 : 18.6,
+            ? 40
+            : 20,
+        maxZoom: is3D ? 19.2 : 19.6,
         pitch: is3D ? 58 : 0,
         bearing: is3D ? -28 : 0,
         duration,
