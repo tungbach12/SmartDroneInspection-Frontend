@@ -623,14 +623,17 @@ export function FlightOperationsReportView({
                 display: 'grid',
                 gridTemplateColumns: {
                   xs: '1fr',
-                  sm: 'repeat(2, 1fr)',
-                  md: parsedNote.importedFileName ? 'repeat(4, minmax(0, 1fr))' : 'repeat(3, minmax(0, 1fr))',
+                  sm: 'repeat(2, minmax(0, 1fr))',
+                  md: parsedNote.importedFileName
+                    ? 'minmax(0, 1.45fr) minmax(0, 0.85fr) minmax(0, 1.25fr) minmax(0, 1fr)'
+                    : 'minmax(0, 1.35fr) minmax(0, 0.85fr) minmax(0, 1.2fr)',
                 },
                 gap: 2,
               }}
             >
               <MetaItem
                 label={t('Flight time')}
+                noWrap={false}
                 value={
                   report.startedAt && report.endedAt
                     ? `${formatDateTime(report.startedAt)} – ${formatDateTime(report.endedAt)}`
@@ -897,8 +900,25 @@ export function FlightOperationsReportView({
   );
 }
 
-function MetaItem({ label, value }: { label: string; value: string }) {
+function MetaItem({
+  label,
+  value,
+  noWrap = true,
+}: {
+  label: string;
+  value: string;
+  noWrap?: boolean;
+}) {
   const display = value || '—';
+  const valueNode = (
+    <Typography
+      variant="body2"
+      noWrap={noWrap}
+      sx={{ fontWeight: 600, color: 'text.primary' }}
+    >
+      {display}
+    </Typography>
+  );
   return (
     <Box sx={{ minWidth: 0 }}>
       <Typography
@@ -907,15 +927,7 @@ function MetaItem({ label, value }: { label: string; value: string }) {
       >
         {label}
       </Typography>
-      <Tooltip title={display}>
-        <Typography
-          variant="body2"
-          noWrap
-          sx={{ fontWeight: 600, color: 'text.primary' }}
-        >
-          {display}
-        </Typography>
-      </Tooltip>
+      {noWrap ? <Tooltip title={display}>{valueNode}</Tooltip> : valueNode}
     </Box>
   );
 }
