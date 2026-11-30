@@ -428,6 +428,14 @@ export default function InspectionDetailPage() {
   const hasApprovedVersion = Boolean(
     versions.data?.some((version) => version.status === 'APPROVED'),
   );
+  const hasSubmittedOrFinalReport = Boolean(
+    versions.data?.some(
+      (version) =>
+        version.status === 'SUBMITTED' ||
+        version.status === 'APPROVED' ||
+        version.status === 'PUBLISHED',
+    ),
+  );
   const paymentStatusQuery = useReportPaymentStatus?.(
     (hasPublishedVersion || (hasApprovedVersion && isReviewerAdmin)) &&
       (isReviewerAdmin || isCustomer)
@@ -449,7 +457,16 @@ export default function InspectionDetailPage() {
     (s) => s.status === 'IN_PROGRESS' || s.status === 'PLANNED',
   );
   const latestSession = sessionsQuery.data?.at(-1);
-  const wasAborted = latestSession?.status === 'ABORTED' && inspection?.status === 'SCHEDULED';
+  const isRecoverableDispatchStatus =
+    inspection?.status === 'SCHEDULED' ||
+    (inspection?.status === 'FIELD_COMPLETED' &&
+      !openSession &&
+      !hasSubmittedOrFinalReport &&
+      !isCustomerAccepted &&
+      !isPaymentSettled);
+  const wasAborted =
+    latestSession?.status === 'ABORTED' &&
+    (inspection?.status === 'SCHEDULED' || inspection?.status === 'FIELD_COMPLETED');
   const isOverdue =
     inspection?.status === 'SCHEDULED' &&
     Boolean(inspection?.overdueNotifiedAt) &&
@@ -465,12 +482,12 @@ export default function InspectionDetailPage() {
   useEffect(() => {
     if (!dispatchAction || !inspection || !canDispatch) return;
     if (dispatchAction === 'forceAbort' && sessionsQuery.isLoading) return;
-    if (dispatchAction === 'reschedule' && inspection.status === 'SCHEDULED') {
+    if (dispatchAction === 'reschedule' && isRecoverableDispatchStatus) {
       setNewStart(toLocalDateTimeInputValue(inspection.plannedStartAt));
       setNewEnd(toLocalDateTimeInputValue(inspection.plannedEndAt));
       setRescheduleOpen(true);
     }
-    if (dispatchAction === 'reassign' && inspection.status === 'SCHEDULED') {
+    if (dispatchAction === 'reassign' && isRecoverableDispatchStatus) {
       if (isWindowExpired) {
         setNewStart(toLocalDateTimeInputValue(inspection.plannedStartAt));
         setNewEnd(toLocalDateTimeInputValue(inspection.plannedEndAt));
@@ -479,7 +496,7 @@ export default function InspectionDetailPage() {
         setReassignOpen(true);
       }
     }
-    if (dispatchAction === 'cancel' && inspection.status === 'SCHEDULED') {
+    if (dispatchAction === 'cancel' && isRecoverableDispatchStatus) {
       setCancelReason('');
       setCancelOpen(true);
     }
@@ -488,7 +505,17 @@ export default function InspectionDetailPage() {
       setForceAbortOpen(true);
     }
     navigate(location.pathname, { replace: true, state: {} });
-  }, [dispatchAction, inspection, canDispatch, isWindowExpired, openSession, sessionsQuery.isLoading, location.pathname, navigate]);
+  }, [
+    dispatchAction,
+    inspection,
+    canDispatch,
+    isRecoverableDispatchStatus,
+    isWindowExpired,
+    openSession,
+    sessionsQuery.isLoading,
+    location.pathname,
+    navigate,
+  ]);
   const openDispatchAction = (action: 'reschedule' | 'reassign' | 'cancel' | 'forceAbort') => {
     setActionsAnchor(null);
     if (action === 'reschedule') openRescheduleDialog();
@@ -504,7 +531,7 @@ export default function InspectionDetailPage() {
       setForceAbortOpen(true);
     }
   };
-  const hasScheduledDispatchActions = canDispatch && inspection?.status === 'SCHEDULED';
+  const hasScheduledDispatchActions = canDispatch && isRecoverableDispatchStatus;
   const hasForceAbortAction = canDispatch && inspection?.status === 'IN_PROGRESS' && openSession?.status === 'IN_PROGRESS';
   const recoveryActionButtonSx = {
     textTransform: 'none',
@@ -680,13 +707,15 @@ export default function InspectionDetailPage() {
       </Stack>
     ) : null;
   const isInspectorRole = !isCustomer && !isReviewerAdmin && roles.includes('INSPECTOR');
+  const isSchedulableOrFieldCompleted =
+    inspection?.status === 'SCHEDULED' || inspection?.status === 'FIELD_COMPLETED';
   const isPendingAcceptance =
     isInspectorRole &&
-    inspection?.status === 'SCHEDULED' &&
+    isSchedulableOrFieldCompleted &&
     !inspection?.reassignmentRequired &&
     inspection?.assignmentStatus === 'PENDING_ACCEPTANCE';
   const isDeclinedAwaitingReassign =
-    inspection?.status === 'SCHEDULED' &&
+    isSchedulableOrFieldCompleted &&
     (Boolean(inspection?.reassignmentRequired) || inspection?.assignmentStatus === 'DECLINED');
   const isExecutionLockedByAssignment =
     isInspectorRole && (isPendingAcceptance || isDeclinedAwaitingReassign);
