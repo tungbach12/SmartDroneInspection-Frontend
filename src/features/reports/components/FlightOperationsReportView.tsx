@@ -313,9 +313,13 @@ export function FlightOperationsReportView({
         ? altitudes.reduce((total, value) => total + value, 0) / altitudes.length
         : null;
     const maxSpeed = speeds.length > 0 ? Math.max(...speeds) : null;
+    // Exclude ground-idle 0 m/s samples (e.g. waiting after Start session or before Complete)
+    // so cruise average speed reflects actual flight movement.
+    const activeSpeeds = speeds.filter((value) => value > 0.1);
+    const speedDenominator = activeSpeeds.length > 0 ? activeSpeeds : speeds;
     const avgSpeed =
-      speeds.length > 0
-        ? speeds.reduce((total, value) => total + value, 0) / speeds.length
+      speedDenominator.length > 0
+        ? speedDenominator.reduce((total, value) => total + value, 0) / speedDenominator.length
         : null;
 
     const firstBattery = enrichedSamples.find((sample) => sample.batteryAvailable)?.battery ?? null;
@@ -1015,11 +1019,21 @@ function GpsTrajectoryMapCard({
 
   return (
     <>
-      <Paper variant="outlined" sx={{ p: 2, borderRadius: '10px' }}>
+      <Paper
+        variant="outlined"
+        sx={{
+          p: 2,
+          borderRadius: '10px',
+          height: '100%',
+          display: 'flex',
+          flexDirection: 'column',
+        }}
+      >
         <Stack
           direction="row"
           spacing={1}
           sx={{
+            minHeight: 28,
             alignItems: 'center',
             justifyContent: 'space-between',
             flexWrap: 'wrap',
@@ -1255,11 +1269,21 @@ function SingleSeriesTimelineCard({
     hoverIdx != null ? coords.find((coord) => coord.sample.idx === hoverIdx) ?? null : null;
 
   return (
-    <Paper variant="outlined" sx={{ p: 2, borderRadius: '10px' }}>
+    <Paper
+      variant="outlined"
+      sx={{
+        p: 2,
+        borderRadius: '10px',
+        height: '100%',
+        display: 'flex',
+        flexDirection: 'column',
+      }}
+    >
       <Stack
         direction="row"
         spacing={1}
         sx={{
+          minHeight: 28,
           alignItems: 'center',
           justifyContent: 'space-between',
           mb: 1.25,
@@ -1286,17 +1310,21 @@ function SingleSeriesTimelineCard({
 
       <Box
         sx={{
+          flex: 1,
+          minHeight: 235,
           borderRadius: '8px',
           bgcolor: pal.surface,
           border: '1px solid',
           borderColor: 'divider',
           p: 0.5,
+          display: 'flex',
+          alignItems: 'center',
         }}
       >
         <Box
           component="svg"
           viewBox={`0 0 ${w} ${h}`}
-          sx={{ width: '100%', height: 220, display: 'block' }}
+          sx={{ width: '100%', height: 225, display: 'block' }}
           onMouseLeave={() => onHoverIdx(null)}
         >
           {/* Single Y-axis with solid 1px hairline gridlines */}
@@ -1495,56 +1523,72 @@ function BatteryAndModeSummaryCard({
       sx={{
         p: 2,
         borderRadius: '10px',
+        height: '100%',
         display: 'flex',
         flexDirection: 'column',
-        justifyContent: 'space-between',
       }}
     >
-      <Box>
-        <Stack
-          direction="row"
-          spacing={1}
-          sx={{
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            mb: 1.25,
-          }}
-        >
-          <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
-            <BatteryChargingFullRounded fontSize="small" color="primary" />
-            <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-              {t('Battery & Flight Mode')}
-            </Typography>
-          </Stack>
-          <Chip
-            size="small"
-            variant="outlined"
-            label={
-              hovered
-                ? `${fmtOffsetSec(hovered.sample.elapsedSec)} · ${hovered.sample.batteryAvailable ? `${hovered.bat}%` : '—'} · ${hovered.sample.mode}`
-                : startBat == null || endBat == null
-                  ? t('Battery data not included in this log')
-                  : `${startBat}% → ${endBat}% (-${Math.max(0, startBat - endBat)}%)`
-            }
-            sx={{ fontWeight: 600, height: 22, fontSize: '0.75rem' }}
-          />
+      <Stack
+        direction="row"
+        spacing={1}
+        sx={{
+          minHeight: 28,
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          mb: 1.25,
+        }}
+      >
+        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
+          <BatteryChargingFullRounded fontSize="small" color="primary" />
+          <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+            {t('Battery & Flight Mode')}
+          </Typography>
         </Stack>
+        <Chip
+          size="small"
+          variant="outlined"
+          label={
+            hovered
+              ? `${fmtOffsetSec(hovered.sample.elapsedSec)} · ${hovered.sample.batteryAvailable ? `${hovered.bat}%` : '—'} · ${hovered.sample.mode}`
+              : startBat == null || endBat == null
+                ? t('Battery data not included in this log')
+                : `${startBat}% → ${endBat}% (-${Math.max(0, startBat - endBat)}%)`
+          }
+          sx={{ fontWeight: 600, height: 22, fontSize: '0.75rem' }}
+        />
+      </Stack>
 
+      <Box
+        sx={{
+          flex: 1,
+          minHeight: 235,
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'space-between',
+        }}
+      >
         {/* Battery Discharge Mini-Plot */}
         <Box
           sx={{
+            flex: modeBreakdown.length > 0 ? undefined : 1,
             borderRadius: '8px',
             bgcolor: pal.surface,
             border: '1px solid',
             borderColor: 'divider',
             p: 0.5,
-            mb: 1.5,
+            mb: modeBreakdown.length > 0 ? 1.5 : 0,
+            display: 'flex',
+            alignItems: 'center',
           }}
         >
           <Box
             component="svg"
             viewBox={`0 0 ${w} ${h}`}
-            sx={{ width: '100%', height: 130, display: 'block' }}
+            sx={{
+              width: '100%',
+              height: modeBreakdown.length > 0 ? 168 : 225,
+              display: 'block',
+            }}
             onMouseLeave={() => onHoverIdx(null)}
           >
             {[0, 0.5, 1].map((r) => {
