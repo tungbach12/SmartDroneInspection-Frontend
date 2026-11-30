@@ -389,12 +389,7 @@ export function PlatformSettlementInvoiceCard({
                 amount={`${formatNumber(Math.round(finance.serviceBaseAmount))} ₫`}
               />
               <StatementLine
-                label={`VAT (${finance.vatRate}%)`}
-                amount={`+${formatNumber(Math.round(finance.vatAmount))} ₫`}
-                tone="muted"
-              />
-              <StatementLine
-                label={finance.isPaid ? t('Total paid') : t('Order total (incl. VAT)')}
+                label={finance.isPaid ? t('Total paid') : t('Order total')}
                 amount={`${formatNumber(Math.round(finance.totalPrice))} ₫`}
                 bold
               />
