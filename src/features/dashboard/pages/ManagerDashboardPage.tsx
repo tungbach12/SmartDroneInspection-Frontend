@@ -265,7 +265,6 @@ export function ManagerDashboardPage({
 
         <ServiceFunnelCard
           title={tr('Phễu tiến độ dịch vụ', 'Service Pipeline')}
-          subtitle={tr('Yêu cầu → Báo giá → Ký HĐ → Thanh toán', 'Request → Quote → Signed → Paid')}
           stages={pipelineStages}
         />
       </Box>

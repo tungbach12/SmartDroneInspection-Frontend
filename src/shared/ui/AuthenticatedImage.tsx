@@ -9,10 +9,17 @@ interface AuthenticatedImageProps {
   alt: string;
   sx?: Record<string, unknown>;
   maxHeight?: number | string;
+  fallback?: React.ReactNode;
 }
 
 /** Fetches image bytes with the shared authenticated API client. */
-export function AuthenticatedImage({ src, alt, sx, maxHeight = 420 }: AuthenticatedImageProps) {
+export function AuthenticatedImage({
+  src,
+  alt,
+  sx,
+  maxHeight = 420,
+  fallback,
+}: AuthenticatedImageProps) {
   const { t } = useLocale();
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -48,6 +55,9 @@ export function AuthenticatedImage({ src, alt, sx, maxHeight = 420 }: Authentica
 
 
   if (error && !blobUrl) {
+    if (fallback !== undefined) {
+      return <>{fallback}</>;
+    }
     return (
       <Box
         data-src={src}

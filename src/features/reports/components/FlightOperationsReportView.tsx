@@ -17,6 +17,7 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  Tooltip,
   Typography,
   useTheme,
 } from '@mui/material';
@@ -313,9 +314,13 @@ export function FlightOperationsReportView({
         ? altitudes.reduce((total, value) => total + value, 0) / altitudes.length
         : null;
     const maxSpeed = speeds.length > 0 ? Math.max(...speeds) : null;
+    // Exclude ground-idle 0 m/s samples (e.g. waiting after Start session or before Complete)
+    // so cruise average speed reflects actual flight movement.
+    const activeSpeeds = speeds.filter((value) => value > 0.1);
+    const speedDenominator = activeSpeeds.length > 0 ? activeSpeeds : speeds;
     const avgSpeed =
-      speeds.length > 0
-        ? speeds.reduce((total, value) => total + value, 0) / speeds.length
+      speedDenominator.length > 0
+        ? speedDenominator.reduce((total, value) => total + value, 0) / speedDenominator.length
         : null;
 
     const firstBattery = enrichedSamples.find((sample) => sample.batteryAvailable)?.battery ?? null;
@@ -442,33 +447,37 @@ export function FlightOperationsReportView({
         >
           <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
             {locale === 'vi'
-              ? `Nhật ký nhiều chuyến bay (${multiFlightTotals.count} chuyến · ${multiFlightTotals.days} ngày)`
-              : `Multi-day Flight Log (${multiFlightTotals.count} flights · ${multiFlightTotals.days} days)`}
+              ? multiFlightTotals.days > 1
+                ? `Nhật ký nhiều ngày (${multiFlightTotals.count} chuyến · ${multiFlightTotals.days} ngày)`
+                : `Các chuyến bay (${multiFlightTotals.count} chuyến)`
+              : multiFlightTotals.days > 1
+                ? `Multi-day Flight Log (${multiFlightTotals.count} flights · ${multiFlightTotals.days} days)`
+                : `Flights (${multiFlightTotals.count} flights · 1 day)`}
           </Typography>
-          <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', rowGap: 0.5 }}>
-            <Chip
-              size="small"
-              variant="outlined"
-              label={`${t('Total time')}: ${fmtDuration(multiFlightTotals.totalDurationSeconds)}`}
-            />
-            <Chip
-              size="small"
-              variant="outlined"
-              label={`${t('Total distance')}: ${fmtNum(multiFlightTotals.totalDistanceMeters, 0)} m`}
-            />
-            {multiFlightTotals.maxAltitudeMeters > 0 && (
-              <Chip
-                size="small"
-                variant="outlined"
-                label={`${t('Max altitude')}: ${fmtNum(multiFlightTotals.maxAltitudeMeters, 1)} m`}
-              />
-            )}
-          </Stack>
+          <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+            {[
+              `${t('Total')}: ${fmtDuration(multiFlightTotals.totalDurationSeconds)}`,
+              `${fmtNum(multiFlightTotals.totalDistanceMeters, 0)} m`,
+              multiFlightTotals.maxAltitudeMeters > 0
+                ? `${t('Max altitude')} ${fmtNum(multiFlightTotals.maxAltitudeMeters, 1)} m`
+                : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </Typography>
         </Stack>
 
         <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', rowGap: 0.75 }}>
           {allFlights.map((flight) => {
             const selected = flight.id === effectiveFlightId;
+            const rawLabel = flight.flightLabel?.trim();
+            const cleanedLabel = rawLabel ? rawLabel.replace(/^#\s*/, '').replace(/\b(Flight|Chuyến)\s*#\s*/gi, '$1 ') : '';
+            const primaryLabel = cleanedLabel || `${t('Flight')} ${flight.flightNumber}`;
+            const labelParts = [
+              multiFlightTotals.days > 1 ? flight.flightDate : null,
+              primaryLabel,
+            ].filter(Boolean);
+            const chipText = `${labelParts.join(' · ')}${flight.flightDurationSeconds ? ` (${fmtDuration(flight.flightDurationSeconds)})` : ''}`;
             return (
               <Chip
                 key={flight.id}
@@ -480,7 +489,7 @@ export function FlightOperationsReportView({
                   setHoverIdx(null);
                   setSelectedFlightId(flight.id);
                 }}
-                label={`#${flight.flightNumber} · ${flight.flightDate}${flight.flightLabel ? ` · ${flight.flightLabel}` : ''}${flight.flightDurationSeconds ? ` (${fmtDuration(flight.flightDurationSeconds)})` : ''}`}
+                label={chipText}
                 sx={{ fontWeight: selected ? 700 : 500 }}
               />
             );
@@ -614,70 +623,74 @@ export function FlightOperationsReportView({
                 display: 'grid',
                 gridTemplateColumns: {
                   xs: '1fr',
-                  sm: 'repeat(2, 1fr)',
-                  md: 'repeat(3, 1fr)',
+                  sm: 'minmax(0, 1.15fr) minmax(0, 1fr)',
                 },
-                gap: 1.75,
+                gap: 2,
               }}
             >
-              <MetaItem label={t('Target Asset')} value={resolvedAsset} />
+              <MetaItem
+                label={t('Flight time')}
+                noWrap={false}
+                value={
+                  report.startedAt && report.endedAt
+                    ? `${formatDateTime(report.startedAt)} – ${formatDateTime(report.endedAt)}`
+                    : report.startedAt
+                      ? formatDateTime(report.startedAt)
+                      : '—'
+                }
+              />
               <MetaItem label={t('Assigned UAV / Drone')} value={resolvedDrone} />
               <Box sx={{ minWidth: 0 }}>
                 <Typography
                   variant="caption"
-                  sx={{ color: 'text.secondary', fontWeight: 600, display: 'block' }}
+                  sx={{ color: 'text.secondary', fontWeight: 600, display: 'block', mb: 0.25 }}
                 >
                   {t('Permit document')}
                 </Typography>
-                <Stack
-                  direction="row"
-                  spacing={1}
-                  sx={{ alignItems: 'center', flexWrap: 'wrap', mt: 0.25 }}
-                >
-                  <Typography
-                    variant="body2"
-                    sx={{ fontWeight: 600, color: 'text.primary', wordBreak: 'break-word' }}
-                  >
-                    {resolvedPermit ?? t('No permit document details available')}
-                  </Typography>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
+                  <Tooltip title={resolvedPermit ?? ''}>
+                    <Typography
+                      variant="body2"
+                      noWrap
+                      sx={{ fontWeight: 600, color: 'text.primary', minWidth: 0 }}
+                    >
+                      {resolvedPermit ?? t('No permit document details available')}
+                    </Typography>
+                  </Tooltip>
                   {resolvedPermit && (
                     <Button
                       size="small"
-                      variant="outlined"
+                      variant="text"
                       startIcon={<VisibilityOutlined sx={{ fontSize: 14 }} />}
                       onClick={() => setPermitDialogOpen(true)}
                       sx={{
-                        height: 22,
-                        px: 1,
+                        minWidth: 0,
+                        minHeight: 20,
+                        py: 0,
+                        px: 0.5,
+                        flexShrink: 0,
+                        whiteSpace: 'nowrap',
                         fontSize: '0.75rem',
-                        fontWeight: 650,
+                        fontWeight: 600,
                         textTransform: 'none',
-                        borderRadius: '8px',
                       }}
                     >
                       {t('View document')}
                     </Button>
                   )}
-                </Stack>
+                </Box>
               </Box>
-              <MetaItem
-                label={t('Started at')}
-                value={report.startedAt ? formatDateTime(report.startedAt) : '—'}
-              />
-              <MetaItem
-                label={t('Ended at')}
-                value={report.endedAt ? formatDateTime(report.endedAt) : '—'}
-              />
-              <MetaItem
-                label={t('Data source')}
-                value={
-                  parsedNote.importedFileName
-                    ? `${acquisitionMethodLabel} · ${parsedNote.importedFileName}`
-                    : acquisitionMethodLabel
-                }
-              />
+              {parsedNote.importedFileName && (
+                <MetaItem label={t('Log file')} value={parsedNote.importedFileName} />
+              )}
               {parsedNote.conciseNote && (
-                <MetaItem label={t('Flight data note')} value={parsedNote.conciseNote} />
+                <Box sx={{ gridColumn: { sm: '1 / -1' }, minWidth: 0 }}>
+                  <MetaItem
+                    label={t('Flight data note')}
+                    value={parsedNote.conciseNote}
+                    noWrap={false}
+                  />
+                </Box>
               )}
             </Box>
           </Paper>
@@ -697,14 +710,14 @@ export function FlightOperationsReportView({
               {t('This view shows simulated telemetry from SmartDroneHub rather than aircraft hardware sensors.')}
             </Alert>
           )}
-          {/* 2. Automated 6 KPI Stat Tiles */}
+          {/* 2. Core 5 KPI Stat Tiles */}
           <Box
             sx={{
               display: 'grid',
               gridTemplateColumns: {
                 xs: 'repeat(2, 1fr)',
                 md: 'repeat(3, 1fr)',
-                lg: 'repeat(6, 1fr)',
+                lg: 'repeat(5, 1fr)',
               },
               gap: 1.5,
             }}
@@ -731,11 +744,6 @@ export function FlightOperationsReportView({
               label={t('Battery')}
               value={metrics.startBat == null || metrics.endBat == null ? '—' : `${metrics.startBat}% → ${metrics.endBat}%`}
               sub={metrics.batUsed == null ? null : `-${metrics.batUsed}%`}
-            />
-            <StatTile
-              label={t('Samples')}
-              value={`${enrichedSamples.length}`}
-              sub={evidenceList.length > 0 ? `${evidenceList.length} ${t('captures')}` : null}
             />
           </Box>
 
@@ -765,7 +773,6 @@ export function FlightOperationsReportView({
               <SingleSeriesTimelineCard
                 icon={<TerrainRounded fontSize="small" color="primary" />}
                 title={t('Altitude Profile (m)')}
-                summaryLabel={`${t('Avg')} ${fmtNum(metrics.avgAlt, 1)} m · ${t('Peak')} ${fmtNum(metrics.maxAlt, 1)} m`}
                 unit="m"
                 color={pal.series1}
                 samples={enrichedSamples}
@@ -785,7 +792,6 @@ export function FlightOperationsReportView({
               <SingleSeriesTimelineCard
                 icon={<SpeedRounded fontSize="small" color="primary" />}
                 title={t('Ground Speed (m/s)')}
-                summaryLabel={`${t('Avg')} ${fmtNum(metrics.avgSpeed, 1)} m/s · ${t('Peak')} ${fmtNum(metrics.maxSpeed, 1)} m/s`}
                 unit="m/s"
                 color={pal.series2}
                 samples={enrichedSamples}
@@ -808,8 +814,6 @@ export function FlightOperationsReportView({
             ) : (
               <BatteryAndModeSummaryCard
                 samples={enrichedSamples}
-                startBat={metrics.startBat}
-                endBat={metrics.endBat}
                 modeBreakdown={metrics.modeBreakdown}
                 pal={pal}
                 hoverIdx={hoverIdx}
@@ -896,21 +900,34 @@ export function FlightOperationsReportView({
   );
 }
 
-function MetaItem({ label, value }: { label: string; value: string }) {
+function MetaItem({
+  label,
+  value,
+  noWrap = true,
+}: {
+  label: string;
+  value: string;
+  noWrap?: boolean;
+}) {
+  const display = value || '—';
+  const valueNode = (
+    <Typography
+      variant="body2"
+      noWrap={noWrap}
+      sx={{ fontWeight: 600, color: 'text.primary' }}
+    >
+      {display}
+    </Typography>
+  );
   return (
     <Box sx={{ minWidth: 0 }}>
       <Typography
         variant="caption"
-        sx={{ color: 'text.secondary', fontWeight: 600, display: 'block' }}
+        sx={{ color: 'text.secondary', fontWeight: 600, display: 'block', mb: 0.25 }}
       >
         {label}
       </Typography>
-      <Typography
-        variant="body2"
-        sx={{ fontWeight: 600, color: 'text.primary', wordBreak: 'break-word' }}
-      >
-        {value || '—'}
-      </Typography>
+      {noWrap ? <Tooltip title={display}>{valueNode}</Tooltip> : valueNode}
     </Box>
   );
 }
@@ -1015,11 +1032,21 @@ function GpsTrajectoryMapCard({
 
   return (
     <>
-      <Paper variant="outlined" sx={{ p: 2, borderRadius: '10px' }}>
+      <Paper
+        variant="outlined"
+        sx={{
+          p: 2,
+          borderRadius: '10px',
+          height: '100%',
+          display: 'flex',
+          flexDirection: 'column',
+        }}
+      >
         <Stack
           direction="row"
           spacing={1}
           sx={{
+            minHeight: 28,
             alignItems: 'center',
             justifyContent: 'space-between',
             flexWrap: 'wrap',
@@ -1183,7 +1210,6 @@ function GpsTrajectoryMapCard({
 function SingleSeriesTimelineCard({
   icon,
   title,
-  summaryLabel,
   unit,
   color,
   samples,
@@ -1195,7 +1221,6 @@ function SingleSeriesTimelineCard({
 }: {
   icon: React.ReactNode;
   title: string;
-  summaryLabel: string;
   unit: string;
   color: string;
   samples: EnrichedSample[];
@@ -1255,11 +1280,21 @@ function SingleSeriesTimelineCard({
     hoverIdx != null ? coords.find((coord) => coord.sample.idx === hoverIdx) ?? null : null;
 
   return (
-    <Paper variant="outlined" sx={{ p: 2, borderRadius: '10px' }}>
+    <Paper
+      variant="outlined"
+      sx={{
+        p: 2,
+        borderRadius: '10px',
+        height: '100%',
+        display: 'flex',
+        flexDirection: 'column',
+      }}
+    >
       <Stack
         direction="row"
         spacing={1}
         sx={{
+          minHeight: 28,
           alignItems: 'center',
           justifyContent: 'space-between',
           mb: 1.25,
@@ -1272,31 +1307,33 @@ function SingleSeriesTimelineCard({
           </Typography>
         </Stack>
 
-        <Chip
-          size="small"
-          variant="outlined"
-          label={
-            hoveredCoord
-              ? `${fmtOffsetSec(hoveredCoord.sample.elapsedSec)} · ${hoveredCoord.val.toFixed(1)} ${unit}`
-              : summaryLabel
-          }
-          sx={{ fontWeight: 600, height: 22, fontSize: '0.75rem' }}
-        />
+        {hoveredCoord && (
+          <Chip
+            size="small"
+            variant="outlined"
+            label={`${fmtOffsetSec(hoveredCoord.sample.elapsedSec)} · ${hoveredCoord.val.toFixed(1)} ${unit}`}
+            sx={{ fontWeight: 600, height: 22, fontSize: '0.75rem' }}
+          />
+        )}
       </Stack>
 
       <Box
         sx={{
+          flex: 1,
+          minHeight: 235,
           borderRadius: '8px',
           bgcolor: pal.surface,
           border: '1px solid',
           borderColor: 'divider',
           p: 0.5,
+          display: 'flex',
+          alignItems: 'center',
         }}
       >
         <Box
           component="svg"
           viewBox={`0 0 ${w} ${h}`}
-          sx={{ width: '100%', height: 220, display: 'block' }}
+          sx={{ width: '100%', height: 225, display: 'block' }}
           onMouseLeave={() => onHoverIdx(null)}
         >
           {/* Single Y-axis with solid 1px hairline gridlines */}
@@ -1329,7 +1366,7 @@ function SingleSeriesTimelineCard({
 
           {/* X-axis time ticks (Start, Mid, End) */}
           {coords.length > 1 &&
-            [0, Math.floor((coords.length - 1) / 2), coords.length - 1].map(
+            [...new Set([0, Math.floor((coords.length - 1) / 2), coords.length - 1])].map(
               (idx) => {
                 const c = coords[idx]!;
                 return (
@@ -1434,16 +1471,12 @@ function SingleSeriesTimelineCard({
 
 function BatteryAndModeSummaryCard({
   samples,
-  startBat,
-  endBat,
   modeBreakdown,
   pal,
   hoverIdx,
   onHoverIdx,
 }: {
   samples: EnrichedSample[];
-  startBat: number | null;
-  endBat: number | null;
   modeBreakdown: Array<{ mode: string; count: number; pct: number; color: string }>;
   pal: typeof VIZ_PALETTE.light;
   hoverIdx: number | null;
@@ -1451,7 +1484,7 @@ function BatteryAndModeSummaryCard({
 }) {
   const { t } = useLocale();
   const w = 480;
-  const h = 145;
+  const h = modeBreakdown.length > 0 ? 165 : 235;
   const padL = 44;
   const padR = 24;
   const padT = 16;
@@ -1495,56 +1528,68 @@ function BatteryAndModeSummaryCard({
       sx={{
         p: 2,
         borderRadius: '10px',
+        height: '100%',
         display: 'flex',
         flexDirection: 'column',
-        justifyContent: 'space-between',
       }}
     >
-      <Box>
-        <Stack
-          direction="row"
-          spacing={1}
-          sx={{
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            mb: 1.25,
-          }}
-        >
-          <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
-            <BatteryChargingFullRounded fontSize="small" color="primary" />
-            <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-              {t('Battery & Flight Mode')}
-            </Typography>
-          </Stack>
+      <Stack
+        direction="row"
+        spacing={1}
+        sx={{
+          minHeight: 28,
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          mb: 1.25,
+        }}
+      >
+        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
+          <BatteryChargingFullRounded fontSize="small" color="primary" />
+          <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+            {t('Battery & Flight Mode')}
+          </Typography>
+        </Stack>
+        {hovered && (
           <Chip
             size="small"
             variant="outlined"
-            label={
-              hovered
-                ? `${fmtOffsetSec(hovered.sample.elapsedSec)} · ${hovered.sample.batteryAvailable ? `${hovered.bat}%` : '—'} · ${hovered.sample.mode}`
-                : startBat == null || endBat == null
-                  ? t('Battery data not included in this log')
-                  : `${startBat}% → ${endBat}% (-${Math.max(0, startBat - endBat)}%)`
-            }
+            label={`${fmtOffsetSec(hovered.sample.elapsedSec)} · ${hovered.sample.batteryAvailable ? `${hovered.bat}%` : '—'} · ${hovered.sample.mode}`}
             sx={{ fontWeight: 600, height: 22, fontSize: '0.75rem' }}
           />
-        </Stack>
+        )}
+      </Stack>
 
+      <Box
+        sx={{
+          flex: 1,
+          minHeight: 235,
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'space-between',
+        }}
+      >
         {/* Battery Discharge Mini-Plot */}
         <Box
           sx={{
+            flex: modeBreakdown.length > 0 ? undefined : 1,
             borderRadius: '8px',
             bgcolor: pal.surface,
             border: '1px solid',
             borderColor: 'divider',
             p: 0.5,
-            mb: 1.5,
+            mb: modeBreakdown.length > 0 ? 1.5 : 0,
+            display: 'flex',
+            alignItems: 'center',
           }}
         >
           <Box
             component="svg"
             viewBox={`0 0 ${w} ${h}`}
-            sx={{ width: '100%', height: 130, display: 'block' }}
+            sx={{
+              width: '100%',
+              height: modeBreakdown.length > 0 ? 168 : 225,
+              display: 'block',
+            }}
             onMouseLeave={() => onHoverIdx(null)}
           >
             {[0, 0.5, 1].map((r) => {
@@ -1821,10 +1866,19 @@ function AutomatedEventLogTable({
 
   return (
     <Paper variant="outlined" sx={{ p: 2.25, borderRadius: '10px' }}>
-      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1.5 }}>
-        <CameraAltRounded fontSize="small" color="primary" />
-        <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-          {t('Recorded telemetry samples & evidence geotags')}
+      <Stack
+        direction="row"
+        spacing={1}
+        sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', mb: 1.5 }}
+      >
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+          <CameraAltRounded fontSize="small" color="primary" />
+          <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+            {t('Recorded telemetry samples & evidence geotags')}
+          </Typography>
+        </Stack>
+        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+          {`${samples.length} ${t('Samples')}${evidenceList.length > 0 ? ` · ${evidenceList.length} ${t('captures')}` : ''}`}
         </Typography>
       </Stack>
 

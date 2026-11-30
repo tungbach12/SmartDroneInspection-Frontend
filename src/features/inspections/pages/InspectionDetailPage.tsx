@@ -1086,8 +1086,9 @@ export default function InspectionDetailPage() {
             label: string;
             value: string;
             tabular?: boolean;
-            modalKey?: Exclude<InspectionContextModalType, null>;
+            modalKey?: Exclude<InspectionContextModalType, null> | undefined;
             avatarUrl?: string | null;
+            droneId?: string | null;
           }> = [];
           if (!isCustomer && customerLabel) {
             contextSummaryColumns.push({
@@ -1114,7 +1115,15 @@ export default function InspectionDetailPage() {
             });
           }
           if (!isCustomer) {
-            contextSummaryColumns.push({ label: t('Drone'), value: droneShortName });
+            contextSummaryColumns.push({
+              label: t('Drone'),
+              value: droneShortName,
+              modalKey:
+                inspection.droneId || inspection.droneModel || inspection.droneSerialNumber
+                  ? 'drone'
+                  : undefined,
+              droneId: inspection.droneId,
+            });
           }
           if (!isReviewerAdmin && shortScheduleLabel) {
             contextSummaryColumns.push({ label: t('Schedule'), value: shortScheduleLabel, tabular: true });
@@ -1322,13 +1331,51 @@ export default function InspectionDetailPage() {
                               },
                             }}
                           >
-                            <Avatar
-                              src={col.avatarUrl ?? undefined}
-                              alt={col.value}
-                              sx={{ width: 22, height: 22, fontSize: '0.68rem', fontWeight: 700, flexShrink: 0 }}
-                            >
-                              {col.value.slice(0, 1).toUpperCase()}
-                            </Avatar>
+                            {col.modalKey === 'drone' ? (
+                              <Box
+                                sx={{
+                                  width: 22,
+                                  height: 22,
+                                  borderRadius: '6px',
+                                  border: '1px solid',
+                                  borderColor: 'divider',
+                                  bgcolor: 'action.hover',
+                                  overflow: 'hidden',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  flexShrink: 0,
+                                }}
+                              >
+                                {col.droneId ? (
+                                  <AuthenticatedImage
+                                    src={`/drone-registration-applications/drones/${col.droneId}/image?index=0`}
+                                    alt={col.value}
+                                    maxHeight={22}
+                                    sx={{
+                                      width: '100%',
+                                      height: '100%',
+                                      objectFit: 'cover',
+                                      display: 'block',
+                                      borderRadius: 0,
+                                    }}
+                                    fallback={
+                                      <FlightTakeoffRounded sx={{ fontSize: 13, color: 'text.secondary' }} />
+                                    }
+                                  />
+                                ) : (
+                                  <FlightTakeoffRounded sx={{ fontSize: 13, color: 'text.secondary' }} />
+                                )}
+                              </Box>
+                            ) : (
+                              <Avatar
+                                src={col.avatarUrl ?? undefined}
+                                alt={col.value}
+                                sx={{ width: 22, height: 22, fontSize: '0.68rem', fontWeight: 700, flexShrink: 0 }}
+                              >
+                                {col.value.slice(0, 1).toUpperCase()}
+                              </Avatar>
+                            )}
                             <Typography
                               variant="body2"
                               noWrap
@@ -1371,6 +1418,7 @@ export default function InspectionDetailPage() {
                 onClose={() => setContextModal(null)}
                 isCustomer={isCustomer}
                 isReviewerAdmin={isReviewerAdmin}
+                isInspector={isInspectorRole}
                 portal={reviewerPortal}
                 droneShortName={droneShortName}
                 chatInboxPath={chatInboxPath}

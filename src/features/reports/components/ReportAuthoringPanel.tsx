@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import {
   Alert,
+  Box,
   Button,
   Stack,
   Tooltip,
@@ -32,6 +33,7 @@ export interface ReportAuthoringPanelProps {
   droneSummary?: string | null | undefined;
   flightPermitFileName?: string | null | undefined;
   headerBadge?: ReactNode | undefined;
+  embedded?: boolean;
 }
 
 function triggerDownload(blob: Blob, fileName: string) {
@@ -56,6 +58,7 @@ export function ReportAuthoringPanel({
   droneSummary,
   flightPermitFileName,
   headerBadge,
+  embedded = false,
 }: ReportAuthoringPanelProps) {
   const { t } = useLocale();
   const [downloading, setDownloading] = useState(false);
@@ -85,17 +88,8 @@ export function ReportAuthoringPanel({
     }
   };
 
-  return (
-    <Paper
-      variant="outlined"
-      sx={{
-        p: { xs: 2, sm: 3 },
-        borderRadius: '16px',
-        border: '1px solid',
-        borderColor: 'divider',
-        bgcolor: 'background.paper',
-      }}
-    >
+  const body = (
+    <>
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} sx={{ mb: 2, flexWrap: 'wrap', alignItems: { xs: 'stretch', md: 'center' } }}>
         <Stack direction="row" spacing={1} sx={{ flex: 1, minWidth: 240, alignItems: 'center', flexWrap: 'wrap' }}>
           <Typography sx={{ fontWeight: 700, fontSize: '1rem', color: 'text.primary' }}>
@@ -113,7 +107,7 @@ export function ReportAuthoringPanel({
                 onClick={handleDownload}
                 disabled={!canDownload || downloading}
                 aria-label={!canDownload ? t('Available once the report is published') : undefined}
-                sx={{ borderRadius: '8px', minHeight: 44, textTransform: 'none', fontWeight: 600 }}
+                sx={{ borderRadius: '8px', minHeight: 36, textTransform: 'none', fontWeight: 600 }}
               >
                 {downloading ? t('Downloading…') : t('Download report')}
               </Button>
@@ -139,6 +133,25 @@ export function ReportAuthoringPanel({
         flightPermitFileName={flightPermitFileName}
         canRegenerateSummary={canEdit}
       />
+    </>
+  );
+
+  if (embedded) {
+    return <Box>{body}</Box>;
+  }
+
+  return (
+    <Paper
+      variant="outlined"
+      sx={{
+        p: { xs: 2, sm: 3 },
+        borderRadius: '16px',
+        border: '1px solid',
+        borderColor: 'divider',
+        bgcolor: 'background.paper',
+      }}
+    >
+      {body}
     </Paper>
   );
 }

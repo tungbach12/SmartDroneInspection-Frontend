@@ -106,7 +106,7 @@ describe('FlightOperationsReportView', () => {
     expect(await screen.findByText('Imported flight log summary')).toBeTruthy();
     expect(screen.getByText(/Imported flight log \(SRT\)/)).toBeTruthy();
     expect(screen.getByText('Data source: Uploaded file after flight')).toBeTruthy();
-    expect(screen.getByText('Uploaded file after flight · clip_01.srt')).toBeTruthy();
+    expect(screen.getByText('clip_01.srt')).toBeTruthy();
     expect(screen.queryByText(/unavailable telemetry fields are not inferred/i)).toBeNull();
     expect(
       screen.queryByText('SRT records a video segment; it does not establish the full flight duration or milestones.'),
@@ -297,7 +297,7 @@ describe('FlightOperationsReportView', () => {
 
     renderReport();
 
-    expect(await screen.findByText('Uploaded file after flight · nvhsv-waypoint-mission.srt')).toBeTruthy();
+    expect(await screen.findByText('nvhsv-waypoint-mission.srt')).toBeTruthy();
     expect(
       screen.queryByText('First recorded GPS point is 19.8 km from the registered asset coordinates.'),
     ).toBeNull();
@@ -359,6 +359,9 @@ describe('FlightOperationsReportView', () => {
 
     const map = await screen.findByTestId('trajectory-map');
     expect(map.getAttribute('data-count')).toBe('2');
+    // Excludes idle 0 m/s ground wait sample: avg(2, 3) = 2.5 m/s
+    expect(screen.getAllByText('3.0 m/s').length).toBeGreaterThan(0);
+    expect(screen.getByText('Avg: 2.5 m/s')).toBeTruthy();
   });
 });
 

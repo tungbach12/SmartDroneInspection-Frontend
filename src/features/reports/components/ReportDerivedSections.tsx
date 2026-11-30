@@ -10,6 +10,7 @@ import {
   DialogTitle,
   IconButton,
   Stack,
+  Tooltip,
   Typography,
 } from '@mui/material';
 import CheckCircleRounded from '@mui/icons-material/CheckCircleRounded';
@@ -535,12 +536,14 @@ function SummaryItem({ label, value }: { label: string; value: string | null | u
   if (!value?.trim()) return null;
   return (
     <Box sx={{ minWidth: 0 }}>
-      <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600, display: 'block' }}>
+      <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600, display: 'block', mb: 0.25 }}>
         {label}
       </Typography>
-      <Typography variant="body2" sx={{ color: 'text.primary', fontWeight: 500, fontSize: '0.875rem', wordBreak: 'break-word' }}>
-        {value}
-      </Typography>
+      <Tooltip title={value}>
+        <Typography variant="body2" noWrap sx={{ color: 'text.primary', fontWeight: 600, fontSize: '0.875rem' }}>
+          {value}
+        </Typography>
+      </Tooltip>
     </Box>
   );
 }
@@ -759,27 +762,17 @@ export function ReportDerivedSections({
         title={t('Identification')}
         headerAction={
           telemetryOrigin ? (
-            <Chip
-              size="small"
-              variant="outlined"
-              label={telemetryOrigin.label}
-              sx={{
-                height: 22,
-                fontSize: '0.75rem',
-                fontWeight: 500,
-                bgcolor: 'background.paper',
-                borderColor: 'divider',
-                color: 'text.secondary',
-              }}
-            />
+            <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+              {telemetryOrigin.label}
+            </Typography>
           ) : null
         }
       >
         <Box
           sx={{
-            p: 1.75,
+            p: 2,
             borderRadius: '10px',
-            bgcolor: 'action.hover',
+            bgcolor: 'background.paper',
             border: '1px solid',
             borderColor: 'divider',
           }}
@@ -788,32 +781,33 @@ export function ReportDerivedSections({
             sx={{
               display: 'grid',
               gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', md: 'repeat(4, minmax(0, 1fr))' },
-              gap: 1.5,
+              gap: 2,
             }}
           >
-            <SummaryItem
-              label={t('Report reference')}
-              value={
-                isDraftPreview
-                  ? t('Pending submission')
-                  : `SDI-RPT-${version.id.slice(0, 8).toUpperCase()}-V${version.versionNo}`
-              }
-            />
             {!isDraftPreview && (
-              <SummaryItem
-                label={t('Version / status')}
-                value={`v${version.versionNo} · ${version.status}`}
-              />
+              <>
+                <SummaryItem
+                  label={t('Report reference')}
+                  value={`SDI-RPT-${version.id.slice(0, 8).toUpperCase()}-V${version.versionNo}`}
+                />
+                <SummaryItem
+                  label={t('Version / status')}
+                  value={`v${version.versionNo} · ${version.status}`}
+                />
+              </>
             )}
             <SummaryItem
               label={t('Asset')}
-              value={[context?.assetName, context?.assetCode].filter(Boolean).join(' · ')}
+              value={[
+                [context?.assetName, context?.assetCode].filter(Boolean).join(' · '),
+                context?.assetLocation ? formatLocation(context.assetLocation) : null,
+              ]
+                .filter(Boolean)
+                .join(' — ')}
             />
-            <SummaryItem
-              label={t('Asset location')}
-              value={context?.assetLocation ? formatLocation(context.assetLocation) : null}
-            />
-            <SummaryItem label={t('Asset category')} value={context?.assetCategory} />
+            {context?.assetCategory && (
+              <SummaryItem label={t('Asset category')} value={context.assetCategory} />
+            )}
             <SummaryItem label={t('Assigned Drone')} value={droneSummary} />
             {resolvedPermitFileName && (
               <Box sx={{ minWidth: 0 }}>
@@ -823,27 +817,33 @@ export function ReportDerivedSections({
                 >
                   {t('Flight permit')}
                 </Typography>
-                <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-                  <Typography
-                    variant="body2"
-                    sx={{
-                      color: 'text.primary',
-                      fontWeight: 500,
-                      fontSize: '0.875rem',
-                      wordBreak: 'break-word',
-                    }}
-                  >
-                    {resolvedPermitFileName}
-                  </Typography>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
+                  <Tooltip title={resolvedPermitFileName}>
+                    <Typography
+                      variant="body2"
+                      noWrap
+                      sx={{
+                        color: 'text.primary',
+                        fontWeight: 600,
+                        fontSize: '0.875rem',
+                        minWidth: 0,
+                      }}
+                    >
+                      {resolvedPermitFileName}
+                    </Typography>
+                  </Tooltip>
                   <Button
                     size="small"
                     variant="text"
                     startIcon={<VisibilityOutlined sx={{ fontSize: 14 }} />}
                     onClick={() => setPermitDialogOpen(true)}
                     sx={{
+                      minWidth: 0,
                       minHeight: 20,
                       py: 0,
                       px: 0.5,
+                      flexShrink: 0,
+                      whiteSpace: 'nowrap',
                       fontSize: '0.75rem',
                       fontWeight: 600,
                       textTransform: 'none',
@@ -851,7 +851,7 @@ export function ReportDerivedSections({
                   >
                     {t('View permit')}
                   </Button>
-                </Stack>
+                </Box>
               </Box>
             )}
             {context?.findingsConfirmedAt && (
@@ -947,19 +947,16 @@ export function ReportDerivedSections({
 
                       <Stack
                         direction="row"
-                        spacing={2}
+                        spacing={1.5}
                         sx={{ color: 'text.secondary', flexWrap: 'wrap', rowGap: 0.5 }}
                       >
-                        {session.startedAt && (
+                        {(session.startedAt || session.endedAt) && (
                           <Typography variant="caption" sx={{ fontWeight: 500 }}>
-                            <strong>{t('Started')}:</strong>{' '}
-                            {formatDateTime(session.startedAt, formatDateTimeValue, '')}
-                          </Typography>
-                        )}
-                        {session.endedAt && (
-                          <Typography variant="caption" sx={{ fontWeight: 500 }}>
-                            <strong>{t('Ended')}:</strong>{' '}
-                            {formatDateTime(session.endedAt, formatDateTimeValue, '')}
+                            {session.startedAt && session.endedAt
+                              ? `${formatDateTime(session.startedAt, formatDateTimeValue, '')} – ${formatDateTime(session.endedAt, formatDateTimeValue, '')}`
+                              : session.startedAt
+                                ? `${t('Started')}: ${formatDateTime(session.startedAt, formatDateTimeValue, '')}`
+                                : `${t('Ended')}: ${formatDateTime(session.endedAt, formatDateTimeValue, '')}`}
                           </Typography>
                         )}
                       </Stack>

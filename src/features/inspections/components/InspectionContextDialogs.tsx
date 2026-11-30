@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Link as RouterLink } from 'react-router-dom';
 import {
   Avatar,
@@ -6,6 +7,7 @@ import {
   Button,
   ButtonGroup,
   Chip,
+  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
@@ -22,10 +24,13 @@ import ChatOutlined from '@mui/icons-material/ChatOutlined';
 import CheckRounded from '@mui/icons-material/CheckRounded';
 import CloseRounded from '@mui/icons-material/CloseRounded';
 import ContentCopyRounded from '@mui/icons-material/ContentCopyRounded';
+import FlightTakeoffRounded from '@mui/icons-material/FlightTakeoffRounded';
 import LocationOnOutlined from '@mui/icons-material/LocationOnOutlined';
 import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded';
 import PersonOutlineRounded from '@mui/icons-material/PersonOutlineRounded';
 import type { PortalId } from '@/app/permissions/accessPolicy';
+import { mf1ReviewApi } from '@/features/admin/api/mf1ReviewApi';
+import { mf1DroneApi } from '@/features/assets/api/mf1DroneApi';
 import {
   evaluateAirspace,
   extractCoordinates,
@@ -42,7 +47,7 @@ import {
   PartnerInspectorDetailDialog,
 } from './OverviewStakeholdersSection';
 
-export type InspectionContextModalType = 'asset' | 'customer' | 'manager' | 'inspector' | null;
+export type InspectionContextModalType = 'asset' | 'customer' | 'manager' | 'inspector' | 'drone' | null;
 
 export interface InspectionContextDialogsProps {
   inspection: InspectionDetail;
@@ -50,6 +55,7 @@ export interface InspectionContextDialogsProps {
   onClose: () => void;
   isCustomer: boolean;
   isReviewerAdmin?: boolean;
+  isInspector?: boolean;
   portal?: PortalId;
   droneShortName: string;
   chatInboxPath?: string | undefined;
@@ -140,6 +146,7 @@ export function InspectionContextDialogs({
   onClose,
   isCustomer,
   isReviewerAdmin = false,
+  isInspector = false,
   portal = 'manager',
   droneShortName,
   chatInboxPath,
@@ -152,6 +159,74 @@ export function InspectionContextDialogs({
   const { t, formatDateTime, formatDate } = useLocale();
   const [mapStyle, setMapStyle] = useState<'street' | 'satellite'>('satellite');
   const [selectedPhotoId, setSelectedPhotoId] = useState<string | null>(null);
+  const [selectedDronePhotoIdx, setSelectedDronePhotoIdx] = useState<number>(0);
+
+  const isDroneModalOpen = openModal === 'drone' && Boolean(inspection.droneId);
+  const useInspectorDroneList = isInspector || (!isCustomer && !isReviewerAdmin);
+
+  const inspectorDronesQuery = useQuery({
+    queryKey: ['inspector-drones'],
+    queryFn: mf1DroneApi.drones,
+    enabled: isDroneModalOpen && useInspectorDroneList,
+    staleTime: 30_000,
+  });
+
+  const reviewerDroneHistoryQuery = useQuery({
+    queryKey: ['mf1-drone-history'],
+    queryFn: mf1ReviewApi.droneHistory,
+    enabled: isDroneModalOpen && !useInspectorDroneList && !isCustomer,
+    staleTime: 30_000,
+  });
+
+  const matchedInspectorDrone = useInspectorDroneList
+    ? (inspectorDronesQuery.data ?? []).find((d) => d.id === inspection.droneId) ?? null
+    : null;
+  const matchedReviewApp =
+    !useInspectorDroneList && !isCustomer
+      ? (reviewerDroneHistoryQuery.data ?? []).find((app) => app.droneId === inspection.droneId) ?? null
+      : null;
+  const droneSpecLoading =
+    (useInspectorDroneList && inspectorDronesQuery.isLoading) ||
+    (!useInspectorDroneList && !isCustomer && reviewerDroneHistoryQuery.isLoading);
+  const droneImageCount =
+    matchedInspectorDrone?.imageFileKeys?.length ??
+    matchedReviewApp?.imageFileKeys?.length ??
+    (inspection.droneId ? 1 : 0);
+  const activeDroneImageIdx =
+    selectedDronePhotoIdx >= 0 && selectedDronePhotoIdx < Math.max(droneImageCount, 1)
+      ? selectedDronePhotoIdx
+      : 0;
+  const droneModelTitle =
+    matchedInspectorDrone?.model ||
+    matchedReviewApp?.model ||
+    inspection.droneModel ||
+    droneShortName;
+  const droneSerial =
+    matchedInspectorDrone?.serialNumber ||
+    matchedReviewApp?.serialNumber ||
+    inspection.droneSerialNumber;
+  const droneManufacturer = matchedInspectorDrone?.manufacturer ?? matchedReviewApp?.manufacturer;
+  const droneOwnerName =
+    matchedInspectorDrone?.inspectorFullName ||
+    matchedReviewApp?.inspectorFullName ||
+    inspection.inspectorName;
+  const droneRegNo =
+    matchedInspectorDrone?.registrationNumber ?? matchedReviewApp?.registrationNumber;
+  const droneRegExp =
+    matchedInspectorDrone?.registrationExpiresAt ?? matchedReviewApp?.registrationExpiresAt;
+  const droneMaxAlt =
+    matchedInspectorDrone?.maxAltitudeMeters ?? matchedReviewApp?.maxAltitudeMeters;
+  const droneMaxWind =
+    matchedInspectorDrone?.maxWindResistanceMps ?? matchedReviewApp?.maxWindResistanceMps;
+  const droneMtow = matchedInspectorDrone?.mtowKg ?? matchedReviewApp?.mtowKg;
+  const droneMaxFlightMin =
+    matchedInspectorDrone?.maxFlightTimeMinutes ?? matchedReviewApp?.maxFlightTimeMinutes;
+  const droneZoom = matchedInspectorDrone?.opticalZoomLevel ?? matchedReviewApp?.opticalZoomLevel;
+  const droneCamera = matchedInspectorDrone?.cameraSensor ?? matchedReviewApp?.cameraSensor;
+  const droneThermal =
+    matchedInspectorDrone?.hasThermalCamera ?? matchedReviewApp?.hasThermalCamera;
+  const droneRtk = matchedInspectorDrone?.hasRtk ?? matchedReviewApp?.hasRtk;
+  const droneFeatures = matchedInspectorDrone?.features ?? matchedReviewApp?.features ?? [];
 
   const photoIds = inspection.assetPhotoDocumentIds ?? [];
   const activePhotoId =
@@ -683,6 +758,236 @@ export function InspectionContextDialogs({
           canOpenInspectionChat={canOpenInspectionChat}
         />
       )}
+
+      <Dialog
+        open={openModal === 'drone'}
+        onClose={onClose}
+        maxWidth="sm"
+        fullWidth
+        slotProps={{ paper: { sx: { borderRadius: '14px' } } }}
+      >
+        <DialogTitle sx={{ pr: 6 }}>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+            <FlightTakeoffRounded color="primary" fontSize="small" />
+            <Typography variant="h6" component="span" sx={{ fontWeight: 700 }}>
+              {droneModelTitle || t('Drone details')}
+            </Typography>
+            {matchedInspectorDrone?.serviceability && (
+              <Chip
+                size="small"
+                color={matchedInspectorDrone.serviceability === 'ACTIVE' ? 'success' : 'default'}
+                variant="outlined"
+                label={matchedInspectorDrone.serviceability}
+                sx={{ height: 22, fontSize: '0.75rem', fontWeight: 600 }}
+              />
+            )}
+          </Stack>
+          <IconButton
+            aria-label={t('Close')}
+            onClick={onClose}
+            sx={{ position: 'absolute', right: 12, top: 12 }}
+          >
+            <CloseRounded />
+          </IconButton>
+        </DialogTitle>
+
+        <DialogContent dividers>
+          <Stack spacing={2}>
+            {inspection.droneId && droneImageCount > 0 && (
+              <Stack spacing={1}>
+                <AuthenticatedImage
+                  src={`/drone-registration-applications/drones/${inspection.droneId}/image?index=${activeDroneImageIdx}`}
+                  alt={droneModelTitle}
+                  maxHeight={220}
+                  sx={{
+                    width: '100%',
+                    maxHeight: 220,
+                    objectFit: 'cover',
+                    borderRadius: '10px',
+                    border: '1px solid',
+                    borderColor: 'divider',
+                    display: 'block',
+                  }}
+                  fallback={null}
+                />
+                {droneImageCount > 1 && (
+                  <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', rowGap: 1 }}>
+                    {Array.from({ length: droneImageCount }, (_, idx) => (
+                      <Box
+                        key={idx}
+                        component="button"
+                        type="button"
+                        onClick={() => setSelectedDronePhotoIdx(idx)}
+                        aria-label={`${t('Drone Photos')} ${idx + 1}`}
+                        sx={{
+                          p: 0,
+                          width: 56,
+                          height: 40,
+                          borderRadius: '6px',
+                          overflow: 'hidden',
+                          border: '2px solid',
+                          borderColor: idx === activeDroneImageIdx ? 'primary.main' : 'divider',
+                          cursor: 'pointer',
+                          bgcolor: 'action.hover',
+                        }}
+                      >
+                        <AuthenticatedImage
+                          src={`/drone-registration-applications/drones/${inspection.droneId}/image?index=${idx}`}
+                          alt={`${droneModelTitle} ${idx + 1}`}
+                          maxHeight={40}
+                          sx={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', borderRadius: 0 }}
+                          fallback={null}
+                        />
+                      </Box>
+                    ))}
+                  </Stack>
+                )}
+              </Stack>
+            )}
+
+            {droneSpecLoading && (
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center', color: 'text.secondary' }}>
+                <CircularProgress size={16} />
+                <Typography variant="caption">{t('Loading drone specifications…')}</Typography>
+              </Stack>
+            )}
+
+            <Grid container spacing={2} sx={{ fontVariantNumeric: 'tabular-nums' }}>
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <DetailRow
+                  label={t('Serial number')}
+                  copyValue={droneSerial}
+                  value={
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                      {droneSerial || '—'}
+                    </Typography>
+                  }
+                />
+              </Grid>
+              {droneManufacturer && (
+                <Grid size={{ xs: 12, sm: 6 }}>
+                  <DetailRow
+                    label={t('Manufacturer')}
+                    value={<Typography variant="body2" sx={{ fontWeight: 600 }}>{droneManufacturer}</Typography>}
+                  />
+                </Grid>
+              )}
+              {droneOwnerName && (
+                <Grid size={{ xs: 12, sm: 6 }}>
+                  <DetailRow
+                    label={t('Owner / Inspector')}
+                    value={<Typography variant="body2" sx={{ fontWeight: 600 }}>{droneOwnerName}</Typography>}
+                  />
+                </Grid>
+              )}
+              {droneRegNo && (
+                <Grid size={{ xs: 12, sm: 6 }}>
+                  <DetailRow
+                    label={t('Registration number')}
+                    copyValue={droneRegNo}
+                    value={<Typography variant="body2" sx={{ fontWeight: 600 }}>{droneRegNo}</Typography>}
+                  />
+                </Grid>
+              )}
+              {droneRegExp && (
+                <Grid size={{ xs: 12, sm: 6 }}>
+                  <DetailRow
+                    label={t('Registration expires')}
+                    value={
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                        {formatDate(new Date(droneRegExp))}
+                      </Typography>
+                    }
+                  />
+                </Grid>
+              )}
+              {droneMaxAlt != null && (
+                <Grid size={{ xs: 12, sm: 6 }}>
+                  <DetailRow
+                    label={t('Max altitude')}
+                    value={<Typography variant="body2" sx={{ fontWeight: 600 }}>{droneMaxAlt} m</Typography>}
+                  />
+                </Grid>
+              )}
+              {droneMaxWind != null && (
+                <Grid size={{ xs: 12, sm: 6 }}>
+                  <DetailRow
+                    label={t('Max wind resistance')}
+                    value={<Typography variant="body2" sx={{ fontWeight: 600 }}>{droneMaxWind} m/s</Typography>}
+                  />
+                </Grid>
+              )}
+              {droneMtow != null && (
+                <Grid size={{ xs: 12, sm: 6 }}>
+                  <DetailRow
+                    label="MTOW"
+                    value={<Typography variant="body2" sx={{ fontWeight: 600 }}>{droneMtow} kg</Typography>}
+                  />
+                </Grid>
+              )}
+              {droneMaxFlightMin != null && (
+                <Grid size={{ xs: 12, sm: 6 }}>
+                  <DetailRow
+                    label={t('Max flight time')}
+                    value={<Typography variant="body2" sx={{ fontWeight: 600 }}>{droneMaxFlightMin} min</Typography>}
+                  />
+                </Grid>
+              )}
+              {droneZoom && (
+                <Grid size={{ xs: 12, sm: 6 }}>
+                  <DetailRow
+                    label={t('Optical zoom')}
+                    value={<Typography variant="body2" sx={{ fontWeight: 600 }}>{droneZoom}</Typography>}
+                  />
+                </Grid>
+              )}
+              {droneCamera && (
+                <Grid size={{ xs: 12, sm: 6 }}>
+                  <DetailRow
+                    label={t('Camera / Sensor')}
+                    value={<Typography variant="body2" sx={{ fontWeight: 600 }}>{droneCamera}</Typography>}
+                  />
+                </Grid>
+              )}
+            </Grid>
+
+            {(droneThermal || droneRtk || droneFeatures.length > 0) && (
+              <>
+                <Divider />
+                <Box>
+                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.75 }}>
+                    {t('Declared capabilities')}
+                  </Typography>
+                  <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', gap: 0.75 }}>
+                    {droneThermal && <Chip size="small" label={t('Thermal camera')} variant="outlined" />}
+                    {droneRtk && <Chip size="small" label="RTK" variant="outlined" />}
+                    {droneFeatures.map((code) => (
+                      <Chip key={code} size="small" label={code} variant="outlined" />
+                    ))}
+                  </Stack>
+                </Box>
+              </>
+            )}
+          </Stack>
+        </DialogContent>
+
+        <DialogActions sx={{ px: 3, py: 2, justifyContent: useInspectorDroneList ? 'space-between' : 'flex-end' }}>
+          {useInspectorDroneList && (
+            <Button
+              component={RouterLink}
+              to="/operations/inspector-drones"
+              onClick={onClose}
+              variant="outlined"
+              sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '8px' }}
+            >
+              {t('My drones')}
+            </Button>
+          )}
+          <Button onClick={onClose} variant="contained" sx={{ textTransform: 'none', borderRadius: '8px' }}>
+            {t('Close')}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </>
   );
 }
