@@ -549,27 +549,6 @@ export default function ManagerReportReviewPage({
                               −{formatNumber(Math.round(financeBreakdown.commissionAmount))} ₫
                             </Typography>
                           </Stack>
-                          <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 3, py: 0.85 }}>
-                            <Typography variant="body2" color="text.secondary">{t('Inspector gross payout')}</Typography>
-                            <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary' }}>
-                              {formatNumber(Math.round(financeBreakdown.afterCommissionAmount))} ₫
-                            </Typography>
-                          </Stack>
-                          <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 3, py: 0.85 }}>
-                            <Typography variant="body2" color="text.secondary">
-                              {financeBreakdown.tncnAmount === 0 &&
-                              financeBreakdown.tncnRate > 0 &&
-                              financeBreakdown.tncnThresholdAmount > 0 &&
-                              financeBreakdown.afterCommissionAmount < financeBreakdown.tncnThresholdAmount
-                                ? `${t('TNCN tax')} (${t('Exempt below')} ${formatNumber(Math.round(financeBreakdown.tncnThresholdAmount))} ₫)`
-                                : `${t('TNCN tax')} (${financeBreakdown.tncnRate}%)`}
-                            </Typography>
-                            <Typography variant="body2" color="text.secondary">
-                              {financeBreakdown.tncnAmount === 0
-                                ? '0 ₫'
-                                : `−${formatNumber(Math.round(financeBreakdown.tncnAmount))} ₫`}
-                            </Typography>
-                          </Stack>
                           <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'baseline', gap: 3, pt: 1.25 }}>
                             <Typography variant="body2" sx={{ fontWeight: 700, color: 'text.primary' }}>
                               {t('Inspector net payout')}
@@ -653,6 +632,14 @@ export default function ManagerReportReviewPage({
                           </Alert>
                         )}
 
+                        {paymentStatusQuery.data?.payoutHeldForRefund && (
+                          <Alert severity="warning" sx={{ borderRadius: '8px' }}>
+                            {t(
+                              'Inspector payout is currently on hold while a customer refund is pending or awaiting allocation reconciliation.',
+                            )}
+                          </Alert>
+                        )}
+
                         {prePublishPayoutError && (
                           <Alert
                             severity="error"
@@ -663,13 +650,25 @@ export default function ManagerReportReviewPage({
                           </Alert>
                         )}
 
+                        {!(paymentStatusQuery.data?.paid || paymentStatusQuery.data?.paymentStatus === 'PAID') && !isPayoutSettled && (
+                          <Alert severity="info" sx={{ borderRadius: '8px' }}>
+                            {t(
+                              'Awaiting Customer remaining 70% payment before releasing Inspector payout (85%). Publish the report to Customer first.',
+                            )}
+                          </Alert>
+                        )}
+
                         {!isPayoutSettled ? (
                           portal === 'manager' && (
                             <Box sx={{ display: 'flex', justifyContent: 'flex-end', pt: 0.5 }}>
                               <LoadingButton
                                 variant="outlined"
                                 loading={createSepayPayoutLink.isPending}
-                                disabled={!hasCompleteBankDetails}
+                                disabled={
+                                  !hasCompleteBankDetails ||
+                                  Boolean(paymentStatusQuery.data?.payoutHeldForRefund) ||
+                                  !(paymentStatusQuery.data?.paid || paymentStatusQuery.data?.paymentStatus === 'PAID')
+                                }
                                 onClick={() => void handleOpenSepayPayoutQr()}
                                 sx={{
                                   width: { xs: '100%', sm: 'auto' },
@@ -736,13 +735,11 @@ export default function ManagerReportReviewPage({
                             >
                               {t('Continue to Customer Settlement')}
                             </Button>
-                          ) : canReviewAndPublish ? (
+                          ) : canReviewAndPublish && !isAuthor ? (
                             <LoadingButton
                               variant="contained"
                               color="primary"
                               loading={publishReport.isPending}
-                              disabled={!isPayoutSettled}
-                              startIcon={!isPayoutSettled ? <LockOutlined sx={{ fontSize: 16 }} /> : undefined}
                               onClick={() =>
                                 publishReport.mutate(
                                   { versionId: openVersion.id },
@@ -759,6 +756,10 @@ export default function ManagerReportReviewPage({
                             >
                               {publishReport.isPending ? t('Publishing…') : t('Publish to Customer')}
                             </LoadingButton>
+                          ) : canReviewAndPublish && isAuthor ? (
+                            <Alert severity="warning" variant="outlined" sx={{ width: '100%' }}>
+                              {t('You authored this report. Another Manager must independently review and publish it.')}
+                            </Alert>
                           ) : (
                             <Alert severity="info" variant="outlined" sx={{ width: '100%' }}>
                               {t('Admin has read-only audit access; only Manager can settle payout and publish the report.')}
@@ -770,6 +771,12 @@ export default function ManagerReportReviewPage({
                   </Stack>
                 </Paper>
               )
+            )}
+
+            {showReviewStage && openVersion.status === 'SUBMITTED' && isAuthor && canReviewAndPublish && (
+              <Alert severity="warning" variant="outlined" sx={{ borderRadius: '10px' }}>
+                {t('You authored this report. Another Manager must independently review, approve, or return it.')}
+              </Alert>
             )}
 
             {showReviewStage && openVersion.status === 'SUBMITTED' && !isAuthor && (

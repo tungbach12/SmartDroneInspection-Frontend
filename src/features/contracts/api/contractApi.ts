@@ -70,6 +70,11 @@ export interface ServicePaymentSummary {
   method: string | null;
   reference: string | null;
   confirmedAt: string | null;
+  depositRate?: number | null;
+  depositAmount?: number | null;
+  balanceAmount?: number | null;
+  depositStatus?: 'UNPAID' | 'PAID' | string | null;
+  depositPaidAt?: string | null;
 }
 
 export interface InspectorPayoutSummary {
@@ -868,6 +873,32 @@ export const contractApi = {
 
   async registerPartnerDrone(droneId: string): Promise<PartnerDrone> {
     const { data } = await api.post<PartnerDrone>('/contracts/partners/drones', { droneId });
+    return data;
+  },
+
+  async createDepositSepayLink(
+    requestId: string,
+    occurrenceId: string,
+  ): Promise<{
+    orderCode: number;
+    checkoutUrl: string | null;
+    qrCode: string;
+    amount: number;
+    paymentLinkId: string;
+  }> {
+    const { data } = await api.post(
+      `/contracts/requests/${requestId}/occurrences/${occurrenceId}/deposit/sepay/create-link`,
+    );
+    return data;
+  },
+
+  async mockConfirmDepositSepay(
+    requestId: string,
+    occurrenceId: string,
+  ): Promise<ServiceRequest> {
+    const { data } = await api.post<ServiceRequest>(
+      `/contracts/requests/${requestId}/occurrences/${occurrenceId}/deposit/sepay/mock-pay`,
+    );
     return data;
   },
 };

@@ -279,6 +279,12 @@ export function CustomerReportSettlementCard({
   const invoiceRef = paymentStatus?.orderCode
     ? `INV-${paymentStatus.orderCode}`
     : `INV-${inspectionId.slice(0, 8).toUpperCase()}`;
+  const isOverdue = Boolean(
+    !isPaid &&
+      isReportAccepted &&
+      paymentStatus?.paymentDueAt &&
+      new Date(paymentStatus.paymentDueAt).getTime() < Date.now(),
+  );
   const dueLabel = paymentStatus?.paymentDueAt
     ? t('Pay by {date}').replace(
         '{date}',
@@ -311,6 +317,13 @@ export function CustomerReportSettlementCard({
               status={isPaid ? 'paid' : 'confirming'}
               label={isPaid ? 'Paid & Fulfilled' : 'Confirming payment…'}
               tone={isPaid ? 'success' : 'info'}
+            />
+          )}
+          {isOverdue && (
+            <StatusChip
+              status="overdue"
+              label={t('Overdue')}
+              tone="error"
             />
           )}
           <Chip
@@ -387,35 +400,39 @@ export function CustomerReportSettlementCard({
                       sx={{ justifyContent: 'space-between', py: 0.4 }}
                     >
                       <Typography variant="body2" sx={{ fontSize: '0.8125rem', color: 'text.secondary' }}>
-                        {t('Base fee')}
+                        {t('Contract total')}
                       </Typography>
                       <Typography
                         variant="body2"
                         sx={{ fontSize: '0.8125rem', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}
                       >
-                        {formatNumber(finance.serviceBaseAmount)} ₫
+                        {formatNumber(finance.totalPrice)} ₫
                       </Typography>
                     </Stack>
-                    <Stack
-                      direction="row"
-                      spacing={2}
-                      sx={{ justifyContent: 'space-between', py: 0.4 }}
-                    >
-                      <Typography variant="body2" sx={{ fontSize: '0.8125rem', color: 'text.secondary' }}>
-                        VAT ({finance.vatRate}%)
-                      </Typography>
-                      <Typography
-                        variant="body2"
-                        sx={{
-                          fontSize: '0.8125rem',
-                          fontWeight: 600,
-                          fontVariantNumeric: 'tabular-nums',
-                          color: 'text.secondary',
-                        }}
-                      >
-                        +{formatNumber(finance.vatAmount)} ₫
-                      </Typography>
-                    </Stack>
+                    {paymentStatus?.depositStatus === 'PAID' &&
+                      paymentStatus.depositAmount != null &&
+                      paymentStatus.depositAmount > 0 && (
+                        <Stack
+                          direction="row"
+                          spacing={2}
+                          sx={{ justifyContent: 'space-between', py: 0.4 }}
+                        >
+                          <Typography variant="body2" sx={{ fontSize: '0.8125rem', color: '#16A34A' }}>
+                            {`${t('Deposit paid')} (${paymentStatus.depositRate ?? 30}%)`}
+                          </Typography>
+                          <Typography
+                            variant="body2"
+                            sx={{
+                              fontSize: '0.8125rem',
+                              fontWeight: 600,
+                              fontVariantNumeric: 'tabular-nums',
+                              color: '#16A34A',
+                            }}
+                          >
+                            −{formatNumber(Math.round(paymentStatus.depositAmount))} ₫
+                          </Typography>
+                        </Stack>
+                      )}
                     <Divider sx={{ my: 1, borderStyle: 'dashed' }} />
                   </>
                 )}
@@ -425,7 +442,11 @@ export function CustomerReportSettlementCard({
                   sx={{ justifyContent: 'space-between', alignItems: 'baseline' }}
                 >
                   <Typography variant="body2" sx={{ fontWeight: 650, fontSize: '0.875rem', color: 'text.primary' }}>
-                    {isPaid ? t('Total paid') : t('Amount to pay')}
+                    {isPaid
+                      ? t('Total paid')
+                      : paymentStatus?.depositStatus === 'PAID'
+                        ? t('Remaining balance (70%)')
+                        : t('Amount to pay')}
                   </Typography>
                   <Typography
                     sx={{
@@ -435,7 +456,11 @@ export function CustomerReportSettlementCard({
                       fontVariantNumeric: 'tabular-nums',
                     }}
                   >
-                    {amountVnd}
+                    {!isPaid &&
+                    paymentStatus?.depositStatus === 'PAID' &&
+                    paymentStatus.balanceAmount != null
+                      ? `${formatNumber(Math.round(paymentStatus.balanceAmount))} ₫`
+                      : amountVnd}
                   </Typography>
                 </Stack>
               </Box>
@@ -616,6 +641,32 @@ export function CustomerReportSettlementCard({
                     {getErrorMessage(gatewayError, t('Payment checkout could not be started.'))}
                   </Alert>
                 )}
+
+                <Box sx={{ pt: 0.5 }}>
+                  <Button
+                    variant="outlined"
+                    color="inherit"
+                    size="small"
+                    disabled={documentBusy}
+                    startIcon={<DownloadRounded sx={{ fontSize: 16 }} />}
+                    onClick={() => void downloadPaymentReceipt()}
+                    sx={{
+                      fontWeight: 600,
+                      borderRadius: '8px',
+                      borderColor: 'divider',
+                      bgcolor: 'background.paper',
+                      color: 'text.primary',
+                      textTransform: 'none',
+                      whiteSpace: 'nowrap',
+                      '&:hover': {
+                        borderColor: 'text.secondary',
+                        bgcolor: 'action.hover',
+                      },
+                    }}
+                  >
+                    {documentBusy ? t('Generating PDF…') : t('Download payment notice (PDF)')}
+                  </Button>
+                </Box>
               </Stack>
             ) : (
               <CustomerReportAcceptanceBar

@@ -84,11 +84,33 @@ export function ReportReviewDecisionBar({
               multiline
               minRows={2}
               autoFocus
+              required
               value={reviewReason}
+              error={reviewReason.length > 0 && !reviewReason.trim()}
+              helperText={
+                !reviewReason.trim()
+                  ? t('Enter a reason before submitting.')
+                  : undefined
+              }
               onChange={(e) => onReviewReasonChange(e.target.value)}
               sx={{ '& .MuiOutlinedInput-root': { borderRadius: '10px' } }}
             />
             <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', justifyContent: 'flex-end' }}>
+              <Button
+                variant="text"
+                size="small"
+                disabled={isPending}
+                onClick={() =>
+                  onReviewReasonChange(
+                    t(
+                      'Please attach clearer close-up evidence for Defect #1 and verify severity rating before resubmitting.',
+                    ),
+                  )
+                }
+                sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600, mr: 'auto' }}
+              >
+                {t('Quick fill')}
+              </Button>
               <Button
                 variant="outlined"
                 color="inherit"

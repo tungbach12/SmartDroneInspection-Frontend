@@ -283,17 +283,9 @@ export function OccurrenceFinanceDrawer({
                         value={`${formatNumber(Math.round(occurrence.serviceBaseAmount))} ₫`}
                       />
                     )}
-                    {occurrence.vatAmount != null && (
-                      <SummaryRow
-                        label={
-                          invoice?.vatRate != null ? `VAT (${invoice.vatRate}%)` : 'VAT'
-                        }
-                        value={`+${formatNumber(Math.round(occurrence.vatAmount))} ₫`}
-                      />
-                    )}
                     {feeVnd && (
                       <SummaryRow
-                        label={isPaid ? t('Total paid') : t('Order total (incl. VAT)')}
+                        label={isPaid ? t('Total paid') : t('Order total')}
                         value={feeVnd}
                         bold
                       />
@@ -351,6 +343,14 @@ export function OccurrenceFinanceDrawer({
                     {t('Reset order')}
                   </LoadingButton>
                 </Box>
+              )}
+
+              {canConfirmManualPayment && hasUnpaidGatewayOrder && (
+                <Alert severity="warning" sx={{ borderRadius: '8px' }}>
+                  {t(
+                    'An earlier payment attempt is unresolved. Reset the active payment order above before recording a manual wire confirmation.',
+                  )}
+                </Alert>
               )}
 
               {canConfirmManualPayment && (

@@ -883,6 +883,17 @@ export function ReportAiSummaryCard({
             </Typography>
             <Chip
               size="small"
+              variant="outlined"
+              label={t('Advisory — not an approval')}
+              sx={{
+                fontWeight: 600,
+                fontSize: '0.72rem',
+                borderColor: 'divider',
+                color: 'text.secondary',
+              }}
+            />
+            <Chip
+              size="small"
               icon={riskIcon}
               label={`${t('Overall Risk')}: ${t(aiSummary.overallRisk)}`}
               sx={getRiskChipSx(aiSummary.overallRisk)}

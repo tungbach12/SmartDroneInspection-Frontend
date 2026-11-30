@@ -204,6 +204,25 @@ export function InspectorPayoutBankCard({
           </Box>
 
           <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end' }}>
+            <Button
+              type="button"
+              variant="text"
+              size="small"
+              disabled={pending}
+              onClick={() => {
+                setBankName(resolveBankCode('VCB') || 'VCB');
+                setAccountNumber('0071001234567');
+                setAccountHolder(
+                  (user?.fullName?.trim() || 'PHAM VAN BAY').toUpperCase(),
+                );
+                setBankBranch(locale === 'vi' ? 'Chi nhánh Sài Gòn' : 'Saigon Branch');
+                setError(null);
+                setSuccess(null);
+              }}
+              sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600, mr: 'auto' }}
+            >
+              {t('Quick fill')}
+            </Button>
             {hasSavedBankDetails && (
               <Button
                 type="button"

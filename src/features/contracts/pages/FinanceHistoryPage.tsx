@@ -38,6 +38,7 @@ import { LoadingButton } from '@/shared/ui/LoadingButton';
 import { MetricCard } from '@/shared/ui/MetricCard';
 import { StatusChip } from '@/shared/ui/StatusChip';
 import { useToastStore } from '@/shared/ui/Toast';
+import { getErrorMessage } from '@/shared/api/errorMessage';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { InspectorPayoutBankCard } from '@/features/auth/components/profile/InspectorPayoutBankCard';
 import { useAuthStore } from '@/features/auth/store/authStore';
@@ -318,7 +319,9 @@ export default function FinanceHistoryPage({
   const pageSize = manager ? managerPageSize : 20;
   const error =
     requestError ??
-    (activeQuery.isError ? t('Unable to load payment history. Please try again.') : null);
+    (activeQuery.isError
+      ? getErrorMessage(activeQuery.error, t('Unable to load payment history. Please try again.'))
+      : null);
 
   const [detail, setDetail] = useState<OccurrenceFinanceHistoryDetail | null>(null);
   const [selectedManagerItem, setSelectedManagerItem] = useState<ManagerFinanceHistoryItem | null>(null);
@@ -346,8 +349,10 @@ export default function FinanceHistoryPage({
         next.set('occurrence', item.occurrenceId);
         return next;
       }, { replace: false });
-    } catch {
-      setRequestError(t('Unable to load payment details. Please try again.'));
+    } catch (err) {
+      setRequestError(
+        getErrorMessage(err, t('Unable to load payment details. Please try again.')),
+      );
     } finally {
       setDetailLoading(false);
     }
@@ -1249,11 +1254,6 @@ export default function FinanceHistoryPage({
 
               {isPayoutView ? (
                 <Stack spacing={0.9}>
-                  <Detail label={t('Gross payout')} value={money(detail.inspectorGrossPayout, locale, detail.currency)} />
-                  <Detail
-                    label={detail.tncnRate != null ? `${t('Tax withheld')} (${detail.tncnRate}%)` : t('Tax withheld')}
-                    value={money(detail.tncnAmount, locale, detail.currency)}
-                  />
                   <Detail label={t('Inspector net payout')} value={money(detail.inspectorNetPayout, locale, detail.currency)} />
                   <Detail label={t('Payout status')} value={detail.payout?.status ?? detail.payoutStatus} />
                   <Detail label={t('Payout reference')} value={detail.payout?.reference ?? detail.payoutReference} />
@@ -1268,10 +1268,6 @@ export default function FinanceHistoryPage({
                   <Detail label={t('Payment confirmed')} value={formatTime(detail.paymentConfirmedAt)} />
                   <Detail label={t('Payment reference')} value={detail.payment?.reference} />
                   <Detail label={t('Service base')} value={money(detail.serviceBaseAmount, locale, detail.currency)} />
-                  <Detail
-                    label={detail.vatRate != null ? `${t('VAT')} (${detail.vatRate}%)` : t('VAT')}
-                    value={money(detail.vatAmount, locale, detail.currency)}
-                  />
                   <Detail
                     label={detail.commissionRate != null ? `${t('Platform commission')} (${detail.commissionRate}%)` : t('Platform commission')}
                     value={money(detail.commissionAmount, locale, detail.currency)}
@@ -1341,11 +1337,6 @@ export default function FinanceHistoryPage({
                   value={money(detail.commissionAmount, locale, detail.currency)}
                 />
               )}
-              <Detail label={t('Gross payout')} value={money(detail.inspectorGrossPayout, locale, detail.currency)} />
-              <Detail
-                label={detail.tncnRate != null ? `${t('Tax withheld')} (${detail.tncnRate}%)` : t('Tax withheld')}
-                value={money(detail.tncnAmount, locale, detail.currency)}
-              />
               <Detail label={t('Payout reference')} value={detail.payoutReference} />
               <Detail label={t('Payout recorded')} value={formatTime(detail.payoutRecordedAt)} />
               {((detail.refundStatus && detail.refundStatus !== 'NONE') || (detail.refundedAmount ?? 0) > 0) && <>
@@ -1355,10 +1346,6 @@ export default function FinanceHistoryPage({
             </>}
             {!inspector && <>
               <Detail label={t('Service base')} value={money(detail.serviceBaseAmount, locale, detail.currency)} />
-              <Detail
-                label={detail.vatRate != null ? `${t('VAT')} (${detail.vatRate}%)` : t('VAT')}
-                value={money(detail.vatAmount, locale, detail.currency)}
-              />
               {((detail.refundStatus && detail.refundStatus !== 'NONE') || (detail.refundedAmount ?? 0) > 0) && <>
                 <Detail label={t('Refund status')} value={detail.refundStatus} />
                 <Detail label={t('Refunded amount')} value={money(detail.refundedAmount, locale, detail.currency)} />
