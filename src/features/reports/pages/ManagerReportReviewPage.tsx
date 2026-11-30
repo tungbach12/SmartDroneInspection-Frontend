@@ -21,7 +21,6 @@ import {
 import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded';
 import CheckRounded from '@mui/icons-material/CheckRounded';
 import ContentCopyOutlined from '@mui/icons-material/ContentCopyOutlined';
-import LockOutlined from '@mui/icons-material/LockOutlined';
 import { getErrorMessage } from '@/shared/api/errorMessage';
 import { LoadingButton } from '@/shared/ui/LoadingButton';
 import { MutationProblemAlert } from '@/shared/ui/MutationProblemAlert';

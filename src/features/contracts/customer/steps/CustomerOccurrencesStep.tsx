@@ -54,7 +54,7 @@ export function CustomerOccurrencesStep({
   const handleOpenDepositQr = async (occurrenceId: string) => {
     setDepositBusyId(occurrenceId);
     try {
-      const link = await contractApi.createDepositSepayLink(request.id, occurrenceId);
+      const link = await contractApi.createOccurrenceDepositSepayLink(request.id, occurrenceId);
       setDepositQr({
         occurrenceId,
         details: {
@@ -399,7 +399,6 @@ export function CustomerOccurrencesStep({
       </Paper>
 
       <SepayQrDialog
-        open={Boolean(depositQr)}
         details={depositQr?.details}
         onCheckNow={() => {
           void queryClient.invalidateQueries({ queryKey: ['contracts'] });

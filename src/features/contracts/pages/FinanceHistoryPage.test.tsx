@@ -80,7 +80,7 @@ describe('finance history page', () => {
     });
     mocks.getInspectorDetail.mockResolvedValue({
       occurrenceId: 'occ-2', requestId: 'req-1', occurrenceIndex: 2, currency: 'VND',
-      paymentStatus: 'PAID', inspectorGrossPayout: 2000000, tncnAmount: 100000,
+      paymentStatus: 'PAID', serviceBaseAmount: 2000000, commissionAmount: 100000,
       inspectorNetPayout: 1900000, payoutStatus: 'PAID', payoutReference: 'PAYOUT-1',
       payoutRecordedAt: '2026-11-14T11:00:00Z', payment: { status: 'PAID', method: 'PAYOS' },
     });
@@ -115,7 +115,8 @@ describe('finance history page', () => {
     expect(await screen.findByText('Payout details')).toBeTruthy();
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/1,900,000/)).toBeTruthy();
-    expect(within(dialog).getByText('Gross payout')).toBeTruthy();
+    expect(within(dialog).getByText('Net received')).toBeTruthy();
+    expect(within(dialog).getByText('Service base')).toBeTruthy();
     expect(mocks.getInspectorDetail).toHaveBeenCalledWith('occ-2');
   });
 

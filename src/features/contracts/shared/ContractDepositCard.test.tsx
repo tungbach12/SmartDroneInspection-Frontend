@@ -207,17 +207,20 @@ describe('ContractDepositCard', () => {
 
   it('shows contextual waiting & action guidance on Customer Step 4', () => {
     const onOpenInbox = vi.fn();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const { rerender } = render(
-      <MemoryRouter>
-        <CustomerOccurrencesStep
-          request={baseRequest({
-            depositStatus: 'PAID',
-            depositMethod: 'SEPAY',
-          })}
-          onError={vi.fn()}
-          onOpenInbox={onOpenInbox}
-        />
-      </MemoryRouter>,
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <CustomerOccurrencesStep
+            request={baseRequest({
+              depositStatus: 'PAID',
+              depositMethod: 'SEPAY',
+            })}
+            onError={vi.fn()}
+            onOpenInbox={onOpenInbox}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
     );
 
     expect(
@@ -227,31 +230,33 @@ describe('ContractDepositCard', () => {
     expect(onOpenInbox).toHaveBeenCalledWith('req-1');
 
     rerender(
-      <MemoryRouter>
-        <CustomerOccurrencesStep
-          request={baseRequest({
-            status: 'ASSIGNED',
-            depositStatus: 'PAID',
-            depositMethod: 'SEPAY',
-            occurrences: [
-              {
-                id: 'occ-1',
-                occurrenceIndex: 1,
-                plannedStartAt: '2026-12-01T01:00:00Z',
-                plannedEndAt: '2026-12-01T03:00:00Z',
-                status: 'ASSIGNED',
-                inspectorId: 'insp-1',
-                droneId: 'drone-1',
-                inspectionId: 'insp-job-1',
-                assignedAt: '2026-11-29T05:00:00Z',
-                totalPrice: 10000000,
-              },
-            ],
-          })}
-          onError={vi.fn()}
-          onOpenInbox={onOpenInbox}
-        />
-      </MemoryRouter>,
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <CustomerOccurrencesStep
+            request={baseRequest({
+              status: 'ASSIGNED',
+              depositStatus: 'PAID',
+              depositMethod: 'SEPAY',
+              occurrences: [
+                {
+                  id: 'occ-1',
+                  occurrenceIndex: 1,
+                  plannedStartAt: '2026-12-01T01:00:00Z',
+                  plannedEndAt: '2026-12-01T03:00:00Z',
+                  status: 'ASSIGNED',
+                  inspectorId: 'insp-1',
+                  droneId: 'drone-1',
+                  inspectionId: 'insp-job-1',
+                  assignedAt: '2026-11-29T05:00:00Z',
+                  totalPrice: 10000000,
+                },
+              ],
+            })}
+            onError={vi.fn()}
+            onOpenInbox={onOpenInbox}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
     );
 
     expect(

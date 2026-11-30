@@ -962,7 +962,7 @@ export const contractApi = {
     return data;
   },
 
-  async createDepositSepayLink(
+  async createOccurrenceDepositSepayLink(
     requestId: string,
     occurrenceId: string,
   ): Promise<{
