@@ -22,6 +22,7 @@ describe('notificationFeed', () => {
     expect(resolveNotificationCategory('RECEIVABLE_RECOVERY_RECORDED')).toBe('payment');
     expect(resolveNotificationCategory('VIDEO_PROCESSING_READY')).toBe('mission');
     expect(resolveNotificationCategory('SIGNED_CONTRACT_UPLOADED')).toBe('mission');
+    expect(resolveNotificationCategory('CONTRACT_DEPOSIT_SETTLED')).toBe('payment');
   });
 
   it('builds channel-specific safeRoutes for request, inspection, and partner chat notifications', () => {

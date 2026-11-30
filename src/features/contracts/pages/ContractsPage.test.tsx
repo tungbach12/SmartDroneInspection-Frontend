@@ -1656,4 +1656,155 @@ describe('ContractsPage', () => {
     fireEvent.click(firstRadio);
     expect(firstRadio.getAttribute('aria-checked')).toBe('true');
   });
+
+  it('does not expose cash remittance audit menu actions for Admin on online-only deposits', async () => {
+    useAuthStore.setState({
+      status: 'authenticated',
+      roles: ['ADMIN'],
+      userId: 'admin-1',
+      userName: 'Platform Admin',
+      email: 'admin@test.local',
+    });
+    vi.spyOn(contractsHook, 'useServiceRequests').mockReturnValue({
+      data: [
+        {
+          id: 'req-online-dep',
+          ownerCustomerId: 'org-1',
+          assetId: 'asset-1',
+          description: 'Online deposit bridge',
+          requestedFrom: '2026-12-10',
+          requestedUntil: '2026-12-10',
+          timezone: 'Asia/Ho_Chi_Minh',
+          windowStart: '08:00',
+          windowEnd: '17:00',
+          requestType: 'ONE_TIME',
+          recurrenceUnit: null,
+          recurrenceInterval: null,
+          occurrenceCount: null,
+          recurrenceEndDate: null,
+          status: 'CONTRACT_SIGNED',
+          acceptedQuoteId: 'quote-1',
+          acceptedAt: '2026-11-28T00:00:00Z',
+          acceptedByUserId: 'cust-1',
+          acceptedTermsSnapshot: { pricePerOccurrenceVnd: 10000000 },
+          contractFileName: 'signed.pdf',
+          contractContentType: 'application/pdf',
+          contractSizeBytes: 1024,
+          contractUploadedAt: '2026-11-28T01:00:00Z',
+          depositRate: 30,
+          depositStatus: 'PAID',
+          depositAmount: 3000000,
+          depositMethod: 'SEPAY',
+          depositReference: 'SP-ONLINE-01',
+          depositReceiptFileName: 'contract-deposit-receipt-req-onli.pdf',
+          depositConfirmedAt: '2026-11-29T08:00:00Z',
+          createdAt: '2026-11-27T00:00:00Z',
+          currentQuote: null,
+          assignedManagerId: 'manager-1',
+          occurrences: [],
+          messages: [],
+        },
+      ],
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as any);
+    vi.spyOn(assetsHook, 'useAssets').mockReturnValue({
+      data: {
+        items: [{ id: 'asset-1', code: 'AST-1', name: 'Bridge Alpha', status: 'ACTIVE' }],
+      },
+      isPending: false,
+      isError: false,
+    } as any);
+    vi.spyOn(contractsHook, 'useServiceRequest').mockReturnValue({
+      data: undefined,
+      isFetching: false,
+    } as any);
+
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for service request' }));
+    expect(screen.queryByRole('menuitem', { name: /Audit deposit & cash remittance/i })).toBeNull();
+    expect(screen.getByRole('menuitem', { name: /Unassign manager/i })).toBeTruthy();
+  });
+
+  it('displays Cancelled status instead of Assigned when all occurrences are cancelled at Step 4', () => {
+    useAuthStore.setState({
+      status: 'authenticated',
+      roles: ['MANAGER'],
+      userId: 'manager-1',
+      userName: 'Platform Manager',
+      email: 'manager@test.local',
+    });
+    vi.spyOn(contractsHook, 'useServiceRequests').mockReturnValue({
+      data: [
+        {
+          id: 'req-cancelled',
+          ownerCustomerId: 'org-1',
+          assetId: 'asset-1',
+          description: 'Cancelled after assign',
+          requestedFrom: '2026-12-10',
+          requestedUntil: '2026-12-10',
+          timezone: 'Asia/Ho_Chi_Minh',
+          windowStart: '08:00',
+          windowEnd: '17:00',
+          requestType: 'ONE_TIME',
+          recurrenceUnit: null,
+          recurrenceInterval: null,
+          occurrenceCount: null,
+          recurrenceEndDate: null,
+          status: 'ASSIGNED',
+          acceptedQuoteId: 'quote-1',
+          acceptedAt: '2026-11-28T00:00:00Z',
+          acceptedByUserId: 'cust-1',
+          acceptedTermsSnapshot: { pricePerOccurrenceVnd: 10000000 },
+          contractFileName: 'signed.pdf',
+          contractContentType: 'application/pdf',
+          contractSizeBytes: 1024,
+          contractUploadedAt: '2026-11-28T01:00:00Z',
+          depositRate: 30,
+          depositStatus: 'PAID',
+          depositAmount: 3000000,
+          depositMethod: 'SEPAY',
+          createdAt: '2026-11-27T00:00:00Z',
+          currentQuote: null,
+          assignedManagerId: 'manager-1',
+          occurrences: [
+            {
+              id: 'occ-c1',
+              occurrenceIndex: 1,
+              plannedStartAt: '2026-12-10T01:00:00Z',
+              plannedEndAt: '2026-12-10T03:00:00Z',
+              status: 'CANCELLED',
+              inspectorId: 'ins-1',
+              droneId: 'dr-1',
+              inspectionId: 'insp-1',
+              assignedAt: '2026-11-29T01:00:00Z',
+              totalPrice: 10000000,
+            },
+          ],
+          messages: [],
+        },
+      ],
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as any);
+    vi.spyOn(assetsHook, 'useAssets').mockReturnValue({
+      data: {
+        items: [{ id: 'asset-1', code: 'AST-1', name: 'Tower Cancelled', status: 'ACTIVE' }],
+      },
+      isPending: false,
+      isError: false,
+    } as any);
+    vi.spyOn(contractsHook, 'useServiceRequest').mockReturnValue({
+      data: undefined,
+      isFetching: false,
+    } as any);
+
+    renderPage();
+    expect(screen.getByText('Cancelled')).toBeTruthy();
+    expect(screen.queryByText('Assigned')).toBeNull();
+  });
 });

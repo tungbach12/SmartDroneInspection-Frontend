@@ -68,6 +68,7 @@ export default function PlatformFinanceSettingsPage({
     vatRate: string;
     tncnRate: string;
     tncnThresholdAmount: string;
+    depositRate: string;
   } | null>(null);
 
   const [saveSuccess, setSaveSuccess] = useState(false);
@@ -77,6 +78,7 @@ export default function PlatformFinanceSettingsPage({
     vatRate: number;
     tncnRate: number;
     tncnThresholdAmount: number;
+    depositRate: number;
   } | null>(null);
 
   const savedCommission = settingsQuery.data?.commissionRate != null ? String(settingsQuery.data.commissionRate) : '';
@@ -86,19 +88,23 @@ export default function PlatformFinanceSettingsPage({
     settingsQuery.data?.tncnThresholdAmount != null
       ? String(settingsQuery.data.tncnThresholdAmount)
       : '2000000';
+  const savedDepositRate =
+    settingsQuery.data?.depositRate != null ? String(settingsQuery.data.depositRate) : '30';
 
   const commissionRate = formValues !== null ? formValues.commissionRate : savedCommission;
   const vatRate = formValues !== null ? formValues.vatRate : savedVat;
   const tncnRate = formValues !== null ? formValues.tncnRate : savedTncn;
   const tncnThresholdAmount =
     formValues !== null ? formValues.tncnThresholdAmount : savedThreshold;
+  const depositRate = formValues !== null ? formValues.depositRate : savedDepositRate;
 
   const isDirty = Boolean(
     formValues !== null &&
       (commissionRate !== savedCommission ||
         vatRate !== savedVat ||
         tncnRate !== savedTncn ||
-        tncnThresholdAmount !== savedThreshold),
+        tncnThresholdAmount !== savedThreshold ||
+        depositRate !== savedDepositRate),
   );
 
   const isRateOutOfRange = (value: string) => {
@@ -115,16 +121,19 @@ export default function PlatformFinanceSettingsPage({
   const vatInvalid = isRateOutOfRange(vatRate);
   const tncnInvalid = isRateOutOfRange(tncnRate);
   const thresholdInvalid = isThresholdInvalid(tncnThresholdAmount);
+  const depositInvalid = isRateOutOfRange(depositRate);
 
   const commNum = Number(commissionRate) || 0;
   const vatNum = Number(vatRate) || 0;
   const tncnNum = Number(tncnRate) || 0;
   const thresholdNum = Math.max(0, Number(tncnThresholdAmount) || 0);
+  const depositNum = Number(depositRate) || 0;
 
   // Real calculation preview on a standard 10,000,000 VND base contract
   const sampleBase = 10_000_000;
   const sampleVat = Math.round((sampleBase * vatNum) / 100);
   const sampleCustomerTotal = sampleBase + sampleVat;
+  const sampleDeposit = Math.round((sampleCustomerTotal * depositNum) / 100);
   const samplePlatformFee = Math.round((sampleBase * commNum) / 100);
   const sampleInspectorGross = Math.max(0, sampleBase - samplePlatformFee);
   const sampleTncnExempt = thresholdNum > 0 && sampleInspectorGross < thresholdNum;
@@ -134,7 +143,14 @@ export default function PlatformFinanceSettingsPage({
   const updateField = (field: keyof NonNullable<typeof formValues>, value: string) => {
     setValidationError(null);
     setSaveSuccess(false);
-    setFormValues({ commissionRate, vatRate, tncnRate, tncnThresholdAmount, [field]: value });
+    setFormValues({
+      commissionRate,
+      vatRate,
+      tncnRate,
+      tncnThresholdAmount,
+      depositRate,
+      [field]: value,
+    });
   };
 
   const handleSaveRequest = (event: FormEvent) => {
@@ -145,10 +161,12 @@ export default function PlatformFinanceSettingsPage({
     const vat = Number(vatRate);
     const tncn = Number(tncnRate);
     const threshold = tncnThresholdAmount.trim() === '' ? 0 : Number(tncnThresholdAmount);
+    const deposit = depositRate.trim() === '' ? 30 : Number(depositRate);
     if (
       commissionRate.trim() === '' ||
       vatRate.trim() === '' ||
       tncnRate.trim() === '' ||
+      depositRate.trim() === '' ||
       Number.isNaN(comm) ||
       comm < 0 ||
       comm > 100 ||
@@ -157,7 +175,10 @@ export default function PlatformFinanceSettingsPage({
       vat > 100 ||
       Number.isNaN(tncn) ||
       tncn < 0 ||
-      tncn > 100
+      tncn > 100 ||
+      Number.isNaN(deposit) ||
+      deposit < 0 ||
+      deposit > 100
     ) {
       setValidationError(t('Rates must be valid numbers between 0% and 100%.'));
       return;
@@ -172,6 +193,7 @@ export default function PlatformFinanceSettingsPage({
       vatRate: vat,
       tncnRate: tncn,
       tncnThresholdAmount: threshold,
+      depositRate: deposit,
     });
   };
 
@@ -183,6 +205,7 @@ export default function PlatformFinanceSettingsPage({
       vatRate: String(pendingSubmit.vatRate),
       tncnRate: String(pendingSubmit.tncnRate),
       tncnThresholdAmount: String(pendingSubmit.tncnThresholdAmount),
+      depositRate: String(pendingSubmit.depositRate),
     });
     setPendingSubmit(null);
     setSaveSuccess(true);
@@ -263,6 +286,26 @@ export default function PlatformFinanceSettingsPage({
               </Box>
               {isDirty && <StatusChip status="pending" label={t('Unsaved changes')} />}
             </Box>
+
+            <SettingsRow
+              title={t('Contract deposit rate')}
+              description={t('Upfront non-refundable deposit required after contract signing before crew dispatch (default 30%).')}
+            >
+              <TextField
+                label={t('Contract Deposit Rate (%)')}
+                value={depositRate}
+                error={depositInvalid}
+                helperText={depositInvalid ? t('Must be between 0% and 100%.') : t('Collected after contract signing; set 0% to waive')}
+                onChange={(event) => updateField('depositRate', event.target.value)}
+                fullWidth
+                required
+                size="small"
+                type="number"
+                slotProps={{ htmlInput: { min: 0, max: 100, step: '0.01' } }}
+              />
+            </SettingsRow>
+
+            <Divider />
 
             <SettingsRow
               title={t('Platform commission')}
@@ -380,6 +423,14 @@ export default function PlatformFinanceSettingsPage({
                       {formatNumber(sampleCustomerTotal)} ₫
                     </Typography>
                   </Stack>
+                  <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
+                    <Typography variant="body2" color="text.secondary">
+                      {t('Upfront contract deposit')} ({depositNum}%)
+                    </Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 600, color: 'info.main', fontVariantNumeric: 'tabular-nums' }}>
+                      {formatNumber(sampleDeposit)} ₫
+                    </Typography>
+                  </Stack>
                   <Divider />
                   <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
                     <Typography variant="body2" color="text.secondary">
@@ -456,7 +507,7 @@ export default function PlatformFinanceSettingsPage({
         title={t('Update platform finance rates?')}
         message={
           pendingSubmit
-            ? `${t('New rates')}: ${t('Commission')} ${pendingSubmit.commissionRate}%, ${t('VAT')} ${pendingSubmit.vatRate}%, ${t('TNCN')} ${pendingSubmit.tncnRate}% (${t('Threshold')}: ${formatNumber(pendingSubmit.tncnThresholdAmount)} ₫). ${t('These rates apply to newly issued quotations.')}`
+            ? `${t('New rates')}: ${t('Deposit')} ${pendingSubmit.depositRate}%, ${t('Commission')} ${pendingSubmit.commissionRate}%, ${t('VAT')} ${pendingSubmit.vatRate}%, ${t('TNCN')} ${pendingSubmit.tncnRate}% (${t('Threshold')}: ${formatNumber(pendingSubmit.tncnThresholdAmount)} ₫). ${t('These rates apply to newly issued quotations.')}`
             : ''
         }
         confirmLabel={t('Confirm save')}

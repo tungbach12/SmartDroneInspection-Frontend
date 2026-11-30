@@ -7,6 +7,7 @@ interface ContractLifecycleStepperProps {
   status: string;
   role: ContractRole;
   hasOccurrences?: boolean;
+  depositPaid?: boolean;
   selectedStep?: number;
   onSelectStep?: (stepIndex: number) => void;
 }
@@ -33,12 +34,13 @@ export function ContractLifecycleStepper({
   status,
   role,
   hasOccurrences = false,
+  depositPaid = true,
   selectedStep,
   onSelectStep,
 }: ContractLifecycleStepperProps) {
   const { t } = useLocale();
   const steps = getRoleSteps(status, role);
-  const activeStep = resolveActiveStepIndex(status, hasOccurrences);
+  const activeStep = resolveActiveStepIndex(status, hasOccurrences, depositPaid);
   const completedThrough = status === 'ASSIGNED' ? steps.length : activeStep;
   const maxAccessibleStep = status === 'ASSIGNED' ? steps.length - 1 : activeStep;
   const viewedStep =

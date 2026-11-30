@@ -7,6 +7,7 @@ import { useLocale } from '@/shared/i18n/LocaleProvider';
 import type { ServiceRequest } from '../../api/contractApi';
 import { useUploadSignedContract } from '../../hooks/useContracts';
 import { extractContractErrorText, resolveCurrentQuote } from '../../shared/contractStage';
+import { ContractDepositCard } from '../../shared/ContractDepositCard';
 import { ContractFileBanner } from '../../shared/ContractFileBanner';
 import { LegalBasisDialog } from '../../shared/LegalBasisDialog';
 import { QuoteTermsSummary } from '../../shared/QuoteTermsSummary';
@@ -29,7 +30,17 @@ export function ManagerContractUploadStep({
   const currentQuote = resolveCurrentQuote(request);
 
   if (request.contractFileName) {
-    return <ContractFileBanner request={request} onError={onError} />;
+    return (
+      <Stack spacing={2}>
+        <ContractFileBanner request={request} onError={onError} />
+        <ContractDepositCard
+          request={request}
+          role="MANAGER"
+          onChanged={onChanged}
+          onError={onError}
+        />
+      </Stack>
+    );
   }
 
   const submit = async () => {

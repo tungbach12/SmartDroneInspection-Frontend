@@ -57,6 +57,7 @@ import {
 } from '../../components/PartnerCandidateResults';
 import {
   extractContractErrorText,
+  isContractDepositSatisfied,
   resolveOccurrenceStatusChipProps,
 } from '../../shared/contractStage';
 
@@ -86,9 +87,17 @@ export function ManagerOccurrencesStep({
 
   const isOneTime =
     request.requestType === 'ONE_TIME' && request.occurrences.length <= 1;
+  const depositPaid = isContractDepositSatisfied(request);
 
   return (
     <Stack spacing={2}>
+      {!stepActive && !depositPaid && (
+        <Alert severity="warning" sx={{ borderRadius: '8px' }}>
+          {t(
+            'Contract deposit has not been settled yet. Complete the deposit in Step 3 before assigning an Inspector and drone.',
+          )}
+        </Alert>
+      )}
       <Box
         sx={
           stepActive
@@ -355,6 +364,7 @@ function ManagerOccurrenceRow({
 
   const isAssigned = occurrence.status === 'ASSIGNED';
   const isCancelled = occurrence.status === 'CANCELLED';
+  const depositPaid = isContractDepositSatisfied(request);
   const isScheduleAdjusted =
     !isAssigned && !isCancelled && (start !== defaultStart || end !== defaultEnd);
   const displayStartIso = (() => {
@@ -1196,7 +1206,7 @@ function ManagerOccurrenceRow({
                     variant="contained"
                     size="small"
                     loading={assign.isPending}
-                    disabled={isSelectedPairBlockedByEvaluation}
+                    disabled={!depositPaid || isSelectedPairBlockedByEvaluation}
                     onClick={() => void submit()}
                     sx={{ borderRadius: '8px', fontWeight: 700, textTransform: 'none', boxShadow: 'none' }}
                   >
@@ -1218,7 +1228,7 @@ function ManagerOccurrenceRow({
                     <Button
                       size="small"
                       variant="outlined"
-                      disabled={isSelectedPairBlockedByEvaluation || bulkAssign.isPending}
+                      disabled={!depositPaid || isSelectedPairBlockedByEvaluation || bulkAssign.isPending}
                       onClick={() => setBulkPair({ inspectorId: inspector, droneId: selectedDrone })}
                       sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}
                     >

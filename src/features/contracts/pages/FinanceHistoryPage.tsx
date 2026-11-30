@@ -26,7 +26,9 @@ import {
 } from '@mui/material';
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
+import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded';
 import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
+import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import { AdminTableToolbar } from '@/features/admin/components/AdminTableToolbar';
 import type { SepayCheckoutDetails } from '@/features/inspections/api/inspectionApi';
 import { SepayPayoutQrDialog } from '@/features/reports/components/SepayPayoutQrDialog';
@@ -45,10 +47,12 @@ import { useAuthStore } from '@/features/auth/store/authStore';
 import {
   contractApi,
   contractQueryKeys,
+  type ContractDepositHistoryItem,
   type ManagerFinanceHistoryItem,
   type OccurrenceFinanceHistoryDetail,
   type OccurrenceFinanceHistoryItem,
 } from '../api/contractApi';
+import { ReceiptPreviewDialog } from '../shared/ReceiptPreviewDialog';
 import { extractContractErrorText } from '../shared/contractStage';
 
 function formatConciseSubtitle(assetName: string | null, description: string | null): string | null {
@@ -178,11 +182,29 @@ export default function FinanceHistoryPage({
     [managerHistoryQuery.data?.content],
   );
 
+  const contractDeposits: ContractDepositHistoryItem[] = useMemo(() => {
+    if (inspector || isPayoutView) return [];
+    return manager
+      ? (managerHistoryQuery.data?.contractDeposits ?? [])
+      : (historyQuery.data?.contractDeposits ?? []);
+  }, [
+    historyQuery.data?.contractDeposits,
+    inspector,
+    isPayoutView,
+    manager,
+    managerHistoryQuery.data?.contractDeposits,
+  ]);
+
   const revenueMethodOptions = useMemo(() => {
     const methods = new Set<string>(['VNPAY', 'SEPAY']);
     managerContent.forEach((item) => {
       if (item.paymentMethod) {
         methods.add(item.paymentMethod.toUpperCase());
+      }
+    });
+    contractDeposits.forEach((item) => {
+      if (item.depositMethod) {
+        methods.add(item.depositMethod.toUpperCase());
       }
     });
     return [
@@ -191,7 +213,7 @@ export default function FinanceHistoryPage({
         .sort()
         .map((method) => ({ value: method, label: method })),
     ];
-  }, [managerContent, t]);
+  }, [contractDeposits, managerContent, t]);
 
   const payoutInspectorOptions = useMemo(() => {
     const byKey = new Map<string, string>();
@@ -330,6 +352,58 @@ export default function FinanceHistoryPage({
   const [payoutBusy, setPayoutBusy] = useState(false);
   const [payoutChecking, setPayoutChecking] = useState(false);
   const [payoutError, setPayoutError] = useState<string | null>(null);
+  const [receiptPreview, setReceiptPreview] = useState<{
+    title: string;
+    fileName: string;
+    fetchBlob: () => Promise<Blob>;
+  } | null>(null);
+
+  const filteredContractDeposits = useMemo(() => {
+    if (inspector || isPayoutView) return [];
+    const query = manager ? search.trim().toLowerCase() : '';
+    const filtered = contractDeposits.filter((item) => {
+      if (
+        manager &&
+        revenueMethodFilter !== 'ALL' &&
+        (item.depositMethod ?? '').toUpperCase() !== revenueMethodFilter
+      ) {
+        return false;
+      }
+      if (!query) return true;
+      return (
+        (item.assetName ?? '').toLowerCase().includes(query) ||
+        (item.requestDescription ?? '').toLowerCase().includes(query) ||
+        (item.customerName ?? '').toLowerCase().includes(query) ||
+        (item.reference ?? '').toLowerCase().includes(query) ||
+        (item.receiptFileName ?? '').toLowerCase().includes(query) ||
+        (item.depositMethod ?? '').toLowerCase().includes(query)
+      );
+    });
+    return [...filtered].sort((left, right) => {
+      if (sortOrder === 'AMOUNT_DESC') {
+        return (right.amount ?? 0) - (left.amount ?? 0);
+      }
+      const leftTs = left.confirmedAt ? Date.parse(left.confirmedAt) : 0;
+      const rightTs = right.confirmedAt ? Date.parse(right.confirmedAt) : 0;
+      return sortOrder === 'DATE_ASC' ? leftTs - rightTs : rightTs - leftTs;
+    });
+  }, [contractDeposits, inspector, isPayoutView, manager, revenueMethodFilter, search, sortOrder]);
+
+  const triggerDepositReceiptDownload = async (requestId: string, fileName: string) => {
+    try {
+      const blob = await contractApi.downloadDepositReceipt(requestId);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = fileName;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      setRequestError(extractContractErrorText(err, t('Unable to download receipt.')));
+    }
+  };
 
   const openDetail = async (item: OccurrenceFinanceHistoryItem | ManagerFinanceHistoryItem) => {
     setDetailLoading(true);
@@ -612,7 +686,7 @@ export default function FinanceHistoryPage({
         {error && <Alert severity="error" onClose={() => setRequestError(null)}>{error}</Alert>}
         {loading && <Box sx={{ display: 'grid', placeItems: 'center', py: 6 }}><CircularProgress /></Box>}
 
-        {!loading && items?.length === 0 && (
+        {!loading && items?.length === 0 && filteredContractDeposits.length === 0 && (
           <EmptyState
             title={
               manager
@@ -622,6 +696,166 @@ export default function FinanceHistoryPage({
                 : t('No payment history yet')
             }
           />
+        )}
+
+        {!loading && !inspector && !isPayoutView && filteredContractDeposits.length > 0 && (
+          <Paper
+            variant="outlined"
+            sx={{
+              borderRadius: '8px',
+              overflow: 'hidden',
+              bgcolor: 'background.paper',
+              boxShadow: 'none',
+            }}
+          >
+            <Stack
+              direction="row"
+              sx={{
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                px: 2.5,
+                py: 1.5,
+                borderBottom: '1px solid',
+                borderColor: 'divider',
+              }}
+            >
+              <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                {t('Contract deposits (upfront)')}
+              </Typography>
+              <Typography variant="caption" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                {filteredContractDeposits.length} {t('records')}
+              </Typography>
+            </Stack>
+            <Box sx={{ overflowX: 'auto' }}>
+              <Table size="small">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>{t('Asset / Contract')}</TableCell>
+                    {manager && <TableCell>{t('Customer')}</TableCell>}
+                    <TableCell>{t('Type')}</TableCell>
+                    <TableCell>{t('Method')}</TableCell>
+                    <TableCell align="right">{t('Amount')}</TableCell>
+                    <TableCell>{t('Reference / Receipt')}</TableCell>
+                    <TableCell>{t('Confirmed at')}</TableCell>
+                    <TableCell align="right">{t('Actions')}</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {filteredContractDeposits.map((deposit) => {
+                    const methodNormalized = (deposit.depositMethod ?? '').toUpperCase();
+                    const methodLabel =
+                      methodNormalized === 'SEPAY'
+                        ? 'Sepay (VietQR)'
+                        : methodNormalized === 'VNPAY'
+                          ? 'VNPay'
+                          : methodNormalized === 'NONE'
+                            ? t('Waived (0%)')
+                            : deposit.depositMethod ?? '—';
+                    const receiptFileName =
+                      deposit.receiptFileName ??
+                      `contract-deposit-receipt-${deposit.requestId.slice(0, 8)}.pdf`;
+                    return (
+                      <TableRow key={deposit.requestId} hover>
+                        <TableCell>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                            {deposit.assetName ?? t('Asset')}
+                          </Typography>
+                          {deposit.requestDescription && (
+                            <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                              {formatConciseSubtitle(deposit.assetName, deposit.requestDescription) ?? deposit.requestDescription}
+                            </Typography>
+                          )}
+                        </TableCell>
+                        {manager && (
+                          <TableCell>
+                            <Typography variant="body2">{deposit.customerName ?? '—'}</Typography>
+                          </TableCell>
+                        )}
+                        <TableCell>
+                          <StatusChip
+                            status="paid"
+                            tone="info"
+                            label={
+                              deposit.depositRate != null
+                                ? `${t('Contract deposit')} (${deposit.depositRate}%)`
+                                : t('Contract deposit')
+                            }
+                          />
+                        </TableCell>
+                        <TableCell sx={{ minWidth: 140 }}>
+                          <Typography variant="body2" sx={{ fontWeight: 500 }}>
+                            {methodLabel}
+                          </Typography>
+                        </TableCell>
+                        <TableCell align="right" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                          {money(deposit.amount, locale, deposit.currency)}
+                        </TableCell>
+                        <TableCell sx={{ minWidth: 140 }}>
+                          <Typography variant="body2" sx={{ fontFamily: 'monospace', fontSize: '0.8rem' }}>
+                            {deposit.reference ?? '—'}
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                            {receiptFileName}
+                          </Typography>
+                        </TableCell>
+                        <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                          <Typography variant="body2" color="text.secondary">
+                            {formatTime(deposit.confirmedAt)}
+                          </Typography>
+                        </TableCell>
+                        <TableCell align="right">
+                          <Stack direction="row" spacing={0.5} useFlexGap sx={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                            <Button
+                              size="small"
+                              startIcon={<VisibilityOutlinedIcon fontSize="small" />}
+                              onClick={() =>
+                                setReceiptPreview({
+                                  title: t('Contract deposit receipt'),
+                                  fileName: receiptFileName,
+                                  fetchBlob: () => contractApi.downloadDepositReceipt(deposit.requestId),
+                                })
+                              }
+                              sx={{ textTransform: 'none', fontWeight: 600, whiteSpace: 'nowrap', px: 1 }}
+                            >
+                              {t('View receipt')}
+                            </Button>
+                            <Button
+                              size="small"
+                              startIcon={<DownloadRoundedIcon fontSize="small" />}
+                              onClick={() =>
+                                void triggerDepositReceiptDownload(deposit.requestId, receiptFileName)
+                              }
+                              sx={{ textTransform: 'none', fontWeight: 600, whiteSpace: 'nowrap', px: 1 }}
+                            >
+                              {t('Download')}
+                            </Button>
+                            <Button
+                              size="small"
+                              endIcon={<OpenInNewRoundedIcon fontSize="small" />}
+                              onClick={() =>
+                                navigate(
+                                  `${manager ? '/manager' : '/client'}/contracts?requestId=${deposit.requestId}`,
+                                )
+                              }
+                              sx={{ textTransform: 'none', fontWeight: 600, whiteSpace: 'nowrap', px: 1 }}
+                            >
+                              {t('Open contract')}
+                            </Button>
+                          </Stack>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </Box>
+          </Paper>
+        )}
+
+        {!loading && Boolean(items?.length) && filteredContractDeposits.length > 0 && (
+          <Typography variant="subtitle2" sx={{ fontWeight: 700, pt: 0.5 }}>
+            {t('Flight settlements')}
+          </Typography>
         )}
 
         {!loading && Boolean(items?.length) && (
@@ -1420,6 +1654,16 @@ export default function FinanceHistoryPage({
         }
         onClose={() => setPayoutQrDetails(undefined)}
       />
+
+      {receiptPreview && (
+        <ReceiptPreviewDialog
+          open
+          title={receiptPreview.title}
+          fileName={receiptPreview.fileName}
+          fetchBlob={receiptPreview.fetchBlob}
+          onClose={() => setReceiptPreview(null)}
+        />
+      )}
     </Box>
   );
 }

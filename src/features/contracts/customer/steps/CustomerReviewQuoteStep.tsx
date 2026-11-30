@@ -7,7 +7,7 @@ import { useLocale } from '@/shared/i18n/LocaleProvider';
 import type { ServiceRequest } from '../../api/contractApi';
 import { enumerateMonthlySchedule } from '../../api/recurrenceSchedule';
 import { instantToLocalDate } from '../../api/scheduleTime';
-import { useAcceptServiceQuote } from '../../hooks/useContracts';
+import { useAcceptServiceQuote, useContractDepositPolicy } from '../../hooks/useContracts';
 import { extractContractErrorText, formatVndPerOccurrence } from '../../shared/contractStage';
 import { QuoteTermsSummary } from '../../shared/QuoteTermsSummary';
 
@@ -26,8 +26,9 @@ export function CustomerReviewQuoteStep({
   onError,
   onOpenInbox,
 }: CustomerReviewQuoteStepProps) {
-  const { locale, t } = useLocale();
+  const { formatNumber, locale, t } = useLocale();
   const accept = useAcceptServiceQuote(request.id);
+  const depositPolicy = useContractDepositPolicy();
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const unitPrice = Number(quote.pricePerOccurrenceVnd ?? quote.pricePerOccurrenceUsd ?? 0);
@@ -57,6 +58,8 @@ export function CustomerReviewQuoteStep({
   );
   const occurrenceTotal = request.requestType === 'RECURRING' ? recurringDates.length : 1;
   const totalContractVnd = unitPrice * occurrenceTotal;
+  const depositRate = request.depositRate ?? depositPolicy?.data?.depositRate ?? 30;
+  const depositPreviewVnd = Math.round((totalContractVnd * depositRate) / 100);
   const formattedTotal = totalContractVnd.toLocaleString(locale === 'vi' ? 'vi-VN' : 'en-US');
   const priceSummaryText =
     occurrenceTotal > 1
@@ -112,6 +115,14 @@ export function CustomerReviewQuoteStep({
             </Alert>
           )}
           <QuoteTermsSummary request={request} quote={quote} />
+
+          {depositRate > 0 && depositPreviewVnd > 0 && (
+            <Alert severity="info" sx={{ borderRadius: '8px' }}>
+              {locale === 'vi'
+                ? `Sau khi ký hợp đồng giấy, bạn cần đặt cọc trực tuyến ${depositRate}% tổng giá trị hợp đồng (${formatNumber(depositPreviewVnd)} ₫ · không hoàn lại) qua Sepay VietQR hoặc VNPay để mở khóa điều phối.`
+                : `After signing the paper contract, a ${depositRate}% non-refundable upfront online deposit (${formatNumber(depositPreviewVnd)} ₫) via Sepay VietQR or VNPay is required to unlock dispatch.`}
+            </Alert>
+          )}
 
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.25}>
             <LoadingButton

@@ -80,7 +80,7 @@ describe('finance history page', () => {
     });
     mocks.getInspectorDetail.mockResolvedValue({
       occurrenceId: 'occ-2', requestId: 'req-1', occurrenceIndex: 2, currency: 'VND',
-      paymentStatus: 'PAID', inspectorGrossPayout: 2000000, tncnAmount: 100000,
+      paymentStatus: 'PAID', serviceBaseAmount: 2000000, commissionAmount: 100000,
       inspectorNetPayout: 1900000, payoutStatus: 'PAID', payoutReference: 'PAYOUT-1',
       payoutRecordedAt: '2026-11-14T11:00:00Z', payment: { status: 'PAID', method: 'PAYOS' },
     });
@@ -115,7 +115,8 @@ describe('finance history page', () => {
     expect(await screen.findByText('Payout details')).toBeTruthy();
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/1,900,000/)).toBeTruthy();
-    expect(within(dialog).getByText('Gross payout')).toBeTruthy();
+    expect(within(dialog).getByText('Net received')).toBeTruthy();
+    expect(within(dialog).getByText('Service base')).toBeTruthy();
     expect(mocks.getInspectorDetail).toHaveBeenCalledWith('occ-2');
   });
 
@@ -365,5 +366,138 @@ describe('finance history page', () => {
     fireEvent.click(await screen.findByRole('option', { name: 'Do Thi Phi Cong' }));
     expect(await screen.findByText('West Port')).toBeTruthy();
     expect(screen.queryByText('East Bridge')).toBeNull();
+  });
+
+  it('shows Customer online contract deposits (SEPAY and VNPAY) with View receipt & Download proof', async () => {
+    mocks.roles = ['CLIENT'];
+    mocks.listCustomer.mockResolvedValue({
+      content: [],
+      contractDeposits: [
+        {
+          requestId: 'req-dep-1',
+          requestDescription: 'Main tower survey',
+          assetId: 'asset-1',
+          assetName: 'MF2 Demo Tower',
+          customerId: 'cust-1',
+          customerName: 'Demo Customer',
+          currency: 'VND',
+          depositRate: 30,
+          amount: 4500000,
+          depositMethod: 'SEPAY',
+          reference: 'SP-DEP-01',
+          receiptFileName: 'contract-deposit-receipt-req-dep-.pdf',
+          confirmedAt: '2026-11-28T09:00:00Z',
+        },
+        {
+          requestId: 'req-dep-2',
+          requestDescription: 'Annex structural audit',
+          assetId: 'asset-2',
+          assetName: 'MF2 Demo Annex',
+          customerId: 'cust-1',
+          customerName: 'Demo Customer',
+          currency: 'VND',
+          depositRate: 30,
+          amount: 9000000,
+          depositMethod: 'VNPAY',
+          reference: 'VNP-LIVE-2026-01',
+          receiptFileName: 'contract-deposit-receipt-req-dep-.pdf',
+          confirmedAt: '2026-11-29T10:55:00Z',
+        },
+      ],
+      totalElements: 0,
+      page: 0,
+      size: 20,
+    });
+
+    renderPage();
+    expect(await screen.findByText('Contract deposits (upfront)')).toBeTruthy();
+    expect(screen.getByText('MF2 Demo Tower')).toBeTruthy();
+    expect(screen.getByText('MF2 Demo Annex')).toBeTruthy();
+    expect(screen.getByText('SP-DEP-01')).toBeTruthy();
+    expect(screen.getByText('VNP-LIVE-2026-01')).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: 'View receipt' })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: 'Download' })).toHaveLength(2);
+    expect(screen.queryByText('No payment history yet')).toBeNull();
+  });
+
+  it('shows Manager online contract deposits with transaction proof alongside flight settlements', async () => {
+    mocks.roles = ['MANAGER'];
+    mocks.listManager.mockResolvedValue({
+      summary: {
+        currency: 'VND',
+        transactionCount: 1,
+        totalCustomerPaid: 10000000,
+        totalRefunded: 0,
+        netPlatformInflow: 10000000,
+        totalCommissionEarned: 1500000,
+        totalVatAmount: 909091,
+        totalTncnWithheld: 750000,
+        totalInspectorNetPayout: 6840909,
+        paidInspectorPayout: 0,
+        pendingInspectorPayout: 6840909,
+      },
+      content: [
+        {
+          occurrenceId: 'occ-rev-1',
+          requestId: 'req-rev-1',
+          occurrenceIndex: 1,
+          requestDescription: 'East bridge flight',
+          assetId: 'a-1',
+          assetName: 'East Bridge',
+          customerId: 'c-1',
+          customerName: 'Infra Co',
+          inspectorId: 'ins-1',
+          inspectorName: 'Inspector A',
+          currency: 'VND',
+          customerPaidAmount: 10000000,
+          serviceBaseAmount: 9090909,
+          vatRate: 10,
+          vatAmount: 909091,
+          commissionRate: 15,
+          commissionAmount: 1363636,
+          netCommissionAmount: 1363636,
+          tncnRate: 10,
+          tncnAmount: 772727,
+          inspectorNetPayout: 6954546,
+          refundedAmount: 0,
+          netPlatformInflow: 10000000,
+          paymentStatus: 'PAID',
+          paymentMethod: 'VNPAY',
+          paymentReference: 'VN-1',
+          paymentConfirmedAt: '2026-11-10T10:00:00Z',
+          payoutStatus: 'ELIGIBLE',
+          payoutReference: null,
+          payoutRecordedAt: null,
+        },
+      ],
+      contractDeposits: [
+        {
+          requestId: 'req-dep-sepay',
+          requestDescription: 'West plant deposit',
+          assetId: 'a-2',
+          assetName: 'West Plant',
+          customerId: 'c-2',
+          customerName: 'Plant Co',
+          currency: 'VND',
+          depositRate: 30,
+          amount: 3000000,
+          depositMethod: 'SEPAY',
+          reference: 'SP-WEST-01',
+          receiptFileName: 'contract-deposit-receipt-req-dep-.pdf',
+          confirmedAt: '2026-11-29T10:00:00Z',
+        },
+      ],
+      totalElements: 1,
+      page: 0,
+      size: 20,
+    });
+
+    renderPage();
+    expect(await screen.findByText('Contract deposits (upfront)')).toBeTruthy();
+    expect(screen.getByText('Flight settlements')).toBeTruthy();
+    expect(screen.getByText('West Plant')).toBeTruthy();
+    expect(screen.getByText('SP-WEST-01')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'View receipt' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Download' })).toBeTruthy();
   });
 });

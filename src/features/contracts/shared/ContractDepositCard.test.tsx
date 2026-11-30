@@ -1,0 +1,266 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
+import { ContractDepositCard } from './ContractDepositCard';
+import { isContractDepositSatisfied, resolveActiveStepIndex } from './contractStage';
+import { CustomerOccurrencesStep } from '../customer/steps/CustomerOccurrencesStep';
+import type { ServiceRequest } from '../api/contractApi';
+import * as contractHooks from '../hooks/useContracts';
+
+vi.mock('../hooks/useContracts');
+
+function renderWithClient(ui: React.ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+}
+
+function baseRequest(overrides: Partial<ServiceRequest> = {}): ServiceRequest {
+  return {
+    id: 'req-1',
+    ownerCustomerId: 'cust-1',
+    assetId: 'asset-1',
+    description: 'Roof inspection',
+    requestedFrom: '2026-12-01',
+    requestedUntil: '2026-12-01',
+    timezone: 'Asia/Ho_Chi_Minh',
+    windowStart: '08:00',
+    windowEnd: '17:00',
+    requestType: 'ONE_TIME',
+    recurrenceUnit: null,
+    recurrenceInterval: null,
+    occurrenceCount: null,
+    recurrenceEndDate: null,
+    status: 'CONTRACT_SIGNED',
+    acceptedQuoteId: 'quote-1',
+    acceptedAt: '2026-11-29T00:00:00Z',
+    acceptedByUserId: 'cust-1',
+    acceptedTermsSnapshot: null,
+    contractFileName: 'signed.pdf',
+    contractContentType: 'application/pdf',
+    contractSizeBytes: 1200,
+    contractUploadedAt: '2026-11-29T01:00:00Z',
+    depositRate: 30,
+    depositStatus: 'PENDING',
+    depositAmount: 3000000,
+    depositMethod: null,
+    depositOrderCode: null,
+    depositReference: null,
+    depositNote: null,
+    depositReceiptFileName: null,
+    depositConfirmedAt: null,
+    createdAt: '2026-11-28T00:00:00Z',
+    currentQuote: {
+      id: 'quote-1',
+      scopeSnapshot: 'Visual roof survey',
+      firstOccurrenceStartAt: '2026-12-01T01:00:00Z',
+      firstOccurrenceEndAt: '2026-12-01T03:00:00Z',
+      inspectorId: '',
+      droneId: '',
+      pricePerOccurrenceVnd: 10000000,
+      pricePerOccurrenceUsd: 400,
+      issuedByUserId: 'mgr-1',
+      createdAt: '2026-11-28T02:00:00Z',
+      updatedAt: '2026-11-28T02:00:00Z',
+      updatedByUserId: 'mgr-1',
+      rowVersion: 1,
+      requiredDroneFeatureCodes: [],
+    },
+    occurrences: [
+      {
+        id: 'occ-1',
+        occurrenceIndex: 1,
+        plannedStartAt: '2026-12-01T01:00:00Z',
+        plannedEndAt: '2026-12-01T03:00:00Z',
+        status: 'PENDING_ASSIGNMENT',
+        inspectorId: null,
+        droneId: null,
+        inspectionId: null,
+        assignedAt: null,
+        totalPrice: 10000000,
+      },
+    ],
+    messages: [],
+    ...overrides,
+  };
+}
+
+describe('ContractDepositCard', () => {
+  beforeEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+    vi.spyOn(contractHooks, 'useServiceRequest').mockReturnValue({
+      data: undefined,
+      isFetching: false,
+      refetch: vi.fn(),
+    } as any);
+    vi.spyOn(contractHooks, 'useCreateDepositSepayLink').mockReturnValue({
+      mutateAsync: vi.fn().mockResolvedValue({
+        orderCode: 1234567890,
+        amount: 3000000,
+        paymentLinkId: 'link-1',
+        checkoutUrl: 'https://qr.sepay.vn/img?acc=123',
+        qrCode: 'SDI1234567890',
+      }),
+      data: undefined,
+      isPending: false,
+    } as any);
+    vi.spyOn(contractHooks, 'useMockConfirmDepositSepay').mockReturnValue({
+      mutateAsync: vi.fn().mockResolvedValue({}),
+      isPending: false,
+    } as any);
+    vi.spyOn(contractHooks, 'useCreateDepositVnPayUrl').mockReturnValue({
+      mutateAsync: vi.fn().mockResolvedValue({ checkoutUrl: 'https://vnpay.vn/pay' }),
+      isPending: false,
+    } as any);
+    vi.spyOn(contractHooks, 'useCancelUnpaidDepositOrder').mockReturnValue({
+      mutateAsync: vi.fn().mockResolvedValue({}),
+      isPending: false,
+    } as any);
+    vi.spyOn(contractHooks, 'useDownloadDepositReceipt').mockReturnValue({
+      mutateAsync: vi.fn().mockResolvedValue(new Blob(['%PDF'])),
+      isPending: false,
+    } as any);
+  });
+
+  it('shows Sepay VietQR and VNPay deposit buttons for Customer when pending', () => {
+    const onOpenInbox = vi.fn();
+    renderWithClient(
+      <ContractDepositCard
+        request={baseRequest()}
+        role="CUSTOMER"
+        onChanged={vi.fn()}
+        onError={vi.fn()}
+        onOpenInbox={onOpenInbox}
+      />,
+    );
+
+    expect(screen.getByText(/Contract deposit \(30%\)/i)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Sepay VietQR/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /VNPay/i })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Messages/i }));
+    expect(onOpenInbox).toHaveBeenCalledWith('req-1');
+  });
+
+  it('shows online deposit waiting banner (no cash form) for Manager when pending', () => {
+    renderWithClient(
+      <ContractDepositCard
+        request={baseRequest()}
+        role="MANAGER"
+        onChanged={vi.fn()}
+        onError={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(/Awaiting customer online deposit payment/i)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Confirm cash deposit/i })).toBeNull();
+  });
+
+  it('shows official PDF receipt preview & download buttons when online deposit is paid', () => {
+    renderWithClient(
+      <ContractDepositCard
+        request={baseRequest({
+          depositStatus: 'PAID',
+          depositMethod: 'SEPAY',
+          depositOrderCode: 123456789,
+          depositReference: 'SP-20261129-01',
+          depositReceiptFileName: 'contract-deposit-receipt-req-1.pdf',
+          depositConfirmedAt: '2026-11-29T02:00:00Z',
+        })}
+        role="CUSTOMER"
+        onChanged={vi.fn()}
+        onError={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Sepay (VietQR)')).toBeTruthy();
+    expect(screen.getByText('SP-20261129-01')).toBeTruthy();
+    expect(screen.getByText('123456789')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /View receipt/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Download deposit receipt/i })).toBeTruthy();
+  });
+
+  it('unlocks Step 4 only once the online deposit is PAID', () => {
+    const pendingDeposit = baseRequest({
+      depositStatus: 'PENDING',
+    });
+    expect(isContractDepositSatisfied(pendingDeposit)).toBe(false);
+    expect(
+      resolveActiveStepIndex('CONTRACT_SIGNED', true, isContractDepositSatisfied(pendingDeposit)),
+    ).toBe(2);
+
+    const sepayPaid = baseRequest({
+      depositStatus: 'PAID',
+      depositMethod: 'SEPAY',
+    });
+    expect(isContractDepositSatisfied(sepayPaid)).toBe(true);
+    expect(
+      resolveActiveStepIndex('CONTRACT_SIGNED', true, isContractDepositSatisfied(sepayPaid)),
+    ).toBe(3);
+
+    const vnpayPaid = baseRequest({
+      depositStatus: 'PAID',
+      depositMethod: 'VNPAY',
+    });
+    expect(isContractDepositSatisfied(vnpayPaid)).toBe(true);
+  });
+
+  it('shows contextual waiting & action guidance on Customer Step 4', () => {
+    const onOpenInbox = vi.fn();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { rerender } = render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <CustomerOccurrencesStep
+            request={baseRequest({
+              depositStatus: 'PAID',
+              depositMethod: 'SEPAY',
+            })}
+            onError={vi.fn()}
+            onOpenInbox={onOpenInbox}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(
+      screen.getByText(/Manager is assigning a qualified Inspector and drone to your schedule/i),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Messages/i }));
+    expect(onOpenInbox).toHaveBeenCalledWith('req-1');
+
+    rerender(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <CustomerOccurrencesStep
+            request={baseRequest({
+              status: 'ASSIGNED',
+              depositStatus: 'PAID',
+              depositMethod: 'SEPAY',
+              occurrences: [
+                {
+                  id: 'occ-1',
+                  occurrenceIndex: 1,
+                  plannedStartAt: '2026-12-01T01:00:00Z',
+                  plannedEndAt: '2026-12-01T03:00:00Z',
+                  status: 'ASSIGNED',
+                  inspectorId: 'insp-1',
+                  droneId: 'drone-1',
+                  inspectionId: 'insp-job-1',
+                  assignedAt: '2026-11-29T05:00:00Z',
+                  totalPrice: 10000000,
+                },
+              ],
+            })}
+            onError={vi.fn()}
+            onOpenInbox={onOpenInbox}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(
+      screen.getByText(/Crew assigned for your inspection schedule/i),
+    ).toBeTruthy();
+  });
+});

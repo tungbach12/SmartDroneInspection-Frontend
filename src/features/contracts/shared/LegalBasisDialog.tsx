@@ -83,6 +83,23 @@ export function LegalBasisDialog({ open, onClose }: LegalBasisDialogProps) {
             }}
           >
             <Typography variant="body2" sx={{ fontWeight: 700, color: 'text.primary', mb: 0.5 }}>
+              {t('Non-refundable contract deposit')}
+            </Typography>
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.6 }}>
+              {t('Once the paper contract is signed, the configured contract deposit is collected upfront online (via Sepay VietQR or VNPay) to lock crew and drone scheduling. This deposit is non-refundable if any contracted flight or contract is cancelled after signing.')}
+            </Typography>
+          </Box>
+
+          <Box
+            sx={{
+              p: 1.5,
+              borderRadius: '8px',
+              bgcolor: 'background.default',
+              border: '1px solid',
+              borderColor: 'divider',
+            }}
+          >
+            <Typography variant="body2" sx={{ fontWeight: 700, color: 'text.primary', mb: 0.5 }}>
               {t('Flight permit & UAV category compliance')}
             </Typography>
             <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.6 }}>

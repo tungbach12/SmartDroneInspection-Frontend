@@ -218,6 +218,54 @@ export function useDownloadSignedContract() {
   });
 }
 
+export function useContractDepositPolicy() {
+  return useQuery({
+    queryKey: [...contractQueryKeys.all, 'deposit-policy'],
+    queryFn: () => contractApi.getDepositPolicy(),
+    staleTime: 60_000,
+  });
+}
+
+export function useCreateDepositSepayLink(requestId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => contractApi.createDepositSepayLink(requestId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: contractQueryKeys.request(requestId) });
+    },
+  });
+}
+
+export function useMockConfirmDepositSepay(requestId: string) {
+  return useContractMutation<void>(
+    () => contractApi.mockConfirmDepositSepayPayment(requestId),
+    'Contract deposit confirmed.',
+    requestId,
+  );
+}
+
+export function useCreateDepositVnPayUrl(requestId: string) {
+  return useMutation({
+    mutationFn: () => contractApi.createDepositVnPayUrl(requestId),
+  });
+}
+
+export function useCancelUnpaidDepositOrder(requestId: string) {
+  return useContractMutation<void>(
+    () => contractApi.cancelUnpaidDepositOrder(requestId),
+    'Pending deposit order cleared.',
+    requestId,
+  );
+}
+
+export function useDownloadDepositReceipt() {
+  const showToast = useToastStore((state) => state.showToast);
+  return useMutation({
+    mutationFn: (requestId: string) => contractApi.downloadDepositReceipt(requestId),
+    onError: () => showToast('Deposit receipt could not be downloaded.', 'error'),
+  });
+}
+
 export function useAssignServiceOccurrence(requestId: string, occurrenceId: string) {
   return useContractMutation<AssignOccurrenceInput>(
     (input) => contractApi.assignOccurrence(requestId, occurrenceId, input),
