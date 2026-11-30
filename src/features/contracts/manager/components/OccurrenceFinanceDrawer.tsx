@@ -106,12 +106,13 @@ export function OccurrenceFinanceDrawer({
   const feeVnd = totalPrice != null && totalPrice > 0 ? `${formatNumber(Math.round(totalPrice))} ₫` : null;
   const invoice = occurrence.invoice;
   const payment = occurrence.payment;
+  const amountDue = payment?.depositStatus === 'PAID' ? payment.balanceAmount : totalPrice;
   const isReportAccepted = Boolean(occurrence.reportAcceptedAt ?? invoice?.reportAcceptedAt);
   const canConfirmManualPayment =
     occurrence.paymentStatus === 'PAYMENT_DUE' &&
     isReportAccepted &&
-    totalPrice != null &&
-    totalPrice > 0;
+    amountDue != null &&
+    amountDue > 0;
   const hasUnpaidGatewayOrder =
     occurrence.paymentStatus === 'PAYMENT_DUE' && Boolean(payment?.gatewayOrderCode);
 
@@ -290,6 +291,9 @@ export function OccurrenceFinanceDrawer({
                         bold
                       />
                     )}
+                    {!isPaid && payment?.depositStatus === 'PAID' && amountDue != null && (
+                      <SummaryRow label={t('Amount to pay')} value={`${formatNumber(amountDue)} ₫`} />
+                    )}
                   </Stack>
                 </Stack>
               </Box>
@@ -373,7 +377,7 @@ export function OccurrenceFinanceDrawer({
                       try {
                         await confirmPayment.mutateAsync({
                           paymentReference: paymentRef.trim(),
-                          amount: totalPrice,
+                          amount: amountDue,
                         });
                         setPaymentRef('');
                         onChanged();

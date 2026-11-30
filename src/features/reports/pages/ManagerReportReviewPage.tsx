@@ -410,15 +410,13 @@ export default function ManagerReportReviewPage({
                     endIcon={<ArrowForwardRounded sx={{ fontSize: 16 }} />}
                     sx={{ textTransform: 'none', fontWeight: 650, whiteSpace: 'nowrap' }}
                   >
-                    {isPayoutSettled
-                      ? t('Continue to Publish Report')
-                      : t('Continue to Inspector Payout')}
+                    {t('Continue to Publish Report')}
                   </Button>
                 }
               >
                 {isPayoutSettled
                   ? t('Report approved and Inspector payout settled. Ready to publish to Customer.')
-                  : t('Report approved. Proceed to Inspector Payout before publishing to Customer.')}
+                  : t('Publish the approved report so the Customer can accept it and pay.')}
               </Alert>
             )}
 
@@ -651,11 +649,9 @@ export default function ManagerReportReviewPage({
                           </Alert>
                         )}
 
-                        {!(paymentStatusQuery.data?.paid || paymentStatusQuery.data?.paymentStatus === 'PAID') && !isPayoutSettled && (
+                        {!isPaid && !isPayoutSettled && (
                           <Alert severity="info" sx={{ borderRadius: '8px' }}>
-                            {t(
-                              'Awaiting Customer remaining 70% payment before releasing Inspector payout (85%). Publish the report to Customer first.',
-                            )}
+                            {t('Awaiting customer payment')}
                           </Alert>
                         )}
 
@@ -668,7 +664,7 @@ export default function ManagerReportReviewPage({
                                 disabled={
                                   !hasCompleteBankDetails ||
                                   Boolean(paymentStatusQuery.data?.payoutHeldForRefund) ||
-                                  !(paymentStatusQuery.data?.paid || paymentStatusQuery.data?.paymentStatus === 'PAID')
+                                  !isPaid
                                 }
                                 onClick={() => void handleOpenSepayPayoutQr()}
                                 sx={{

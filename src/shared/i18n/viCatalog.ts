@@ -3281,6 +3281,7 @@
   "Ready to publish": "Sẵn sàng phát hành",
   "Continue to Inspector Payout": "Tiếp tục tới Chi trả Inspector",
   "Continue to Publish Report": "Tiếp tục tới Phát hành báo cáo",
+  "Publish the approved report so the Customer can accept it and pay.": "Hãy phát hành báo cáo đã duyệt để Khách hàng có thể nghiệm thu và thanh toán.",
   "Continue to Customer Settlement": "Tiếp tục tới Thanh toán Khách hàng",
   "Report approved. Proceed to Inspector Payout before publishing to Customer.": "Báo cáo đã được duyệt. Vui lòng chuyển sang bước Chi trả Inspector trước khi phát hành cho Khách hàng.",
   "Approve the inspection report before settling Inspector payout.": "Vui lòng duyệt báo cáo kiểm định trước khi chi trả cho Inspector.",

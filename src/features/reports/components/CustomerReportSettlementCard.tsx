@@ -442,11 +442,7 @@ export function CustomerReportSettlementCard({
                   sx={{ justifyContent: 'space-between', alignItems: 'baseline' }}
                 >
                   <Typography variant="body2" sx={{ fontWeight: 650, fontSize: '0.875rem', color: 'text.primary' }}>
-                    {isPaid
-                      ? t('Total paid')
-                      : paymentStatus?.depositStatus === 'PAID'
-                        ? t('Remaining balance (70%)')
-                        : t('Amount to pay')}
+                    {isPaid ? t('Total paid') : t('Amount to pay')}
                   </Typography>
                   <Typography
                     sx={{
