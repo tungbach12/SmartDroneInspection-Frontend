@@ -623,10 +623,7 @@ export function FlightOperationsReportView({
                 display: 'grid',
                 gridTemplateColumns: {
                   xs: '1fr',
-                  sm: 'repeat(2, minmax(0, 1fr))',
-                  md: parsedNote.importedFileName
-                    ? 'minmax(0, 1.45fr) minmax(0, 0.85fr) minmax(0, 1.25fr) minmax(0, 1fr)'
-                    : 'minmax(0, 1.35fr) minmax(0, 0.85fr) minmax(0, 1.2fr)',
+                  sm: 'minmax(0, 1.15fr) minmax(0, 1fr)',
                 },
                 gap: 2,
               }}
@@ -684,13 +681,16 @@ export function FlightOperationsReportView({
                 </Box>
               </Box>
               {parsedNote.importedFileName && (
-                <MetaItem
-                  label={t('Log file')}
-                  value={`${acquisitionMethodLabel} · ${parsedNote.importedFileName}`}
-                />
+                <MetaItem label={t('Log file')} value={parsedNote.importedFileName} />
               )}
               {parsedNote.conciseNote && (
-                <MetaItem label={t('Flight data note')} value={parsedNote.conciseNote} />
+                <Box sx={{ gridColumn: { sm: '1 / -1' }, minWidth: 0 }}>
+                  <MetaItem
+                    label={t('Flight data note')}
+                    value={parsedNote.conciseNote}
+                    noWrap={false}
+                  />
+                </Box>
               )}
             </Box>
           </Paper>
