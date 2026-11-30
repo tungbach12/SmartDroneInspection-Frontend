@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import InspectionProgressPage from './InspectionProgressPage';
@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
       inspectorName: 'Nguyen Van A',
       droneModel: 'Matrice 30T',
       status: 'UNDER_REVIEW',
+      cancellationReason: null as string | null,
     },
     isLoading: false,
     error: null,
@@ -48,7 +49,16 @@ vi.mock('@/shared/i18n/LocaleProvider', () => ({
 
 describe('InspectionProgressPage', () => {
   beforeEach(() => {
+    cleanup();
     vi.clearAllMocks();
+    mocks.inspectionQuery.data = {
+      id: 'inspection-1',
+      assetName: 'Cau Nhat Tan',
+      inspectorName: 'Nguyen Van A',
+      droneModel: 'Matrice 30T',
+      status: 'UNDER_REVIEW',
+      cancellationReason: null,
+    };
     mocks.workflowQuery.data = { status: 'UNDER_REVIEW' };
     mocks.versionsQuery.data = [];
   });
@@ -125,5 +135,27 @@ describe('InspectionProgressPage', () => {
 
     expect(screen.getByText('Official report has been published!')).toBeTruthy();
     expect(screen.getAllByText('View official report').length).toBeGreaterThan(0);
+  });
+
+  it('shows cancelled notice with reason and hides scheduled copy when inspection is CANCELLED', () => {
+    mocks.inspectionQuery.data = {
+      id: 'insp-1',
+      assetName: 'Tower A',
+      inspectorName: 'Nguyen Van A',
+      droneModel: 'Matrice 30T',
+      status: 'CANCELLED',
+      cancellationReason: 'Hardware fault',
+    };
+    mocks.workflowQuery.data = { status: 'CANCELLED' };
+    render(
+      <MemoryRouter>
+        <InspectionProgressPage />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('Inspection Cancelled')).toBeTruthy();
+    expect(screen.getByText(/Hardware fault/)).toBeTruthy();
+    expect(screen.queryByText('Inspection Scheduled')).toBeNull();
+    expect(screen.queryByText('Current Stage')).toBeNull();
   });
 });

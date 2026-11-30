@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
@@ -163,20 +163,22 @@ describe('ContractInboxPage', () => {
 
     renderInbox();
 
-    expect(screen.getByText('Bridge inspection A')).toBeTruthy();
-    expect(screen.getByText('Tower inspection B')).toBeTruthy();
+    const sidebarList = screen.getByRole('list');
+    expect(within(sidebarList).getByText('Bridge inspection A')).toBeTruthy();
+    expect(within(sidebarList).getByText('Tower inspection B')).toBeTruthy();
     expect(screen.getAllByText('Can we schedule morning flight?').length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByRole('button', { name: /Unread/ }));
-    expect(screen.getByText('Bridge inspection A')).toBeTruthy();
-    expect(screen.queryByText('Tower inspection B')).toBeNull();
+    expect(within(sidebarList).getByText('Bridge inspection A')).toBeTruthy();
+    expect(within(sidebarList).queryByText('Tower inspection B')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'All' }));
     fireEvent.change(screen.getByPlaceholderText('Search...'), { target: { value: 'Tower' } });
-    expect(screen.queryByText('Bridge inspection A')).toBeNull();
-    expect(screen.getByText('Tower inspection B')).toBeTruthy();
+    expect(within(sidebarList).queryByText('Bridge inspection A')).toBeNull();
+    expect(within(sidebarList).getByText('Tower inspection B')).toBeTruthy();
 
     const input = screen.getByPlaceholderText('Type your message...');
+    expect(screen.queryByText(/Enter to send/)).toBeNull();
     fireEvent.change(input, { target: { value: 'Confirmed for 08:00.' } });
     expect(screen.getByText('20/4000')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
@@ -309,7 +311,7 @@ describe('ContractInboxPage', () => {
     fireEvent.click(managerTab);
 
     const managerAvatars = document.querySelectorAll('img[src="data:image/jpeg;base64,MGRAVATAR"]');
-    expect(managerAvatars.length).toBe(2);
+    expect(managerAvatars.length).toBe(3);
     expect(screen.getAllByText('Tran Manager').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Please verify permit before takeoff.').length).toBeGreaterThan(0);
 
@@ -556,5 +558,110 @@ describe('ContractInboxPage', () => {
       files: [],
     });
     expect(postInsp1).not.toHaveBeenCalled();
+  });
+
+  it('renders urgent Need help messages as a highlighted escalation card and sidebar badge', () => {
+    useAuthStore.setState({
+      status: 'authenticated',
+      roles: ['MANAGER'],
+      user: {
+        id: 'mgr-1',
+        email: 'manager@test.local',
+        fullName: 'Test Manager',
+        roles: ['MANAGER'],
+      } as any,
+      userId: 'mgr-1',
+      userName: 'Test Manager',
+      email: 'manager@test.local',
+    });
+
+    vi.spyOn(contractsHook, 'useServiceRequests').mockReturnValue({
+      data: [],
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as any);
+    vi.spyOn(contractsHook, 'useInspectionChatThreads').mockReturnValue({
+      data: [],
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as any);
+    vi.spyOn(contractsHook, 'usePartnerChatThreads').mockReturnValue({
+      data: [
+        {
+          requestId: 'req-help-1',
+          inspectorId: 'insp-1',
+          managerId: 'mgr-1',
+          ownerCustomerId: 'cust-1',
+          customerName: 'Saigon Customer',
+          assetId: 'asset-1',
+          assetName: 'Binh Duong Solar Farm',
+          assetCode: 'BDS-01',
+          requestDescription: 'Panel thermal check',
+          requestStatus: 'ASSIGNED',
+          counterpartUserId: 'insp-1',
+          counterpartName: 'Pham Van Bay',
+          counterpartRole: 'INSPECTOR',
+          counterpartAvatarUrl: null,
+          occurrenceCount: 1,
+          nextPlannedStartAt: '2026-12-21T01:00:00Z',
+          nextPlannedEndAt: '2026-12-21T03:00:00Z',
+          messages: [
+            {
+              id: 'pm-urgent-1',
+              requestId: 'req-help-1',
+              inspectorId: 'insp-1',
+              authorUserId: 'insp-1',
+              authorName: 'Pham Van Bay',
+              authorRole: 'INSPECTOR',
+              body: '[Need help · URGENT] Binh Duong Solar Farm (Dec 21, 2026, 8:00 AM)\nUnable to obtain flight permit today.',
+              readAt: null,
+              createdAt: '2026-11-29T10:00:00Z',
+              attachments: [],
+            },
+            {
+              id: 'pm-priority-reason-2',
+              requestId: 'req-help-1',
+              inspectorId: 'insp-1',
+              authorUserId: 'insp-1',
+              authorName: 'Pham Van Bay',
+              authorRole: 'INSPECTOR',
+              body: '[Need help · PRIORITY · Drone / equipment issue] Binh Duong Solar Farm\nGimbal calibration failed on site.',
+              readAt: null,
+              createdAt: '2026-11-29T10:05:00Z',
+              attachments: [],
+            },
+          ],
+        },
+      ],
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as any);
+    vi.spyOn(contractsHook, 'usePostPartnerMessage').mockReturnValue({
+      mutateAsync: vi.fn(),
+      isPending: false,
+    } as any);
+    vi.spyOn(contractsHook, 'useMarkPartnerMessagesRead').mockReturnValue({
+      mutate: vi.fn(),
+      isPending: false,
+    } as any);
+
+    renderInbox(['/manager/messages']);
+
+    expect(screen.getByRole('button', { name: /Inspector/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Inspector/ }));
+
+    expect(screen.getByText('Priority')).toBeTruthy();
+    expect(screen.getByText('URGENT · Need help')).toBeTruthy();
+    expect(screen.getByText('PRIORITY · Need help')).toBeTruthy();
+    expect(screen.getByText('Drone / equipment issue')).toBeTruthy();
+    expect(screen.getByText('Binh Duong Solar Farm (Dec 21, 2026, 8:00 AM)')).toBeTruthy();
+    expect(screen.getByText('Unable to obtain flight permit today.')).toBeTruthy();
+    expect(screen.getAllByText('Gimbal calibration failed on site.').length).toBeGreaterThan(0);
   });
 });

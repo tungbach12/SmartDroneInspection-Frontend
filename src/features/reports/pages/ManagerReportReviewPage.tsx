@@ -343,16 +343,18 @@ export default function ManagerReportReviewPage({
             />
           )}
 
-          <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <Button
-              component={RouterLink}
-              to="../review"
-              variant="contained"
-              sx={{ textTransform: 'none', fontWeight: 650, flexShrink: 0 }}
-            >
-              {t('Continue to Report Decision')}
-            </Button>
-          </Box>
+          {inspectionQuery.data?.status !== 'CANCELLED' && Boolean(versions.data?.length) && (
+            <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <Button
+                component={RouterLink}
+                to="../review"
+                variant="contained"
+                sx={{ textTransform: 'none', fontWeight: 650, flexShrink: 0 }}
+              >
+                {t('Continue to Report Decision')}
+              </Button>
+            </Box>
+          )}
         </Stack>
       ) : showSettlementStage && stage === 'settlement' ? (
         <Stack spacing={2.5}>

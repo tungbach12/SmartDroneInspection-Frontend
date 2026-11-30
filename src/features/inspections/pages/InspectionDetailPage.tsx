@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
-import { Link as RouterLink, NavLink, Outlet, useBlocker, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { NavLink, Outlet, useBlocker, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   Alert,
   Avatar,
@@ -32,8 +32,9 @@ import CloudUploadOutlined from '@mui/icons-material/CloudUploadOutlined';
 import AssignmentTurnedInOutlined from '@mui/icons-material/AssignmentTurnedInOutlined';
 import ExpandLessRounded from '@mui/icons-material/ExpandLessRounded';
 import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded';
-import ChatOutlined from '@mui/icons-material/ChatOutlined';
 import MoreVertRounded from '@mui/icons-material/MoreVertRounded';
+import SupportAgentOutlined from '@mui/icons-material/SupportAgentOutlined';
+import WarningAmberRounded from '@mui/icons-material/WarningAmberRounded';
 import { AuthenticatedImage } from '@/shared/ui/AuthenticatedImage';
 import { PageBreadcrumbs } from '@/shared/ui/PageBreadcrumbs';
 import { PageHeader } from '@/shared/ui/PageHeader';
@@ -64,6 +65,7 @@ import {
   InspectionContextDialogs,
   type InspectionContextModalType,
 } from '../components/InspectionContextDialogs';
+import { NeedHelpManagerDialog } from '../components/NeedHelpManagerDialog';
 import { ReassignInspectionDialog } from '../components/ReassignInspectionDialog';
 import {
   resolveInspectionMetadata,
@@ -335,6 +337,7 @@ export default function InspectionDetailPage() {
   const [forceAbortReason, setForceAbortReason] = useState('');
   const [actionsAnchor, setActionsAnchor] = useState<HTMLElement | null>(null);
   const [contextModal, setContextModal] = useState<InspectionContextModalType>(null);
+  const [needHelpOpen, setNeedHelpOpen] = useState(false);
   const stageContentRef = useRef<HTMLDivElement>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => {
@@ -508,17 +511,44 @@ export default function InspectionDetailPage() {
     fontWeight: 600,
     borderRadius: '8px',
     boxShadow: 'none',
+    fontSize: '0.8125rem',
+  } as const;
+  const subtleNeutralActionSx = {
+    ...recoveryActionButtonSx,
+    borderColor: 'divider',
+    color: 'text.primary',
+    '&:hover': {
+      borderColor: 'text.secondary',
+      bgcolor: 'action.hover',
+    },
   } as const;
   const renderDispatchRecoveryActions = (primaryAction: 'reschedule' | 'reassign') => {
     const effectivePrimary = isWindowExpired ? 'reschedule' : primaryAction;
+    const emphasizeReschedule = isWindowExpired && effectivePrimary === 'reschedule';
     return hasScheduledDispatchActions ? (
       <Stack direction="row" spacing={1} sx={{ flexShrink: 0, flexWrap: 'wrap', rowGap: 1 }}>
         <Button
           size="small"
-          variant={effectivePrimary === 'reschedule' ? 'contained' : 'outlined'}
-          color={effectivePrimary === 'reschedule' ? 'warning' : 'primary'}
+          variant={emphasizeReschedule ? 'contained' : 'outlined'}
+          color="inherit"
           onClick={() => openDispatchAction('reschedule')}
-          sx={recoveryActionButtonSx}
+          sx={
+            emphasizeReschedule
+              ? {
+                  ...recoveryActionButtonSx,
+                  bgcolor: 'text.primary',
+                  border: '1px solid',
+                  borderColor: 'text.primary',
+                  color: 'background.paper',
+                  boxShadow: 'none',
+                  '&:hover': {
+                    bgcolor: 'text.secondary',
+                    borderColor: 'text.secondary',
+                    boxShadow: 'none',
+                  },
+                }
+              : subtleNeutralActionSx
+          }
         >
           {t('Reschedule')}
         </Button>
@@ -532,11 +562,11 @@ export default function InspectionDetailPage() {
           <span>
             <Button
               size="small"
-              variant={effectivePrimary === 'reassign' ? 'contained' : 'outlined'}
-              color={effectivePrimary === 'reassign' ? 'error' : 'primary'}
+              variant="outlined"
+              color="inherit"
               disabled={isWindowExpired}
               onClick={() => openDispatchAction('reassign')}
-              sx={recoveryActionButtonSx}
+              sx={subtleNeutralActionSx}
             >
               {t('Reassign Inspector & Drone')}
             </Button>
@@ -545,9 +575,16 @@ export default function InspectionDetailPage() {
         <Button
           size="small"
           variant="outlined"
-          color="error"
+          color="inherit"
           onClick={() => openDispatchAction('cancel')}
-          sx={recoveryActionButtonSx}
+          sx={{
+            ...subtleNeutralActionSx,
+            '&:hover': {
+              borderColor: 'rgba(185, 28, 28, 0.4)',
+              color: '#B91C1C',
+              bgcolor: 'rgba(185, 28, 28, 0.04)',
+            },
+          }}
         >
           {t('Cancel inspection')}
         </Button>
@@ -562,19 +599,33 @@ export default function InspectionDetailPage() {
       inspection.assignmentStatus !== 'DECLINED',
   );
   const chatInboxPath = `/${isCustomer ? 'client' : 'operations'}/messages?inspectionId=${inspection?.id ?? ''}`;
+  const managerChatInboxPath =
+    !isCustomer &&
+    !isReviewerAdmin &&
+    roles.includes('INSPECTOR') &&
+    inspection?.serviceRequestId &&
+    inspection?.inspectorId
+      ? `/operations/messages?partnerRequestId=${inspection.serviceRequestId}&inspectorId=${inspection.inspectorId}`
+      : null;
+  const canAskManagerHelp = Boolean(
+    managerChatInboxPath &&
+      inspection &&
+      !['COMPLETED', 'CANCELLED'].includes(inspection.status) &&
+      inspection.assignmentStatus !== 'DECLINED',
+  );
   const workspaceActions =
-    showDispatchMenu || canOpenInspectionChat ? (
-      <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-        {canOpenInspectionChat && (
+    showDispatchMenu || canAskManagerHelp ? (
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+        {canAskManagerHelp && (
           <Button
-            component={RouterLink}
-            to={chatInboxPath}
             size="small"
             variant="outlined"
-            startIcon={<ChatOutlined fontSize="small" />}
+            color="inherit"
+            startIcon={<SupportAgentOutlined fontSize="small" />}
+            onClick={() => setNeedHelpOpen(true)}
             sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}
           >
-            {t('Messages')}
+            {t('Need help?')}
           </Button>
         )}
         {showDispatchMenu && (
@@ -809,6 +860,9 @@ export default function InspectionDetailPage() {
     ['FIELD_COMPLETED', 'UNDER_REVIEW', 'COMPLETED'].includes(workflowStatus);
   const findingsComplete = isStepCompleted('findings');
   const readinessFor = (step: WorkflowStep): WorkflowStepState => {
+    if (workflowStatus === 'CANCELLED') {
+      return isStepCompleted(step.value) ? 'complete' : 'blocked';
+    }
     if (isCustomer) {
       if (isStepCompleted(step.value)) return 'complete';
       if (
@@ -859,6 +913,9 @@ export default function InspectionDetailPage() {
   };
 
   const blockedReason = (step: WorkflowStep): string | null => {
+    if (workflowStatus === 'CANCELLED') {
+      return t('This inspection has been cancelled.');
+    }
     if (isPendingAcceptance) {
       return t('Accept this mission assignment before starting flight preparation.');
     }
@@ -905,19 +962,19 @@ export default function InspectionDetailPage() {
   const currentStepState = currentStep ? readinessFor(currentStep) : 'pending';
 
   const abortedGuidance: {
-    description: string;
+    description: string | null;
     continueAction: { label: string; to?: string; scrollToContent?: boolean } | null;
   } = (() => {
     if (canDispatch) {
       return {
-        description: t('The flight session was stopped before completion. Please reschedule the flight window or dispatch as needed.'),
+        description: isWindowExpired ? t('Window elapsed — reschedule or cancel.') : null,
         continueAction: null,
       };
     }
     if (isInspectorRole) {
       if (isPendingAcceptance || isDeclinedAwaitingReassign) {
         return {
-          description: t('The flight session was stopped before completion. Execution resumes once the mission assignment is confirmed.'),
+          description: t('Execution resumes once the mission assignment is confirmed.'),
           continueAction: null,
         };
       }
@@ -929,10 +986,7 @@ export default function InspectionDetailPage() {
       }
       if (!hasPermitReady) {
         return {
-          description:
-            tabValue === 'permit'
-              ? t('Upload a valid flight permit below before starting a new session, or contact the Manager to reschedule.')
-              : t('The flight session was stopped before completion. Upload a valid flight permit to prepare a new session, or contact the Manager to reschedule.'),
+          description: null,
           continueAction:
             tabValue === 'permit'
               ? { scrollToContent: true, label: t('Upload Flight Permit') }
@@ -940,10 +994,7 @@ export default function InspectionDetailPage() {
         };
       }
       return {
-        description:
-          tabValue === 'pre-flight'
-            ? t('Complete the pre-flight checklist below to start a new session when conditions are safe, or contact the Manager to reschedule.')
-            : t('The flight session was stopped before completion. You can prepare a new session when conditions are safe, or contact the Manager to reschedule.'),
+        description: null,
         continueAction:
           tabValue === 'pre-flight'
             ? { scrollToContent: true, label: t('Complete Pre-flight Checklist') }
@@ -951,7 +1002,9 @@ export default function InspectionDetailPage() {
       };
     }
     return {
-      description: t('The flight session was stopped before completion. The Manager will reschedule or reassign this inspection as needed.'),
+      description: isWindowExpired
+        ? t('The flight session was stopped before completion. The Manager will reschedule or reassign this inspection as needed.')
+        : t('Session paused on site. The Inspector will resume within the scheduled window.'),
       continueAction: null,
     };
   })();
@@ -1179,6 +1232,20 @@ export default function InspectionDetailPage() {
                         }}
                       />
                     )}
+                    {!isCustomer && inspection.status === 'CANCELLED' && (
+                      <Chip
+                        size="small"
+                        variant="outlined"
+                        label={t('Cancelled')}
+                        sx={{
+                          height: 22,
+                          fontSize: '0.75rem',
+                          fontWeight: 600,
+                          color: '#B91C1C',
+                          borderColor: 'rgba(185, 28, 28, 0.35)',
+                        }}
+                      />
+                    )}
                     <RestrictedAirspaceChip
                       latitude={inspection.assetLatitude}
                       longitude={inspection.assetLongitude}
@@ -1307,11 +1374,21 @@ export default function InspectionDetailPage() {
                 portal={reviewerPortal}
                 droneShortName={droneShortName}
                 chatInboxPath={chatInboxPath}
+                managerChatInboxPath={managerChatInboxPath}
                 canOpenInspectionChat={canOpenInspectionChat}
                 customerAvatarUrl={customerAvatarUrl}
                 managerAvatarUrl={managerAvatarUrl}
                 inspectorAvatarUrl={inspectorAvatarUrl}
               />
+              {needHelpOpen && inspection.serviceRequestId && inspection.inspectorId && (
+                <NeedHelpManagerDialog
+                  open
+                  onClose={() => setNeedHelpOpen(false)}
+                  inspection={inspection}
+                  serviceRequestId={inspection.serviceRequestId}
+                  inspectorId={inspection.inspectorId}
+                />
+              )}
 
               {hasOverviewPanel && (
                 <Collapse in={contextOverviewOpen} unmountOnExit>
@@ -1376,39 +1453,80 @@ export default function InspectionDetailPage() {
           </Alert>
         )}
 
+        {!isCustomer && inspection?.status === 'CANCELLED' && (
+          <Paper
+            variant="outlined"
+            sx={{
+              mt: 1.5,
+              px: 2,
+              py: 1.5,
+              borderRadius: '12px',
+              borderColor: 'divider',
+              bgcolor: 'background.paper',
+            }}
+          >
+            <Typography variant="subtitle2" sx={{ fontWeight: 600, color: 'text.primary' }}>
+              {t('Inspection Cancelled')}
+            </Typography>
+            {inspection.cancellationReason && (
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+                {t('Reason')}: “{inspection.cancellationReason}”
+              </Typography>
+            )}
+          </Paper>
+        )}
+
         {wasAborted && (
-          <Alert severity="warning" sx={{ mt: 1.5, borderRadius: '10px', '& .MuiAlert-message': { width: '100%' } }}>
+          <Paper
+            variant="outlined"
+            sx={{
+              mt: 1.5,
+              px: 2,
+              py: 1.5,
+              borderRadius: '12px',
+              borderColor: 'divider',
+              bgcolor: 'background.paper',
+            }}
+          >
             <Stack
               direction={{ xs: 'column', md: 'row' }}
               spacing={1.5}
               sx={{ alignItems: { md: 'center' }, justifyContent: 'space-between' }}
             >
-              <Box>
-                <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-                  {t('Previous flight session was aborted')}
-                </Typography>
-                {(latestSession?.endedAt || latestSession?.abortReason) && (
-                  <Typography variant="body2" sx={{ mt: 0.5 }}>
-                    {latestSession?.endedAt ? `${t('Ended')} ${formatDate(new Date(latestSession.endedAt))}` : ''}
-                    {latestSession?.endedAt && latestSession?.abortReason ? ' · ' : ''}
-                    {latestSession?.abortReason ? (
-                      <>
-                        {t('Reason')}: &ldquo;{latestSession.abortReason}&rdquo;
-                      </>
-                    ) : null}
+              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'flex-start', minWidth: 0 }}>
+                <WarningAmberRounded
+                  sx={{
+                    fontSize: 20,
+                    mt: 0.2,
+                    flexShrink: 0,
+                    color: 'text.secondary',
+                  }}
+                />
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 600, color: 'text.primary' }}>
+                    {t('Previous flight session was aborted')}
                   </Typography>
-                )}
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
-                  {abortedGuidance.description}
-                </Typography>
-              </Box>
+                  {(latestSession?.endedAt || latestSession?.abortReason) && (
+                    <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+                      {latestSession?.endedAt ? `${t('Ended')} ${formatDate(new Date(latestSession.endedAt))}` : ''}
+                      {latestSession?.endedAt && latestSession?.abortReason ? ' · ' : ''}
+                      {latestSession?.abortReason ? `“${latestSession.abortReason}”` : null}
+                    </Typography>
+                  )}
+                  {abortedGuidance.description && (
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.4 }}>
+                      {abortedGuidance.description}
+                    </Typography>
+                  )}
+                </Box>
+              </Stack>
               {canDispatch
                 ? renderDispatchRecoveryActions('reschedule')
                 : abortContinueAction && (
                     <Button
                       size="small"
-                      variant="contained"
-                      color="warning"
+                      variant="outlined"
+                      color="inherit"
                       onClick={() => {
                         if (abortContinueAction.scrollToContent) {
                           stageContentRef.current?.scrollIntoView?.({
@@ -1423,13 +1541,13 @@ export default function InspectionDetailPage() {
                           );
                         }
                       }}
-                      sx={{ ...recoveryActionButtonSx, flexShrink: 0 }}
+                      sx={{ ...subtleNeutralActionSx, flexShrink: 0 }}
                     >
                       {abortContinueAction.label}
                     </Button>
                   )}
             </Stack>
-          </Alert>
+          </Paper>
         )}
 
         {isReviewerAdmin && isOverdue && (

@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryRouter, RouterProvider, useLocation, useNavigate, useOutletContext } from 'react-router-dom';
@@ -43,6 +44,7 @@ const mocks = vi.hoisted(() => ({
     isLoading: false,
     isError: false,
   },
+  postPartnerMessage: vi.fn(),
 }));
 
 vi.mock('../hooks/useInspections', () => ({
@@ -87,6 +89,17 @@ vi.mock('@/features/admin/api/platformUserApi', () => ({
   },
 }));
 
+vi.mock('@/features/contracts/api/contractApi', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/features/contracts/api/contractApi')>();
+  return {
+    ...actual,
+    partnerChatApi: {
+      ...actual.partnerChatApi,
+      postMessage: mocks.postPartnerMessage,
+    },
+  };
+});
+
 const navigateMock = vi.hoisted(() => vi.fn());
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom');
@@ -126,6 +139,9 @@ function renderInspectionPage({ route = '/operations/inspections/inspection-1/fi
   route?: string;
   initialEntries?: string[];
 } = {}) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
   const router = createMemoryRouter(
     [
       {
@@ -136,10 +152,21 @@ function renderInspectionPage({ route = '/operations/inspections/inspection-1/fi
           { path: '*', element: <InspectionStageTestOutlet /> },
         ],
       },
+      {
+        path: '/operations/messages',
+        element: <output data-testid="messages-page" />,
+      },
     ],
     { initialEntries: initialEntries ?? [route] },
   );
-  return { ...render(<RouterProvider router={router} />), router };
+  return {
+    ...render(<RouterProvider router={router} />, {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      ),
+    }),
+    router,
+  };
 }
 
 function signInAs(role: 'INSPECTOR' | 'CUSTOMER' | 'MANAGER' | 'ADMIN') {
@@ -1112,5 +1139,233 @@ describe('InspectionDetailPage', () => {
     }) as HTMLButtonElement;
     expect(rescheduleBtn.disabled).toBe(false);
     expect(reassignBtn.disabled).toBe(true);
+  });
+
+  it('shows Need help? button for Inspector to chat freely with Manager and links Manager modal Messages directly to partner chat', async () => {
+    useAuthStore.setState({ roles: ['INSPECTOR'] });
+    mocks.postPartnerMessage.mockResolvedValue({
+      requestId: 'req-1',
+      inspectorId: 'insp-1',
+      messages: [],
+    });
+    mocks.inspectionQuery = {
+      data: {
+        id: 'inspection-1',
+        assetId: 'asset-1',
+        assetName: 'Cau Nhat Tan',
+        status: 'SCHEDULED',
+        assignmentStatus: 'ACCEPTED',
+        inspectorId: 'insp-1',
+        serviceRequestId: 'req-1',
+        managerName: 'Tran Minh Quan Ly',
+      } as any,
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+    mocks.workflowQuery = {
+      data: { status: 'SCHEDULED', findingsConfirmedAt: null },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    renderInspectionPage({ route: '/operations/inspections/inspection-1/permit' });
+
+    const helpBtn = screen.getByRole('button', { name: 'Need help?' });
+    expect(helpBtn).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Messages' })).toBeNull();
+
+    fireEvent.click(screen.getByText('Tran Minh Quan Ly'));
+    const managerDialog = await screen.findByRole('dialog');
+    const managerChatLink = managerDialog.querySelector('a[href*="/operations/messages"]');
+    expect(managerChatLink?.getAttribute('href')).toBe(
+      '/operations/messages?partnerRequestId=req-1&inspectorId=insp-1',
+    );
+    const [closeBtn] = screen.getAllByRole('button', { name: 'Close' });
+    if (!closeBtn) throw new Error('Expected Close button in manager dialog');
+    fireEvent.click(closeBtn);
+
+    fireEvent.click(helpBtn);
+    expect(await screen.findByRole('dialog', { name: 'Need help from Manager?' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Request schedule adjustment' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Request reassignment / drone swap' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Open Manager chat' }).getAttribute('href')).toBe(
+      '/operations/messages?partnerRequestId=req-1&inspectorId=insp-1',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Urgent' }));
+    expect(screen.getByRole('combobox', { name: 'Reason' })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/Message to Manager/), {
+      target: { value: 'Could not secure permit and family emergency.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send to Manager' }));
+    await waitFor(() =>
+      expect(mocks.postPartnerMessage).toHaveBeenCalledWith('req-1', 'insp-1', {
+        body: '[Need help · URGENT · Flight permit / airspace] Cau Nhat Tan\nCould not secure permit and family emergency.',
+      }),
+    );
+    expect(await screen.findByTestId('messages-page')).toBeTruthy();
+    expect(navigateMock).toHaveBeenCalledWith(
+      '/operations/messages?partnerRequestId=req-1&inspectorId=insp-1',
+    );
+  });
+
+  it('keeps Need help? available through FIELD_COMPLETED and UNDER_REVIEW, hides it in COMPLETED, and supports Other reason', async () => {
+    useAuthStore.setState({ roles: ['INSPECTOR'] });
+    mocks.postPartnerMessage.mockResolvedValue({
+      requestId: 'req-1',
+      inspectorId: 'insp-1',
+      messages: [],
+    });
+    mocks.inspectionQuery = {
+      data: {
+        id: 'inspection-1',
+        assetId: 'asset-1',
+        assetName: 'Cau Nhat Tan',
+        status: 'FIELD_COMPLETED',
+        assignmentStatus: 'ACCEPTED',
+        inspectorId: 'insp-1',
+        serviceRequestId: 'req-1',
+        managerName: 'Tran Minh Quan Ly',
+      } as any,
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+    mocks.workflowQuery = {
+      data: { status: 'FIELD_COMPLETED', findingsConfirmedAt: null },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    const { rerender } = renderInspectionPage({
+      route: '/operations/inspections/inspection-1/evidence',
+    });
+
+    const helpBtn = screen.getByRole('button', { name: 'Need help?' });
+    expect(helpBtn).toBeTruthy();
+    fireEvent.click(helpBtn);
+    await screen.findByRole('dialog', { name: 'Need help from Manager?' });
+
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Reason' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Other' }));
+    fireEvent.change(screen.getByLabelText(/Message to Manager/), {
+      target: { value: 'Need clarification on upload format.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send to Manager' }));
+    await waitFor(() =>
+      expect(mocks.postPartnerMessage).toHaveBeenCalledWith('req-1', 'insp-1', {
+        body: '[Need help · Other] Cau Nhat Tan\nNeed clarification on upload format.',
+      }),
+    );
+
+    cleanup();
+    mocks.inspectionQuery = {
+      ...mocks.inspectionQuery,
+      data: { ...mocks.inspectionQuery.data, status: 'UNDER_REVIEW' },
+    };
+    mocks.workflowQuery = {
+      ...mocks.workflowQuery,
+      data: { status: 'UNDER_REVIEW', findingsConfirmedAt: '2026-11-20T09:00:00Z' },
+    };
+    renderInspectionPage({ route: '/operations/inspections/inspection-1/report' });
+    expect(screen.getByRole('button', { name: 'Need help?' })).toBeTruthy();
+
+    cleanup();
+    mocks.inspectionQuery = {
+      ...mocks.inspectionQuery,
+      data: { ...mocks.inspectionQuery.data, status: 'COMPLETED' },
+    };
+    mocks.workflowQuery = {
+      ...mocks.workflowQuery,
+      data: { status: 'COMPLETED', findingsConfirmedAt: '2026-11-20T09:00:00Z' },
+    };
+    renderInspectionPage({ route: '/operations/inspections/inspection-1/report' });
+    expect(screen.queryByRole('button', { name: 'Need help?' })).toBeNull();
+    void rerender;
+  });
+
+  it('shows calm on-site pause banner to CUSTOMER when aborted session window is still open', () => {
+    signInAs('CUSTOMER');
+    mocks.inspectionQuery = {
+      data: {
+        id: 'inspection-1',
+        assetId: 'asset-1',
+        status: 'SCHEDULED',
+        assignmentStatus: 'ACCEPTED',
+        flightPermitFileName: 'permit.pdf',
+        plannedStartAt: new Date(Date.now() - 1800_000).toISOString(),
+        plannedEndAt: new Date(Date.now() + 7200_000).toISOString(),
+      },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+    mocks.workflowQuery = {
+      data: { status: 'SCHEDULED', findingsConfirmedAt: null },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+    mocks.sessionsQuery = {
+      data: [
+        {
+          id: 'session-1',
+          status: 'ABORTED',
+          endedAt: new Date(Date.now() - 300_000).toISOString(),
+          abortReason: 'Battery swap',
+        },
+      ],
+      isLoading: false,
+      isError: false,
+    };
+
+    renderInspectionPage({ route: '/client/inspections/inspection-1/tracking' });
+
+    expect(
+      screen.getByText(/Session paused on site\. The Inspector will resume within the scheduled window/i),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText(/The Manager will reschedule or reassign this inspection as needed/i),
+    ).toBeNull();
+  });
+
+  it('shows Cancelled header badge, reason card, and non-active stage rail for Manager when CANCELLED', () => {
+    signInAs('MANAGER');
+    mocks.inspectionQuery = {
+      data: {
+        id: 'inspection-1',
+        assetId: 'asset-1',
+        assetName: 'Tower A',
+        status: 'CANCELLED',
+        cancellationReason: 'Hardware fault',
+        assignmentStatus: 'ACCEPTED',
+      },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+    mocks.workflowQuery = {
+      data: { status: 'CANCELLED', findingsConfirmedAt: null },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    renderInspectionPage({ route: '/manager/inspections/inspection-1/audit' });
+
+    expect(screen.getByText('Cancelled')).toBeTruthy();
+    expect(screen.getByText('Inspection Cancelled')).toBeTruthy();
+    expect(screen.getByText(/Hardware fault/)).toBeTruthy();
+    expect(screen.queryByLabelText(/Field & Evidence Audit: In progress/i)).toBeNull();
   });
 });

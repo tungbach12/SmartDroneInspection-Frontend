@@ -3,7 +3,6 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAuthStore } from '@/features/auth/store/authStore';
-import { useToastStore } from '@/shared/ui/Toast';
 
 const mocks = vi.hoisted(() => ({
   list: vi.fn(),
@@ -13,10 +12,12 @@ const mocks = vi.hoisted(() => ({
   deleteFlight: vi.fn(),
   start: vi.fn(),
   complete: vi.fn(),
+  updatePostFlight: vi.fn(),
   postpone: vi.fn(),
   abort: vi.fn(),
   getById: vi.fn(),
   workflowState: vi.fn(),
+  listVersions: vi.fn(),
   decline: vi.fn(),
   uploadFlightPermit: vi.fn(),
   listEvidence: vi.fn(),
@@ -41,6 +42,7 @@ vi.mock('../api/fieldSessionApi', async (importOriginal) => {
       deleteFlight: mocks.deleteFlight,
       start: mocks.start,
       complete: mocks.complete,
+      updatePostFlight: mocks.updatePostFlight,
       postpone: mocks.postpone,
       abort: mocks.abort,
     },
@@ -55,6 +57,7 @@ vi.mock('../api/inspectionApi', async (importOriginal) => {
       ...actual.inspectionApi,
       getById: mocks.getById,
       workflowState: mocks.workflowState,
+      listVersions: mocks.listVersions,
       decline: mocks.decline,
       uploadFlightPermit: mocks.uploadFlightPermit,
       listEvidence: mocks.listEvidence,
@@ -139,6 +142,7 @@ describe('FieldSessionPage', () => {
     vi.clearAllMocks();
     mocks.getById.mockResolvedValue(INSPECTION);
     mocks.workflowState.mockResolvedValue({ status: 'SCHEDULED', canWithdrawAssignment: false });
+    mocks.listVersions.mockResolvedValue([]);
     mocks.list.mockResolvedValue([SESSION]);
     mocks.listAllFlights.mockResolvedValue([]);
     mocks.listSessionFlights.mockResolvedValue([]);
@@ -150,6 +154,11 @@ describe('FieldSessionPage', () => {
       ...SESSION,
       status: 'FIELD_COMPLETED',
       outcomeNotes: 'All bridge spans surveyed.',
+    });
+    mocks.updatePostFlight.mockResolvedValue({
+      ...SESSION,
+      status: 'FIELD_COMPLETED',
+      outcomeNotes: 'Updated post-flight notes.',
     });
     mocks.postpone.mockResolvedValue({ ...SESSION, status: 'POSTPONED' });
     mocks.abort.mockResolvedValue({ ...SESSION, status: 'ABORTED' });
@@ -176,7 +185,6 @@ describe('FieldSessionPage', () => {
     sessionStorage.clear();
     localStorage.clear();
     useAuthStore.setState({ roles: [] });
-    useToastStore.setState({ open: false, message: '', severity: 'success' });
   });
 
   it('keeps the field-session screen focused on permit and session actions', async () => {
@@ -396,57 +404,23 @@ describe('FieldSessionPage', () => {
     ).toBe(true);
   });
 
-  it('requires a reason to withdraw, then notifies the Inspector and returns to the list', async () => {
+  it('does not render Withdraw from assignment or duplicate Need help at bottom of Step 1 Flight Permit', async () => {
     useAuthStore.setState({ roles: ['INSPECTOR'] });
-    const assignedInspection = {
+    mocks.getById.mockResolvedValue({
       ...INSPECTION,
       assignmentStatus: 'ACCEPTED',
-      flightPermitFileName: null,
-      flightPermitVerificationStatus: 'NOT_UPLOADED',
-    };
-    mocks.getById.mockResolvedValue(assignedInspection);
-    mocks.workflowState.mockResolvedValue({ status: 'SCHEDULED', canWithdrawAssignment: true });
-    mocks.list.mockResolvedValue([]);
-    mocks.decline.mockResolvedValue({ ...assignedInspection, assignmentStatus: 'DECLINED' });
-
-    renderWithClient('permit');
-
-    const withdraw = await screen.findByRole('button', { name: 'Withdraw from assignment' });
-    fireEvent.click(withdraw);
-    expect(screen.getByRole('dialog', { name: 'Withdraw from assignment?' })).toBeTruthy();
-    const confirm = screen.getByRole<HTMLButtonElement>('button', { name: 'Confirm withdrawal' });
-    const reason = screen.getByRole('textbox', { name: 'Reason for withdrawing' });
-    fireEvent.change(reason, { target: { value: '   ' } });
-    expect(confirm.disabled).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Go back' }));
-    expect(mocks.decline).not.toHaveBeenCalled();
-
-    fireEvent.click(withdraw);
-    fireEvent.change(screen.getByRole('textbox', { name: 'Reason for withdrawing' }), {
-      target: { value: '  Permit will not be issued before the scheduled date.  ' },
+      inspectorId: 'inspector-1',
+      serviceRequestId: 'request-1',
+      managerName: 'Tran Minh Manager',
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm withdrawal' }));
-
-    expect(await screen.findByText('Inspection list')).toBeTruthy();
-    expect(mocks.decline).toHaveBeenCalledWith(
-      'inspection-1',
-      'Permit will not be issued before the scheduled date.',
-    );
-    expect(useToastStore.getState().message).toBe(
-      'You withdrew from the assignment. The Manager has been notified.',
-    );
-  });
-
-  it('hides withdrawal when the backend does not allow it for an accepted assignment', async () => {
-    useAuthStore.setState({ roles: ['INSPECTOR'] });
-    mocks.getById.mockResolvedValue({ ...INSPECTION, assignmentStatus: 'ACCEPTED' });
+    mocks.workflowState.mockResolvedValue({ status: 'SCHEDULED', canWithdrawAssignment: true });
     mocks.list.mockResolvedValue([]);
 
     renderWithClient('permit');
 
     expect(await screen.findByText('Flight permit')).toBeTruthy();
-    expect(mocks.workflowState).toHaveBeenCalledWith('inspection-1');
     expect(screen.queryByRole('button', { name: 'Withdraw from assignment' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Need help?' })).toBeNull();
   });
 
   it('blocks starting a field session while flight permit verification is PENDING_REVIEW or REJECTED', async () => {
@@ -992,7 +966,7 @@ describe('FieldSessionPage', () => {
 
     renderWithClient('post-flight');
 
-    expect(await screen.findByText('Post-flight & Inspection Items verified')).toBeTruthy();
+    expect(await screen.findByText('Post-flight & Inspection Items')).toBeTruthy();
     expect(screen.getByText('Exterior Facade & Curtain Wall')).toBeTruthy();
     expect(screen.getByText('Roof Slab Structure, Parapet Wall & Rainwater Drainage')).toBeTruthy();
     expect(screen.queryByText(/Inspected:/)).toBeNull();
@@ -1202,7 +1176,134 @@ describe('FieldSessionPage', () => {
       </QueryClientProvider>,
     );
 
+    expect(await screen.findByText('Post-flight & Inspection Items')).toBeTruthy();
+    expect((screen.getByLabelText(/Session notes/) as HTMLInputElement).value).toBe(
+      'Day 1 bridge span captured.',
+    );
+    expect(
+      screen.getByRole('button', { name: 'Save changes & Continue to Evidence' }),
+    ).toBeTruthy();
+  });
+
+  it('allows editing and saving post-flight checklist and notes when navigating back in FIELD_COMPLETED', async () => {
+    useAuthStore.setState({ roles: ['INSPECTOR'] });
+    mocks.getById.mockResolvedValue({
+      ...INSPECTION,
+      status: 'FIELD_COMPLETED',
+      flightPermitVerificationStatus: 'APPROVED',
+      inspectionItems: ['Mố cầu', 'Dầm chính'],
+    });
+    mocks.list.mockResolvedValue([
+      {
+        ...SESSION,
+        status: 'FIELD_COMPLETED',
+        endedAt: '2026-10-20T03:00:00Z',
+        hasFlightReport: true,
+        telemetrySource: 'IMPORTED_LOG_SRT',
+        outcomeNotes:
+          '[✓] Aircraft landed cleanly & propulsion/power completely disarmed · [✓] Inspected: Mố cầu · [!] Skipped: Dầm chính — Initial field remark',
+        postFlightChecklistSnapshot: [
+          {
+            code: 'PO-01',
+            category: 'POST_FLIGHT_HARDWARE',
+            label: 'Aircraft landed cleanly & propulsion/power completely disarmed',
+            details: null,
+            referenceThreshold: null,
+            safetyCritical: true,
+            required: false,
+            checked: true,
+          },
+        ],
+      },
+    ]);
+
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}
+      >
+        <MemoryRouter initialEntries={['/operations/inspections/inspection-1/post-flight']}>
+          <Routes>
+            <Route path="/operations/inspections/:inspectionId">
+              <Route path="post-flight" element={<FieldSessionPage stage="post-flight" />} />
+              <Route path="evidence" element={<div>Evidence stage</div>} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText('Post-flight & Inspection Items')).toBeTruthy();
+    expect((screen.getByLabelText(/Session notes/) as HTMLInputElement).value).toBe(
+      'Initial field remark',
+    );
+    expect(screen.getByText('1/2')).toBeTruthy();
+    expect(screen.getByText('1/4')).toBeTruthy();
+
+    fireEvent.click(screen.getByText('Dầm chính'));
+    fireEvent.change(screen.getByLabelText(/Session notes/), {
+      target: { value: 'Updated post-flight remark' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes & Continue to Evidence' }));
+
+    await waitFor(() =>
+      expect(mocks.updatePostFlight).toHaveBeenCalledWith(
+        'inspection-1',
+        'session-1',
+        expect.objectContaining({
+          outcomeNotes: expect.stringContaining('Updated post-flight remark'),
+          postFlightChecklistSnapshot: expect.arrayContaining([
+            expect.objectContaining({ code: 'PO-01', checked: true }),
+          ]),
+        }),
+      ),
+    );
+    expect(await screen.findByText('Evidence stage')).toBeTruthy();
+  });
+
+  it('locks post-flight checklist into read-only mode when report is submitted or inspection is completed', async () => {
+    useAuthStore.setState({ roles: ['INSPECTOR'] });
+    mocks.getById.mockResolvedValue({
+      ...INSPECTION,
+      status: 'UNDER_REVIEW',
+      flightPermitVerificationStatus: 'APPROVED',
+      inspectionItems: ['Mố cầu'],
+    });
+    mocks.listVersions.mockResolvedValue([{ id: 'version-1', status: 'SUBMITTED' }]);
+    mocks.list.mockResolvedValue([
+      {
+        ...SESSION,
+        status: 'FIELD_COMPLETED',
+        endedAt: '2026-10-20T03:00:00Z',
+        hasFlightReport: true,
+        outcomeNotes:
+          '[✓] Aircraft landed cleanly & propulsion/power completely disarmed · [✓] Inspected: Mố cầu',
+      },
+    ]);
+
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}
+      >
+        <MemoryRouter initialEntries={['/operations/inspections/inspection-1/post-flight']}>
+          <Routes>
+            <Route
+              path="/operations/inspections/:inspectionId/post-flight"
+              element={<FieldSessionPage stage="post-flight" />}
+            />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
     expect(await screen.findByText('Post-flight & Inspection Items verified')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Post-flight checklist is locked because the report is submitted for review or completed.',
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole('button', { name: 'Save changes & Continue to Evidence' }),
+    ).toBeNull();
     expect(screen.getByRole('link', { name: 'Continue to evidence' })).toBeTruthy();
   });
 });

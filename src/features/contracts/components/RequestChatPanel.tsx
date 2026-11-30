@@ -29,8 +29,10 @@ import LinkRoundedIcon from '@mui/icons-material/LinkRounded';
 import { api } from '@/shared/api/client';
 import SendRoundedIcon from '@mui/icons-material/SendRounded';
 import ForumOutlinedIcon from '@mui/icons-material/ForumOutlined';
-import DoneAllRoundedIcon from '@mui/icons-material/DoneAllRounded';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
+import PriorityHighRoundedIcon from '@mui/icons-material/PriorityHighRounded';
+import SupportAgentOutlinedIcon from '@mui/icons-material/SupportAgentOutlined';
+import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
 import { Link } from 'react-router-dom';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
@@ -57,6 +59,11 @@ import {
   getStatusLabel,
   resolveCurrentQuote,
 } from '../shared/contractStage';
+import {
+  getHelpUrgencyOption,
+  parseNeedHelpMessage,
+  type ParsedNeedHelpMessage,
+} from '../shared/needHelpMessage';
 
 const MAX_MESSAGE_LENGTH = 4000;
 const MAX_ATTACHMENT_COUNT = 5;
@@ -387,6 +394,7 @@ interface ChatConversationPanelProps {
   threadId: string;
   partnerName: string;
   partnerAvatarUrl?: string | null | undefined;
+  statusLabel?: string | undefined;
   subtitle: string;
   emptyTitle: string;
   emptyDescription: string;
@@ -403,33 +411,162 @@ interface ChatConversationPanelProps {
   onBack?: (() => void) | undefined;
 }
 
+function NeedHelpMessageCard({
+  parsed,
+  locale,
+  entryContextLabel,
+}: {
+  parsed: ParsedNeedHelpMessage;
+  locale: string;
+  entryContextLabel?: string | null;
+}) {
+  const { t } = useLocale();
+  const palette = getHelpUrgencyOption(parsed.urgency);
+  const badgeLabel = locale === 'vi' ? palette.chatLabelVi : palette.chatLabelEn;
+  const showCardContext =
+    Boolean(parsed.contextLabel) &&
+    parsed.contextLabel.trim().toLowerCase() !== (entryContextLabel ?? '').trim().toLowerCase();
+
+  return (
+    <Box
+      sx={(theme) => ({
+        px: 1.75,
+        py: 1.25,
+        borderRadius: '12px',
+        border: '1px solid',
+        borderColor: 'divider',
+        borderLeft: '3px solid',
+        borderLeftColor: palette.accent,
+        bgcolor: 'background.paper',
+        boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
+        minWidth: 220,
+        ...theme.applyStyles('dark', {
+          bgcolor: '#242528',
+          boxShadow: 'none',
+        }),
+      })}
+    >
+      <Stack spacing={0.65}>
+        <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', alignItems: 'center', rowGap: 0.4 }}>
+          <Box
+            sx={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 0.45,
+              px: 0.8,
+              py: 0.2,
+              borderRadius: '6px',
+              bgcolor: palette.badgeBg,
+              color: palette.accent,
+              fontSize: '0.72rem',
+              fontWeight: 600,
+              letterSpacing: '0.01em',
+            }}
+          >
+            {parsed.urgency === 'URGENT' ? (
+              <PriorityHighRoundedIcon sx={{ fontSize: 13 }} />
+            ) : parsed.urgency === 'HIGH' ? (
+              <WarningAmberRoundedIcon sx={{ fontSize: 13 }} />
+            ) : (
+              <SupportAgentOutlinedIcon sx={{ fontSize: 13 }} />
+            )}
+            <span>{badgeLabel}</span>
+          </Box>
+          {parsed.reasonLabel && (
+            <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+              <Typography component="span" variant="caption" color="text.disabled" sx={{ fontSize: '0.75rem' }}>
+                ·
+              </Typography>
+              <Typography
+                component="span"
+                variant="caption"
+                color="text.secondary"
+                sx={{ fontSize: '0.75rem', fontWeight: 500 }}
+              >
+                {t(parsed.reasonLabel)}
+              </Typography>
+            </Stack>
+          )}
+        </Stack>
+
+        {showCardContext && (
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            sx={{ fontSize: '0.72rem', lineHeight: 1.3 }}
+          >
+            {parsed.contextLabel}
+          </Typography>
+        )}
+
+        <Typography
+          variant="body2"
+          sx={{
+            whiteSpace: 'pre-wrap',
+            wordBreak: 'break-word',
+            lineHeight: 1.45,
+            fontSize: '0.875rem',
+            color: 'text.primary',
+            fontWeight: 400,
+          }}
+        >
+          {parsed.message}
+        </Typography>
+      </Stack>
+    </Box>
+  );
+}
+
+const MESSAGE_GROUP_GAP_MS = 15 * 60 * 1000;
+const SYSTEM_NOTICE_PREFIX =
+  /^(?:Scheduled flight #\d+ (?:cancelled|completed)|Request cancelled by (?:Manager|Customer)|Field session (?:started|aborted|completed)|Chuyến bay #\d+ đã hủy)/i;
+
+function isSystemNoticeMessage(message: ServiceRequestMessage): boolean {
+  return (
+    (message.attachments ?? []).length === 0 &&
+    Boolean(message.body && SYSTEM_NOTICE_PREFIX.test(message.body.trim()))
+  );
+}
+
 function getDateGroupKey(isoDate: string): string {
   const date = new Date(isoDate);
   if (Number.isNaN(date.getTime())) return '';
   return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
 }
 
-function formatDateHeading(isoDate: string, locale: string): string {
+function formatMessengerTimestamp(isoDate: string, locale: string, includeDate: boolean): string {
   const date = new Date(isoDate);
   if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleDateString(locale === 'vi' ? 'vi-VN' : 'en-US', {
-    month: 'long',
-    day: 'numeric',
-    year: 'numeric',
+  const timeText = date.toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
   });
+  if (!includeDate) return timeText;
+  const now = new Date();
+  const isSameDay =
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate();
+  if (isSameDay) return timeText;
+  const dateText = date.toLocaleDateString(locale === 'vi' ? 'vi-VN' : 'en-US', {
+    month: 'short',
+    day: 'numeric',
+    ...(date.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}),
+  });
+  return `${dateText}, ${timeText}`;
 }
 
 function ChatConversationPanel({
   threadId,
   partnerName,
   partnerAvatarUrl,
+  statusLabel,
   subtitle,
   emptyTitle,
   emptyDescription,
   contextStrip,
   contextThreads,
   onSelectContext,
-  contextPickerLabel,
   messages,
   isSending,
   onSend,
@@ -552,7 +689,7 @@ function ChatConversationPanel({
   const partnerInitial = partnerName.trim().charAt(0).toUpperCase() || 'U';
   const myMessages = timelineEntries
     .map((entry) => entry.message)
-    .filter((m) => m.authorUserId === currentUser?.id);
+    .filter((m) => m.authorUserId === currentUser?.id && !isSystemNoticeMessage(m));
   const lastMyMessage = myMessages[myMessages.length - 1];
 
   return (
@@ -569,7 +706,7 @@ function ChatConversationPanel({
       <Box
         sx={{
           px: { xs: 1.5, sm: 2.5 },
-          py: 1.25,
+          py: 1.15,
           borderBottom: '1px solid var(--mui-palette-divider)',
           display: 'flex',
           alignItems: 'center',
@@ -603,29 +740,177 @@ function ChatConversationPanel({
             {partnerInitial}
           </Avatar>
           <Box sx={{ minWidth: 0, flex: 1 }}>
-            <Typography variant="subtitle1" sx={{ fontWeight: 700, lineHeight: 1.25 }} noWrap>
-              {partnerName}
-            </Typography>
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.1 }} noWrap>
-              {subtitle}
-            </Typography>
-            {contextStrip && (
-              <Box
-                sx={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  columnGap: 1.25,
-                  rowGap: 0.25,
-                  flexWrap: 'wrap',
-                  mt: 0.25,
-                  color: 'text.secondary',
-                }}
+            <Stack direction="row" spacing={0.875} sx={{ alignItems: 'center', minWidth: 0 }}>
+              <Typography
+                variant="subtitle1"
+                sx={{ fontWeight: 700, lineHeight: 1.25, fontSize: '0.9375rem' }}
+                noWrap
               >
-                {contextStrip}
-              </Box>
-            )}
+                {partnerName}
+              </Typography>
+              {statusLabel && (
+                <Chip
+                  size="small"
+                  label={statusLabel}
+                  sx={{
+                    height: 20,
+                    borderRadius: '999px',
+                    fontSize: '0.7rem',
+                    fontWeight: 600,
+                    bgcolor: 'action.hover',
+                    color: 'text.secondary',
+                    flexShrink: 0,
+                  }}
+                />
+              )}
+            </Stack>
+            <Stack
+              direction="row"
+              spacing={0.75}
+              sx={{
+                alignItems: 'center',
+                minWidth: 0,
+                mt: 0.25,
+                color: 'text.secondary',
+                overflow: 'hidden',
+              }}
+            >
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                noWrap
+                sx={{ minWidth: 0, fontSize: '0.75rem' }}
+              >
+                {subtitle}
+              </Typography>
+              {contextStrip && (
+                <Box
+                  sx={{
+                    display: { xs: 'none', sm: 'inline-flex' },
+                    alignItems: 'center',
+                    gap: 0.75,
+                    flexShrink: 0,
+                    color: 'text.secondary',
+                  }}
+                >
+                  <Typography component="span" variant="caption" color="text.secondary" sx={{ opacity: 0.6 }}>
+                    ·
+                  </Typography>
+                  {contextStrip}
+                </Box>
+              )}
+            </Stack>
           </Box>
         </Stack>
+
+        {(hasMultipleContexts || activeContextItem?.actionTo) && activeContextItem && (
+          <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', flexShrink: 0 }}>
+            {hasMultipleContexts && contextThreads && (
+              <>
+                <Chip
+                  size="small"
+                  icon={<LinkRoundedIcon sx={{ fontSize: 14 }} />}
+                  deleteIcon={<KeyboardArrowDownRoundedIcon sx={{ fontSize: 16 }} />}
+                  onDelete={(event) => setContextMenuAnchor(event.currentTarget.closest('div'))}
+                  onClick={(event) => setContextMenuAnchor(event.currentTarget)}
+                  aria-label={locale === 'vi' ? 'Chọn mục đính kèm' : 'Select attached context'}
+                  label={activeContextItem.title}
+                  sx={{
+                    maxWidth: { xs: 140, sm: 210 },
+                    height: 28,
+                    borderRadius: '999px',
+                    fontSize: '0.75rem',
+                    fontWeight: 600,
+                    bgcolor: 'action.hover',
+                    color: 'text.primary',
+                    '& .MuiChip-icon': { color: 'primary.main' },
+                    '& .MuiChip-deleteIcon': { color: 'text.secondary', ml: 0.25 },
+                  }}
+                />
+                <Menu
+                  anchorEl={contextMenuAnchor}
+                  open={Boolean(contextMenuAnchor)}
+                  onClose={() => setContextMenuAnchor(null)}
+                  anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+                  transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+                  slotProps={{
+                    paper: {
+                      sx: {
+                        maxWidth: 420,
+                        maxHeight: 320,
+                        borderRadius: '10px',
+                        border: '1px solid var(--mui-palette-divider)',
+                        boxShadow: '0 8px 24px rgba(0,0,0,0.08)',
+                      },
+                    },
+                  }}
+                >
+                  {contextThreads.map((item) => {
+                    const selected = item.id === activeContextItem.id;
+                    return (
+                      <MenuItem
+                        key={item.id}
+                        selected={selected}
+                        onClick={() => {
+                          setContextMenuAnchor(null);
+                          onSelectContext?.(item.id);
+                        }}
+                        sx={{ py: 0.85, px: 1.5, gap: 1 }}
+                      >
+                        <ListItemText
+                          primary={item.title}
+                          secondary={
+                            [item.subtitle, item.meta].filter(Boolean).join(' · ') || undefined
+                          }
+                          slotProps={{
+                            primary: {
+                              noWrap: true,
+                              sx: { fontSize: '0.8125rem', fontWeight: selected ? 700 : 600 },
+                            },
+                            secondary: {
+                              noWrap: true,
+                              sx: { fontSize: '0.75rem' },
+                            },
+                          }}
+                        />
+                        {item.unreadCount > 0 && (
+                          <Box
+                            sx={{
+                              px: 0.75,
+                              py: 0.1,
+                              borderRadius: '999px',
+                              bgcolor: 'primary.main',
+                              color: '#ffffff',
+                              fontSize: '0.75rem',
+                              fontWeight: 700,
+                              flexShrink: 0,
+                            }}
+                          >
+                            {item.unreadCount}
+                          </Box>
+                        )}
+                        {selected && <CheckRoundedIcon fontSize="small" color="primary" />}
+                      </MenuItem>
+                    );
+                  })}
+                </Menu>
+              </>
+            )}
+            {activeContextItem.actionTo && !hasMultipleContexts && (
+              <Tooltip title={locale === 'vi' ? 'Mở chi tiết' : 'Open details'}>
+                <IconButton
+                  component={Link}
+                  to={activeContextItem.actionTo}
+                  size="small"
+                  aria-label={locale === 'vi' ? 'Mở chi tiết' : 'Open details'}
+                  sx={{ width: 30, height: 30, color: 'text.secondary' }}
+                >
+                  <ArrowOutwardRoundedIcon sx={{ fontSize: 16 }} />
+                </IconButton>
+              </Tooltip>
+            )}
+          </Stack>
+        )}
       </Box>
 
       <Box
@@ -634,11 +919,11 @@ function ChatConversationPanel({
           flex: 1,
           minHeight: 0,
           overflowY: 'auto',
-          px: { xs: 2, sm: 3 },
-          py: 2.5,
+          px: { xs: 1.75, sm: 2.5 },
+          py: 2,
           display: 'flex',
           flexDirection: 'column',
-          gap: 1.75,
+          gap: 0,
           bgcolor: 'background.paper',
           scrollBehavior: 'smooth',
         }}
@@ -682,206 +967,400 @@ function ChatConversationPanel({
         ) : (
           timelineEntries.map((entry, index) => {
             const { message } = entry;
+            const isSystemNotice = isSystemNoticeMessage(message);
+            const parsedHelp = isSystemNotice ? null : parseNeedHelpMessage(message.body);
             const isMe = currentUser?.id === message.authorUserId;
-            const isLastFromMe = isMe && message.id === lastMyMessage?.id;
+            const isLastFromMe = !isSystemNotice && isMe && message.id === lastMyMessage?.id;
             const prevEntry = index > 0 ? timelineEntries[index - 1] : null;
-            const showDateHeader =
+            const nextEntry =
+              index + 1 < timelineEntries.length ? timelineEntries[index + 1] : null;
+            const prevIsSystem = prevEntry ? isSystemNoticeMessage(prevEntry.message) : false;
+            const nextIsSystem = nextEntry ? isSystemNoticeMessage(nextEntry.message) : false;
+
+            const currentTs = Date.parse(message.createdAt) || 0;
+            const prevTs = prevEntry ? Date.parse(prevEntry.message.createdAt) || 0 : 0;
+            const nextTs = nextEntry ? Date.parse(nextEntry.message.createdAt) || 0 : 0;
+
+            const dayChangedFromPrev =
               !prevEntry ||
               getDateGroupKey(prevEntry.message.createdAt) !== getDateGroupKey(message.createdAt);
+            const showTimeDivider =
+              dayChangedFromPrev || currentTs - prevTs >= MESSAGE_GROUP_GAP_MS;
+
+            const dayChangesBeforeNext =
+              !nextEntry ||
+              getDateGroupKey(message.createdAt) !== getDateGroupKey(nextEntry.message.createdAt);
+            const nextHasTimeDivider =
+              Boolean(nextEntry) &&
+              (dayChangesBeforeNext || nextTs - currentTs >= MESSAGE_GROUP_GAP_MS);
+
             const showContextTag =
-              Boolean(entry.contextActionTo || hasMultipleContexts) &&
-              (!prevEntry || prevEntry.contextId !== entry.contextId);
+              hasMultipleContexts && (!prevEntry || prevEntry.contextId !== entry.contextId);
+            const nextHasContextTag =
+              Boolean(nextEntry) &&
+              hasMultipleContexts &&
+              nextEntry!.contextId !== entry.contextId;
+
+            const sameGroupAsPrev =
+              Boolean(prevEntry) &&
+              !isSystemNotice &&
+              !prevIsSystem &&
+              !showTimeDivider &&
+              !showContextTag &&
+              prevEntry!.message.authorUserId === message.authorUserId;
+            const sameGroupAsNext =
+              Boolean(nextEntry) &&
+              !isSystemNotice &&
+              !nextIsSystem &&
+              !nextHasTimeDivider &&
+              !nextHasContextTag &&
+              nextEntry!.message.authorUserId === message.authorUserId;
+
+            const isGroupStart = !sameGroupAsPrev;
+            const isGroupEnd = !sameGroupAsNext;
             const isActiveContext = entry.contextId === threadId;
-            const contextChipLabel = `${entry.contextTitle}${
-              entry.contextSubtitle && !entry.contextSubtitle.startsWith(entry.contextTitle)
-                ? ` · ${entry.contextSubtitle}`
-                : ''
-            }`;
+
+            const messageTimeTitle = new Date(message.createdAt).toLocaleTimeString([], {
+              hour: '2-digit',
+              minute: '2-digit',
+            });
+            const incomingBorderRadius = `${isGroupStart ? 18 : 4}px 18px 18px ${isGroupEnd ? 18 : 4}px`;
+            const outgoingBorderRadius = `18px ${isGroupStart ? 18 : 4}px ${isGroupEnd ? 18 : 4}px 18px`;
+            const hasDistinctSenderLabel =
+              !isMe &&
+              isGroupStart &&
+              Boolean(message.authorName?.trim()) &&
+              message.authorName!.trim() !== partnerName.trim();
 
             return (
               <Fragment key={entry.key}>
-                {showDateHeader && (
-                  <Box sx={{ textAlign: 'center', my: 0.5 }}>
-                    <Typography
-                      variant="caption"
-                      color="text.secondary"
-                      sx={{ fontWeight: 500, fontSize: '0.75rem' }}
-                    >
-                      {formatDateHeading(message.createdAt, locale)}
-                    </Typography>
-                  </Box>
-                )}
-
-                {showContextTag && (
-                  <Box sx={{ display: 'flex', justifyContent: 'center', my: 0.25 }}>
-                    {entry.contextActionTo ? (
-                      <Chip
-                        component={Link}
-                        to={entry.contextActionTo}
-                        size="small"
-                        clickable
-                        icon={<LinkRoundedIcon sx={{ fontSize: 14 }} />}
-                        label={
-                          <Box
-                            component="span"
-                            sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.45 }}
-                          >
-                            <span>{contextChipLabel}</span>
-                            <ArrowOutwardRoundedIcon sx={{ fontSize: 13, opacity: 0.85 }} />
-                          </Box>
-                        }
-                        sx={{
-                          height: 24,
-                          fontSize: '0.75rem',
-                          fontWeight: isActiveContext ? 600 : 500,
-                          textDecoration: 'none',
-                          bgcolor: isActiveContext
-                            ? 'color-mix(in srgb, var(--mui-palette-primary-main) 10%, transparent)'
-                            : 'action.hover',
-                          color: isActiveContext ? 'primary.main' : 'text.secondary',
-                          borderRadius: '6px',
-                          '&:hover': {
-                            bgcolor:
-                              'color-mix(in srgb, var(--mui-palette-primary-main) 16%, transparent)',
-                            color: 'primary.main',
-                          },
-                        }}
-                      />
-                    ) : (
-                      <Chip
-                        size="small"
-                        icon={<LinkRoundedIcon sx={{ fontSize: 14 }} />}
-                        label={contextChipLabel}
-                        onClick={() => onSelectContext?.(entry.contextId)}
-                        clickable={Boolean(onSelectContext)}
-                        sx={{
-                          height: 24,
-                          fontSize: '0.75rem',
-                          fontWeight: isActiveContext ? 600 : 500,
-                          bgcolor: isActiveContext
-                            ? 'color-mix(in srgb, var(--mui-palette-primary-main) 10%, transparent)'
-                            : 'action.hover',
-                          color: isActiveContext ? 'primary.main' : 'text.secondary',
-                          borderRadius: '6px',
-                        }}
-                      />
-                    )}
-                  </Box>
-                )}
-
-                <Box
-                  sx={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignSelf: isMe ? 'flex-end' : 'flex-start',
-                    alignItems: isMe ? 'flex-end' : 'flex-start',
-                    maxWidth: { xs: '86%', sm: '70%' },
-                  }}
-                >
-                  {!isMe && message.authorName && (
-                    <Typography
-                      variant="caption"
-                      color="text.secondary"
-                      sx={{ mb: 0.4, px: 0.5, fontWeight: 600, fontSize: '0.75rem' }}
-                    >
-                      {message.authorName}
-                    </Typography>
-                  )}
-
-                  {message.body && (
-                    <Box
-                      sx={(theme) => ({
-                        px: 2,
-                        py: 1.25,
-                        borderRadius: isMe ? '10px 10px 2px 10px' : '10px 10px 10px 2px',
-                        bgcolor: isMe ? 'primary.main' : 'background.paper',
-                        color: isMe ? '#ffffff' : 'text.primary',
-                        border: isMe ? 'none' : '1px solid',
-                        borderColor: 'divider',
-                        boxShadow: 'none',
-                        ...theme.applyStyles('dark', {
-                          bgcolor: isMe ? 'primary.main' : '#27272A',
-                          color: isMe ? '#FFFFFF' : '#F4F4F5',
-                        }),
-                      })}
-                    >
+                {(showTimeDivider || showContextTag) && (
+                  <Box
+                    sx={{
+                      display: 'flex',
+                      justifyContent: 'center',
+                      alignItems: 'center',
+                      flexWrap: 'wrap',
+                      gap: 0.6,
+                      mt: prevEntry ? 1.75 : 0.25,
+                      mb: 1,
+                    }}
+                  >
+                    {showTimeDivider && (
                       <Typography
-                        variant="body2"
+                        variant="caption"
+                        color="text.secondary"
+                        sx={{ fontWeight: 500, fontSize: '0.72rem', opacity: 0.85 }}
+                      >
+                        {formatMessengerTimestamp(
+                          message.createdAt,
+                          locale,
+                          dayChangedFromPrev,
+                        )}
+                      </Typography>
+                    )}
+                    {showTimeDivider && showContextTag && (
+                      <Typography
+                        component="span"
+                        variant="caption"
+                        color="text.secondary"
+                        sx={{ opacity: 0.6, fontSize: '0.72rem' }}
+                      >
+                        ·
+                      </Typography>
+                    )}
+                    {showContextTag &&
+                      (entry.contextActionTo ? (
+                        <Box
+                          component={Link}
+                          to={entry.contextActionTo}
+                          sx={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 0.3,
+                            fontSize: '0.72rem',
+                            fontWeight: isActiveContext ? 600 : 500,
+                            color: isActiveContext ? 'primary.main' : 'text.secondary',
+                            textDecoration: 'none',
+                            '&:hover': {
+                              textDecoration: 'underline',
+                              color: 'primary.main',
+                            },
+                          }}
+                        >
+                          <span>{entry.contextTitle}</span>
+                          <ArrowOutwardRoundedIcon sx={{ fontSize: 12, opacity: 0.85 }} />
+                        </Box>
+                      ) : (
+                        <Box
+                          component="button"
+                          type="button"
+                          onClick={() => onSelectContext?.(entry.contextId)}
+                          sx={{
+                            border: 0,
+                            p: 0,
+                            bgcolor: 'transparent',
+                            cursor: onSelectContext ? 'pointer' : 'default',
+                            fontSize: '0.72rem',
+                            fontWeight: isActiveContext ? 600 : 500,
+                            color: isActiveContext ? 'primary.main' : 'text.secondary',
+                            '&:hover': onSelectContext
+                              ? { textDecoration: 'underline', color: 'primary.main' }
+                              : undefined,
+                          }}
+                        >
+                          {entry.contextTitle}
+                        </Box>
+                      ))}
+                  </Box>
+                )}
+
+                {isSystemNotice ? (
+                  <Box
+                    sx={{
+                      textAlign: 'center',
+                      my: 0.75,
+                      px: 2,
+                    }}
+                  >
+                    <Tooltip title={messageTimeTitle} enterDelay={400}>
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
                         sx={{
-                          whiteSpace: 'pre-wrap',
-                          wordBreak: 'break-word',
-                          lineHeight: 1.55,
-                          fontSize: '0.875rem',
+                          display: 'inline-block',
+                          px: 1.25,
+                          py: 0.35,
+                          borderRadius: '999px',
+                          bgcolor: 'action.hover',
+                          fontSize: '0.75rem',
+                          lineHeight: 1.4,
                         }}
                       >
                         {message.body}
                       </Typography>
-                    </Box>
-                  )}
-
-                  {(message.attachments ?? []).length > 0 && (
-                    <Stack
-                      spacing={1}
-                      sx={{
-                        mt: message.body ? 1 : 0,
-                        alignItems: isMe ? 'flex-end' : 'flex-start',
-                        width: '100%',
-                      }}
-                    >
-                      {(message.attachments ?? []).map((attachment) => (
-                        <MessageAttachment
-                          key={attachment.id}
-                          attachmentPath={entry.getAttachmentPath(message.id, attachment.id)}
-                          attachment={attachment}
-                          locale={locale}
-                          onError={onError}
-                        />
-                      ))}
-                    </Stack>
-                  )}
-
-                  <Stack
-                    direction="row"
-                    spacing={0.5}
-                    sx={{ alignItems: 'center', mt: 0.4, px: 0.5 }}
+                    </Tooltip>
+                  </Box>
+                ) : isMe ? (
+                  <Box
+                    sx={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignSelf: 'flex-end',
+                      alignItems: 'flex-end',
+                      maxWidth: { xs: '82%', sm: '66%' },
+                      mt: showTimeDivider || showContextTag ? 0 : isGroupStart ? 1.25 : 0.35,
+                    }}
                   >
-                    <Typography
-                      variant="caption"
-                      sx={{ color: 'text.secondary', fontSize: '0.75rem' }}
-                    >
-                      {new Date(message.createdAt).toLocaleTimeString([], {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
-                    </Typography>
-                    {isLastFromMe &&
-                      (message.readAt ? (
-                        <Stack direction="row" spacing={0.35} sx={{ alignItems: 'center' }}>
-                          <DoneAllRoundedIcon sx={{ fontSize: 13, color: 'primary.main' }} />
-                          <Typography
-                            variant="caption"
-                            sx={{ fontSize: '0.75rem', fontWeight: 600, color: 'primary.main' }}
+                    {message.body && (
+                      <Tooltip title={messageTimeTitle} placement="left" enterDelay={400}>
+                        {parsedHelp ? (
+                          <Box>
+                            <NeedHelpMessageCard
+                              parsed={parsedHelp}
+                              locale={locale}
+                              entryContextLabel={entry.contextTitle}
+                            />
+                          </Box>
+                        ) : (
+                          <Box
+                            sx={{
+                              px: 1.75,
+                              py: 0.9,
+                              borderRadius: outgoingBorderRadius,
+                              bgcolor: 'primary.main',
+                              color: '#ffffff',
+                              boxShadow: 'none',
+                            }}
                           >
-                            {locale === 'vi' ? 'Đã xem' : 'Seen'}{' '}
-                            {new Date(message.readAt).toLocaleTimeString([], {
+                            <Typography
+                              variant="body2"
+                              sx={{
+                                whiteSpace: 'pre-wrap',
+                                wordBreak: 'break-word',
+                                lineHeight: 1.45,
+                                fontSize: '0.875rem',
+                              }}
+                            >
+                              {message.body}
+                            </Typography>
+                          </Box>
+                        )}
+                      </Tooltip>
+                    )}
+
+                    {(message.attachments ?? []).length > 0 && (
+                      <Stack
+                        spacing={0.5}
+                        sx={{
+                          mt: message.body ? 0.5 : 0,
+                          alignItems: 'flex-end',
+                          width: '100%',
+                        }}
+                      >
+                        {(message.attachments ?? []).map((attachment) => (
+                          <MessageAttachment
+                            key={attachment.id}
+                            attachmentPath={entry.getAttachmentPath(message.id, attachment.id)}
+                            attachment={attachment}
+                            locale={locale}
+                            onError={onError}
+                          />
+                        ))}
+                      </Stack>
+                    )}
+
+                    {isLastFromMe && (
+                      <Box sx={{ mt: 0.35, pr: 0.25, display: 'flex', justifyContent: 'flex-end' }}>
+                        {message.readAt ? (
+                          <Tooltip
+                            title={`${locale === 'vi' ? 'Đã xem' : 'Seen'} ${new Date(
+                              message.readAt,
+                            ).toLocaleTimeString([], {
                               hour: '2-digit',
                               minute: '2-digit',
-                            })}
-                          </Typography>
-                        </Stack>
-                      ) : (
-                        <Stack direction="row" spacing={0.35} sx={{ alignItems: 'center' }}>
-                          <CheckRoundedIcon sx={{ fontSize: 13, color: 'text.secondary' }} />
-                          <Typography
-                            variant="caption"
-                            sx={{ fontSize: '0.75rem', color: 'text.secondary' }}
+                            })}`}
                           >
-                            {locale === 'vi' ? 'Đã gửi' : 'Sent'}
-                          </Typography>
+                            <Avatar
+                              src={partnerAvatarUrl?.trim() || undefined}
+                              alt={`${locale === 'vi' ? 'Đã xem' : 'Seen'}`}
+                              sx={{
+                                width: 16,
+                                height: 16,
+                                fontSize: '0.625rem',
+                                fontWeight: 700,
+                                bgcolor:
+                                  'color-mix(in srgb, var(--mui-palette-primary-main) 18%, transparent)',
+                                color: 'primary.main',
+                              }}
+                            >
+                              {partnerInitial}
+                            </Avatar>
+                          </Tooltip>
+                        ) : (
+                          <Tooltip title={locale === 'vi' ? 'Đã gửi' : 'Sent'}>
+                            <CheckRoundedIcon
+                              aria-label={locale === 'vi' ? 'Đã gửi' : 'Sent'}
+                              sx={{ fontSize: 13, color: 'text.disabled' }}
+                            />
+                          </Tooltip>
+                        )}
+                      </Box>
+                    )}
+                  </Box>
+                ) : (
+                  <Stack
+                    direction="row"
+                    spacing={1}
+                    sx={{
+                      alignSelf: 'flex-start',
+                      alignItems: 'flex-end',
+                      maxWidth: { xs: '84%', sm: '68%' },
+                      mt: showTimeDivider || showContextTag ? 0 : isGroupStart ? 1.25 : 0.35,
+                    }}
+                  >
+                    {isGroupEnd ? (
+                      <Avatar
+                        src={partnerAvatarUrl?.trim() || undefined}
+                        alt={partnerName}
+                        sx={{
+                          width: 28,
+                          height: 28,
+                          fontSize: '0.75rem',
+                          fontWeight: 700,
+                          bgcolor:
+                            'color-mix(in srgb, var(--mui-palette-primary-main) 14%, transparent)',
+                          color: 'primary.main',
+                          flexShrink: 0,
+                        }}
+                      >
+                        {partnerInitial}
+                      </Avatar>
+                    ) : (
+                      <Box sx={{ width: 28, flexShrink: 0 }} />
+                    )}
+                    <Box
+                      sx={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'flex-start',
+                        minWidth: 0,
+                      }}
+                    >
+                      {hasDistinctSenderLabel && (
+                        <Typography
+                          variant="caption"
+                          color="text.secondary"
+                          sx={{ mb: 0.25, px: 0.75, fontWeight: 600, fontSize: '0.72rem' }}
+                        >
+                          {message.authorName}
+                        </Typography>
+                      )}
+
+                      {message.body && (
+                        <Tooltip title={messageTimeTitle} placement="right" enterDelay={400}>
+                          {parsedHelp ? (
+                            <Box>
+                              <NeedHelpMessageCard
+                                parsed={parsedHelp}
+                                locale={locale}
+                                entryContextLabel={entry.contextTitle}
+                              />
+                            </Box>
+                          ) : (
+                            <Box
+                              sx={(theme) => ({
+                                px: 1.75,
+                                py: 0.9,
+                                borderRadius: incomingBorderRadius,
+                                bgcolor: '#F0F2F5',
+                                color: 'text.primary',
+                                boxShadow: 'none',
+                                ...theme.applyStyles('dark', {
+                                  bgcolor: '#303033',
+                                  color: '#F4F4F5',
+                                }),
+                              })}
+                            >
+                              <Typography
+                                variant="body2"
+                                sx={{
+                                  whiteSpace: 'pre-wrap',
+                                  wordBreak: 'break-word',
+                                  lineHeight: 1.45,
+                                  fontSize: '0.875rem',
+                                }}
+                              >
+                                {message.body}
+                              </Typography>
+                            </Box>
+                          )}
+                        </Tooltip>
+                      )}
+
+                      {(message.attachments ?? []).length > 0 && (
+                        <Stack
+                          spacing={0.5}
+                          sx={{
+                            mt: message.body ? 0.5 : 0,
+                            alignItems: 'flex-start',
+                            width: '100%',
+                          }}
+                        >
+                          {(message.attachments ?? []).map((attachment) => (
+                            <MessageAttachment
+                              key={attachment.id}
+                              attachmentPath={entry.getAttachmentPath(message.id, attachment.id)}
+                              attachment={attachment}
+                              locale={locale}
+                              onError={onError}
+                            />
+                          ))}
                         </Stack>
-                      ))}
+                      )}
+                    </Box>
                   </Stack>
-                </Box>
+                )}
               </Fragment>
             );
           })
@@ -892,7 +1371,7 @@ function ChatConversationPanel({
         <Box
           sx={{
             border: '1px solid var(--mui-palette-divider)',
-            borderRadius: '12px',
+            borderRadius: '24px',
             bgcolor: 'background.paper',
             overflow: 'hidden',
             transition: 'border-color 150ms ease',
@@ -909,98 +1388,6 @@ function ChatConversationPanel({
             accept="image/png,image/jpeg,image/webp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
             onChange={selectFiles}
           />
-
-          {hasMultipleContexts && activeContextItem && contextThreads && (
-            <Box sx={{ px: 1.25, pt: 1, pb: 0.25, display: 'flex', alignItems: 'center' }}>
-              <Chip
-                size="small"
-                icon={<LinkRoundedIcon sx={{ fontSize: 15 }} />}
-                deleteIcon={<KeyboardArrowDownRoundedIcon sx={{ fontSize: 17 }} />}
-                onDelete={(event) => setContextMenuAnchor(event.currentTarget.closest('div'))}
-                onClick={(event) => setContextMenuAnchor(event.currentTarget)}
-                aria-label={locale === 'vi' ? 'Chọn mục đính kèm' : 'Select attached context'}
-                label={`${contextPickerLabel ? `${contextPickerLabel}: ` : ''}${activeContextItem.title}${activeContextItem.subtitle && !activeContextItem.subtitle.startsWith(activeContextItem.title) ? ` · ${activeContextItem.subtitle}` : ''}`}
-                sx={{
-                  maxWidth: '100%',
-                  height: 26,
-                  borderRadius: '6px',
-                  fontSize: '0.75rem',
-                  fontWeight: 600,
-                  bgcolor: 'color-mix(in srgb, var(--mui-palette-primary-main) 10%, transparent)',
-                  color: 'primary.main',
-                  '& .MuiChip-icon': { color: 'primary.main' },
-                  '& .MuiChip-deleteIcon': { color: 'primary.main', ml: 0.25 },
-                }}
-              />
-              <Menu
-                anchorEl={contextMenuAnchor}
-                open={Boolean(contextMenuAnchor)}
-                onClose={() => setContextMenuAnchor(null)}
-                anchorOrigin={{ vertical: 'top', horizontal: 'left' }}
-                transformOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-                slotProps={{
-                  paper: {
-                    sx: {
-                      maxWidth: 420,
-                      maxHeight: 320,
-                      borderRadius: '8px',
-                      border: '1px solid var(--mui-palette-divider)',
-                      boxShadow: '0 8px 24px rgba(0,0,0,0.08)',
-                    },
-                  },
-                }}
-              >
-                {contextThreads.map((item) => {
-                  const selected = item.id === activeContextItem.id;
-                  return (
-                    <MenuItem
-                      key={item.id}
-                      selected={selected}
-                      onClick={() => {
-                        setContextMenuAnchor(null);
-                        onSelectContext?.(item.id);
-                      }}
-                      sx={{ py: 0.85, px: 1.5, gap: 1 }}
-                    >
-                      <ListItemText
-                        primary={item.title}
-                        secondary={
-                          [item.subtitle, item.meta].filter(Boolean).join(' · ') || undefined
-                        }
-                        slotProps={{
-                          primary: {
-                            noWrap: true,
-                            sx: { fontSize: '0.8125rem', fontWeight: selected ? 700 : 600 },
-                          },
-                          secondary: {
-                            noWrap: true,
-                            sx: { fontSize: '0.75rem' },
-                          },
-                        }}
-                      />
-                      {item.unreadCount > 0 && (
-                        <Box
-                          sx={{
-                            px: 0.75,
-                            py: 0.1,
-                            borderRadius: '999px',
-                            bgcolor: 'primary.main',
-                            color: '#ffffff',
-                            fontSize: '0.75rem',
-                            fontWeight: 700,
-                            flexShrink: 0,
-                          }}
-                        >
-                          {item.unreadCount}
-                        </Box>
-                      )}
-                      {selected && <CheckRoundedIcon fontSize="small" color="primary" />}
-                    </MenuItem>
-                  );
-                })}
-              </Menu>
-            </Box>
-          )}
 
           {selectedFiles.length > 0 && (
             <Stack direction="row" spacing={0.75} sx={{ p: 1.25, pb: 0, flexWrap: 'wrap' }}>
@@ -1021,12 +1408,12 @@ function ChatConversationPanel({
             </Stack>
           )}
 
-          <Stack direction="row" spacing={1} sx={{ px: 1.25, py: 1, alignItems: 'flex-end' }}>
+          <Stack direction="row" spacing={0.75} sx={{ px: 1.25, py: 0.75, alignItems: 'center' }}>
             <IconButton
               aria-label={locale === 'vi' ? 'Đính kèm tệp' : 'Attach files'}
               disabled={isSending || selectedFiles.length >= MAX_ATTACHMENT_COUNT}
               onClick={() => fileInputRef.current?.click()}
-              sx={{ width: 36, height: 36, borderRadius: '8px', flexShrink: 0, color: 'text.secondary' }}
+              sx={{ width: 34, height: 34, borderRadius: '50%', flexShrink: 0, color: 'text.secondary' }}
             >
               <AttachFileRoundedIcon fontSize="small" />
             </IconButton>
@@ -1048,8 +1435,23 @@ function ChatConversationPanel({
                   void send();
                 }
               }}
-              sx={{ fontSize: '0.875rem', lineHeight: 1.5, py: 0.5 }}
+              sx={{ fontSize: '0.875rem', lineHeight: 1.5, py: 0.35 }}
             />
+            {body.length > 0 && (
+              <Typography
+                variant="caption"
+                color={body.length > 3500 ? 'warning.main' : 'text.secondary'}
+                sx={{
+                  fontSize: '0.7rem',
+                  opacity: 0.75,
+                  fontVariantNumeric: 'tabular-nums',
+                  flexShrink: 0,
+                  pr: 0.25,
+                }}
+              >
+                {body.length}/{MAX_MESSAGE_LENGTH}
+              </Typography>
+            )}
             <LoadingButton
               variant="contained"
               color="primary"
@@ -1058,42 +1460,19 @@ function ChatConversationPanel({
               disabled={!body.trim() && selectedFiles.length === 0}
               onClick={() => void send()}
               sx={{
-                minWidth: 36,
-                width: 36,
-                height: 36,
+                minWidth: 34,
+                width: 34,
+                height: 34,
                 p: 0,
-                borderRadius: '8px',
+                borderRadius: '50%',
                 boxShadow: 'none',
                 flexShrink: 0,
               }}
             >
-              <SendRoundedIcon sx={{ fontSize: 18 }} />
+              <SendRoundedIcon sx={{ fontSize: 17 }} />
             </LoadingButton>
           </Stack>
         </Box>
-
-        <Stack
-          direction="row"
-          sx={{
-            px: 0.5,
-            pt: 0.6,
-            alignItems: 'center',
-            justifyContent: 'space-between',
-          }}
-        >
-          <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.72rem', opacity: 0.78 }}>
-            {locale === 'vi'
-              ? 'Enter để gửi · Shift + Enter để xuống dòng · Tối đa 5 tệp / 20 MB'
-              : 'Enter to send · Shift + Enter for new line · Up to 5 files / 20 MB'}
-          </Typography>
-          <Typography
-            variant="caption"
-            color="text.secondary"
-            sx={{ fontSize: '0.72rem', opacity: 0.78, fontVariantNumeric: 'tabular-nums', flexShrink: 0, ml: 1 }}
-          >
-            {body.length}/{MAX_MESSAGE_LENGTH}
-          </Typography>
-        </Stack>
       </Box>
     </Box>
   );
@@ -1146,7 +1525,8 @@ export function RequestChatPanel({
       partnerAvatarUrl={
         isManagerRole ? request.ownerCustomerAvatarUrl : request.serviceManager?.avatarUrl
       }
-      subtitle={`${request.description} · ${statusLabel}`}
+      statusLabel={statusLabel}
+      subtitle={request.description}
       emptyTitle={locale === 'vi' ? 'Chưa có tin nhắn đàm phán nào' : 'No messages yet'}
       emptyDescription={
         locale === 'vi'
@@ -1158,19 +1538,32 @@ export function RequestChatPanel({
       contextPickerLabel={locale === 'vi' ? 'Yêu cầu' : 'Request'}
       contextStrip={
         <>
-          <Typography variant="caption" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            sx={{ fontVariantNumeric: 'tabular-nums', fontSize: '0.75rem' }}
+          >
             {request.requestType === 'ONE_TIME'
               ? request.requestedFrom
               : `${request.requestedFrom} – ${request.requestedUntil}`}
-            {request.occurrenceCount ? ` · ${request.occurrenceCount} ${t('occurrences')}` : ''}
           </Typography>
           {currentQuote && quoteAmount > 0 && (
-            <Typography
-              variant="caption"
-              sx={{ fontWeight: 700, color: 'text.primary', fontVariantNumeric: 'tabular-nums' }}
-            >
-              {t('Current quote')}: {formatVndPerOccurrence(quoteAmount, locale)}
-            </Typography>
+            <>
+              <Typography component="span" variant="caption" color="text.secondary" sx={{ opacity: 0.6 }}>
+                ·
+              </Typography>
+              <Typography
+                variant="caption"
+                sx={{
+                  fontWeight: 600,
+                  color: 'text.primary',
+                  fontVariantNumeric: 'tabular-nums',
+                  fontSize: '0.75rem',
+                }}
+              >
+                {formatVndPerOccurrence(quoteAmount, locale).replace(/\s*\/\s*(?:occurrence|đợt)/i, '')}
+              </Typography>
+            </>
           )}
         </>
       }
@@ -1220,7 +1613,8 @@ export function InspectionChatPanel({
         thread.counterpartName || (isInspectorRole ? t('Customer') : t('Inspector'))
       }
       partnerAvatarUrl={thread.counterpartAvatarUrl}
-      subtitle={`${thread.assetName} · ${getInspectionStatusLabel(thread.status, t)}`}
+      statusLabel={getInspectionStatusLabel(thread.status, t)}
+      subtitle={thread.assetName}
       contextThreads={contextThreads}
       onSelectContext={onSelectContext}
       contextPickerLabel={locale === 'vi' ? 'Đợt kiểm tra' : 'Inspection'}
@@ -1235,24 +1629,28 @@ export function InspectionChatPanel({
           : 'Message directly about site access, flight timing, and field coordination.'
       }
       contextStrip={
-        <>
-          <Typography variant="caption" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-            {thread.plannedStartAt && thread.plannedEndAt
-              ? `${new Date(thread.plannedStartAt).toLocaleString()} – ${new Date(
-                  thread.plannedEndAt,
-                ).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-              : thread.assetName}
+        thread.plannedStartAt && thread.plannedEndAt ? (
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            sx={{ fontVariantNumeric: 'tabular-nums', fontSize: '0.75rem' }}
+          >
+            {new Date(thread.plannedStartAt).toLocaleDateString([], {
+              month: 'short',
+              day: 'numeric',
+            })}{' '}
+            ·{' '}
+            {new Date(thread.plannedStartAt).toLocaleTimeString([], {
+              hour: '2-digit',
+              minute: '2-digit',
+            })}
+            –
+            {new Date(thread.plannedEndAt).toLocaleTimeString([], {
+              hour: '2-digit',
+              minute: '2-digit',
+            })}
           </Typography>
-          <Typography variant="caption" sx={{ fontWeight: 600, color: 'text.secondary' }}>
-            {thread.assignmentStatus === 'ACCEPTED'
-              ? locale === 'vi'
-                ? 'Đã xác nhận lịch bay'
-                : 'Assignment confirmed'
-              : locale === 'vi'
-                ? 'Chờ xác nhận lịch bay'
-                : 'Awaiting confirmation'}
-          </Typography>
-        </>
+        ) : undefined
       }
       messages={thread.messages || []}
       isSending={post.isPending}
@@ -1301,7 +1699,7 @@ export function PartnerChatPanel({
         thread.counterpartName || (isManagerRole ? t('Inspector') : t('Service Manager'))
       }
       partnerAvatarUrl={thread.counterpartAvatarUrl}
-      subtitle={`${thread.assetName}${thread.assetCode ? ` (${thread.assetCode})` : ''} · ${thread.requestDescription}`}
+      subtitle={`${thread.assetName}${thread.assetCode ? ` (${thread.assetCode})` : ''}`}
       contextThreads={contextThreads}
       onSelectContext={onSelectContext}
       contextPickerLabel={locale === 'vi' ? 'Yêu cầu' : 'Request'}
@@ -1317,21 +1715,29 @@ export function PartnerChatPanel({
       }
       contextStrip={
         <>
-          <Typography variant="caption" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-            {thread.customerName ? `${t('Customer')}: ${thread.customerName} · ` : ''}
-            {thread.occurrenceCount} {locale === 'vi' ? 'đợt phụ trách' : t('occurrences')}
-          </Typography>
-          {thread.nextPlannedStartAt && thread.nextPlannedEndAt && (
-            <Typography
-              variant="caption"
-              sx={{ fontWeight: 500, color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }}
-            >
-              {new Date(thread.nextPlannedStartAt).toLocaleString()} –{' '}
-              {new Date(thread.nextPlannedEndAt).toLocaleTimeString([], {
-                hour: '2-digit',
-                minute: '2-digit',
-              })}
+          {thread.customerName && (
+            <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.75rem' }}>
+              {thread.customerName}
             </Typography>
+          )}
+          {thread.nextPlannedStartAt && (
+            <>
+              {thread.customerName && (
+                <Typography component="span" variant="caption" color="text.secondary" sx={{ opacity: 0.6 }}>
+                  ·
+                </Typography>
+              )}
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                sx={{ fontVariantNumeric: 'tabular-nums', fontSize: '0.75rem' }}
+              >
+                {new Date(thread.nextPlannedStartAt).toLocaleDateString([], {
+                  month: 'short',
+                  day: 'numeric',
+                })}
+              </Typography>
+            </>
           )}
         </>
       }
