@@ -135,6 +135,8 @@ export function InspectorProfileDialog({ open, onClose, inspectorId }: Inspector
   // Scanned license preview
   const [licenseScanBlobUrl, setLicenseScanBlobUrl] = useState<string | null>(null);
   const [licenseScanLoading, setLicenseScanLoading] = useState(false);
+  const [citizenIdFrontBlobUrl, setCitizenIdFrontBlobUrl] = useState<string | null>(null);
+  const [citizenIdBackBlobUrl, setCitizenIdBackBlobUrl] = useState<string | null>(null);
   const [zoomScanOpen, setZoomScanOpen] = useState(false);
   // Signed Partner Contract preview
   const [contractBlobUrl, setContractBlobUrl] = useState<string | null>(null);
@@ -184,6 +186,24 @@ export function InspectorProfileDialog({ open, onClose, inspectorId }: Inspector
         setLicenseScanBlobUrl(null);
       }
 
+      if (p.hasCitizenIdFrontScan && inspectorId) {
+        inspectorProfileApi
+          .getCitizenIdScanBlobUrl(inspectorId, 'front')
+          .then(({ blobUrl }) => setCitizenIdFrontBlobUrl(blobUrl))
+          .catch(() => setCitizenIdFrontBlobUrl(null));
+      } else {
+        setCitizenIdFrontBlobUrl(null);
+      }
+
+      if (p.hasCitizenIdBackScan && inspectorId) {
+        inspectorProfileApi
+          .getCitizenIdScanBlobUrl(inspectorId, 'back')
+          .then(({ blobUrl }) => setCitizenIdBackBlobUrl(blobUrl))
+          .catch(() => setCitizenIdBackBlobUrl(null));
+      } else {
+        setCitizenIdBackBlobUrl(null);
+      }
+
       // Fetch partner contract scan if available
       if (p.hasPartnerContract && inspectorId) {
         setContractLoading(true);
@@ -212,11 +232,17 @@ export function InspectorProfileDialog({ open, onClose, inspectorId }: Inspector
       if (licenseScanBlobUrl) {
         URL.revokeObjectURL(licenseScanBlobUrl);
       }
+      if (citizenIdFrontBlobUrl) {
+        URL.revokeObjectURL(citizenIdFrontBlobUrl);
+      }
+      if (citizenIdBackBlobUrl) {
+        URL.revokeObjectURL(citizenIdBackBlobUrl);
+      }
       if (contractBlobUrl) {
         URL.revokeObjectURL(contractBlobUrl);
       }
     };
-  }, [licenseScanBlobUrl, contractBlobUrl]);
+  }, [licenseScanBlobUrl, citizenIdFrontBlobUrl, citizenIdBackBlobUrl, contractBlobUrl]);
 
   // Update Profile Mutation
   const updateMutation = useMutation({
@@ -947,6 +973,38 @@ export function InspectorProfileDialog({ open, onClose, inspectorId }: Inspector
                           </Button>
                         )}
                       </Paper>
+
+                      {(profile.hasCitizenIdFrontScan || profile.hasCitizenIdBackScan) && (
+                        <Box sx={{ mt: 2 }}>
+                          <Typography variant="h6" component="h3" sx={{ fontWeight: 700, fontSize: '0.875rem', mb: 1, color: 'text.primary' }}>
+                            {tr('Ảnh CCCD 2 mặt (Lưu trữ MinIO)', 'Citizen ID Front & Back (MinIO)')}
+                          </Typography>
+                          <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.25 }}>
+                            {[
+                              { label: tr('Mặt trước', 'Front'), url: citizenIdFrontBlobUrl },
+                              { label: tr('Mặt sau', 'Back'), url: citizenIdBackBlobUrl },
+                            ].map((item) => (
+                              <Paper key={item.label} variant="outlined" sx={{ p: 1, borderRadius: '8px', textAlign: 'center' }}>
+                                <Typography variant="caption" sx={{ fontWeight: 600, display: 'block', mb: 0.5 }}>
+                                  {item.label}
+                                </Typography>
+                                {item.url ? (
+                                  <Box
+                                    component="img"
+                                    src={item.url}
+                                    alt={item.label}
+                                    sx={{ width: '100%', height: 96, objectFit: 'contain', borderRadius: '4px', bgcolor: 'action.hover' }}
+                                  />
+                                ) : (
+                                  <Typography variant="caption" color="text.secondary">
+                                    {tr('Chưa tải được', 'Unavailable')}
+                                  </Typography>
+                                )}
+                              </Paper>
+                            ))}
+                          </Box>
+                        </Box>
+                      )}
                     </Box>
                   </Box>
                 </Box>

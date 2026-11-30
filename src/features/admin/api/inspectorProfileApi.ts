@@ -8,6 +8,10 @@ export interface InspectorProfile {
   avatarUrl?: string | null;
   status: string;
   citizenId?: string | null;
+  citizenIdFrontFileKey?: string | null;
+  hasCitizenIdFrontScan?: boolean;
+  citizenIdBackFileKey?: string | null;
+  hasCitizenIdBackScan?: boolean;
   dateOfBirth?: string | null;
   address?: string | null;
   notes?: string | null;
@@ -50,6 +54,10 @@ export interface UpdateInspectorProfileInput {
   fullName: string;
   phoneNumber?: string | null;
   citizenId?: string | null;
+  citizenIdFrontFileKey?: string | null;
+  hasCitizenIdFrontScan?: boolean;
+  citizenIdBackFileKey?: string | null;
+  hasCitizenIdBackScan?: boolean;
   dateOfBirth?: string | null;
   address?: string | null;
   notes?: string | null;
@@ -139,6 +147,18 @@ export const inspectorProfileApi = {
 
   getLicenseScanBlobUrl: async (inspectorId: string): Promise<{ blobUrl: string; contentType: string }> => {
     const response = await api.get(`/platform/inspectors/${inspectorId}/license-scan`, {
+      responseType: 'blob',
+    });
+    const blob = response.data as Blob;
+    const blobUrl = URL.createObjectURL(blob);
+    return { blobUrl, contentType: blob.type };
+  },
+
+  getCitizenIdScanBlobUrl: async (
+    inspectorId: string,
+    side: 'front' | 'back',
+  ): Promise<{ blobUrl: string; contentType: string }> => {
+    const response = await api.get(`/platform/inspectors/${inspectorId}/citizen-id-scan/${side}`, {
       responseType: 'blob',
     });
     const blob = response.data as Blob;
