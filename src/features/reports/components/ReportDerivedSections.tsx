@@ -759,19 +759,9 @@ export function ReportDerivedSections({
         title={t('Identification')}
         headerAction={
           telemetryOrigin ? (
-            <Chip
-              size="small"
-              variant="outlined"
-              label={telemetryOrigin.label}
-              sx={{
-                height: 22,
-                fontSize: '0.75rem',
-                fontWeight: 500,
-                bgcolor: 'background.paper',
-                borderColor: 'divider',
-                color: 'text.secondary',
-              }}
-            />
+            <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+              {telemetryOrigin.label}
+            </Typography>
           ) : null
         }
       >
@@ -791,29 +781,30 @@ export function ReportDerivedSections({
               gap: 1.5,
             }}
           >
-            <SummaryItem
-              label={t('Report reference')}
-              value={
-                isDraftPreview
-                  ? t('Pending submission')
-                  : `SDI-RPT-${version.id.slice(0, 8).toUpperCase()}-V${version.versionNo}`
-              }
-            />
             {!isDraftPreview && (
-              <SummaryItem
-                label={t('Version / status')}
-                value={`v${version.versionNo} · ${version.status}`}
-              />
+              <>
+                <SummaryItem
+                  label={t('Report reference')}
+                  value={`SDI-RPT-${version.id.slice(0, 8).toUpperCase()}-V${version.versionNo}`}
+                />
+                <SummaryItem
+                  label={t('Version / status')}
+                  value={`v${version.versionNo} · ${version.status}`}
+                />
+              </>
             )}
             <SummaryItem
               label={t('Asset')}
-              value={[context?.assetName, context?.assetCode].filter(Boolean).join(' · ')}
+              value={[
+                [context?.assetName, context?.assetCode].filter(Boolean).join(' · '),
+                context?.assetLocation ? formatLocation(context.assetLocation) : null,
+              ]
+                .filter(Boolean)
+                .join(' — ')}
             />
-            <SummaryItem
-              label={t('Asset location')}
-              value={context?.assetLocation ? formatLocation(context.assetLocation) : null}
-            />
-            <SummaryItem label={t('Asset category')} value={context?.assetCategory} />
+            {context?.assetCategory && (
+              <SummaryItem label={t('Asset category')} value={context.assetCategory} />
+            )}
             <SummaryItem label={t('Assigned Drone')} value={droneSummary} />
             {resolvedPermitFileName && (
               <Box sx={{ minWidth: 0 }}>
@@ -947,19 +938,16 @@ export function ReportDerivedSections({
 
                       <Stack
                         direction="row"
-                        spacing={2}
+                        spacing={1.5}
                         sx={{ color: 'text.secondary', flexWrap: 'wrap', rowGap: 0.5 }}
                       >
-                        {session.startedAt && (
+                        {(session.startedAt || session.endedAt) && (
                           <Typography variant="caption" sx={{ fontWeight: 500 }}>
-                            <strong>{t('Started')}:</strong>{' '}
-                            {formatDateTime(session.startedAt, formatDateTimeValue, '')}
-                          </Typography>
-                        )}
-                        {session.endedAt && (
-                          <Typography variant="caption" sx={{ fontWeight: 500 }}>
-                            <strong>{t('Ended')}:</strong>{' '}
-                            {formatDateTime(session.endedAt, formatDateTimeValue, '')}
+                            {session.startedAt && session.endedAt
+                              ? `${formatDateTime(session.startedAt, formatDateTimeValue, '')} – ${formatDateTime(session.endedAt, formatDateTimeValue, '')}`
+                              : session.startedAt
+                                ? `${t('Started')}: ${formatDateTime(session.startedAt, formatDateTimeValue, '')}`
+                                : `${t('Ended')}: ${formatDateTime(session.endedAt, formatDateTimeValue, '')}`}
                           </Typography>
                         )}
                       </Stack>
