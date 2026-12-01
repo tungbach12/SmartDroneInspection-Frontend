@@ -320,6 +320,8 @@ export interface ServiceRequest {
   ownerCustomerId: string;
   ownerCustomerName?: string | null;
   ownerCustomerAvatarUrl?: string | null;
+  ownerCustomerEmail?: string | null;
+  ownerCustomerPhone?: string | null;
   assetId: string;
   assetName?: string | null;
   assetCode?: string | null;

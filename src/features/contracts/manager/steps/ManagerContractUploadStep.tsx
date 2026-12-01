@@ -26,22 +26,13 @@ export function ManagerContractUploadStep({
   const { t } = useLocale();
   const upload = useUploadSignedContract(request.id);
   const [file, setFile] = useState<File | null>(null);
+  const [replacing, setReplacing] = useState(false);
   const [legalOpen, setLegalOpen] = useState(false);
   const currentQuote = resolveCurrentQuote(request);
-
-  if (request.contractFileName) {
-    return (
-      <Stack spacing={2}>
-        <ContractFileBanner request={request} onError={onError} />
-        <ContractDepositCard
-          request={request}
-          role="MANAGER"
-          onChanged={onChanged}
-          onError={onError}
-        />
-      </Stack>
-    );
-  }
+  const hasDispatchedOccurrence = (request.occurrences ?? []).some(
+    (occ) => Boolean(occ.inspectionId) || occ.status === 'ASSIGNED',
+  );
+  const canReplaceContract = request.status === 'CONTRACT_SIGNED' && !hasDispatchedOccurrence;
 
   const submit = async () => {
     if (!file) {
@@ -59,11 +50,93 @@ export function ManagerContractUploadStep({
     try {
       await upload.mutateAsync(file);
       setFile(null);
+      setReplacing(false);
       onChanged();
     } catch (error) {
       onError(extractContractErrorText(error, 'Unable to upload contract.'));
     }
   };
+
+  if (request.contractFileName) {
+    return (
+      <Stack spacing={2}>
+        <ContractFileBanner request={request} onError={onError} />
+        {canReplaceContract && (
+          <Box
+            sx={{
+              p: 2,
+              borderRadius: '10px',
+              border: '1px solid',
+              borderColor: 'divider',
+              bgcolor: 'background.paper',
+            }}
+          >
+            <Stack spacing={1.5}>
+              <Stack
+                direction="row"
+                sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}
+              >
+                <Typography variant="body2" color="text.secondary">
+                  {t('Replace the signed contract scan before any occurrence is dispatched.')}
+                </Typography>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<CloudUploadOutlinedIcon fontSize="small" />}
+                  onClick={() => {
+                    setReplacing((prev) => !prev);
+                    setFile(null);
+                  }}
+                  sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}
+                >
+                  {replacing ? t('Cancel replace') : t('Replace signed scan')}
+                </Button>
+              </Stack>
+
+              {replacing && (
+                <Stack
+                  direction={{ xs: 'column', sm: 'row' }}
+                  spacing={1.5}
+                  sx={{ alignItems: { sm: 'center' } }}
+                >
+                  <Button
+                    component="label"
+                    variant="outlined"
+                    startIcon={<CloudUploadOutlinedIcon />}
+                    sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}
+                  >
+                    {file?.name ?? t('Choose replacement scan')}
+                    <input
+                      hidden
+                      type="file"
+                      accept="application/pdf,image/jpeg,image/png"
+                      onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                    />
+                  </Button>
+                  <LoadingButton
+                    variant="contained"
+                    color="primary"
+                    loading={upload.isPending}
+                    disabled={!file}
+                    onClick={() => void submit()}
+                    sx={{ borderRadius: '8px', fontWeight: 700, textTransform: 'none', boxShadow: 'none' }}
+                  >
+                    {t('Upload replacement scan')}
+                  </LoadingButton>
+                </Stack>
+              )}
+            </Stack>
+          </Box>
+        )}
+        <ContractDepositCard
+          request={request}
+          role="MANAGER"
+          onChanged={onChanged}
+          onError={onError}
+        />
+      </Stack>
+    );
+  }
 
   return (
     <Box

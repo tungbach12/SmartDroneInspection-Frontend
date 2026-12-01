@@ -24,12 +24,16 @@ export function getEffectiveRequestStatus(request: ServiceRequest): ServiceReque
   ) {
     return 'CANCELLED';
   }
+  const hasAssigned = request.occurrences.some(
+    (occurrence) =>
+      occurrence.status === 'ASSIGNED' || (occurrence.status as string) === 'COMPLETED',
+  );
+  const hasPending = request.occurrences.some(
+    (occurrence) => occurrence.status === 'PENDING_ASSIGNMENT',
+  );
   if (
-    request.status === 'OPEN' &&
-    request.occurrences.some(
-      (occurrence) =>
-        occurrence.status === 'ASSIGNED' || (occurrence.status as string) === 'COMPLETED',
-    )
+    (request.status === 'OPEN' && hasAssigned) ||
+    (request.status === 'CONTRACT_SIGNED' && hasAssigned && !hasPending)
   ) {
     return 'ASSIGNED';
   }

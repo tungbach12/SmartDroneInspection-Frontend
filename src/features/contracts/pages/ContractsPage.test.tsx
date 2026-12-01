@@ -1474,6 +1474,12 @@ describe('ContractsPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Partner Alice' }));
     await waitFor(() => expect(getInspectorSpy).toHaveBeenCalledWith('p-insp-1'));
+    const inspectorDialog = await screen.findByRole('dialog');
+    await waitFor(() => expect(inspectorDialog.textContent).toContain('alice@test.local'));
+    expect(inspectorDialog.textContent).toContain('0901234567');
+    expect(inspectorDialog.textContent).toContain('p-insp-1');
+    expect(within(inspectorDialog).queryAllByRole('textbox')).toHaveLength(0);
+    expect(within(inspectorDialog).queryByRole('button', { name: /save|edit|approve|reject/i })).toBeNull();
   });
 
   it('paginates service requests across pages when more than ten exist', () => {
@@ -1804,5 +1810,144 @@ describe('ContractsPage', () => {
     renderPage();
     expect(screen.getByText('Cancelled')).toBeTruthy();
     expect(screen.queryByText('Assigned')).toBeNull();
+  });
+
+  it('lets a manager replace the signed contract scan before dispatch and locks replacement once dispatched', async () => {
+    useAuthStore.setState({
+      status: 'authenticated',
+      roles: ['MANAGER'],
+      userId: 'manager-1',
+      userName: 'Platform Manager',
+      email: 'manager@test.local',
+    });
+    const uploadMutateAsync = vi.fn().mockResolvedValue({ id: 'req-1', status: 'CONTRACT_SIGNED' });
+    vi.spyOn(contractsHook, 'useUploadSignedContract').mockReturnValue({
+      mutateAsync: uploadMutateAsync,
+      isPending: false,
+    } as any);
+    vi.spyOn(contractsHook, 'useDownloadSignedContract').mockReturnValue({
+      mutateAsync: vi.fn(),
+      isPending: false,
+    } as any);
+    vi.spyOn(contractsHook, 'useCreateDepositSepayLink').mockReturnValue({
+      data: undefined,
+      mutateAsync: vi.fn(),
+      isPending: false,
+      reset: vi.fn(),
+    } as any);
+    vi.spyOn(contractsHook, 'useMockConfirmDepositSepay').mockReturnValue({
+      mutateAsync: vi.fn(),
+      isPending: false,
+    } as any);
+    vi.spyOn(contractsHook, 'useCreateDepositVnPayUrl').mockReturnValue({
+      mutateAsync: vi.fn(),
+      isPending: false,
+    } as any);
+    vi.spyOn(contractsHook, 'useCancelUnpaidDepositOrder').mockReturnValue({
+      mutateAsync: vi.fn(),
+      isPending: false,
+    } as any);
+    vi.spyOn(assetsHook, 'useAssets').mockReturnValue({
+      data: { items: [{ id: 'asset-1', code: 'AST-1', name: 'Bridge A', status: 'ACTIVE' }] },
+      isPending: false,
+      isError: false,
+    } as any);
+
+    const baseRequest = {
+      id: 'req-1',
+      ownerCustomerId: 'org-1',
+      assetId: 'asset-1',
+      description: 'Pre-dispatch contract replace',
+      requestedFrom: '2026-12-10',
+      requestedUntil: '2026-12-10',
+      timezone: 'Asia/Ho_Chi_Minh',
+      windowStart: '08:00',
+      windowEnd: '17:00',
+      requestType: 'ONE_TIME',
+      recurrenceUnit: null,
+      recurrenceInterval: null,
+      occurrenceCount: null,
+      recurrenceEndDate: null,
+      status: 'CONTRACT_SIGNED',
+      acceptedQuoteId: 'quote-1',
+      acceptedAt: '2026-11-28T00:00:00Z',
+      acceptedByUserId: 'cust-1',
+      acceptedTermsSnapshot: { pricePerOccurrenceVnd: 10000000 },
+      contractFileName: 'initial-contract.pdf',
+      contractContentType: 'application/pdf',
+      contractSizeBytes: 1024,
+      contractUploadedAt: '2026-11-28T01:00:00Z',
+      depositRate: 30,
+      depositStatus: 'PENDING',
+      depositAmount: 3000000,
+      createdAt: '2026-11-27T00:00:00Z',
+      currentQuote: null,
+      assignedManagerId: 'manager-1',
+      occurrences: [
+        {
+          id: 'occ-1',
+          occurrenceIndex: 1,
+          plannedStartAt: '2026-12-10T01:00:00Z',
+          plannedEndAt: '2026-12-10T03:00:00Z',
+          status: 'PENDING_ASSIGNMENT',
+          inspectorId: null,
+          droneId: null,
+          inspectionId: null,
+          totalPrice: 10000000,
+        },
+      ],
+      messages: [],
+    };
+
+    vi.spyOn(contractsHook, 'useServiceRequests').mockReturnValue({
+      data: [baseRequest],
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as any);
+    vi.spyOn(contractsHook, 'useServiceRequest').mockReturnValue({
+      data: undefined,
+      isFetching: false,
+    } as any);
+
+    const view = renderPage();
+    openTrackProgress();
+    const replaceToggle = screen.getByRole('button', { name: 'Replace signed scan' });
+    expect(replaceToggle).toBeTruthy();
+    fireEvent.click(replaceToggle);
+
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const replacement = new File(['%PDF-1.4\n%%EOF'], 'replacement-contract.pdf', {
+      type: 'application/pdf',
+    });
+    fireEvent.change(input, { target: { files: [replacement] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Upload replacement scan' }));
+    await waitFor(() => expect(uploadMutateAsync).toHaveBeenCalledWith(replacement));
+
+    vi.spyOn(contractsHook, 'useServiceRequests').mockReturnValue({
+      data: [
+        {
+          ...baseRequest,
+          occurrences: [
+            {
+              ...baseRequest.occurrences[0],
+              status: 'ASSIGNED',
+              inspectorId: 'ins-1',
+              droneId: 'dr-1',
+              inspectionId: 'insp-1',
+            },
+          ],
+        },
+      ],
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as any);
+    view.unmount();
+    renderPage();
+    openTrackProgress();
+    expect(screen.queryByRole('button', { name: 'Replace signed scan' })).toBeNull();
   });
 });
