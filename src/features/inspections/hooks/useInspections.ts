@@ -1225,6 +1225,18 @@ export function useUpdatePostFlightChecklist(inspectionId: string | null) {
   });
 }
 
+function invalidateInspectionDispatchQueries(
+  client: ReturnType<typeof useQueryClient>,
+  inspectionId: string | null,
+) {
+  if (!inspectionId) return;
+  void client.invalidateQueries({ queryKey: inspectionKeys.detail(inspectionId) });
+  void client.invalidateQueries({ queryKey: inspectionKeys.workflowState(inspectionId) });
+  void client.invalidateQueries({ queryKey: fieldSessionKeys.forInspection(inspectionId) });
+  void client.invalidateQueries({ queryKey: inspectionKeys.list({}) });
+  void client.invalidateQueries({ queryKey: inspectionKeys.all });
+}
+
 export function useRescheduleInspection(inspectionId: string | null) {
   const client = useQueryClient();
   const showToast = useToastStore((s) => s.showToast);
@@ -1232,13 +1244,7 @@ export function useRescheduleInspection(inspectionId: string | null) {
     mutationFn: (payload: { plannedStartAt: string; plannedEndAt: string }) =>
       inspectionApi.reschedule(inspectionId!, payload),
     onSuccess: () => {
-      if (inspectionId) {
-        void client.invalidateQueries({ queryKey: inspectionKeys.detail(inspectionId) });
-        void client.invalidateQueries({ queryKey: inspectionKeys.workflowState(inspectionId) });
-        void client.invalidateQueries({ queryKey: fieldSessionKeys.forInspection(inspectionId) });
-        void client.invalidateQueries({ queryKey: inspectionKeys.list({}) });
-        void client.invalidateQueries({ queryKey: inspectionKeys.all });
-      }
+      invalidateInspectionDispatchQueries(client, inspectionId);
       showToast('Inspection schedule updated');
     },
   });
@@ -1251,14 +1257,29 @@ export function useReassignInspection(inspectionId: string | null) {
     mutationFn: (payload: { inspectorId: string; droneId?: string | null }) =>
       inspectionApi.reassign(inspectionId!, payload),
     onSuccess: () => {
-      if (inspectionId) {
-        void client.invalidateQueries({ queryKey: inspectionKeys.detail(inspectionId) });
-        void client.invalidateQueries({ queryKey: inspectionKeys.workflowState(inspectionId) });
-        void client.invalidateQueries({ queryKey: fieldSessionKeys.forInspection(inspectionId) });
-        void client.invalidateQueries({ queryKey: inspectionKeys.list({}) });
-        void client.invalidateQueries({ queryKey: inspectionKeys.all });
-      }
+      invalidateInspectionDispatchQueries(client, inspectionId);
       showToast('Inspector reassigned successfully');
+    },
+  });
+}
+
+export function useUpdateInspectionDispatch(inspectionId: string | null) {
+  const client = useQueryClient();
+  const showToast = useToastStore((s) => s.showToast);
+  return useMutation({
+    mutationFn: (payload: {
+      plannedStartAt: string;
+      plannedEndAt: string;
+      inspectorId?: string | null;
+      droneId?: string | null;
+    }) => inspectionApi.updateDispatch(inspectionId!, payload),
+    onSuccess: (_data, variables) => {
+      invalidateInspectionDispatchQueries(client, inspectionId);
+      showToast(
+        variables.inspectorId
+          ? 'Schedule and assignment updated'
+          : 'Inspection schedule updated',
+      );
     },
   });
 }
@@ -1270,13 +1291,7 @@ export function useCancelInspection(inspectionId: string | null) {
     mutationFn: (payload?: { reason?: string }) =>
       inspectionApi.cancel(inspectionId!, payload),
     onSuccess: () => {
-      if (inspectionId) {
-        void client.invalidateQueries({ queryKey: inspectionKeys.detail(inspectionId) });
-        void client.invalidateQueries({ queryKey: inspectionKeys.workflowState(inspectionId) });
-        void client.invalidateQueries({ queryKey: fieldSessionKeys.forInspection(inspectionId) });
-        void client.invalidateQueries({ queryKey: inspectionKeys.list({}) });
-        void client.invalidateQueries({ queryKey: inspectionKeys.all });
-      }
+      invalidateInspectionDispatchQueries(client, inspectionId);
       showToast('Inspection cancelled');
     },
   });
@@ -1326,10 +1341,38 @@ export function useDeclineInspection(
   });
 }
 
-export function useReassignCandidates(inspectionId: string | null, enabled = false) {
+export function useReassignCandidates(
+  inspectionId: string | null,
+  enabled = false,
+  window?: { plannedStartAt: string; plannedEndAt: string },
+) {
   return useQuery({
-    queryKey: [...inspectionKeys.all, 'reassign-candidates', inspectionId] as const,
-    queryFn: () => inspectionApi.getReassignCandidates(inspectionId!),
+    queryKey: [
+      ...inspectionKeys.all,
+      'reassign-candidates',
+      inspectionId,
+      window?.plannedStartAt ?? null,
+      window?.plannedEndAt ?? null,
+    ] as const,
+    queryFn: () => inspectionApi.getReassignCandidates(inspectionId!, window),
+    enabled: enabled && Boolean(inspectionId),
+  });
+}
+
+export function useScheduleAvailability(
+  inspectionId: string | null | undefined,
+  params?: { from?: string; to?: string },
+  enabled = false,
+) {
+  return useQuery({
+    queryKey: [
+      ...inspectionKeys.all,
+      'schedule-availability',
+      inspectionId,
+      params?.from ?? null,
+      params?.to ?? null,
+    ] as const,
+    queryFn: () => inspectionApi.getScheduleAvailability(inspectionId!, params),
     enabled: enabled && Boolean(inspectionId),
   });
 }

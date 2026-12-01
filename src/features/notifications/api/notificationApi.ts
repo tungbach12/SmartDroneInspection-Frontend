@@ -32,10 +32,13 @@ export interface NotificationMarkAllReadResponse {
   updatedCount: number;
 }
 
+export type NotificationCategoryFilter = 'ALL' | 'WARNING' | 'MISSION' | 'PAYMENT' | 'MESSAGE' | 'SYSTEM';
+
 export interface NotificationFilters {
   page?: number | undefined;
   pageSize?: number | undefined;
   unreadOnly?: boolean | undefined;
+  category?: NotificationCategoryFilter | undefined;
 }
 
 export const notificationApi = {
@@ -45,6 +48,9 @@ export const notificationApi = {
         page: filters?.page ?? 1,
         pageSize: filters?.pageSize ?? 20,
         unreadOnly: filters?.unreadOnly !== undefined ? filters.unreadOnly : undefined,
+        ...(filters?.category && filters.category !== 'ALL'
+          ? { category: filters.category }
+          : {}),
       },
     });
     return response.data;

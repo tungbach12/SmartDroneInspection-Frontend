@@ -269,6 +269,48 @@ describe('NotificationBell & Inbox', () => {
     });
   });
 
+  it('filters notifications by Alerts tab', async () => {
+    vi.mocked(notificationApi.getUnreadCount).mockResolvedValue({ unreadCount: 1 });
+    vi.mocked(notificationApi.list).mockResolvedValue({
+      items: [
+        {
+          id: 'notif-overdue',
+          eventType: 'INSPECTION_OVERDUE',
+          channel: 'IN_APP',
+          title: 'Inspection overdue',
+          body: 'Passed window',
+          targetPath: '/manager/inspections/insp-1',
+          status: 'SENT',
+          readAt: null,
+          createdAt: '2026-10-26T10:00:00Z',
+          read: false,
+        },
+      ],
+      page: 1,
+      pageSize: 15,
+      totalCount: 1,
+      totalPages: 1,
+    });
+
+    render(<NotificationBell portal="manager" />, {
+      wrapper: createWrapper(queryClient),
+    });
+
+    fireEvent.click(screen.getByTestId('notification-bell-button'));
+    expect(await screen.findByText('Inspection overdue')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Alerts' }));
+
+    await waitFor(() => {
+      expect(notificationApi.list).toHaveBeenCalledWith({
+        page: 1,
+        pageSize: 15,
+        unreadOnly: undefined,
+        category: 'WARNING',
+      });
+    });
+  });
+
   it('allows marking a single notification as read via check button without navigating', async () => {
     vi.mocked(notificationApi.getUnreadCount).mockResolvedValue({ unreadCount: 1 });
     vi.mocked(notificationApi.list).mockResolvedValue({

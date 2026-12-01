@@ -19,7 +19,6 @@ import {
   Paper,
   Stack,
   TextField,
-  Tooltip,
   Typography,
 } from '@mui/material';
 import { useAuthStore } from '@/features/auth/store/authStore';
@@ -34,8 +33,12 @@ import ExpandLessRounded from '@mui/icons-material/ExpandLessRounded';
 import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded';
 import MoreVertRounded from '@mui/icons-material/MoreVertRounded';
 import SupportAgentOutlined from '@mui/icons-material/SupportAgentOutlined';
-import WarningAmberRounded from '@mui/icons-material/WarningAmberRounded';
 import { AuthenticatedImage } from '@/shared/ui/AuthenticatedImage';
+import {
+  GlassIconBadge,
+  GlassScheduleIcon,
+  GlassWarningIcon,
+} from '@/shared/ui/GradientGlassIcons';
 import { PageBreadcrumbs } from '@/shared/ui/PageBreadcrumbs';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { LoadingButton } from '@/shared/ui/LoadingButton';
@@ -58,7 +61,6 @@ import {
   useInspectionWorkflowState,
   useReportPaymentStatus,
   useReportVersions,
-  useRescheduleInspection,
 } from '../hooks/useInspections';
 import { InspectorPayoutSummaryBar } from '../components/InspectorPayoutSummaryBar';
 import {
@@ -66,13 +68,15 @@ import {
   type InspectionContextModalType,
 } from '../components/InspectionContextDialogs';
 import { NeedHelpManagerDialog } from '../components/NeedHelpManagerDialog';
-import { ReassignInspectionDialog } from '../components/ReassignInspectionDialog';
+import { RescheduleFlightWindowDialog } from '../components/RescheduleFlightWindowDialog';
 import {
   resolveInspectionMetadata,
   resolveInspectorFinanceBreakdown,
 } from '../utils/inspectorFinance';
+import { getProblemStatus } from '@/shared/api/problem';
 import {
   isFlightPermitVerified,
+  isPermitFromDifferentInspector,
   resolveFlightPermitVerificationStatus,
 } from '../utils/workflowStepResolver';
 import { RestrictedAirspaceChip } from '@/shared/airspace/RestrictedAirspaceNotice';
@@ -314,23 +318,13 @@ const CUSTOMER_STEPS: readonly WorkflowStep[] = [
   },
 ] as const;
 
-function toLocalDateTimeInputValue(iso?: string | null): string {
-  if (!iso) return '';
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
 export default function InspectionDetailPage() {
   const { formatDate, formatDateTime, t } = useLocale();
   const [reportDirty, setReportDirty] = useState(false);
   const [declineOpen, setDeclineOpen] = useState(false);
   const [declineReason, setDeclineReason] = useState('');
-  const [reassignOpen, setReassignOpen] = useState(false);
   const [rescheduleOpen, setRescheduleOpen] = useState(false);
-  const [newStart, setNewStart] = useState('');
-  const [newEnd, setNewEnd] = useState('');
+  const [rescheduleInitialMode, setRescheduleInitialMode] = useState<'schedule' | 'crew'>('schedule');
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [forceAbortOpen, setForceAbortOpen] = useState(false);
@@ -450,7 +444,6 @@ export default function InspectionDetailPage() {
   const sessionsQuery = useFieldSessions(inspectionId);
   const acceptMutation = useAcceptInspection(inspectionId);
   const declineMutation = useDeclineInspection(inspectionId);
-  const rescheduleMutation = useRescheduleInspection(inspectionId);
   const cancelMutation = useCancelInspection(inspectionId);
   const forceAbortMutation = useForceAbortFieldSession(inspectionId);
   const openSession = sessionsQuery.data?.find(
@@ -473,9 +466,8 @@ export default function InspectionDetailPage() {
     !wasAborted;
   const windowEndMs = inspection?.plannedEndAt ? new Date(inspection.plannedEndAt).getTime() : Number.NaN;
   const isWindowExpired = Number.isFinite(windowEndMs) && windowEndMs < nowMs;
-  const openRescheduleDialog = () => {
-    setNewStart(toLocalDateTimeInputValue(inspection?.plannedStartAt));
-    setNewEnd(toLocalDateTimeInputValue(inspection?.plannedEndAt));
+  const openRescheduleDialog = (mode: 'schedule' | 'crew' = 'schedule') => {
+    setRescheduleInitialMode(mode === 'crew' && !isWindowExpired ? 'crew' : 'schedule');
     setRescheduleOpen(true);
   };
   const dispatchAction = (location.state as { dispatchAction?: string } | null)?.dispatchAction;
@@ -483,18 +475,10 @@ export default function InspectionDetailPage() {
     if (!dispatchAction || !inspection || !canDispatch) return;
     if (dispatchAction === 'forceAbort' && sessionsQuery.isLoading) return;
     if (dispatchAction === 'reschedule' && isRecoverableDispatchStatus) {
-      setNewStart(toLocalDateTimeInputValue(inspection.plannedStartAt));
-      setNewEnd(toLocalDateTimeInputValue(inspection.plannedEndAt));
-      setRescheduleOpen(true);
+      openRescheduleDialog('schedule');
     }
     if (dispatchAction === 'reassign' && isRecoverableDispatchStatus) {
-      if (isWindowExpired) {
-        setNewStart(toLocalDateTimeInputValue(inspection.plannedStartAt));
-        setNewEnd(toLocalDateTimeInputValue(inspection.plannedEndAt));
-        setRescheduleOpen(true);
-      } else {
-        setReassignOpen(true);
-      }
+      openRescheduleDialog('crew');
     }
     if (dispatchAction === 'cancel' && isRecoverableDispatchStatus) {
       setCancelReason('');
@@ -518,11 +502,8 @@ export default function InspectionDetailPage() {
   ]);
   const openDispatchAction = (action: 'reschedule' | 'reassign' | 'cancel' | 'forceAbort') => {
     setActionsAnchor(null);
-    if (action === 'reschedule') openRescheduleDialog();
-    else if (action === 'reassign') {
-      if (isWindowExpired) openRescheduleDialog();
-      else setReassignOpen(true);
-    }
+    if (action === 'reschedule') openRescheduleDialog('schedule');
+    else if (action === 'reassign') openRescheduleDialog('crew');
     else if (action === 'cancel') {
       setCancelReason('');
       setCancelOpen(true);
@@ -550,17 +531,16 @@ export default function InspectionDetailPage() {
     },
   } as const;
   const renderDispatchRecoveryActions = (primaryAction: 'reschedule' | 'reassign') => {
-    const effectivePrimary = isWindowExpired ? 'reschedule' : primaryAction;
-    const emphasizeReschedule = isWindowExpired && effectivePrimary === 'reschedule';
+    const targetAction = isWindowExpired ? 'reschedule' : primaryAction;
     return hasScheduledDispatchActions ? (
       <Stack direction="row" spacing={1} sx={{ flexShrink: 0, flexWrap: 'wrap', rowGap: 1 }}>
         <Button
           size="small"
-          variant={emphasizeReschedule ? 'contained' : 'outlined'}
+          variant={isWindowExpired ? 'contained' : 'outlined'}
           color="inherit"
-          onClick={() => openDispatchAction('reschedule')}
+          onClick={() => openDispatchAction(targetAction)}
           sx={
-            emphasizeReschedule
+            isWindowExpired
               ? {
                   ...recoveryActionButtonSx,
                   bgcolor: 'text.primary',
@@ -577,28 +557,8 @@ export default function InspectionDetailPage() {
               : subtleNeutralActionSx
           }
         >
-          {t('Reschedule')}
+          {t('Reschedule & Reassign')}
         </Button>
-        <Tooltip
-          title={
-            isWindowExpired
-              ? t('Reschedule the expired flight window before reassigning an inspector.')
-              : ''
-          }
-        >
-          <span>
-            <Button
-              size="small"
-              variant="outlined"
-              color="inherit"
-              disabled={isWindowExpired}
-              onClick={() => openDispatchAction('reassign')}
-              sx={subtleNeutralActionSx}
-            >
-              {t('Reassign Inspector & Drone')}
-            </Button>
-          </span>
-        </Tooltip>
         <Button
           size="small"
           variant="outlined"
@@ -681,13 +641,16 @@ export default function InspectionDetailPage() {
               slotProps={{ paper: { sx: { minWidth: 200, borderRadius: '12px' } } }}
             >
               {hasScheduledDispatchActions && (
-                <MenuItem onClick={() => openDispatchAction('reschedule')}>
-                  {t('Reschedule')}
-                </MenuItem>
-              )}
-              {hasScheduledDispatchActions && (
-                <MenuItem disabled={isWindowExpired} onClick={() => openDispatchAction('reassign')}>
-                  {t('Reassign Inspector & Drone')}
+                <MenuItem
+                  onClick={() =>
+                    openDispatchAction(
+                      inspection?.reassignmentRequired && !isWindowExpired
+                        ? 'reassign'
+                        : 'reschedule',
+                    )
+                  }
+                >
+                  {t('Reschedule & Reassign')}
                 </MenuItem>
               )}
               {hasScheduledDispatchActions && <Divider />}
@@ -959,9 +922,11 @@ export default function InspectionDetailPage() {
     }
     if ((step.value === 'pre-flight' || step.value === 'field-session') && !hasPermitReady) {
       if (permitVerificationStatus === 'PENDING_REVIEW') {
-        return t(
-          'The drone or schedule changed — upload an updated flight permit before starting the pre-flight checklist.',
-        );
+        return isPermitFromDifferentInspector(inspection)
+          ? t('Mission reassigned — upload your flight permit before starting the pre-flight checklist.')
+          : t(
+              'The drone or schedule changed — upload an updated flight permit before starting the pre-flight checklist.',
+            );
       }
       if (permitVerificationStatus === 'REJECTED') {
         return t('Upload a replacement flight permit before starting the pre-flight checklist.');
@@ -1070,6 +1035,18 @@ export default function InspectionDetailPage() {
       });
     }
   });
+  const workspaceAccessError =
+    inspectionQuery.error ??
+    [workflowQuery.error, sessionsQuery.error].find((err) => {
+      const status = getProblemStatus(err);
+      return status === 403 || status === 404;
+    }) ??
+    null;
+  const workspaceAccessStatus = getProblemStatus(workspaceAccessError);
+  const isWorkspaceUnavailable =
+    Boolean(workspaceAccessError) &&
+    (workspaceAccessStatus === 403 || workspaceAccessStatus === 404 || inspectionQuery.isError);
+
   return (
     <Box
       className="workspace-page workspace-page--inspections trace-ledger-workspace inspection-detail-page"
@@ -1095,7 +1072,7 @@ export default function InspectionDetailPage() {
             },
             {
               label:
-                inspection?.assetName ||
+                (!isWorkspaceUnavailable ? inspection?.assetName : null) ||
                 (isCustomer
                   ? t('Inspection workspace')
                   : isReviewerAdmin
@@ -1107,9 +1084,11 @@ export default function InspectionDetailPage() {
 
         <PageHeader
           title={isCustomer ? t('Inspection workspace') : isReviewerAdmin ? t('Inspection review') : t('Inspection workspace')}
-          actions={workspaceActions}
+          actions={isWorkspaceUnavailable ? undefined : workspaceActions}
         />
 
+        {!isWorkspaceUnavailable && (
+        <>
         {inspection && (() => {
           const contextSummaryColumns: Array<{
             label: string;
@@ -1509,25 +1488,40 @@ export default function InspectionDetailPage() {
         )}
 
         {isDeclinedAwaitingReassign && (
-          <Alert severity="error" sx={{ mt: 1.5, borderRadius: '10px', '& .MuiAlert-message': { width: '100%' } }}>
+          <Paper
+            variant="outlined"
+            sx={{
+              mt: 1.5,
+              px: 2,
+              py: 1.35,
+              borderRadius: '12px',
+              borderColor: 'divider',
+              bgcolor: 'background.paper',
+            }}
+          >
             <Stack
               direction={{ xs: 'column', md: 'row' }}
               spacing={1.25}
               sx={{ alignItems: { md: 'center' }, justifyContent: 'space-between' }}
             >
-              <Box>
-                <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-                  {t('Reassignment required — assigned inspector declined')}
-                </Typography>
-                {inspection?.declineReason && (
-                  <Typography variant="body2" sx={{ mt: 0.25 }}>
-                    {t('Reason')}: &ldquo;{inspection.declineReason}&rdquo;
+              <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', minWidth: 0 }}>
+                <GlassIconBadge size={34} borderRadius="10px" tone="rose">
+                  <GlassWarningIcon size={18} />
+                </GlassIconBadge>
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 600, color: 'text.primary' }}>
+                    {t('Reassignment required — assigned inspector declined')}
                   </Typography>
-                )}
-              </Box>
+                  {inspection?.declineReason && (
+                    <Typography variant="body2" color="text.secondary" sx={{ mt: 0.15 }}>
+                      “{inspection.declineReason}”
+                    </Typography>
+                  )}
+                </Box>
+              </Stack>
               {renderDispatchRecoveryActions('reassign')}
             </Stack>
-          </Alert>
+          </Paper>
         )}
 
         {!isCustomer && inspection?.status === 'CANCELLED' && (
@@ -1570,15 +1564,10 @@ export default function InspectionDetailPage() {
               spacing={1.5}
               sx={{ alignItems: { md: 'center' }, justifyContent: 'space-between' }}
             >
-              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'flex-start', minWidth: 0 }}>
-                <WarningAmberRounded
-                  sx={{
-                    fontSize: 20,
-                    mt: 0.2,
-                    flexShrink: 0,
-                    color: 'text.secondary',
-                  }}
-                />
+              <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', minWidth: 0 }}>
+                <GlassIconBadge size={34} borderRadius="10px" tone="amber">
+                  <GlassWarningIcon size={18} />
+                </GlassIconBadge>
                 <Box sx={{ minWidth: 0 }}>
                   <Typography variant="subtitle2" sx={{ fontWeight: 600, color: 'text.primary' }}>
                     {t('Previous flight session was aborted')}
@@ -1628,25 +1617,33 @@ export default function InspectionDetailPage() {
         )}
 
         {isReviewerAdmin && isOverdue && (
-          <Alert severity="warning" sx={{ mt: 1.5, borderRadius: '10px', '& .MuiAlert-message': { width: '100%' } }}>
+          <Paper
+            variant="outlined"
+            sx={{
+              mt: 1.5,
+              px: 2,
+              py: 1.35,
+              borderRadius: '12px',
+              borderColor: 'divider',
+              bgcolor: 'background.paper',
+            }}
+          >
             <Stack
               direction={{ xs: 'column', md: 'row' }}
-              spacing={1.5}
+              spacing={1.25}
               sx={{ alignItems: { md: 'center' }, justifyContent: 'space-between' }}
             >
-              <Box>
-                <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+              <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', minWidth: 0 }}>
+                <GlassIconBadge size={34} borderRadius="10px" tone="amber">
+                  <GlassScheduleIcon size={18} />
+                </GlassIconBadge>
+                <Typography variant="subtitle2" sx={{ fontWeight: 600, color: 'text.primary' }}>
                   {t('Scheduled window passed without starting')}
                 </Typography>
-                <Typography variant="body2" sx={{ mt: 0.25 }}>
-                  {canDispatch
-                    ? t('The scheduled flight window elapsed with no active field session recorded. Follow up, reschedule, or reassign as needed.')
-                    : t('The scheduled flight window elapsed with no active field session recorded. Pending Manager follow-up, rescheduling, or reassignment.')}
-                </Typography>
-              </Box>
+              </Stack>
               {renderDispatchRecoveryActions('reschedule')}
             </Stack>
-          </Alert>
+          </Paper>
         )}
 
         {isReviewerAdmin && inspection?.status === 'IN_PROGRESS' && openSession && (
@@ -1904,8 +1901,82 @@ export default function InspectionDetailPage() {
 
         </Paper>
         )}
+        </>
+        )}
       </Box>
 
+      {isWorkspaceUnavailable ? (
+        <Paper
+          variant="outlined"
+          sx={{
+            mt: { xs: 2, md: 2.5 },
+            p: { xs: 2.5, sm: 3.5 },
+            borderRadius: '12px',
+            bgcolor: 'background.paper',
+          }}
+        >
+          {workspaceAccessStatus === 403 || workspaceAccessStatus === 404 ? (
+            <Stack spacing={2} sx={{ alignItems: 'flex-start' }}>
+              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+                <GlassIconBadge size={40} borderRadius="12px" tone="amber">
+                  <GlassWarningIcon size={20} />
+                </GlassIconBadge>
+                <Box>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 700, color: 'text.primary' }}>
+                    {t('Inspection is no longer available')}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+                    {isInspectorRole
+                      ? t('This inspection may have been reassigned to another Inspector or you no longer have access.')
+                      : t('This inspection could not be found or you do not have access to view it.')}
+                  </Typography>
+                </Box>
+              </Stack>
+              <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', rowGap: 1 }}>
+                <Button
+                  variant="contained"
+                  size="small"
+                  onClick={() =>
+                    navigate(
+                      getSectionPath(
+                        isCustomer ? 'client' : isReviewerAdmin ? reviewerPortal : 'operations',
+                        'inspections',
+                      ),
+                    )
+                  }
+                  sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '8px', boxShadow: 'none' }}
+                >
+                  {t('Back to inspections')}
+                </Button>
+                {isInspectorRole && (
+                  <Button
+                    variant="outlined"
+                    size="small"
+                    onClick={() =>
+                      navigate(`${getSectionPath('operations', 'inspections')}?view=assignments`)
+                    }
+                    sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '8px' }}
+                  >
+                    {t('View assignments')}
+                  </Button>
+                )}
+              </Stack>
+            </Stack>
+          ) : (
+            <Alert
+              severity="error"
+              action={
+                <Button color="inherit" size="small" onClick={() => void inspectionQuery.refetch()}>
+                  {t('Try again')}
+                </Button>
+              }
+              sx={{ alignItems: 'center', borderRadius: '10px' }}
+            >
+              {t('We could not load this information. Please try again.')}
+            </Alert>
+          )}
+        </Paper>
+      ) : (
       <Box ref={stageContentRef} className="trace-stage-content" sx={{ mt: { xs: 2, md: 2.5 } }}>
         {isExecutionLockedByAssignment ? (
           <Paper
@@ -1955,6 +2026,7 @@ export default function InspectionDetailPage() {
           <Outlet context={{ onReportDirtyChange: setReportDirty }} />
         )}
       </Box>
+      )}
 
       <Dialog open={declineOpen} onClose={() => setDeclineOpen(false)} maxWidth="xs" fullWidth>
         <form
@@ -2016,65 +2088,12 @@ export default function InspectionDetailPage() {
 
       {canDispatch && (
         <>
-          <ReassignInspectionDialog
-            open={reassignOpen}
+          <RescheduleFlightWindowDialog
+            open={rescheduleOpen}
+            initialMode={rescheduleInitialMode}
             inspection={inspection}
-            onClose={() => setReassignOpen(false)}
+            onClose={() => setRescheduleOpen(false)}
           />
-
-          <Dialog open={rescheduleOpen} onClose={() => setRescheduleOpen(false)} maxWidth="xs" fullWidth>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!newStart || !newEnd) return;
-                rescheduleMutation.mutate(
-                  {
-                    plannedStartAt: new Date(newStart).toISOString(),
-                    plannedEndAt: new Date(newEnd).toISOString(),
-                  },
-                  { onSuccess: () => setRescheduleOpen(false) },
-                );
-              }}
-            >
-              <DialogTitle sx={{ fontWeight: 700 }}>{t('Reschedule flight window')}</DialogTitle>
-              <DialogContent>
-                <Stack spacing={2} sx={{ mt: 1 }}>
-                  <TextField
-                    label={t('Planned start')}
-                    type="datetime-local"
-                    value={newStart}
-                    onChange={(e) => setNewStart(e.target.value)}
-                    required
-                    slotProps={{ inputLabel: { shrink: true } }}
-                  />
-                  <TextField
-                    label={t('Planned end')}
-                    type="datetime-local"
-                    value={newEnd}
-                    onChange={(e) => setNewEnd(e.target.value)}
-                    required
-                    slotProps={{ inputLabel: { shrink: true } }}
-                  />
-                  <MutationProblemAlert
-                    error={rescheduleMutation.error}
-                    isError={rescheduleMutation.isError}
-                    fallbackMessage={t('Could not reschedule inspection.')}
-                  />
-                </Stack>
-              </DialogContent>
-              <DialogActions sx={{ px: 3, pb: 2 }}>
-                <Button onClick={() => setRescheduleOpen(false)}>{t('Back')}</Button>
-                <LoadingButton
-                  type="submit"
-                  variant="contained"
-                  loading={rescheduleMutation.isPending}
-                  disabled={!newStart || !newEnd}
-                >
-                  {t('Save schedule')}
-                </LoadingButton>
-              </DialogActions>
-            </form>
-          </Dialog>
 
           <Dialog open={cancelOpen} onClose={() => setCancelOpen(false)} maxWidth="xs" fullWidth>
             <form

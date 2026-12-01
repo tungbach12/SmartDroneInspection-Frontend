@@ -460,6 +460,7 @@ export type AssignmentStatus = 'PENDING_ACCEPTANCE' | 'ACCEPTED' | 'DECLINED';
 export interface InspectionListFilters {
   page?: number;
   pageSize?: number;
+  status?: string | undefined;
 }
 
 /**
@@ -494,7 +495,9 @@ export interface InspectionListItem {
   payoutStatus?: 'PENDING' | 'ELIGIBLE' | 'PAID' | string | null;
   paymentMethod?: string | null;
   reassignmentRequired?: boolean;
+  overdue?: boolean;
   overdueNotifiedAt?: string | null;
+  latestSessionStatus?: string | null;
   assignmentStatus?: AssignmentStatus | null;
   assignmentAcceptedAt?: string | null;
   flightPermitVerificationStatus?: FlightPermitVerificationStatus | null;
@@ -658,6 +661,38 @@ export interface CreateReinspectionPayload {
   plannedEndAt?: string | null;
 }
 
+export interface ScheduleBusySlot {
+  inspectionId: string | null;
+  inspectorId: string | null;
+  droneId: string | null;
+  startAt: string;
+  endAt: string;
+  assetName?: string | null;
+  status: string;
+  source: string;
+}
+
+export interface InspectorScheduleAvailability {
+  inspectorId: string;
+  fullName: string | null;
+  avatarUrl?: string | null;
+  current: boolean;
+  pilotLicenseExpiresAt?: string | null;
+  busySlots: ScheduleBusySlot[];
+}
+
+export interface InspectionScheduleAvailability {
+  inspectionId: string;
+  currentInspectorId: string | null;
+  currentInspectorName: string | null;
+  currentDroneId: string | null;
+  currentDroneLabel: string | null;
+  rangeFrom: string;
+  rangeTo: string;
+  inspectors: InspectorScheduleAvailability[];
+  currentDroneBusySlots: ScheduleBusySlot[];
+}
+
 export type { FieldSession, FieldSessionStatus } from './fieldSessionApi';
 
 export const inspectionApi = {
@@ -708,9 +743,33 @@ export const inspectionApi = {
       .put<InspectionDetail>(`/inspections/${inspectionId}/schedule`, payload)
       .then((response) => response.data),
 
+  getScheduleAvailability: (
+    inspectionId: string,
+    params?: { from?: string; to?: string },
+  ) =>
+    api
+      .get<InspectionScheduleAvailability>(
+        `/inspections/${inspectionId}/schedule-availability`,
+        { params },
+      )
+      .then((response) => response.data),
+
   reassign: (inspectionId: string, payload: { inspectorId: string; droneId?: string | null }) =>
     api
       .put<InspectionDetail>(`/inspections/${inspectionId}/assignment`, payload)
+      .then((response) => response.data),
+
+  updateDispatch: (
+    inspectionId: string,
+    payload: {
+      plannedStartAt: string;
+      plannedEndAt: string;
+      inspectorId?: string | null;
+      droneId?: string | null;
+    },
+  ) =>
+    api
+      .put<InspectionDetail>(`/inspections/${inspectionId}/dispatch`, payload)
       .then((response) => response.data),
 
   cancel: (inspectionId: string, payload?: { reason?: string }) =>
@@ -728,9 +787,15 @@ export const inspectionApi = {
       .post<InspectionDetail>(`/inspections/${inspectionId}/decline`, { reason })
       .then((response) => response.data),
 
-  getReassignCandidates: (inspectionId: string) =>
+  getReassignCandidates: (
+    inspectionId: string,
+    window?: { plannedStartAt: string; plannedEndAt: string },
+  ) =>
     api
-      .post<PartnerCandidate[]>(`/inspections/${inspectionId}/reassign-candidates`)
+      .post<PartnerCandidate[]>(
+        `/inspections/${inspectionId}/reassign-candidates`,
+        window ?? undefined,
+      )
       .then((response) => response.data),
 
   // MF3-01/02 evidence intake. The server computes the checksum and treats a repeat as idempotent.

@@ -4,6 +4,7 @@ import {
   Alert,
   Box,
   Button,
+  Chip,
   Dialog,
   DialogActions,
   DialogContent,
@@ -49,6 +50,44 @@ type InspectionsView = 'all' | 'reports' | 'calendar' | 'assignments';
 
 const EMPTY_ITEMS: never[] = [];
 
+const VALID_STATUS_FILTERS = new Set([
+  'ALL',
+  'OVERDUE',
+  'REASSIGNMENT_REQUIRED',
+  'PENDING_ACCEPTANCE',
+  'SESSION_ABORTED',
+  'SCHEDULED',
+  'IN_PROGRESS',
+  'FIELD_COMPLETED',
+  'UNDER_REVIEW',
+  'COMPLETED',
+  'CANCELLED',
+]);
+
+function isOverdueRow(item: InspectionListItem): boolean {
+  return (
+    item.status === 'SCHEDULED' &&
+    !item.reassignmentRequired &&
+    item.latestSessionStatus !== 'ABORTED' &&
+    Boolean(item.overdue || item.overdueNotifiedAt)
+  );
+}
+
+function isDeclinedRow(item: InspectionListItem): boolean {
+  return (
+    Boolean(item.reassignmentRequired) ||
+    ((item.status === 'SCHEDULED' || item.status === 'FIELD_COMPLETED') &&
+      item.assignmentStatus === 'DECLINED')
+  );
+}
+
+function isAbortedRow(item: InspectionListItem): boolean {
+  return (
+    (item.status === 'SCHEDULED' || item.status === 'FIELD_COMPLETED') &&
+    item.latestSessionStatus === 'ABORTED'
+  );
+}
+
 /**
  * The scoped inspection collection — the discovery path Report 3 §3.5.1 requires. Selecting a row
  * opens that inspection's own route, where the MF3 workflow lives; the list holds no decisions of
@@ -78,7 +117,10 @@ export default function InspectionsPage() {
   const [selectedWorkDetailId, setSelectedWorkDetailId] = useState<string | null>(null);
   const [declineTargetId, setDeclineTargetId] = useState<string | null>(null);
   const [declineReason, setDeclineReason] = useState('');
-  const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const rawStatusParam = (searchParams.get('status') ?? '').trim().toUpperCase();
+  const [statusFilter, setStatusFilter] = useState<string>(
+    VALID_STATUS_FILTERS.has(rawStatusParam) ? rawStatusParam : 'ALL',
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [sortOrder, setSortOrder] = useState<'DEFAULT' | 'SCHEDULE_ASC' | 'SCHEDULE_DESC' | 'AMOUNT_DESC'>('DEFAULT');
   const [page, setPage] = useState(1);
@@ -97,7 +139,14 @@ export default function InspectionsPage() {
           : 'all';
   const initialAssignmentFilter = rawViewParam === 'pending' ? 'PENDING' : 'ALL';
 
-  const listFilters = useMemo(() => ({ page, pageSize }), [page, pageSize]);
+  const listFilters = useMemo(
+    () => ({
+      page,
+      pageSize,
+      ...(view === 'all' && statusFilter !== 'ALL' ? { status: statusFilter } : {}),
+    }),
+    [page, pageSize, view, statusFilter],
+  );
   // The report queue is server-paged from /with-reports so its rows, total and pages stay
   // consistent; the all-view reads the scoped collection instead.
   const allInspections = useInspections(
@@ -145,7 +194,19 @@ export default function InspectionsPage() {
   const displayedItems = useMemo(() => {
     let result = visibleItems;
     if (statusFilter !== 'ALL') {
-      if (statusFilter === 'UNDER_REVIEW') {
+      if (statusFilter === 'OVERDUE') {
+        result = result.filter(isOverdueRow);
+      } else if (statusFilter === 'REASSIGNMENT_REQUIRED') {
+        result = result.filter(isDeclinedRow);
+      } else if (statusFilter === 'PENDING_ACCEPTANCE') {
+        result = result.filter(
+          (item) =>
+            (item.status === 'SCHEDULED' || item.status === 'FIELD_COMPLETED') &&
+            item.assignmentStatus === 'PENDING_ACCEPTANCE',
+        );
+      } else if (statusFilter === 'SESSION_ABORTED') {
+        result = result.filter(isAbortedRow);
+      } else if (statusFilter === 'UNDER_REVIEW') {
         result = result.filter(
           (item) => item.status === 'UNDER_REVIEW' || item.pendingAction === 'REPORT_REVIEW' || item.reportStatus === 'SUBMITTED',
         );
@@ -193,7 +254,14 @@ export default function InspectionsPage() {
       ),
     [items],
   );
-  const declinedReassignCount = items.filter((item) => item.reassignmentRequired).length;
+  const declinedReassignCount = items.filter(isDeclinedRow).length;
+  const overdueCount = items.filter(isOverdueRow).length;
+  const abortedCount = items.filter(isAbortedRow).length;
+
+  const toggleQuickStatusFilter = (targetStatus: string) => {
+    setStatusFilter((current) => (current === targetStatus ? 'ALL' : targetStatus));
+    setPage(1);
+  };
 
   const newInspectionButton = isOrgAdmin ? (
     <Button
@@ -350,11 +418,42 @@ export default function InspectionsPage() {
               </Stack>
             </Alert>
           )}
-          {isPlatformManager && view === 'all' && declinedReassignCount > 0 && (
-            <Alert severity="error" sx={{ borderRadius: '10px' }}>
-              {declinedReassignCount} {t('declined inspections require reassignment')}
-            </Alert>
-          )}
+          {isPlatformManager &&
+            view === 'all' &&
+            (overdueCount > 0 || declinedReassignCount > 0 || abortedCount > 0) && (
+              <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', rowGap: 1 }}>
+                {overdueCount > 0 && (
+                  <Chip
+                    size="small"
+                    color="warning"
+                    variant={statusFilter === 'OVERDUE' ? 'filled' : 'outlined'}
+                    label={`${t('Overdue')} (${overdueCount})`}
+                    onClick={() => toggleQuickStatusFilter('OVERDUE')}
+                    sx={{ fontWeight: 600, borderRadius: '8px' }}
+                  />
+                )}
+                {declinedReassignCount > 0 && (
+                  <Chip
+                    size="small"
+                    color="error"
+                    variant={statusFilter === 'REASSIGNMENT_REQUIRED' ? 'filled' : 'outlined'}
+                    label={`${t('Reassignment required')} (${declinedReassignCount})`}
+                    onClick={() => toggleQuickStatusFilter('REASSIGNMENT_REQUIRED')}
+                    sx={{ fontWeight: 600, borderRadius: '8px' }}
+                  />
+                )}
+                {abortedCount > 0 && (
+                  <Chip
+                    size="small"
+                    color="error"
+                    variant={statusFilter === 'SESSION_ABORTED' ? 'filled' : 'outlined'}
+                    label={`${t('Session aborted')} (${abortedCount})`}
+                    onClick={() => toggleQuickStatusFilter('SESSION_ABORTED')}
+                    sx={{ fontWeight: 600, borderRadius: '8px' }}
+                  />
+                )}
+              </Stack>
+            )}
           {isOrganizationAdmin && view !== 'calendar' && view !== 'assignments' && (
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
               <Paper variant="outlined" role="group" aria-label={`Report reviews due on this page: ${reportDueCount}`} sx={{ flex: 1, p: 1.75, display: 'flex', gap: 1.25, alignItems: 'center' }}>
@@ -455,8 +554,10 @@ export default function InspectionsPage() {
                   setDeclineTargetId(id);
                 }}
                 canDispatch={portal === 'manager' && roles.includes('MANAGER')}
-                onReschedule={(id) => openInspection(id, 'reschedule')}
-                onReassign={(id) => openInspection(id, 'reassign')}
+                onReschedule={(id) => {
+                  const row = visibleItems.find((item) => item.id === id);
+                  openInspection(id, row?.reassignmentRequired ? 'reassign' : 'reschedule');
+                }}
                 onCancelInspection={(id) => openInspection(id, 'cancel')}
                 onForceAbort={(id) => openInspection(id, 'forceAbort')}
                 acceptingId={acceptInspection.isPending ? (acceptInspection.variables ?? null) : null}
@@ -489,6 +590,10 @@ export default function InspectionsPage() {
                   ? {
                       statusOptions: [
                         { value: 'ALL', label: t('All statuses') },
+                        { value: 'OVERDUE', label: t('Overdue') },
+                        { value: 'REASSIGNMENT_REQUIRED', label: t('Reassignment required') },
+                        { value: 'PENDING_ACCEPTANCE', label: t('Pending acceptance') },
+                        { value: 'SESSION_ABORTED', label: t('Session aborted') },
                         { value: 'SCHEDULED', label: t('Scheduled') },
                         { value: 'IN_PROGRESS', label: t('In Progress') },
                         { value: 'FIELD_COMPLETED', label: t('Field Completed') },
@@ -497,7 +602,22 @@ export default function InspectionsPage() {
                         { value: 'CANCELLED', label: t('Cancelled') },
                       ],
                     }
-                  : {})}
+                  : portal === 'operations' && view === 'all'
+                    ? {
+                        statusOptions: [
+                          { value: 'ALL', label: t('All statuses') },
+                          { value: 'OVERDUE', label: t('Overdue') },
+                          { value: 'PENDING_ACCEPTANCE', label: t('Pending acceptance') },
+                          { value: 'SESSION_ABORTED', label: t('Session aborted') },
+                          { value: 'SCHEDULED', label: t('Scheduled') },
+                          { value: 'IN_PROGRESS', label: t('In Progress') },
+                          { value: 'FIELD_COMPLETED', label: t('Field Completed') },
+                          { value: 'UNDER_REVIEW', label: t('Under Review') },
+                          { value: 'COMPLETED', label: t('Completed') },
+                          { value: 'CANCELLED', label: t('Cancelled') },
+                        ],
+                      }
+                    : {})}
                 actions={newInspectionButton}
               />
             </QueryState>

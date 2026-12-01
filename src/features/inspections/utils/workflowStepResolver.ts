@@ -31,6 +31,20 @@ export function resolveFlightPermitVerificationStatus(
   return inspection?.flightPermitFileName ? 'APPROVED' : 'NOT_UPLOADED';
 }
 
+export function isPermitFromDifferentInspector(
+  inspection?: Pick<
+    InspectionDetail,
+    'inspectorId' | 'flightPermitUploadedBy' | 'flightPermitFileName'
+  > | null,
+): boolean {
+  return Boolean(
+    inspection?.flightPermitFileName &&
+      inspection?.flightPermitUploadedBy &&
+      inspection?.inspectorId &&
+      inspection.flightPermitUploadedBy !== inspection.inspectorId,
+  );
+}
+
 export function isFlightPermitVerified(
   inspection?: Pick<
     InspectionDetail,
@@ -211,7 +225,11 @@ export function resolveRowStageSubtitle(
 export function resolveOverviewGuidance(
   inspection: Pick<
     InspectionDetail,
-    'status' | 'flightPermitFileName' | 'flightPermitVerificationStatus'
+    | 'status'
+    | 'flightPermitFileName'
+    | 'flightPermitVerificationStatus'
+    | 'inspectorId'
+    | 'flightPermitUploadedBy'
   >,
   roleView: InspectionRoleView,
   t: (key: string) => string,
@@ -292,11 +310,14 @@ export function resolveOverviewGuidance(
         };
       }
       if (permitStatus === 'PENDING_REVIEW') {
+        const differentInspector = isPermitFromDifferentInspector(inspection);
         return {
-          tip: t(
-            'The drone or schedule changed. The assigned Inspector must upload an updated permit before pre-flight.',
-          ),
-          actionLabel: t('Upload updated permit'),
+          tip: differentInspector
+            ? t('Mission reassigned — upload your flight permit for the assigned drone and schedule.')
+            : t('The drone or schedule changed — upload an updated permit before pre-flight.'),
+          actionLabel: differentInspector
+            ? t('Upload flight permit')
+            : t('Upload updated permit'),
           subpath: 'permit',
         };
       }
