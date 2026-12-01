@@ -608,4 +608,63 @@ describe('InspectionsPage', () => {
     expect(screen.getByText('Bitexco Tower')).toBeTruthy();
     expect(screen.queryByText('Highlands Coffee')).toBeNull();
   });
+
+  it('supports filtering Manager inspections by Overdue, Reassignment required, and Session aborted', async () => {
+    signInAs(['MANAGER']);
+    mocks.listQuery = {
+      data: {
+        items: [
+          {
+            ...listedInspection(),
+            id: 'mgr-overdue',
+            assetName: 'Thu Thiem Overdue',
+            status: 'SCHEDULED',
+            overdue: true,
+            overdueNotifiedAt: '2026-10-20T03:30:00Z',
+          },
+          {
+            ...listedInspection(),
+            id: 'mgr-declined',
+            assetName: 'Declined Substation',
+            status: 'SCHEDULED',
+            assignmentStatus: 'DECLINED',
+            reassignmentRequired: true,
+          },
+          {
+            ...listedInspection(),
+            id: 'mgr-aborted',
+            assetName: 'Aborted Windmill',
+            status: 'SCHEDULED',
+            latestSessionStatus: 'ABORTED',
+          },
+        ],
+        page: 1,
+        pageSize: 10,
+        totalCount: 3,
+        totalPages: 1,
+      },
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    renderPage('/manager/inspections');
+    expect(await screen.findByText('Thu Thiem Overdue')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Overdue (1)' }));
+    expect(screen.getByText('Thu Thiem Overdue')).toBeTruthy();
+    expect(screen.queryByText('Declined Substation')).toBeNull();
+    expect(screen.queryByText('Aborted Windmill')).toBeNull();
+    expect(mocks.useInspectionsArgs?.[0]).toEqual({ page: 1, pageSize: 10, status: 'OVERDUE' });
+
+    fireEvent.mouseDown(screen.getByLabelText('Filter by status'));
+    fireEvent.click(screen.getByRole('option', { name: 'Session aborted' }));
+    expect(screen.getByText('Aborted Windmill')).toBeTruthy();
+    expect(screen.queryByText('Thu Thiem Overdue')).toBeNull();
+    expect(mocks.useInspectionsArgs?.[0]).toEqual({
+      page: 1,
+      pageSize: 10,
+      status: 'SESSION_ABORTED',
+    });
+  });
 });

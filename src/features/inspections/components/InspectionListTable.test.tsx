@@ -324,4 +324,61 @@ describe('InspectionListTable multi-day schedule formatting', () => {
     fireEvent.click(screen.getByRole('option', { name: 'Highest value' }));
     expect(onSortOrderChange).toHaveBeenCalledWith('AMOUNT_DESC');
   });
+
+  it('shows Overdue and Session aborted chips cleanly without extra badges', () => {
+    const rows: InspectionListItem[] = [
+      {
+        id: 'insp-overdue',
+        ownerCustomerId: 'cust-1',
+        assetId: 'asset-1',
+        assetName: 'Overdue Bridge',
+        inspectorId: 'ins-1',
+        plannedStartAt: '2026-10-20T01:00:00Z',
+        plannedEndAt: '2026-10-20T03:00:00Z',
+        status: 'SCHEDULED',
+        overdue: true,
+        overdueNotifiedAt: '2026-10-20T03:30:00Z',
+        reportId: null,
+        reportStatus: null,
+        reportVersionNo: null,
+        pendingAction: 'NONE',
+        createdAt: '2026-10-01T00:00:00Z',
+        updatedAt: '2026-10-20T03:30:00Z',
+      },
+      {
+        id: 'insp-aborted',
+        ownerCustomerId: 'cust-1',
+        assetId: 'asset-2',
+        assetName: 'Aborted Tower',
+        inspectorId: 'ins-2',
+        plannedStartAt: '2026-10-21T01:00:00Z',
+        plannedEndAt: '2026-10-21T03:00:00Z',
+        status: 'SCHEDULED',
+        latestSessionStatus: 'ABORTED',
+        reportId: null,
+        reportStatus: null,
+        reportVersionNo: null,
+        pendingAction: 'NONE',
+        createdAt: '2026-10-01T00:00:00Z',
+        updatedAt: '2026-10-21T02:00:00Z',
+      },
+    ];
+
+    const { container } = render(
+      <InspectionListTable
+        rows={rows}
+        page={1}
+        pageSize={10}
+        totalCount={2}
+        totalPages={1}
+        onPageChange={vi.fn()}
+        onPageSizeChange={vi.fn()}
+        onOpen={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Overdue')).toBeTruthy();
+    expect(screen.getByText('Session aborted')).toBeTruthy();
+    expect(container.querySelectorAll('.MuiChip-root')).toHaveLength(2);
+  });
 });

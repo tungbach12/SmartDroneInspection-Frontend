@@ -3540,4 +3540,10 @@
   "MEDIUM": "Trung bình",
   "LOW": "Thấp",
   "Battery Profile (%)": "Biểu đồ pin (%)",
+  "Overdue": "Quá hạn",
+  "Session aborted": "Phiên bay bị hủy",
+  "Alerts": "Cảnh báo",
+  "Filter notifications": "Lọc thông báo",
+  "Payments": "Thanh toán",
+  "Messages": "Tin nhắn",
 };

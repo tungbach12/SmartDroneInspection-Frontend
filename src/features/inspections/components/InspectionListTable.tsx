@@ -235,6 +235,45 @@ export function InspectionListTable({
   };
   const isPendingAcceptance = (row: InspectionListItem) =>
     row.status === 'SCHEDULED' && row.assignmentStatus === 'PENDING_ACCEPTANCE' && !row.reassignmentRequired;
+  const resolveStageDisplay = (row: InspectionListItem) => {
+    const stageSubtitle = resolveRowStageSubtitle(row, roleView);
+    const isDeclined =
+      Boolean(row.reassignmentRequired) ||
+      ((row.status === 'SCHEDULED' || row.status === 'FIELD_COMPLETED') &&
+        row.assignmentStatus === 'DECLINED');
+    if (isDeclined) {
+      return {
+        chip: <StatusChip status="DECLINED" label={t('Reassignment required')} tone="error" />,
+        subtitle: t(row.status === 'FIELD_COMPLETED' ? 'Field Completed' : 'Scheduled'),
+      };
+    }
+    const isSessionAborted =
+      (row.status === 'SCHEDULED' || row.status === 'FIELD_COMPLETED') &&
+      row.latestSessionStatus === 'ABORTED';
+    if (isSessionAborted) {
+      return {
+        chip: <StatusChip status="ABORTED" label={t('Session aborted')} tone="error" />,
+        subtitle: t(row.status === 'FIELD_COMPLETED' ? 'Field Completed' : 'Scheduled'),
+      };
+    }
+    const isOverdue = row.status === 'SCHEDULED' && Boolean(row.overdue || row.overdueNotifiedAt);
+    if (isOverdue) {
+      return {
+        chip: <StatusChip status="OVERDUE" label={t('Overdue')} tone="warning" />,
+        subtitle: t('Scheduled'),
+      };
+    }
+    if (row.status === 'SCHEDULED' && row.assignmentStatus === 'PENDING_ACCEPTANCE') {
+      return {
+        chip: <StatusChip status="PENDING" label={t('Pending acceptance')} tone="warning" />,
+        subtitle: t('Scheduled'),
+      };
+    }
+    return {
+      chip: <StatusChip status={row.reportStatus === 'PUBLISHED' ? 'PUBLISHED' : row.status} />,
+      subtitle: t(stageSubtitle),
+    };
+  };
   const actionLabelFor = (row: InspectionListItem) =>
     (getActionLabel ? getActionLabel(row) : undefined) ??
     (reviewerMode
@@ -494,7 +533,7 @@ export function InspectionListTable({
                 formatDateValue,
               );
               const scheduleWindow = formatWindowTime(row.plannedStartAt, row.plannedEndAt, formatDateValue);
-              const stageSubtitle = resolveRowStageSubtitle(row, roleView);
+              const stage = resolveStageDisplay(row);
 
               return (
                 <Box
@@ -546,23 +585,10 @@ export function InspectionListTable({
                         )}
                       </Box>
                       <Stack spacing={0.35} sx={{ alignItems: 'flex-end' }}>
-                        {row.reassignmentRequired ? (
-                          <>
-                            <StatusChip status="DECLINED" label={t('Reassignment required')} tone="error" />
-                            <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.75rem' }}>
-                              {t('Scheduled')}
-                            </Typography>
-                          </>
-                        ) : row.status === 'SCHEDULED' && row.assignmentStatus === 'PENDING_ACCEPTANCE' ? (
-                          <>
-                            <StatusChip status="PENDING" label={t('Pending acceptance')} tone="warning" />
-                            <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.75rem' }}>
-                              {t('Scheduled')}
-                            </Typography>
-                          </>
-                        ) : (
-                          <StatusChip status={row.reportStatus === 'PUBLISHED' ? 'PUBLISHED' : row.status} />
-                        )}
+                        {stage.chip}
+                        <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.75rem' }}>
+                          {stage.subtitle}
+                        </Typography>
                       </Stack>
                     </Stack>
 
@@ -580,7 +606,7 @@ export function InspectionListTable({
                           variant="caption"
                           sx={{ color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }}
                         >
-                          {scheduleDate}{scheduleWindow ? ` · ${scheduleWindow}` : ''} · {t(stageSubtitle)}
+                          {scheduleDate}{scheduleWindow ? ` · ${scheduleWindow}` : ''} · {stage.subtitle}
                         </Typography>
                         {isCustomer ? (
                           row.paymentAmount != null && (
@@ -775,7 +801,7 @@ export function InspectionListTable({
                 formatDateValue,
               );
                 const scheduleWindow = formatWindowTime(row.plannedStartAt, row.plannedEndAt, formatDateValue);
-                const stageSubtitle = resolveRowStageSubtitle(row, roleView);
+                const stage = resolveStageDisplay(row);
 
                 return (
                   <TableRow
@@ -990,13 +1016,7 @@ export function InspectionListTable({
                         }}
                       >
                         <Stack spacing={0.35} sx={{ alignItems: 'flex-start' }}>
-                          {row.reassignmentRequired ? (
-                            <StatusChip status="DECLINED" label={t('Reassignment required')} tone="error" />
-                          ) : row.status === 'SCHEDULED' && row.assignmentStatus === 'PENDING_ACCEPTANCE' ? (
-                            <StatusChip status="PENDING" label={t('Pending acceptance')} tone="warning" />
-                          ) : (
-                            <StatusChip status={row.reportStatus === 'PUBLISHED' ? 'PUBLISHED' : row.status} />
-                          )}
+                          {stage.chip}
                           <Typography
                             variant="caption"
                             noWrap
@@ -1007,10 +1027,7 @@ export function InspectionListTable({
                               pl: 0.25,
                             }}
                           >
-                            {(row.reassignmentRequired ||
-                              (row.status === 'SCHEDULED' && row.assignmentStatus === 'PENDING_ACCEPTANCE'))
-                              ? t('Scheduled')
-                              : t(stageSubtitle)}
+                            {stage.subtitle}
                           </Typography>
                         </Stack>
                       </TableCell>

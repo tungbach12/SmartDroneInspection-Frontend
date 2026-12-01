@@ -41,6 +41,10 @@ function formatDashboardStatus(status: string, locale: Locale): string {
       return tr('Đã nộp', 'Submitted');
     case 'ABORTED':
       return tr('Đã hủy', 'Aborted');
+    case 'OVERDUE':
+      return tr('Quá hạn', 'Overdue');
+    case 'REASSIGN_REQUIRED':
+      return tr('Cần gán lại', 'Reassign');
     case 'APPROVED':
       return tr('Đã duyệt', 'Approved');
     case 'SUCCESS':

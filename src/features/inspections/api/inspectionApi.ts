@@ -467,6 +467,7 @@ export type AssignmentStatus = 'PENDING_ACCEPTANCE' | 'ACCEPTED' | 'DECLINED';
 export interface InspectionListFilters {
   page?: number;
   pageSize?: number;
+  status?: string | undefined;
 }
 
 /**
@@ -501,7 +502,9 @@ export interface InspectionListItem {
   payoutStatus?: 'PENDING' | 'ELIGIBLE' | 'PAID' | string | null;
   paymentMethod?: string | null;
   reassignmentRequired?: boolean;
+  overdue?: boolean;
   overdueNotifiedAt?: string | null;
+  latestSessionStatus?: string | null;
   assignmentStatus?: AssignmentStatus | null;
   assignmentAcceptedAt?: string | null;
   flightPermitVerificationStatus?: FlightPermitVerificationStatus | null;
