@@ -2,29 +2,20 @@ import { api } from '@/shared/api/client';
 
 export interface InspectionFinanceSettings {
   commissionRate: number | null;
-  vatRate: number | null;
-  tncnRate: number | null;
-  tncnThresholdAmount: number | null;
   depositRate?: number | null;
   configured: boolean;
   updatedByUserId: string | null;
   updatedAt: string | null;
-  accountingDisclaimer: string;
 }
 
 export interface UpdateInspectionFinanceSettingsPayload {
   commissionRate: number;
-  vatRate: number;
-  tncnRate: number;
-  tncnThresholdAmount: number;
   depositRate?: number;
 }
 
 export interface ServiceInvoiceSummary {
   totalPrice: number | null;
-  vatRate: number | null;
   commissionRate: number | null;
-  tncnRate: number | null;
   reportAcceptedAt: string | null;
 }
 
@@ -47,14 +38,9 @@ export interface InspectorPayoutSummary {
 
 export interface OccurrenceFinanceProjection {
   currency: string;
-  totalCustomerPrice: number | null;
-  preVatServiceBase: number | null;
-  vatAmount: number | null;
+  totalPrice: number | null;
   commissionRate: number | null;
-  platformCommissionAmount: number | null;
-  inspectorTaxableBase: number | null;
-  tncnRate: number | null;
-  tncnWithheldAmount: number | null;
+  commissionAmount: number | null;
   inspectorNetPayout: number | null;
   paymentStatus: 'PENDING' | 'PAYMENT_DUE' | 'PAID' | null;
   payoutStatus: 'PENDING' | 'ELIGIBLE' | 'PAID' | null;
@@ -65,7 +51,6 @@ export interface OccurrenceFinanceProjection {
   invoice?: ServiceInvoiceSummary | null;
   payment?: ServicePaymentSummary | null;
   payout?: InspectorPayoutSummary | null;
-  accountingDisclaimer: string;
 }
 
 export interface ConfirmOccurrencePaymentPayload {

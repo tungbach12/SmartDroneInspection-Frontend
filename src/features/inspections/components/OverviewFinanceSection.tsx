@@ -10,9 +10,9 @@ interface OverviewFinanceSectionProps {
 
 /**
  * Role-scoped financial breakdown for the Inspection Overview dialog:
- * - Customer (`customer`): Only sees Customer Service Fee, VAT, and Total Contract Fee (never internal platform commission or partner net payout).
- * - Inspector (`inspector`): Sees Service Base, Platform Fee deduction, TNCN withholding, and Inspector Net Payout.
- * - Manager (`manager`): Sees 3-way reconciliation (Customer Total incl. VAT, Platform Commission, Inspector Net Payout).
+ * - Customer (`customer`): Only sees Total Contract Fee (never internal platform commission or partner net payout).
+ * - Inspector (`inspector`): Sees Contract Value, Platform Commission deduction, and Inspector Net Payout.
+ * - Manager (`manager`): Sees 3-way reconciliation (Order Total, Platform Commission, Inspector Net Payout).
  */
 export function OverviewFinanceSection({
   finance,
@@ -27,15 +27,7 @@ export function OverviewFinanceSection({
           {t('Service fee summary')}
         </Typography>
         <Grid container spacing={2} sx={{ mt: 0.25 }}>
-          <Grid size={{ xs: 6 }}>
-            <Typography variant="caption" color="text.secondary">
-              {t('Service Base Fee')}
-            </Typography>
-            <Typography variant="body2" sx={{ fontWeight: 600, color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>
-              {formatNumber(finance.serviceBaseAmount)} ₫
-            </Typography>
-          </Grid>
-          <Grid size={{ xs: 6 }}>
+          <Grid size={{ xs: 12 }}>
             <Typography variant="caption" color="text.secondary">
               {t('Total Contract Fee')}
             </Typography>
@@ -57,10 +49,10 @@ export function OverviewFinanceSection({
         <Grid container spacing={2} sx={{ mt: 0.25 }}>
           <Grid size={{ xs: 4 }}>
             <Typography variant="caption" color="text.secondary">
-              {t('Service Base Fee')}
+              {t('Contract value')}
             </Typography>
             <Typography variant="body2" sx={{ fontWeight: 600, color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>
-              {formatNumber(finance.serviceBaseAmount)} ₫
+              {formatNumber(finance.totalPrice)} ₫
             </Typography>
           </Grid>
           <Grid size={{ xs: 4 }}>
@@ -93,7 +85,7 @@ export function OverviewFinanceSection({
       <Grid container spacing={2} sx={{ mt: 0.25 }}>
         <Grid size={{ xs: 4 }}>
           <Typography variant="caption" color="text.secondary">
-            {t('Order Total (incl. VAT)')}
+            {t('Order Total')}
           </Typography>
           <Typography variant="body2" sx={{ fontWeight: 600, color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>
             {formatNumber(finance.totalPrice)} ₫

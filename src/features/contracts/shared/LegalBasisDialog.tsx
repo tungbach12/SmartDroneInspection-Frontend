@@ -69,7 +69,7 @@ export function LegalBasisDialog({ open, onClose }: LegalBasisDialogProps) {
               {t('Commercial service contract')}
             </Typography>
             <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.6 }}>
-              {t('(Articles 513–521 Civil Code 91/2015/QH13 & Articles 74–87 Commercial Law 36/2005/QH11): records survey asset scope, occurrence count (One-time / Recurring), VND/occurrence unit price, VAT, and report acceptance milestone prior to payment.')}
+              {t('(Articles 513–521 Civil Code 91/2015/QH13 & Articles 74–87 Commercial Law 36/2005/QH11): records survey asset scope, occurrence count (One-time / Recurring), VND/occurrence unit price, and report acceptance milestone prior to payment.')}
             </Typography>
           </Box>
 

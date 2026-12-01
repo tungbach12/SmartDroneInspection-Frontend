@@ -58,9 +58,7 @@ export interface ServiceRequestQuote {
 
 export interface ServiceInvoiceSummary {
   totalPrice: number | null;
-  vatRate: number | null;
   commissionRate: number | null;
-  tncnRate: number | null;
   reportAcceptedAt: string | null;
 }
 
@@ -131,8 +129,6 @@ export interface ServiceRefundSummary {
   cancellationReason: string | null;
   inspectorPayoutReduction: number | null;
   platformCommissionAdjustment: number | null;
-  vatAdjustment: number | null;
-  tncnAdjustment: number | null;
   platformAbsorbedAmount: number | null;
   reference: string | null;
   reason: string | null;
@@ -174,6 +170,8 @@ export interface ContractDepositHistoryItem {
   customerId: string | null;
   customerName: string | null;
   currency: string;
+  contractTotalAmount?: number | null;
+  occurrenceCount?: number | null;
   depositRate: number | null;
   amount: number | null;
   depositMethod: string | null;
@@ -196,14 +194,8 @@ export interface OccurrenceFinanceHistoryDetail {
   occurrenceIndex: number;
   currency: string;
   totalPrice: number | null;
-  serviceBaseAmount: number | null;
-  vatRate?: number | null;
-  vatAmount: number | null;
   commissionRate?: number | null;
   commissionAmount: number | null;
-  inspectorGrossPayout: number | null;
-  tncnRate?: number | null;
-  tncnAmount: number | null;
   inspectorNetPayout: number | null;
   paymentStatus: string;
   paymentAmount: number | null;
@@ -214,7 +206,6 @@ export interface OccurrenceFinanceHistoryDetail {
   payoutStatus: string | null;
   payoutReference: string | null;
   payoutRecordedAt: string | null;
-  accountingDisclaimer: string | null;
   payment: ServicePaymentSummary;
   payout: InspectorPayoutSummary | null;
 }
@@ -226,11 +217,11 @@ export interface ManagerFinanceSummary {
   totalRefunded: number;
   netPlatformInflow: number;
   totalCommissionEarned: number;
-  totalVatAmount: number;
-  totalTncnWithheld: number;
   totalInspectorNetPayout: number;
   paidInspectorPayout: number;
   pendingInspectorPayout: number;
+  totalDepositCollected?: number | null;
+  totalSettlementCollected?: number | null;
 }
 
 export interface ManagerFinanceHistoryItem {
@@ -246,14 +237,12 @@ export interface ManagerFinanceHistoryItem {
   inspectorName: string | null;
   currency: string;
   customerPaidAmount: number;
-  serviceBaseAmount: number | null;
-  vatRate: number | null;
-  vatAmount: number;
+  totalContractValue?: number | null;
+  depositAllocatedAmount?: number | null;
+  settlementPaidAmount?: number | null;
   commissionRate: number | null;
   commissionAmount: number;
   netCommissionAmount: number;
-  tncnRate: number | null;
-  tncnAmount: number;
   inspectorNetPayout: number;
   refundedAmount: number;
   netPlatformInflow: number;
@@ -295,14 +284,8 @@ export interface ServiceRequestOccurrence {
   currency?: string | null;
   totalPrice?: number | null;
   depositAllocatedAmount?: number | null;
-  serviceBaseAmount?: number | null;
-  vatRate?: number | null;
-  vatAmount?: number | null;
   commissionRate?: number | null;
   commissionAmount?: number | null;
-  inspectorGrossPayout?: number | null;
-  tncnRate?: number | null;
-  tncnAmount?: number | null;
   inspectorNetPayout?: number | null;
   remainingInspectorNetPayout?: number | null;
   paymentStatus?: 'PENDING' | 'PAYMENT_DUE' | 'PAID' | string | null;
@@ -859,7 +842,7 @@ export const contractApi = {
 
   async completeOccurrenceRefund(requestId: string, occurrenceId: string, refundId: string, input: {
     inspectorPayoutReduction: number; platformCommissionAdjustment: number;
-    vatAdjustment: number; tncnAdjustment: number; platformAbsorbedAmount: number;
+    platformAbsorbedAmount: number;
     externalReference: string;
   }): Promise<ServiceRequest> {
     const { data } = await api.post<ServiceRequest>(
@@ -876,7 +859,7 @@ export const contractApi = {
   async reconcileRefundAllocation(requestId: string, occurrenceId: string, refundId: string, input: {
     inspectorReceivableAmount: number; platformAbsorbedPlanAmount: number;
     inspectorPayoutReduction: number; platformCommissionAdjustment: number;
-    vatAdjustment: number; tncnAdjustment: number; platformAbsorbedAmount: number;
+    platformAbsorbedAmount: number;
     reconciliationReference: string; note: string;
   }): Promise<ServiceRequest> {
     const { data } = await api.post<ServiceRequest>(
@@ -959,32 +942,6 @@ export const contractApi = {
 
   async registerPartnerDrone(droneId: string): Promise<PartnerDrone> {
     const { data } = await api.post<PartnerDrone>('/contracts/partners/drones', { droneId });
-    return data;
-  },
-
-  async createOccurrenceDepositSepayLink(
-    requestId: string,
-    occurrenceId: string,
-  ): Promise<{
-    orderCode: number;
-    checkoutUrl: string | null;
-    qrCode: string;
-    amount: number;
-    paymentLinkId: string;
-  }> {
-    const { data } = await api.post(
-      `/contracts/requests/${requestId}/occurrences/${occurrenceId}/deposit/sepay/create-link`,
-    );
-    return data;
-  },
-
-  async mockConfirmDepositSepay(
-    requestId: string,
-    occurrenceId: string,
-  ): Promise<ServiceRequest> {
-    const { data } = await api.post<ServiceRequest>(
-      `/contracts/requests/${requestId}/occurrences/${occurrenceId}/deposit/sepay/mock-pay`,
-    );
     return data;
   },
 };

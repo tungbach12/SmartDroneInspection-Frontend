@@ -65,9 +65,6 @@ export default function PlatformFinanceSettingsPage({
 
   const [formValues, setFormValues] = useState<{
     commissionRate: string;
-    vatRate: string;
-    tncnRate: string;
-    tncnThresholdAmount: string;
     depositRate: string;
   } | null>(null);
 
@@ -75,36 +72,20 @@ export default function PlatformFinanceSettingsPage({
   const [validationError, setValidationError] = useState<string | null>(null);
   const [pendingSubmit, setPendingSubmit] = useState<{
     commissionRate: number;
-    vatRate: number;
-    tncnRate: number;
-    tncnThresholdAmount: number;
     depositRate: number;
   } | null>(null);
 
-  const savedCommission = settingsQuery.data?.commissionRate != null ? String(settingsQuery.data.commissionRate) : '';
-  const savedVat = settingsQuery.data?.vatRate != null ? String(settingsQuery.data.vatRate) : '';
-  const savedTncn = settingsQuery.data?.tncnRate != null ? String(settingsQuery.data.tncnRate) : '';
-  const savedThreshold =
-    settingsQuery.data?.tncnThresholdAmount != null
-      ? String(settingsQuery.data.tncnThresholdAmount)
-      : '2000000';
+  const savedCommission =
+    settingsQuery.data?.commissionRate != null ? String(settingsQuery.data.commissionRate) : '';
   const savedDepositRate =
     settingsQuery.data?.depositRate != null ? String(settingsQuery.data.depositRate) : '30';
 
   const commissionRate = formValues !== null ? formValues.commissionRate : savedCommission;
-  const vatRate = formValues !== null ? formValues.vatRate : savedVat;
-  const tncnRate = formValues !== null ? formValues.tncnRate : savedTncn;
-  const tncnThresholdAmount =
-    formValues !== null ? formValues.tncnThresholdAmount : savedThreshold;
   const depositRate = formValues !== null ? formValues.depositRate : savedDepositRate;
 
   const isDirty = Boolean(
     formValues !== null &&
-      (commissionRate !== savedCommission ||
-        vatRate !== savedVat ||
-        tncnRate !== savedTncn ||
-        tncnThresholdAmount !== savedThreshold ||
-        depositRate !== savedDepositRate),
+      (commissionRate !== savedCommission || depositRate !== savedDepositRate),
   );
 
   const isRateOutOfRange = (value: string) => {
@@ -112,42 +93,23 @@ export default function PlatformFinanceSettingsPage({
     const parsed = Number(value);
     return Number.isNaN(parsed) || parsed < 0 || parsed > 100;
   };
-  const isThresholdInvalid = (value: string) => {
-    if (value.trim() === '') return false;
-    const parsed = Number(value);
-    return Number.isNaN(parsed) || parsed < 0;
-  };
   const commInvalid = isRateOutOfRange(commissionRate);
-  const vatInvalid = isRateOutOfRange(vatRate);
-  const tncnInvalid = isRateOutOfRange(tncnRate);
-  const thresholdInvalid = isThresholdInvalid(tncnThresholdAmount);
   const depositInvalid = isRateOutOfRange(depositRate);
 
   const commNum = Number(commissionRate) || 0;
-  const vatNum = Number(vatRate) || 0;
-  const tncnNum = Number(tncnRate) || 0;
-  const thresholdNum = Math.max(0, Number(tncnThresholdAmount) || 0);
   const depositNum = Number(depositRate) || 0;
 
-  // Real calculation preview on a standard 10,000,000 VND base contract
-  const sampleBase = 10_000_000;
-  const sampleVat = Math.round((sampleBase * vatNum) / 100);
-  const sampleCustomerTotal = sampleBase + sampleVat;
-  const sampleDeposit = Math.round((sampleCustomerTotal * depositNum) / 100);
-  const samplePlatformFee = Math.round((sampleBase * commNum) / 100);
-  const sampleInspectorGross = Math.max(0, sampleBase - samplePlatformFee);
-  const sampleTncnExempt = thresholdNum > 0 && sampleInspectorGross < thresholdNum;
-  const sampleTncn = sampleTncnExempt ? 0 : Math.round((sampleInspectorGross * tncnNum) / 100);
-  const sampleInspectorNet = Math.max(0, sampleInspectorGross - sampleTncn);
+  // Real calculation preview on a standard 10,000,000 VND contract total (commission-only)
+  const sampleContractTotal = 10_000_000;
+  const sampleDeposit = Math.round((sampleContractTotal * depositNum) / 100);
+  const samplePlatformFee = Math.round((sampleContractTotal * commNum) / 100);
+  const sampleInspectorNet = Math.max(0, sampleContractTotal - samplePlatformFee);
 
   const updateField = (field: keyof NonNullable<typeof formValues>, value: string) => {
     setValidationError(null);
     setSaveSuccess(false);
     setFormValues({
       commissionRate,
-      vatRate,
-      tncnRate,
-      tncnThresholdAmount,
       depositRate,
       [field]: value,
     });
@@ -158,24 +120,13 @@ export default function PlatformFinanceSettingsPage({
     setSaveSuccess(false);
     setValidationError(null);
     const comm = Number(commissionRate);
-    const vat = Number(vatRate);
-    const tncn = Number(tncnRate);
-    const threshold = tncnThresholdAmount.trim() === '' ? 0 : Number(tncnThresholdAmount);
     const deposit = depositRate.trim() === '' ? 30 : Number(depositRate);
     if (
       commissionRate.trim() === '' ||
-      vatRate.trim() === '' ||
-      tncnRate.trim() === '' ||
       depositRate.trim() === '' ||
       Number.isNaN(comm) ||
       comm < 0 ||
       comm > 100 ||
-      Number.isNaN(vat) ||
-      vat < 0 ||
-      vat > 100 ||
-      Number.isNaN(tncn) ||
-      tncn < 0 ||
-      tncn > 100 ||
       Number.isNaN(deposit) ||
       deposit < 0 ||
       deposit > 100
@@ -183,16 +134,9 @@ export default function PlatformFinanceSettingsPage({
       setValidationError(t('Rates must be valid numbers between 0% and 100%.'));
       return;
     }
-    if (Number.isNaN(threshold) || threshold < 0) {
-      setValidationError(t('TNCN threshold must be 0 or greater.'));
-      return;
-    }
 
     setPendingSubmit({
       commissionRate: comm,
-      vatRate: vat,
-      tncnRate: tncn,
-      tncnThresholdAmount: threshold,
       depositRate: deposit,
     });
   };
@@ -202,9 +146,6 @@ export default function PlatformFinanceSettingsPage({
     await updateSettings.mutateAsync(pendingSubmit);
     setFormValues({
       commissionRate: String(pendingSubmit.commissionRate),
-      vatRate: String(pendingSubmit.vatRate),
-      tncnRate: String(pendingSubmit.tncnRate),
-      tncnThresholdAmount: String(pendingSubmit.tncnThresholdAmount),
       depositRate: String(pendingSubmit.depositRate),
     });
     setPendingSubmit(null);
@@ -216,7 +157,7 @@ export default function PlatformFinanceSettingsPage({
       {!embedded && (
         <PageHeader
           title={t('Inspection Finance Settings')}
-          subtitle={t('Configure platform commission, VAT, and partner PIT withholding rates.')}
+          subtitle={t('Configure platform commission and contract deposit rates for inspection contracts.')}
           breadcrumbs={[{ label: t('Governance'), to: '/admin/dashboard' }, { label: t('Finance settings') }]}
         />
       )}
@@ -278,7 +219,7 @@ export default function PlatformFinanceSettingsPage({
             >
               <Box>
                 <Typography sx={{ fontWeight: 700, fontSize: '0.9375rem' }}>
-                  {t('Settlement Rate Configuration')}
+                  {t('Commission & Deposit Configuration')}
                 </Typography>
                 <Typography variant="caption" color="text.secondary">
                   {t('Rates apply to newly issued quotations.')}
@@ -309,13 +250,13 @@ export default function PlatformFinanceSettingsPage({
 
             <SettingsRow
               title={t('Platform commission')}
-              description={t('Deducted from the pre-VAT service base before the partner inspector payout.')}
+              description={t('Deducted from the customer order total before the partner inspector payout.')}
             >
               <TextField
                 label={t('Commission Rate (%)')}
                 value={commissionRate}
                 error={commInvalid}
-                helperText={commInvalid ? t('Must be between 0% and 100%.') : t('Applied on pre-VAT service base')}
+                helperText={commInvalid ? t('Must be between 0% and 100%.') : t('Applied on customer order total')}
                 onChange={(event) => updateField('commissionRate', event.target.value)}
                 fullWidth
                 required
@@ -328,64 +269,7 @@ export default function PlatformFinanceSettingsPage({
             <Divider />
 
             <SettingsRow
-              title={t('Value added tax (VAT)')}
-              description={t('Added to the customer invoice total on top of the service base.')}
-            >
-              <TextField
-                label={t('VAT Rate (%)')}
-                value={vatRate}
-                error={vatInvalid}
-                helperText={vatInvalid ? t('Must be between 0% and 100%.') : t('Added to customer invoice total')}
-                onChange={(event) => updateField('vatRate', event.target.value)}
-                fullWidth
-                required
-                size="small"
-                type="number"
-                slotProps={{ htmlInput: { min: 0, max: 100, step: '0.01' } }}
-              />
-            </SettingsRow>
-
-            <Divider />
-
-            <SettingsRow
-              title={t('Partner PIT withholding (TNCN)')}
-              description={t('Withheld from the partner inspector gross payout when it reaches the configured threshold (set 0 ₫ to apply to all payouts).')}
-            >
-              <Stack spacing={1.5}>
-                <TextField
-                  label={t('TNCN Rate (%)')}
-                  value={tncnRate}
-                  error={tncnInvalid}
-                  helperText={tncnInvalid ? t('Must be between 0% and 100%.') : t('Withheld from partner inspector payout')}
-                  onChange={(event) => updateField('tncnRate', event.target.value)}
-                  fullWidth
-                  required
-                  size="small"
-                  type="number"
-                  slotProps={{ htmlInput: { min: 0, max: 100, step: '0.01' } }}
-                />
-                <TextField
-                  label={t('TNCN Withholding Threshold (VND)')}
-                  value={tncnThresholdAmount}
-                  error={thresholdInvalid}
-                  helperText={
-                    thresholdInvalid
-                      ? t('Must be 0 or greater.')
-                      : t('Only withhold TNCN when Inspector gross payout is at least this amount (default 2,000,000 ₫).')
-                  }
-                  onChange={(event) => updateField('tncnThresholdAmount', event.target.value)}
-                  fullWidth
-                  size="small"
-                  type="number"
-                  slotProps={{ htmlInput: { min: 0, step: '10000' } }}
-                />
-              </Stack>
-            </SettingsRow>
-
-            <Divider />
-
-            <SettingsRow
-              title={t('Sample Settlement Breakdown (10,000,000 ₫ Base)')}
+              title={t('Sample Settlement Breakdown (10,000,000 ₫ Order)')}
               description={t('Live settlement simulation using configured rates')}
             >
               <Box
@@ -399,28 +283,11 @@ export default function PlatformFinanceSettingsPage({
               >
                 <Stack spacing={1}>
                   <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
-                    <Typography variant="body2" color="text.secondary">
-                      {t('Pre-tax service base')}
-                    </Typography>
-                    <Typography variant="body2" sx={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
-                      {formatNumber(sampleBase)} ₫
-                    </Typography>
-                  </Stack>
-                  <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
-                    <Typography variant="body2" color="text.secondary">
-                      {t('VAT')} ({vatNum}%)
-                    </Typography>
-                    <Typography variant="body2" sx={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
-                      + {formatNumber(sampleVat)} ₫
-                    </Typography>
-                  </Stack>
-                  <Divider />
-                  <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
                     <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                      {t('Customer total (Sepay)')}
+                      {t('Customer total')}
                     </Typography>
                     <Typography variant="body2" sx={{ fontWeight: 800, color: 'primary.main', fontVariantNumeric: 'tabular-nums' }}>
-                      {formatNumber(sampleCustomerTotal)} ₫
+                      {formatNumber(sampleContractTotal)} ₫
                     </Typography>
                   </Stack>
                   <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
@@ -438,16 +305,6 @@ export default function PlatformFinanceSettingsPage({
                     </Typography>
                     <Typography variant="body2" sx={{ fontWeight: 600, color: 'warning.main', fontVariantNumeric: 'tabular-nums' }}>
                       - {formatNumber(samplePlatformFee)} ₫
-                    </Typography>
-                  </Stack>
-                  <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
-                    <Typography variant="body2" color="text.secondary">
-                      {sampleTncnExempt
-                        ? `${t('PIT withholding (TNCN)')} (${t('Exempt below')} ${formatNumber(thresholdNum)} ₫)`
-                        : `${t('PIT withholding (TNCN)')} (${tncnNum}%)`}
-                    </Typography>
-                    <Typography variant="body2" sx={{ fontWeight: 600, color: sampleTncn === 0 ? 'text.secondary' : 'error.main', fontVariantNumeric: 'tabular-nums' }}>
-                      {sampleTncn === 0 ? '0 ₫' : `- ${formatNumber(sampleTncn)} ₫`}
                     </Typography>
                   </Stack>
                   <Divider />
@@ -507,7 +364,7 @@ export default function PlatformFinanceSettingsPage({
         title={t('Update platform finance rates?')}
         message={
           pendingSubmit
-            ? `${t('New rates')}: ${t('Deposit')} ${pendingSubmit.depositRate}%, ${t('Commission')} ${pendingSubmit.commissionRate}%, ${t('VAT')} ${pendingSubmit.vatRate}%, ${t('TNCN')} ${pendingSubmit.tncnRate}% (${t('Threshold')}: ${formatNumber(pendingSubmit.tncnThresholdAmount)} ₫). ${t('These rates apply to newly issued quotations.')}`
+            ? `${t('New rates')}: ${t('Deposit')} ${pendingSubmit.depositRate}%, ${t('Commission')} ${pendingSubmit.commissionRate}%. ${t('These rates apply to newly issued quotations.')}`
             : ''
         }
         confirmLabel={t('Confirm save')}
