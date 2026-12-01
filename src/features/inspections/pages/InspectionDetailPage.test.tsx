@@ -62,6 +62,7 @@ vi.mock('../hooks/useInspections', () => ({
   useForceAbortFieldSession: () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null }),
   useReassignInspection: () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null }),
   useReassignCandidates: () => ({ data: [], isLoading: false, isError: false, error: null }),
+  useScheduleAvailability: () => ({ data: undefined, isLoading: false, isError: false, error: null }),
 }));
 
 vi.mock('@/features/admin/api/inspectorProfileApi', () => ({

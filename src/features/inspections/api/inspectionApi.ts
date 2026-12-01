@@ -668,6 +668,38 @@ export interface CreateReinspectionPayload {
   plannedEndAt?: string | null;
 }
 
+export interface ScheduleBusySlot {
+  inspectionId: string | null;
+  inspectorId: string | null;
+  droneId: string | null;
+  startAt: string;
+  endAt: string;
+  assetName?: string | null;
+  status: string;
+  source: string;
+}
+
+export interface InspectorScheduleAvailability {
+  inspectorId: string;
+  fullName: string | null;
+  avatarUrl?: string | null;
+  current: boolean;
+  pilotLicenseExpiresAt?: string | null;
+  busySlots: ScheduleBusySlot[];
+}
+
+export interface InspectionScheduleAvailability {
+  inspectionId: string;
+  currentInspectorId: string | null;
+  currentInspectorName: string | null;
+  currentDroneId: string | null;
+  currentDroneLabel: string | null;
+  rangeFrom: string;
+  rangeTo: string;
+  inspectors: InspectorScheduleAvailability[];
+  currentDroneBusySlots: ScheduleBusySlot[];
+}
+
 export type { FieldSession, FieldSessionStatus } from './fieldSessionApi';
 
 export const inspectionApi = {
@@ -716,6 +748,17 @@ export const inspectionApi = {
   reschedule: (inspectionId: string, payload: { plannedStartAt: string; plannedEndAt: string }) =>
     api
       .put<InspectionDetail>(`/inspections/${inspectionId}/schedule`, payload)
+      .then((response) => response.data),
+
+  getScheduleAvailability: (
+    inspectionId: string,
+    params?: { from?: string; to?: string },
+  ) =>
+    api
+      .get<InspectionScheduleAvailability>(
+        `/inspections/${inspectionId}/schedule-availability`,
+        { params },
+      )
       .then((response) => response.data),
 
   reassign: (inspectionId: string, payload: { inspectorId: string; droneId?: string | null }) =>

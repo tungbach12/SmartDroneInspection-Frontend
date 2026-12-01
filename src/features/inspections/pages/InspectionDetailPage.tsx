@@ -58,7 +58,6 @@ import {
   useInspectionWorkflowState,
   useReportPaymentStatus,
   useReportVersions,
-  useRescheduleInspection,
 } from '../hooks/useInspections';
 import { InspectorPayoutSummaryBar } from '../components/InspectorPayoutSummaryBar';
 import {
@@ -67,6 +66,7 @@ import {
 } from '../components/InspectionContextDialogs';
 import { NeedHelpManagerDialog } from '../components/NeedHelpManagerDialog';
 import { ReassignInspectionDialog } from '../components/ReassignInspectionDialog';
+import { RescheduleFlightWindowDialog } from '../components/RescheduleFlightWindowDialog';
 import {
   resolveInspectionMetadata,
   resolveInspectorFinanceBreakdown,
@@ -314,14 +314,6 @@ const CUSTOMER_STEPS: readonly WorkflowStep[] = [
   },
 ] as const;
 
-function toLocalDateTimeInputValue(iso?: string | null): string {
-  if (!iso) return '';
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
 export default function InspectionDetailPage() {
   const { formatDate, formatDateTime, t } = useLocale();
   const [reportDirty, setReportDirty] = useState(false);
@@ -329,8 +321,6 @@ export default function InspectionDetailPage() {
   const [declineReason, setDeclineReason] = useState('');
   const [reassignOpen, setReassignOpen] = useState(false);
   const [rescheduleOpen, setRescheduleOpen] = useState(false);
-  const [newStart, setNewStart] = useState('');
-  const [newEnd, setNewEnd] = useState('');
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [forceAbortOpen, setForceAbortOpen] = useState(false);
@@ -450,7 +440,6 @@ export default function InspectionDetailPage() {
   const sessionsQuery = useFieldSessions(inspectionId);
   const acceptMutation = useAcceptInspection(inspectionId);
   const declineMutation = useDeclineInspection(inspectionId);
-  const rescheduleMutation = useRescheduleInspection(inspectionId);
   const cancelMutation = useCancelInspection(inspectionId);
   const forceAbortMutation = useForceAbortFieldSession(inspectionId);
   const openSession = sessionsQuery.data?.find(
@@ -474,8 +463,6 @@ export default function InspectionDetailPage() {
   const windowEndMs = inspection?.plannedEndAt ? new Date(inspection.plannedEndAt).getTime() : Number.NaN;
   const isWindowExpired = Number.isFinite(windowEndMs) && windowEndMs < nowMs;
   const openRescheduleDialog = () => {
-    setNewStart(toLocalDateTimeInputValue(inspection?.plannedStartAt));
-    setNewEnd(toLocalDateTimeInputValue(inspection?.plannedEndAt));
     setRescheduleOpen(true);
   };
   const dispatchAction = (location.state as { dispatchAction?: string } | null)?.dispatchAction;
@@ -483,14 +470,10 @@ export default function InspectionDetailPage() {
     if (!dispatchAction || !inspection || !canDispatch) return;
     if (dispatchAction === 'forceAbort' && sessionsQuery.isLoading) return;
     if (dispatchAction === 'reschedule' && isRecoverableDispatchStatus) {
-      setNewStart(toLocalDateTimeInputValue(inspection.plannedStartAt));
-      setNewEnd(toLocalDateTimeInputValue(inspection.plannedEndAt));
       setRescheduleOpen(true);
     }
     if (dispatchAction === 'reassign' && isRecoverableDispatchStatus) {
       if (isWindowExpired) {
-        setNewStart(toLocalDateTimeInputValue(inspection.plannedStartAt));
-        setNewEnd(toLocalDateTimeInputValue(inspection.plannedEndAt));
         setRescheduleOpen(true);
       } else {
         setReassignOpen(true);
@@ -2022,59 +2005,11 @@ export default function InspectionDetailPage() {
             onClose={() => setReassignOpen(false)}
           />
 
-          <Dialog open={rescheduleOpen} onClose={() => setRescheduleOpen(false)} maxWidth="xs" fullWidth>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!newStart || !newEnd) return;
-                rescheduleMutation.mutate(
-                  {
-                    plannedStartAt: new Date(newStart).toISOString(),
-                    plannedEndAt: new Date(newEnd).toISOString(),
-                  },
-                  { onSuccess: () => setRescheduleOpen(false) },
-                );
-              }}
-            >
-              <DialogTitle sx={{ fontWeight: 700 }}>{t('Reschedule flight window')}</DialogTitle>
-              <DialogContent>
-                <Stack spacing={2} sx={{ mt: 1 }}>
-                  <TextField
-                    label={t('Planned start')}
-                    type="datetime-local"
-                    value={newStart}
-                    onChange={(e) => setNewStart(e.target.value)}
-                    required
-                    slotProps={{ inputLabel: { shrink: true } }}
-                  />
-                  <TextField
-                    label={t('Planned end')}
-                    type="datetime-local"
-                    value={newEnd}
-                    onChange={(e) => setNewEnd(e.target.value)}
-                    required
-                    slotProps={{ inputLabel: { shrink: true } }}
-                  />
-                  <MutationProblemAlert
-                    error={rescheduleMutation.error}
-                    isError={rescheduleMutation.isError}
-                    fallbackMessage={t('Could not reschedule inspection.')}
-                  />
-                </Stack>
-              </DialogContent>
-              <DialogActions sx={{ px: 3, pb: 2 }}>
-                <Button onClick={() => setRescheduleOpen(false)}>{t('Back')}</Button>
-                <LoadingButton
-                  type="submit"
-                  variant="contained"
-                  loading={rescheduleMutation.isPending}
-                  disabled={!newStart || !newEnd}
-                >
-                  {t('Save schedule')}
-                </LoadingButton>
-              </DialogActions>
-            </form>
-          </Dialog>
+          <RescheduleFlightWindowDialog
+            open={rescheduleOpen}
+            inspection={inspection}
+            onClose={() => setRescheduleOpen(false)}
+          />
 
           <Dialog open={cancelOpen} onClose={() => setCancelOpen(false)} maxWidth="xs" fullWidth>
             <form

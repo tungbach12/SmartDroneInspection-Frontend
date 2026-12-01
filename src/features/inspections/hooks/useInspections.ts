@@ -1334,6 +1334,24 @@ export function useReassignCandidates(inspectionId: string | null, enabled = fal
   });
 }
 
+export function useScheduleAvailability(
+  inspectionId: string | null | undefined,
+  params?: { from?: string; to?: string },
+  enabled = false,
+) {
+  return useQuery({
+    queryKey: [
+      ...inspectionKeys.all,
+      'schedule-availability',
+      inspectionId,
+      params?.from ?? null,
+      params?.to ?? null,
+    ] as const,
+    queryFn: () => inspectionApi.getScheduleAvailability(inspectionId!, params),
+    enabled: enabled && Boolean(inspectionId),
+  });
+}
+
 export function useForceAbortFieldSession(inspectionId: string | null) {
   const client = useQueryClient();
   const showToast = useToastStore((s) => s.showToast);
