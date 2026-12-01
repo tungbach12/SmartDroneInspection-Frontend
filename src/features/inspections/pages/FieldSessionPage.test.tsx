@@ -1306,4 +1306,55 @@ describe('FieldSessionPage', () => {
     ).toBeNull();
     expect(screen.getByRole('link', { name: 'Continue to evidence' })).toBeTruthy();
   });
+
+  it('does not pre-fill or label the prior inspector permit as replacement for a newly reassigned inspector', async () => {
+    mocks.getById.mockResolvedValue({
+      ...INSPECTION,
+      status: 'SCHEDULED',
+      inspectorId: 'user-inspector-new',
+      flightPermitUploadedBy: 'user-inspector-old',
+      flightPermitVerificationStatus: 'PENDING_REVIEW',
+      flightPermitNumber: '245/GP-TC-2026',
+      flightPermitAuthority: 'Cục Tác chiến - Bộ Tổng Tham mưu',
+      flightPermitFileName: 'old-inspector-permit.pdf',
+      flightPermitValidFrom: '2026-12-30T04:20:00Z',
+      flightPermitValidTo: '2027-03-03T04:17:00Z',
+    });
+    mocks.list.mockResolvedValue([]);
+
+    renderWithClient('permit');
+
+    expect(await screen.findByText('Mission reassigned — upload your flight permit')).toBeTruthy();
+    expect(screen.queryByText('245/GP-TC-2026')).toBeNull();
+    expect(screen.queryByText('old-inspector-permit.pdf')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'View permit document' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Replace permit' })).toBeNull();
+    expect((screen.getByLabelText(/Permit number/i) as HTMLInputElement).value).toBe('');
+    expect((screen.getByLabelText(/Issuing authority/i) as HTMLInputElement).value).toBe('');
+    expect(screen.getByText('Drag and drop flight permit file here, or click to browse')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Choose permit file' })).toBeTruthy();
+  });
+
+  it('hides redundant Replace permit button when same inspector already has PENDING_REVIEW form open', async () => {
+    mocks.getById.mockResolvedValue({
+      ...INSPECTION,
+      status: 'SCHEDULED',
+      inspectorId: 'user-inspector-1',
+      flightPermitUploadedBy: 'user-inspector-1',
+      flightPermitVerificationStatus: 'PENDING_REVIEW',
+      flightPermitNumber: '245/GP-TC-2026',
+      flightPermitAuthority: 'Cục Tác chiến',
+      flightPermitFileName: 'permit.pdf',
+    });
+    mocks.list.mockResolvedValue([]);
+
+    renderWithClient('permit');
+
+    expect(
+      await screen.findByText('The drone or schedule changed — upload an updated flight permit'),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'View permit document' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Replace permit' })).toBeNull();
+    expect((screen.getByLabelText(/Permit number/i) as HTMLInputElement).value).toBe('245/GP-TC-2026');
+  });
 });

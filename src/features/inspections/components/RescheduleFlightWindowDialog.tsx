@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
 import {
   Alert,
+  Avatar,
   Box,
   Button,
+  ButtonBase,
   Chip,
   CircularProgress,
   Dialog,
@@ -17,21 +19,32 @@ import {
 } from '@mui/material';
 import ChevronLeftRounded from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRounded from '@mui/icons-material/ChevronRightRounded';
+import CloseRounded from '@mui/icons-material/CloseRounded';
+import FlightTakeoffRounded from '@mui/icons-material/FlightTakeoffRounded';
+import { AuthenticatedImage } from '@/shared/ui/AuthenticatedImage';
 import { LoadingButton } from '@/shared/ui/LoadingButton';
 import { MutationProblemAlert } from '@/shared/ui/MutationProblemAlert';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
+import type { PartnerCandidate } from '@/features/contracts/api/contractApi';
+import { PartnerCandidateResults } from '@/features/contracts/components/PartnerCandidateResults';
 import type {
   InspectionDetail,
   ScheduleBusySlot,
 } from '../api/inspectionApi';
 import {
-  useRescheduleInspection,
+  useReassignCandidates,
   useScheduleAvailability,
+  useUpdateInspectionDispatch,
 } from '../hooks/useInspections';
+import {
+  InspectionContextDialogs,
+  type InspectionContextModalType,
+} from './InspectionContextDialogs';
 
 export interface RescheduleFlightWindowDialogProps {
   open: boolean;
   inspection: InspectionDetail | undefined | null;
+  initialMode?: 'schedule' | 'crew';
   onClose: () => void;
 }
 
@@ -190,15 +203,25 @@ function buildCalendarDays(monthStart: Date): Date[] {
 
 function RescheduleFlightWindowContent({
   inspection,
+  initialMode = 'schedule',
   onClose,
 }: {
   inspection: InspectionDetail | undefined | null;
+  initialMode?: 'schedule' | 'crew';
   onClose: () => void;
 }) {
-  const { t, formatDate } = useLocale();
+  const { t, formatDate, formatDateTime } = useLocale();
   const [nowMs] = useState(() => Date.now());
   const initial = useMemo(() => buildInitialWindow(inspection, nowMs), [inspection, nowMs]);
+  const existingWindowExpired = Boolean(
+    inspection?.plannedEndAt && new Date(inspection.plannedEndAt).getTime() <= nowMs,
+  );
 
+  const [mode, setMode] = useState<'schedule' | 'crew'>(() =>
+    initialMode === 'crew' && !existingWindowExpired ? 'crew' : 'schedule',
+  );
+  const [selectedPair, setSelectedPair] = useState<PartnerCandidate | null>(null);
+  const [detailModal, setDetailModal] = useState<InspectionContextModalType>(null);
   const [startDateKey, setStartDateKey] = useState(initial.startDateKey);
   const [startTime, setStartTime] = useState(initial.startTime);
   const [endDateKey, setEndDateKey] = useState(initial.endDateKey);
@@ -208,7 +231,7 @@ function RescheduleFlightWindowContent({
   const [focusedDateKey, setFocusedDateKey] = useState(initial.startDateKey);
   const [visibleMonth, setVisibleMonth] = useState<Date>(initial.monthStart);
 
-  const rescheduleMutation = useRescheduleInspection(inspection?.id ?? null);
+  const updateDispatchMutation = useUpdateInspectionDispatch(inspection?.id ?? null);
 
   const rangeParams = useMemo(() => {
     const from = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), -6, 0, 0, 0, 0);
@@ -229,6 +252,27 @@ function RescheduleFlightWindowContent({
   const startDate = useMemo(() => parseDateAndTime(startDateKey, startTime), [startDateKey, startTime]);
   const endDate = useMemo(() => parseDateAndTime(endDateKey, endTime), [endDateKey, endTime]);
   const todayKey = useMemo(() => toLocalDateKey(new Date(nowMs)), [nowMs]);
+
+  const isInvalidWindow = useMemo(() => {
+    if (!startDate || !endDate) return true;
+    if (endDate.getTime() <= startDate.getTime()) return true;
+    if (endDate.getTime() <= nowMs) return true;
+    return false;
+  }, [startDate, endDate, nowMs]);
+
+  const candidateWindow = useMemo(() => {
+    if (isInvalidWindow || !startDate || !endDate) return undefined;
+    return {
+      plannedStartAt: startDate.toISOString(),
+      plannedEndAt: endDate.toISOString(),
+    };
+  }, [isInvalidWindow, startDate, endDate]);
+
+  const candidatesQuery = useReassignCandidates(
+    inspection?.id ?? null,
+    mode === 'crew' && Boolean(inspection?.id) && Boolean(candidateWindow),
+    candidateWindow,
+  );
 
   const activeDayKey = useMemo(() => {
     if (focusedDateKey === startDateKey || focusedDateKey === endDateKey) {
@@ -260,14 +304,22 @@ function RescheduleFlightWindowContent({
     return null;
   }, [availability?.inspectors, inspection]);
 
-  const assignedEffectiveSlots = useMemo(
-    () =>
-      mergeDistinctSlots(
+  const assignedEffectiveSlots = useMemo(() => {
+    if (!selectedPair) {
+      return mergeDistinctSlots(
         assignedInspector?.busySlots ?? [],
         availability?.currentDroneBusySlots ?? [],
-      ),
-    [assignedInspector, availability?.currentDroneBusySlots],
-  );
+      );
+    }
+    const allSlots = availability?.inspectors.flatMap((item) => item.busySlots) ?? [];
+    const inspSlots =
+      availability?.inspectors.find((item) => item.inspectorId === selectedPair.inspectorId)
+        ?.busySlots ?? [];
+    const droneSlots = selectedPair.droneId
+      ? allSlots.filter((slot) => slot.droneId === selectedPair.droneId)
+      : [];
+    return mergeDistinctSlots(inspSlots, droneSlots);
+  }, [selectedPair, assignedInspector, availability]);
 
   const activeDaySlots = useMemo(
     () => getSlotsOnDay(assignedEffectiveSlots, activeDayKey),
@@ -283,14 +335,7 @@ function RescheduleFlightWindowContent({
     );
   }, [assignedEffectiveSlots, startDate, endDate]);
 
-  const isInvalidWindow = useMemo(() => {
-    if (!startDate || !endDate) return true;
-    if (endDate.getTime() <= startDate.getTime()) return true;
-    if (endDate.getTime() <= nowMs) return true;
-    return false;
-  }, [startDate, endDate, nowMs]);
-
-  const canBypassConflict = Boolean(inspection?.reassignmentRequired);
+  const canBypassConflict = Boolean(inspection?.reassignmentRequired) && !selectedPair;
   const saveBlockedByConflict = !canBypassConflict && assignedConflicts.length > 0;
   const calendarDays = useMemo(() => buildCalendarDays(visibleMonth), [visibleMonth]);
 
@@ -429,15 +474,157 @@ function RescheduleFlightWindowContent({
       )
       .join(', ');
 
+  const activeCrewName = selectedPair
+    ? selectedPair.inspectorName
+    : (assignedInspector?.fullName?.trim() || assignedInspector?.inspectorId.slice(0, 8) || '');
+  const activeInspectorAvatarUrl = selectedPair
+    ? selectedPair.inspectorAvatarUrl
+    : (assignedInspector?.avatarUrl ?? inspection?.inspectorAvatarUrl ?? null);
+  const activeDroneId = selectedPair
+    ? selectedPair.droneId
+    : (availability?.currentDroneId ?? inspection?.droneId ?? null);
+  const activeDroneLabel = selectedPair
+    ? [selectedPair.droneModel, selectedPair.droneSerialNumber].filter(Boolean).join(' · ')
+    : (availability?.currentDroneLabel ??
+      ([inspection?.droneModel, inspection?.droneSerialNumber].filter(Boolean).join(' · ') || ''));
+  const windowSummary =
+    startDate && endDate && endDate.getTime() > startDate.getTime()
+      ? `${formatDateTime(startDate)} – ${formatDateTime(endDate)}`
+      : undefined;
+
+  const previewInspection: InspectionDetail | null = useMemo(() => {
+    if (!inspection) return null;
+    if (selectedPair) {
+      return {
+        ...inspection,
+        inspectorId: selectedPair.inspectorId,
+        inspectorName: selectedPair.inspectorName,
+        inspectorAvatarUrl: selectedPair.inspectorAvatarUrl,
+        droneId: selectedPair.droneId,
+        droneModel: selectedPair.droneModel,
+        droneSerialNumber: selectedPair.droneSerialNumber,
+      };
+    }
+    return {
+      ...inspection,
+      inspectorAvatarUrl: activeInspectorAvatarUrl,
+      droneId: activeDroneId,
+    };
+  }, [inspection, selectedPair, activeInspectorAvatarUrl, activeDroneId]);
+
+  const crewTriggerRow = (
+    <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap', minWidth: 0 }}>
+      {activeCrewName && (
+        <ButtonBase
+          type="button"
+          onClick={() => setDetailModal('inspector')}
+          title={t('View details')}
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 0.75,
+            borderRadius: '6px',
+            px: 0.5,
+            py: 0.25,
+            ml: -0.5,
+            '&:hover': { bgcolor: 'action.selected' },
+            '&:hover .dispatch-crew-label': { color: 'primary.main', textDecoration: 'underline' },
+          }}
+        >
+          <Avatar
+            src={activeInspectorAvatarUrl ?? undefined}
+            alt={activeCrewName}
+            sx={{ width: 26, height: 26, fontSize: '0.72rem', fontWeight: 700, flexShrink: 0 }}
+          >
+            {activeCrewName.slice(0, 1).toUpperCase()}
+          </Avatar>
+          <Typography
+            className="dispatch-crew-label"
+            variant="body2"
+            noWrap
+            sx={{ fontWeight: 600, color: 'text.primary' }}
+          >
+            {activeCrewName}
+          </Typography>
+        </ButtonBase>
+      )}
+      {activeDroneLabel && (
+        <ButtonBase
+          type="button"
+          onClick={() => setDetailModal('drone')}
+          title={t('View details')}
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 0.75,
+            borderRadius: '6px',
+            px: 0.5,
+            py: 0.25,
+            '&:hover': { bgcolor: 'action.selected' },
+            '&:hover .dispatch-crew-label': { color: 'primary.main', textDecoration: 'underline' },
+          }}
+        >
+          <Box
+            sx={{
+              width: 26,
+              height: 26,
+              borderRadius: '6px',
+              border: '1px solid',
+              borderColor: 'divider',
+              bgcolor: 'background.paper',
+              overflow: 'hidden',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+          >
+            {activeDroneId ? (
+              <AuthenticatedImage
+                src={`/drone-registration-applications/drones/${activeDroneId}/image?index=0`}
+                alt={activeDroneLabel}
+                maxHeight={26}
+                sx={{
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'cover',
+                  display: 'block',
+                  borderRadius: 0,
+                }}
+                fallback={<FlightTakeoffRounded sx={{ fontSize: 14, color: 'text.secondary' }} />}
+              />
+            ) : (
+              <FlightTakeoffRounded sx={{ fontSize: 14, color: 'text.secondary' }} />
+            )}
+          </Box>
+          <Typography
+            className="dispatch-crew-label"
+            variant="body2"
+            noWrap
+            sx={{ fontWeight: 500, color: 'text.secondary' }}
+          >
+            {activeDroneLabel}
+          </Typography>
+        </ButtonBase>
+      )}
+    </Stack>
+  );
+
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
         if (!startDate || !endDate || isInvalidWindow || saveBlockedByConflict) return;
-        rescheduleMutation.mutate(
+        updateDispatchMutation.mutate(
           {
             plannedStartAt: startDate.toISOString(),
             plannedEndAt: endDate.toISOString(),
+            ...(selectedPair
+              ? {
+                  inspectorId: selectedPair.inspectorId,
+                  droneId: selectedPair.droneId,
+                }
+              : {}),
           },
           { onSuccess: onClose },
         );
@@ -454,9 +641,11 @@ function RescheduleFlightWindowContent({
           pb: 1.5,
         }}
       >
-        <DialogTitle sx={{ p: 0, fontWeight: 700 }}>{t('Reschedule flight window')}</DialogTitle>
+        <DialogTitle sx={{ p: 0, fontWeight: 700 }}>{t('Reschedule & Reassign')}</DialogTitle>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-          {availabilityQuery.isLoading && <CircularProgress size={16} />}
+          {(availabilityQuery.isLoading || (mode === 'crew' && candidatesQuery.isLoading)) && (
+            <CircularProgress size={16} />
+          )}
           {!isInvalidWindow &&
             (assignedConflicts.length > 0 ? (
               <Chip
@@ -474,42 +663,67 @@ function RescheduleFlightWindowContent({
                 sx={{ fontWeight: 600 }}
               />
             ))}
+          <IconButton
+            size="small"
+            aria-label={t('Close')}
+            onClick={onClose}
+            sx={{ color: 'text.secondary' }}
+          >
+            <CloseRounded fontSize="small" />
+          </IconButton>
         </Stack>
       </Box>
 
       <DialogContent dividers sx={{ pt: 2, pb: 2 }}>
         <Stack spacing={2}>
-          {/* Assigned crew & drone summary (quiet neutral bar, no extra inspectors) */}
-          {(assignedInspector || availability?.currentDroneLabel) && (
-            <Stack
-              direction="row"
-              sx={{
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: 1,
-                px: 1.5,
-                py: 0.9,
-                borderRadius: '8px',
-                border: '1px solid',
-                borderColor: 'divider',
-                bgcolor: 'action.hover',
-              }}
-            >
-              {assignedInspector && (
-                <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary' }}>
-                  {assignedInspector.fullName?.trim() || assignedInspector.inspectorId.slice(0, 8)}
-                </Typography>
-              )}
-              {availability?.currentDroneLabel && (
-                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
-                  {availability.currentDroneLabel}
-                </Typography>
-              )}
-            </Stack>
-          )}
+          {mode === 'schedule' ? (
+            <>
+              {/* Assigned / selected crew & drone summary + Change trigger */}
+              <Stack
+                direction="row"
+                sx={{
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: 1,
+                  px: 1.5,
+                  py: 0.9,
+                  borderRadius: '8px',
+                  border: '1px solid',
+                  borderColor: 'divider',
+                  bgcolor: 'action.hover',
+                }}
+              >
+                {crewTriggerRow}
+                <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
+                  {selectedPair && (
+                    <Button
+                      size="small"
+                      variant="text"
+                      onClick={() => setSelectedPair(null)}
+                      sx={{ textTransform: 'none', fontWeight: 600, minWidth: 0, px: 1 }}
+                    >
+                      {t('Reset')}
+                    </Button>
+                  )}
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    onClick={() => setMode('crew')}
+                    sx={{
+                      textTransform: 'none',
+                      fontWeight: 600,
+                      borderRadius: '6px',
+                      borderColor: 'divider',
+                      color: 'text.primary',
+                    }}
+                  >
+                    {t('Change crew')}
+                  </Button>
+                </Stack>
+              </Stack>
 
-          {/* 2-column visual picker */}
+              {/* 2-column visual picker */}
           <Box
             sx={{
               display: 'grid',
@@ -1004,26 +1218,145 @@ function RescheduleFlightWindowContent({
               )}
 
               <MutationProblemAlert
-                error={rescheduleMutation.error}
-                isError={rescheduleMutation.isError}
-                fallbackMessage={t('Could not reschedule inspection.')}
+                error={updateDispatchMutation.error}
+                isError={updateDispatchMutation.isError}
+                fallbackMessage={t('Could not update schedule or assignment.')}
               />
             </Stack>
           </Box>
+            </>
+          ) : (
+            <Stack spacing={1.5}>
+              {/* Window summary bar + Back to schedule toggle */}
+              <Stack
+                direction="row"
+                sx={{
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: 1,
+                  px: 1.5,
+                  py: 0.9,
+                  borderRadius: '8px',
+                  border: '1px solid',
+                  borderColor: 'divider',
+                  bgcolor: 'action.hover',
+                }}
+              >
+                <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary' }}>
+                  {windowSummary ?? t('Select a future schedule')}
+                </Typography>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  onClick={() => setMode('schedule')}
+                  sx={{
+                    textTransform: 'none',
+                    fontWeight: 600,
+                    borderRadius: '6px',
+                    borderColor: 'divider',
+                    color: 'text.primary',
+                  }}
+                >
+                  {t('Edit schedule')}
+                </Button>
+              </Stack>
+
+              {selectedPair && (
+                <Stack
+                  direction="row"
+                  sx={{
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: 1,
+                    px: 1.5,
+                    py: 0.85,
+                    borderRadius: '8px',
+                    border: '1px solid',
+                    borderColor: SOFT_ACCENT.border,
+                    bgcolor: SOFT_ACCENT.bg,
+                  }}
+                >
+                  {crewTriggerRow}
+                  <Button
+                    size="small"
+                    variant="text"
+                    onClick={() => setSelectedPair(null)}
+                    sx={{ textTransform: 'none', fontWeight: 600, minWidth: 0, px: 1 }}
+                  >
+                    {t('Keep current')}
+                  </Button>
+                </Stack>
+              )}
+
+              {!selectedPair && inspection?.reassignmentRequired && (
+                <Alert severity="warning" sx={{ py: 0.5, borderRadius: '8px' }}>
+                  {inspection.declineReason
+                    ? `${t('Assigned inspector declined')}: ${inspection.declineReason}`
+                    : t('Assigned inspector declined')}
+                </Alert>
+              )}
+
+              {candidatesQuery.isError ? (
+                <MutationProblemAlert
+                  error={candidatesQuery.error}
+                  isError={candidatesQuery.isError}
+                  fallbackMessage={t('Could not evaluate partner candidates for reassignment.')}
+                />
+              ) : (
+                <PartnerCandidateResults
+                  embedded
+                  candidates={candidatesQuery.data ?? null}
+                  loading={candidatesQuery.isLoading}
+                  selectedInspectorId={selectedPair?.inspectorId ?? ''}
+                  selectedDroneId={selectedPair?.droneId ?? ''}
+                  onSelectPair={(candidate) => setSelectedPair(candidate)}
+                />
+              )}
+
+              <MutationProblemAlert
+                error={updateDispatchMutation.error}
+                isError={updateDispatchMutation.isError}
+                fallbackMessage={t('Could not update schedule or assignment.')}
+              />
+            </Stack>
+          )}
         </Stack>
       </DialogContent>
 
       <DialogActions sx={{ px: 3, py: 1.75 }}>
-        <Button onClick={onClose}>{t('Back')}</Button>
+        {mode === 'crew' ? (
+          <Button type="button" onClick={() => setMode('schedule')}>
+            {t('Back')}
+          </Button>
+        ) : (
+          <Button type="button" onClick={onClose}>
+            {t('Cancel')}
+          </Button>
+        )}
         <LoadingButton
           type="submit"
           variant="contained"
-          loading={rescheduleMutation.isPending}
+          loading={updateDispatchMutation.isPending}
           disabled={isInvalidWindow || saveBlockedByConflict}
         >
-          {t('Save schedule')}
+          {selectedPair ? t('Save changes') : t('Save schedule')}
         </LoadingButton>
       </DialogActions>
+
+      {previewInspection && detailModal && (
+        <InspectionContextDialogs
+          inspection={previewInspection}
+          openModal={detailModal}
+          onClose={() => setDetailModal(null)}
+          isCustomer={false}
+          isReviewerAdmin
+          portal="manager"
+          droneShortName={activeDroneLabel || previewInspection.droneModel || ''}
+          inspectorAvatarUrl={activeInspectorAvatarUrl}
+        />
+      )}
     </form>
   );
 }
@@ -1031,11 +1364,16 @@ function RescheduleFlightWindowContent({
 export function RescheduleFlightWindowDialog({
   open,
   inspection,
+  initialMode = 'schedule',
   onClose,
 }: RescheduleFlightWindowDialogProps) {
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
-      <RescheduleFlightWindowContent inspection={inspection} onClose={onClose} />
+      <RescheduleFlightWindowContent
+        inspection={inspection}
+        initialMode={initialMode}
+        onClose={onClose}
+      />
     </Dialog>
   );
 }

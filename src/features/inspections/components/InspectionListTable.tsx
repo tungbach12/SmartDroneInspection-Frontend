@@ -335,17 +335,14 @@ export function InspectionListTable({
             {t('Decline mission')}
           </MenuItem>
         )}
-        {canDispatch && row.status === 'SCHEDULED' && onReschedule && (
-          <MenuItem onClick={() => { closeActionMenu(); onReschedule(row.id); }}>
-            {t('Reschedule')}
-          </MenuItem>
-        )}
-        {canDispatch && row.status === 'SCHEDULED' && onReassign && (
+        {canDispatch && row.status === 'SCHEDULED' && (onReschedule || onReassign) && (
           <MenuItem
-            disabled={Boolean(row.plannedEndAt && new Date(row.plannedEndAt).getTime() < Date.now())}
-            onClick={() => { closeActionMenu(); onReassign(row.id); }}
+            onClick={() => {
+              closeActionMenu();
+              (onReschedule ?? onReassign)?.(row.id);
+            }}
           >
-            {t('Reassign Inspector & Drone')}
+            {t('Reschedule & Reassign')}
           </MenuItem>
         )}
         {canDispatch && row.status === 'SCHEDULED' && onCancelInspection && <Divider />}

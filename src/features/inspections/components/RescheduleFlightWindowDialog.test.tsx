@@ -1,13 +1,39 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { PropsWithChildren } from 'react';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PartnerCandidate } from '@/features/contracts/api/contractApi';
 import type { InspectionDetail, InspectionScheduleAvailability } from '../api/inspectionApi';
 import { RescheduleFlightWindowDialog } from './RescheduleFlightWindowDialog';
 
 const mocks = vi.hoisted(() => ({
   availabilityData: undefined as InspectionScheduleAvailability | undefined,
+  candidatesData: [] as PartnerCandidate[],
+  candidateWindows: [] as Array<{ plannedStartAt: string; plannedEndAt: string } | undefined>,
   mutate: vi.fn(),
+}));
+
+vi.mock('@/features/contracts/hooks/useContracts', () => ({
+  usePartnerCapabilities: () => ({ data: [], isPending: false }),
+}));
+
+vi.mock('@/features/admin/api/inspectorProfileApi', () => ({
+  inspectorProfileApi: {
+    get: vi.fn().mockResolvedValue(null),
+  },
+}));
+
+vi.mock('@/features/admin/api/platformUserApi', () => ({
+  platformUserApi: {
+    list: vi.fn().mockResolvedValue([]),
+  },
+}));
+
+vi.mock('@/features/admin/api/mf1ReviewApi', () => ({
+  mf1ReviewApi: {
+    droneHistory: vi.fn().mockResolvedValue([]),
+  },
 }));
 
 vi.mock('../hooks/useInspections', () => ({
@@ -17,7 +43,22 @@ vi.mock('../hooks/useInspections', () => ({
     isError: false,
     error: null,
   }),
-  useRescheduleInspection: () => ({
+  useReassignCandidates: (
+    _id: string | null,
+    enabled = false,
+    window?: { plannedStartAt: string; plannedEndAt: string },
+  ) => {
+    if (enabled) {
+      mocks.candidateWindows.push(window);
+    }
+    return {
+      data: mocks.candidatesData,
+      isLoading: false,
+      isError: false,
+      error: null,
+    };
+  },
+  useUpdateInspectionDispatch: () => ({
     mutate: mocks.mutate,
     isPending: false,
     isError: false,
@@ -27,7 +68,11 @@ vi.mock('../hooks/useInspections', () => ({
 
 function wrapper({ children }: PropsWithChildren) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  return (
+    <MemoryRouter>
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    </MemoryRouter>
+  );
 }
 
 function futureDayAt(daysAhead: number, hour: number, minute = 0): Date {
@@ -65,6 +110,30 @@ describe('RescheduleFlightWindowDialog', () => {
 
   beforeEach(() => {
     mocks.mutate.mockReset();
+    mocks.candidateWindows = [];
+    mocks.candidatesData = [
+      {
+        inspectorId: 'ins-2',
+        droneId: 'drone-2',
+        inspectorName: 'Do Thi Phi Cong',
+        inspectorAvatarUrl: null,
+        droneSerialNumber: 'SN-02',
+        droneModel: 'DJI Mavic 3 Thermal',
+        droneHasImage: false,
+        droneFeatureCodes: [],
+        eligibility: 'PASS',
+        capabilityFit: 'MATCH',
+        droneMaxAltitudeMeters: 500,
+        structureHeightMeters: 50,
+        footprintAreaSquareMeters: 400,
+        hardGates: [],
+        capabilityChecks: [],
+        disclaimer: '',
+        declineCount: 0,
+        noShowCount: 0,
+        abortCount: 0,
+      },
+    ];
     mocks.availabilityData = {
       inspectionId: 'insp-1',
       currentInspectorId: 'ins-1',
@@ -131,7 +200,7 @@ describe('RescheduleFlightWindowDialog', () => {
       { wrapper },
     );
 
-    expect(screen.getByRole('dialog', { name: 'Reschedule flight window' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Reschedule & Reassign' })).toBeTruthy();
     expect(screen.getByText('Pham Van Bay')).toBeTruthy();
     expect(screen.queryByText(/Do Thi Phi Cong/)).toBeNull();
     expect(screen.getByText(/Schedule conflict:.*Cau Thu Thiem/)).toBeTruthy();
@@ -279,5 +348,71 @@ describe('RescheduleFlightWindowDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: toDateKey(futureDayAt(3, 9, 0)) }));
 
     expect(screen.getByText(/13:00–15:00 · Bitexco Tower/)).toBeTruthy();
+  });
+
+  it('picks a new future window then changes crew in one dialog and submits atomically', () => {
+    render(
+      <RescheduleFlightWindowDialog
+        open
+        inspection={baseInspection}
+        onClose={vi.fn()}
+      />,
+      { wrapper },
+    );
+
+    const startKey = toDateKey(futureDayAt(4, 0, 0));
+    const endKey = toDateKey(futureDayAt(6, 0, 0));
+
+    fireEvent.click(screen.getByRole('button', { name: startKey }));
+    fireEvent.click(screen.getByRole('button', { name: endKey }));
+    fireEvent.click(screen.getByRole('button', { name: '08:00' }));
+    fireEvent.click(screen.getByRole('button', { name: '17:00' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Change crew' }));
+
+    expect(mocks.candidateWindows.at(-1)).toEqual({
+      plannedStartAt: futureDayAt(4, 8, 0).toISOString(),
+      plannedEndAt: futureDayAt(6, 17, 0).toISOString(),
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Select' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(mocks.mutate).toHaveBeenCalledWith(
+      {
+        plannedStartAt: futureDayAt(4, 8, 0).toISOString(),
+        plannedEndAt: futureDayAt(6, 17, 0).toISOString(),
+        inspectorId: 'ins-2',
+        droneId: 'drone-2',
+      },
+      expect.anything(),
+    );
+  });
+
+  it('shows inspector and drone triggers that open detail dialogs on click, and Back returns from crew to schedule', () => {
+    const onClose = vi.fn();
+    render(
+      <RescheduleFlightWindowDialog
+        open
+        inspection={baseInspection}
+        onClose={onClose}
+      />,
+      { wrapper },
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Pham Van Bay/ }));
+    expect(screen.getByRole('dialog', { name: /Pham Van Bay/ })).toBeTruthy();
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Close' }).at(-1)!);
+
+    fireEvent.click(screen.getByRole('button', { name: /DJI Air 3 · SN-01/ }));
+    expect(screen.getByRole('dialog', { name: /DJI Air 3/ })).toBeTruthy();
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Close' }).at(-1)!);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Change crew' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Change crew' })).toBeTruthy();
   });
 });

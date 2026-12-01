@@ -60,15 +60,13 @@ describe('InspectionListTable action menu', () => {
     renderTable({ roleView: 'manager', ...callbacks });
 
     fireEvent.click(screen.getByRole('button', { name: 'Inspection actions' }));
-    expect(screen.queryByRole('menuitem', { name: 'Reschedule' })).toBeNull();
-    expect(screen.queryByRole('menuitem', { name: 'Reassign Inspector & Drone' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Reschedule & Reassign' })).toBeNull();
     expect(screen.queryByRole('menuitem', { name: 'Cancel inspection' })).toBeNull();
 
     cleanup();
     renderTable({ roleView: 'manager', canDispatch: true, ...callbacks });
     fireEvent.click(screen.getByRole('button', { name: 'Inspection actions' }));
-    expect(screen.getByRole('menuitem', { name: 'Reschedule' })).toBeTruthy();
-    expect(screen.getByRole('menuitem', { name: 'Reassign Inspector & Drone' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: 'Reschedule & Reassign' })).toBeTruthy();
     expect(screen.getByRole('menuitem', { name: 'Cancel inspection' })).toBeTruthy();
   });
 

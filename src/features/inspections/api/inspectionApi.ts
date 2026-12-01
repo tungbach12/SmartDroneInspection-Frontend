@@ -766,6 +766,19 @@ export const inspectionApi = {
       .put<InspectionDetail>(`/inspections/${inspectionId}/assignment`, payload)
       .then((response) => response.data),
 
+  updateDispatch: (
+    inspectionId: string,
+    payload: {
+      plannedStartAt: string;
+      plannedEndAt: string;
+      inspectorId?: string | null;
+      droneId?: string | null;
+    },
+  ) =>
+    api
+      .put<InspectionDetail>(`/inspections/${inspectionId}/dispatch`, payload)
+      .then((response) => response.data),
+
   cancel: (inspectionId: string, payload?: { reason?: string }) =>
     api
       .post<InspectionDetail>(`/inspections/${inspectionId}/cancellation`, payload ?? {})
@@ -781,9 +794,15 @@ export const inspectionApi = {
       .post<InspectionDetail>(`/inspections/${inspectionId}/decline`, { reason })
       .then((response) => response.data),
 
-  getReassignCandidates: (inspectionId: string) =>
+  getReassignCandidates: (
+    inspectionId: string,
+    window?: { plannedStartAt: string; plannedEndAt: string },
+  ) =>
     api
-      .post<PartnerCandidate[]>(`/inspections/${inspectionId}/reassign-candidates`)
+      .post<PartnerCandidate[]>(
+        `/inspections/${inspectionId}/reassign-candidates`,
+        window ?? undefined,
+      )
       .then((response) => response.data),
 
   // MF3-01/02 evidence intake. The server computes the checksum and treats a repeat as idempotent.

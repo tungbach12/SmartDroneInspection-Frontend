@@ -554,8 +554,10 @@ export default function InspectionsPage() {
                   setDeclineTargetId(id);
                 }}
                 canDispatch={portal === 'manager' && roles.includes('MANAGER')}
-                onReschedule={(id) => openInspection(id, 'reschedule')}
-                onReassign={(id) => openInspection(id, 'reassign')}
+                onReschedule={(id) => {
+                  const row = visibleItems.find((item) => item.id === id);
+                  openInspection(id, row?.reassignmentRequired ? 'reassign' : 'reschedule');
+                }}
                 onCancelInspection={(id) => openInspection(id, 'cancel')}
                 onForceAbort={(id) => openInspection(id, 'forceAbort')}
                 acceptingId={acceptInspection.isPending ? (acceptInspection.variables ?? null) : null}

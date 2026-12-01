@@ -45,6 +45,7 @@ vi.mock('../hooks/useInspections', async () => {
     useInspection: () => ({ data: undefined, isLoading: false, isError: false }),
     useFieldSessions: () => ({ data: [], isLoading: false, isError: false }),
     useRescheduleInspection: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
+    useUpdateInspectionDispatch: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
     useCancelInspection: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
     useAcceptInspection: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
     useDeclineInspection: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
@@ -214,7 +215,7 @@ describe('InspectionsPage', () => {
     renderPage('/manager/inspections');
 
     fireEvent.click(await screen.findByRole('button', { name: 'Inspection actions' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Reschedule' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Reschedule & Reassign' }));
 
     expect(screen.getByTestId('location')).toHaveProperty(
       'textContent',

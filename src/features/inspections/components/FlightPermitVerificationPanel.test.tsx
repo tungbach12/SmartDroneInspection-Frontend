@@ -125,4 +125,38 @@ describe('FlightPermitVerificationPanel', () => {
     expect(screen.queryByText(/Uploaded and self-attested/i)).toBeNull();
     expect(screen.getByText('Validity Window')).toBeTruthy();
   });
+
+  it('hides previous inspector permit details and shows 2nd-person reassigned guidance to a new inspector', () => {
+    renderPanel(
+      {
+        ...BASE_INSPECTION,
+        inspectorId: 'insp-new',
+        flightPermitUploadedBy: 'insp-old',
+        flightPermitVerificationStatus: 'PENDING_REVIEW',
+      },
+      { audience: 'inspector', compact: true, hideHeader: true, hideEmptyNotice: true, showAirspace: false },
+    );
+
+    expect(screen.getByText('Mission reassigned — upload your flight permit')).toBeTruthy();
+    expect(screen.queryByText('184/GP-TC')).toBeNull();
+    expect(screen.queryByText('gp-184.pdf')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'View permit document' })).toBeNull();
+  });
+
+  it('uses 2nd-person update notice when same inspector keeps assignment across drone/schedule update', () => {
+    renderPanel(
+      {
+        ...BASE_INSPECTION,
+        inspectorId: 'insp-1',
+        flightPermitUploadedBy: 'insp-1',
+        flightPermitVerificationStatus: 'PENDING_REVIEW',
+      },
+      { audience: 'inspector' },
+    );
+
+    expect(
+      screen.getByText('The drone or schedule changed — upload an updated flight permit'),
+    ).toBeTruthy();
+    expect(screen.getByText('184/GP-TC')).toBeTruthy();
+  });
 });
