@@ -194,7 +194,7 @@ describe('ReportDetailPage MF3 gates', () => {
     }) as HTMLButtonElement;
     expect(returnButton.disabled).toBe(true);
 
-    fireEvent.change(screen.getByLabelText('Reason for return'), {
+    fireEvent.change(screen.getByLabelText(/Reason for return/), {
       target: { value: 'The east face coverage is not disclosed' },
     });
     expect(returnButton.disabled).toBe(false);
@@ -216,7 +216,7 @@ describe('ReportDetailPage MF3 gates', () => {
     renderPage();
     expect(screen.queryByLabelText('What needs revision?')).toBeNull();
     fireEvent.click(await screen.findByRole('button', { name: 'Return with reason' }));
-    fireEvent.change(await screen.findByLabelText('Reason for return'), {
+    fireEvent.change(await screen.findByLabelText(/Reason for return/), {
       target: { value: 'Revisit the evidence and findings.' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Return with reason' }));
@@ -276,7 +276,7 @@ describe('ReportDetailPage MF3 gates', () => {
 
     if (action === 'return') {
       fireEvent.click(await screen.findByRole('button', { name: 'Return with reason' }));
-      fireEvent.change(await screen.findByLabelText('Reason for return'), {
+      fireEvent.change(await screen.findByLabelText(/Reason for return/), {
         target: { value: 'Please clarify the inspection scope.' },
       });
     }

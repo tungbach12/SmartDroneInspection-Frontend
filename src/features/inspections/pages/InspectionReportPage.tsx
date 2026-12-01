@@ -215,7 +215,7 @@ export default function InspectionReportPage() {
           {t('Manager review actions are available on the Review report tab. This stage is retained for read-only status and version history.')}
         </Alert>
       )}
-      {!openVersion && createDraft.isPending && <DraftProgressTracker />}
+      {!openVersion && versionList.length > 0 && createDraft.isPending && <DraftProgressTracker />}
       {!openVersion && createDraft.isError && (
         <MutationProblemAlert
           error={createDraft.error}
