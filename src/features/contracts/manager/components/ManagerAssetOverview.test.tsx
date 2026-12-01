@@ -1,5 +1,6 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { inspectorProfileApi } from '@/features/admin/api/inspectorProfileApi';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import type { ServiceRequest } from '../../api/contractApi';
 import { RequestOverviewCard } from '../../shared/RequestOverviewCard';
@@ -21,6 +22,11 @@ vi.mock('@/features/assets/hooks/useCatalog', () => ({
 }));
 vi.mock('../../hooks/useContracts', () => ({
   usePartnerDrones: (enabled?: boolean) => usePartnerDronesMock(enabled),
+}));
+vi.mock('@/features/admin/api/inspectorProfileApi', () => ({
+  inspectorProfileApi: {
+    get: vi.fn(),
+  },
 }));
 vi.mock('@/shared/ui/AuthenticatedImage', () => ({
   AuthenticatedImage: ({ src, alt }: { src: string; alt: string }) => (
@@ -79,6 +85,7 @@ function assignedRequest(): ServiceRequest {
         plannedEndAt: '2026-12-01T03:00:00Z',
         status: 'ASSIGNED',
         inspectorId: 'inspector-1',
+        assignmentStatus: 'ACCEPTED',
         droneId: 'drone-1',
         inspectionId: 'inspection-1',
         assignedAt: '2026-11-20T00:00:00Z',
@@ -123,11 +130,16 @@ describe('ManagerAssetOverview', () => {
   });
 
   it('shows compact request-level context without redundant asset specs, location, code, or invoice details', () => {
-    render(<ManagerAssetOverview request={assignedRequest()} />);
+    const req = assignedRequest();
+    req.occurrences[0]!.inspectorName = 'Partner Inspector Alpha';
+
+    render(<ManagerAssetOverview request={req} />);
 
     expect(screen.getByText('Bridge 1')).toBeTruthy();
     expect(screen.getByText('Saigon Infrastructure Co.')).toBeTruthy();
-    expect(screen.getByText('Platform Manager')).toBeTruthy();
+    expect(screen.getByText('Inspector')).toBeTruthy();
+    expect(screen.getByText('Partner Inspector Alpha')).toBeTruthy();
+    expect(screen.queryByText('Platform Manager')).toBeNull();
     expect(screen.getByText('2026-12-01 · 08:00 – 17:00')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Overview' })).toBeNull();
     expect(screen.queryByText('BR-1')).toBeNull();
@@ -136,7 +148,7 @@ describe('ManagerAssetOverview', () => {
     expect(screen.queryByText('DJI M300 · SN-001')).toBeNull();
   });
 
-  it('shows checkpoints directly and toggles recurring occurrence progress when clicked', () => {
+  it('shows checkpoints directly on recurring requests without rendering a collapsible Overview button', () => {
     useAssetMock.mockReturnValue({
       data: {
         id: 'asset-1',
@@ -172,20 +184,14 @@ describe('ManagerAssetOverview', () => {
 
     render(<ManagerAssetOverview request={req} />);
     expect(screen.getByText('3 checkpoints')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Overview' })).toBeNull();
     expect(screen.queryByText('Asset suggested')).toBeNull();
     expect(screen.queryByText('1/2 occurrences assigned')).toBeNull();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Overview' }));
-
-    expect(screen.getByText('1/2 occurrences assigned')).toBeTruthy();
     expect(screen.queryByText('BR-1')).toBeNull();
     expect(screen.queryByText('42 m · 1,200 m²')).toBeNull();
     expect(screen.queryByText('10.7812, 106.7364')).toBeNull();
     expect(screen.queryByText(/VND \/ occurrence/)).toBeNull();
     expect(screen.queryByText('signed-contract.pdf')).toBeNull();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Overview' }));
-    expect(screen.queryByText('1/2 occurrences assigned')).toBeNull();
   });
 
   it('shows customer-scoped overview fields without internal manager specs', () => {
@@ -365,5 +371,155 @@ describe('ManagerAssetOverview', () => {
     const img = screen.getByTestId('authenticated-asset-image');
     expect(img.getAttribute('src')).toBe('/assets/asset-1/documents/img-1/content');
     expect(img.getAttribute('alt')).toBe('Bridge 1');
+  });
+
+  it('shows Structure height and Footprint area in Asset modal for both Customer and Manager', () => {
+    useAssetMock.mockReturnValue({
+      data: {
+        id: 'asset-1',
+        name: 'Bridge 1',
+        code: 'BR-1',
+        status: 'ACTIVE',
+        structureHeightMeters: 42.5,
+        footprintAreaSquareMeters: 1200,
+      },
+      isPending: false,
+    });
+
+    const view = render(<RequestOverviewCard request={assignedRequest()} role="CUSTOMER" />);
+    fireEvent.click(screen.getByRole('button', { name: /View full asset details/i }));
+    let dialog = screen.getByRole('dialog');
+    expect(dialog.textContent).toContain('Structure height');
+    expect(dialog.textContent).toContain('42.5 m');
+    expect(dialog.textContent).toContain('Footprint area');
+    view.unmount();
+
+    render(<RequestOverviewCard request={assignedRequest()} role="MANAGER" />);
+    fireEvent.click(screen.getByRole('button', { name: /View full asset details/i }));
+    dialog = screen.getByRole('dialog');
+    expect(dialog.textContent).toContain('Structure height');
+    expect(dialog.textContent).toContain('42.5 m');
+    expect(dialog.textContent).toContain('Footprint area');
+  });
+
+  it('opens read-only customer and inspector summary modals from Manager overview card', async () => {
+    vi.mocked(inspectorProfileApi.get).mockResolvedValue({
+      id: 'inspector-1',
+      email: 'insp-alpha@skyview.local',
+      fullName: 'Partner Inspector Alpha',
+      phoneNumber: '0908111222',
+      status: 'ACTIVE',
+      pilotLicenseNumber: 'VN-B-001',
+      pilotLicenseClass: 'B',
+      hasLicenseScan: true,
+      licenseExpirationStatus: 'VALID',
+      priorFlightHours: 10,
+      companyFlightHours: 8,
+      totalFlightHours: 18,
+      companyFlightsCount: 3,
+      createdAt: '2026-10-01T00:00:00Z',
+      updatedAt: '2026-11-01T00:00:00Z',
+    });
+
+    const req = assignedRequest();
+    req.ownerCustomerEmail = 'beta@skyview.local';
+    req.ownerCustomerPhone = '0909888777';
+    req.occurrences[0]!.inspectorName = 'Partner Inspector Alpha';
+
+    render(<ManagerAssetOverview request={req} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /View customer details: Saigon Infrastructure Co\./i }));
+    const customerDialog = screen.getByRole('dialog');
+    expect(customerDialog.textContent).toContain('Saigon Infrastructure Co.');
+    expect(customerDialog.textContent).toContain('beta@skyview.local');
+    expect(customerDialog.textContent).toContain('0909888777');
+    expect(customerDialog.textContent).toContain('customer-1');
+    fireEvent.click(within(customerDialog).getAllByRole('button', { name: 'Close' })[0]!);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    fireEvent.click(screen.getByRole('button', { name: /View inspector profile: Partner Inspector Alpha/i }));
+    const inspectorDialog = await screen.findByRole('dialog');
+    await waitFor(() => expect(inspectorDialog.textContent).toContain('insp-alpha@skyview.local'));
+    expect(inspectorDialog.textContent).toContain('Partner Inspector Alpha');
+    expect(inspectorDialog.textContent).toContain('0908111222');
+    expect(inspectorDialog.textContent).toContain('inspector-1');
+    expect(inspectorDialog.textContent).toContain('VN-B-001 · B');
+    expect(inspectorDialog.textContent).toContain('18 hrs');
+    expect(inspectorDialog.textContent).toContain('Bridge 1');
+    expect(within(inspectorDialog).queryAllByRole('textbox')).toHaveLength(0);
+    expect(within(inspectorDialog).queryByRole('button', { name: /save|edit|approve|reject/i })).toBeNull();
+  });
+
+  it('shows Unassigned in Manager overview Inspector slot when no occurrence has an inspector', () => {
+    const req = assignedRequest();
+    req.occurrences = [];
+
+    render(<ManagerAssetOverview request={req} />);
+
+    expect(screen.getByText('Inspector')).toBeTruthy();
+    expect(screen.getByText('Unassigned')).toBeTruthy();
+  });
+
+  it('excludes pending or cancelled occurrences and only shows inspectors who accepted', () => {
+    const req = assignedRequest();
+    req.requestType = 'RECURRING';
+    req.occurrenceCount = 3;
+    req.occurrences = [
+      {
+        ...req.occurrences[0]!,
+        id: 'occ-pending',
+        occurrenceIndex: 1,
+        inspectorId: 'inspector-pending',
+        inspectorName: 'Pending Inspector',
+        assignmentStatus: 'PENDING_ACCEPTANCE',
+      },
+      {
+        ...req.occurrences[0]!,
+        id: 'occ-cancelled',
+        occurrenceIndex: 2,
+        status: 'CANCELLED',
+        inspectorId: 'inspector-cancelled',
+        inspectorName: 'Cancelled Inspector',
+        assignmentStatus: 'ACCEPTED',
+      },
+      {
+        ...req.occurrences[0]!,
+        id: 'occ-accepted',
+        occurrenceIndex: 3,
+        inspectorId: 'inspector-accepted',
+        inspectorName: 'Confirmed Inspector',
+        assignmentStatus: 'ACCEPTED',
+      },
+    ];
+
+    const view = render(<ManagerAssetOverview request={req} />);
+    expect(screen.getByText('Confirmed Inspector')).toBeTruthy();
+    expect(screen.queryByText('Pending Inspector')).toBeNull();
+    expect(screen.queryByText('Cancelled Inspector')).toBeNull();
+    view.unmount();
+
+    const pendingOnly = assignedRequest();
+    pendingOnly.occurrences[0]!.inspectorName = 'Pending Inspector';
+    pendingOnly.occurrences[0]!.assignmentStatus = 'PENDING_ACCEPTANCE';
+    render(<ManagerAssetOverview request={pendingOnly} />);
+    expect(screen.getByText('Pending acceptance')).toBeTruthy();
+    expect(screen.queryByText('Pending Inspector')).toBeNull();
+  });
+
+  it('derives Assigned status when all remaining non-cancelled occurrences are assigned even if backend status is still CONTRACT_SIGNED', () => {
+    const req = assignedRequest();
+    req.status = 'CONTRACT_SIGNED';
+    req.requestType = 'RECURRING';
+    req.occurrenceCount = 4;
+    req.occurrences = [
+      { ...req.occurrences[0]!, id: 'occ-1', occurrenceIndex: 1, status: 'ASSIGNED' },
+      { ...req.occurrences[0]!, id: 'occ-2', occurrenceIndex: 2, status: 'ASSIGNED' },
+      { ...req.occurrences[0]!, id: 'occ-3', occurrenceIndex: 3, status: 'CANCELLED', inspectorId: null },
+      { ...req.occurrences[0]!, id: 'occ-4', occurrenceIndex: 4, status: 'CANCELLED', inspectorId: null },
+    ];
+
+    render(<ManagerAssetOverview request={req} />);
+    expect(screen.getByText('Assigned')).toBeTruthy();
+    expect(screen.queryByText('Contract Signed')).toBeNull();
   });
 });

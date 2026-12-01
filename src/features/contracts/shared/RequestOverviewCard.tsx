@@ -1,7 +1,16 @@
-import { type ReactNode, useState } from 'react';
-import { Avatar, Box, Button, ButtonBase, Chip, Paper, Stack, Typography } from '@mui/material';
-import ExpandLessRoundedIcon from '@mui/icons-material/ExpandLessRounded';
-import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
+import { type MouseEvent, type ReactNode, useState } from 'react';
+import {
+  Avatar,
+  Box,
+  ButtonBase,
+  Chip,
+  ListItemText,
+  Menu,
+  MenuItem,
+  Paper,
+  Stack,
+  Typography,
+} from '@mui/material';
 import { useAssetDocuments } from '@/features/assets/hooks/useAssetDocuments';
 import { useAsset } from '@/features/assets/hooks/useAssets';
 import { useAuthStore } from '@/features/auth/store/authStore';
@@ -12,6 +21,8 @@ import { RestrictedAirspaceChip } from '@/shared/airspace/RestrictedAirspaceNoti
 import type { ServiceRequest } from '../api/contractApi';
 import { AssetOverviewDialog } from './AssetOverviewDialog';
 import { CheckpointsOverviewDialog } from './CheckpointsOverviewDialog';
+import { CustomerOverviewDialog } from './CustomerOverviewDialog';
+import { InspectorOverviewDialog } from './InspectorOverviewDialog';
 import {
   type ContractRole,
   formatRequestScheduleSummary,
@@ -86,7 +97,11 @@ function OverviewField({
   );
 }
 
-function renderStakeholderValue(name: string, avatarUrl?: string | null): ReactNode {
+function renderStakeholderValue(
+  name: string,
+  avatarUrl?: string | null,
+  labelClassName?: string,
+): ReactNode {
   const trimmed = name.trim();
   if (!trimmed || trimmed === '—') {
     return '—';
@@ -103,6 +118,7 @@ function renderStakeholderValue(name: string, avatarUrl?: string | null): ReactN
       <Typography
         variant="body2"
         component="span"
+        className={labelClassName}
         noWrap
         title={trimmed}
         sx={{
@@ -118,6 +134,42 @@ function renderStakeholderValue(name: string, avatarUrl?: string | null): ReactN
   );
 }
 
+function renderClickableStakeholder(
+  name: string,
+  avatarUrl: string | null | undefined,
+  ariaLabel: string,
+  onClick: (event: MouseEvent<HTMLButtonElement>) => void,
+): ReactNode {
+  return (
+    <ButtonBase
+      type="button"
+      onClick={onClick}
+      aria-label={ariaLabel}
+      title={ariaLabel}
+      sx={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'flex-start',
+        maxWidth: '100%',
+        textAlign: 'left',
+        borderRadius: '6px',
+        px: 0.5,
+        mx: -0.5,
+        transition: 'color 150ms ease, background-color 150ms ease',
+        '&:hover': {
+          bgcolor: 'action.hover',
+        },
+        '&:hover .stakeholder-name-label': {
+          color: 'primary.main',
+          textDecoration: 'underline',
+        },
+      }}
+    >
+      {renderStakeholderValue(name, avatarUrl, 'stakeholder-name-label')}
+    </ButtonBase>
+  );
+}
+
 /**
  * Unified request header and collapsible role-aware overview sitting above the 4-step lifecycle
  * body so status, type, and key asset/team context stay together in one compact card.
@@ -128,9 +180,13 @@ export function RequestOverviewCard({
   effectiveStatus,
 }: RequestOverviewCardProps) {
   const { locale, t, formatDate } = useLocale();
-  const [expanded, setExpanded] = useState(false);
   const [assetDialogOpen, setAssetDialogOpen] = useState(false);
   const [checkpointsDialogOpen, setCheckpointsDialogOpen] = useState(false);
+  const [customerDialogOpen, setCustomerDialogOpen] = useState(false);
+  const [selectedInspector, setSelectedInspector] = useState<{ id: string; name: string } | null>(
+    null,
+  );
+  const [inspectorMenuAnchorEl, setInspectorMenuAnchorEl] = useState<HTMLElement | null>(null);
   const assetQuery = useAsset(request.assetId);
   const documentsQuery = useAssetDocuments(request.assetId);
   const assetDisplay = resolveAssetDisplay(request, assetQuery.data);
@@ -149,15 +205,6 @@ export function RequestOverviewCard({
     ? assetDisplay.location.replace(/^Pinned Location\s*\(([^)]+)\)$/i, '$1')
     : '—';
   const activeOccurrences = (request.occurrences ?? []).filter((occ) => occ.status !== 'CANCELLED');
-  const assignedOccurrences = activeOccurrences.filter(
-    (occ) => occ.status === 'ASSIGNED' || Boolean(occ.inspectorId) || Boolean(occ.droneId),
-  );
-  const recurringProgressLabel =
-    request.requestType === 'RECURRING' && activeOccurrences.length > 1
-      ? locale === 'vi'
-        ? `${assignedOccurrences.length}/${activeOccurrences.length} đợt đã gán`
-        : `${assignedOccurrences.length}/${activeOccurrences.length} ${t('occurrences assigned')}`
-      : null;
 
   const checkpointCount = assetDisplay.checkpointLabels.length;
   const checkpointsCountLabel =
@@ -236,11 +283,75 @@ export function RequestOverviewCard({
       ? request.occurrenceCount ?? request.occurrences.length
       : 0;
 
+  const assignedInspectors: Array<{ id: string; name: string; occurrenceIndices: number[] }> = [];
+  let hasPendingInspectorAcceptance = false;
+  for (const occ of [...activeOccurrences].sort((a, b) => a.occurrenceIndex - b.occurrenceIndex)) {
+    if (!occ.inspectorId) continue;
+    if (occ.assignmentStatus !== 'ACCEPTED') {
+      if (occ.assignmentStatus === 'PENDING_ACCEPTANCE') {
+        hasPendingInspectorAcceptance = true;
+      }
+      continue;
+    }
+    const displayName = occ.inspectorName?.trim() || `#${occ.inspectorId.slice(0, 8)}`;
+    const existing = assignedInspectors.find((item) => item.id === occ.inspectorId);
+    if (existing) {
+      existing.occurrenceIndices.push(occ.occurrenceIndex);
+    } else {
+      assignedInspectors.push({
+        id: occ.inspectorId,
+        name: displayName,
+        occurrenceIndices: [occ.occurrenceIndex],
+      });
+    }
+  }
+
+  const customerDisplayName =
+    request.ownerCustomerName?.trim() ||
+    (request.ownerCustomerId ? `#${request.ownerCustomerId.slice(0, 8)}` : '');
+  const customerValue: ReactNode = customerDisplayName
+    ? renderClickableStakeholder(
+        customerDisplayName,
+        request.ownerCustomerAvatarUrl,
+        `${t('View customer details')}: ${customerDisplayName}`,
+        () => setCustomerDialogOpen(true),
+      )
+    : '—';
+
+  const inspectorValue: ReactNode =
+    assignedInspectors.length === 0 ? (
+      <Typography
+        component="span"
+        variant="body2"
+        sx={{ fontWeight: 500, fontSize: '0.84rem', color: 'text.secondary', lineHeight: 1.35 }}
+      >
+        {hasPendingInspectorAcceptance ? t('Pending acceptance') : t('Unassigned')}
+      </Typography>
+    ) : assignedInspectors.length === 1 ? (
+      renderClickableStakeholder(
+        assignedInspectors[0]!.name,
+        undefined,
+        `${t('View inspector profile')}: ${assignedInspectors[0]!.name}`,
+        () =>
+          setSelectedInspector({
+            id: assignedInspectors[0]!.id,
+            name: assignedInspectors[0]!.name,
+          }),
+      )
+    ) : (
+      renderClickableStakeholder(
+        `${assignedInspectors[0]!.name} (+${assignedInspectors.length - 1})`,
+        undefined,
+        t('View inspector profile'),
+        (event) => setInspectorMenuAnchorEl(event.currentTarget),
+      )
+    );
+
   const summaryFields: Array<{ label: string; value: ReactNode; tabular?: boolean }> =
     role === 'MANAGER'
       ? [
-          { label: t('Customer'), value: renderStakeholderValue(request.ownerCustomerName || '—') },
-          { label: t('Manager'), value: managerValue },
+          { label: t('Customer'), value: customerValue },
+          { label: t('Inspector'), value: inspectorValue },
           { label: t('Checkpoints'), value: checkpointsValue },
           { label: t('Requested window'), value: scheduleLabel, tabular: true },
         ]
@@ -250,13 +361,6 @@ export function RequestOverviewCard({
           { label: t('Checkpoints'), value: checkpointsValue },
           { label: t('Requested window'), value: scheduleLabel, tabular: true },
         ];
-
-  const detailFields: Array<{ label: string; value: ReactNode; tabular?: boolean }> =
-    recurringProgressLabel
-      ? [{ label: t('Occurrences'), value: recurringProgressLabel, tabular: true }]
-      : [];
-
-  const hasOverviewPanel = detailFields.length > 0;
 
   return (
     <>
@@ -380,25 +484,6 @@ export function RequestOverviewCard({
                 />
               )}
             </Stack>
-
-            {hasOverviewPanel && (
-              <Button
-                size="small"
-                variant="text"
-                aria-expanded={expanded}
-                endIcon={
-                  expanded ? (
-                    <ExpandLessRoundedIcon fontSize="small" />
-                  ) : (
-                    <ExpandMoreRoundedIcon fontSize="small" />
-                  )
-                }
-                onClick={() => setExpanded((value) => !value)}
-                sx={{ textTransform: 'none', fontWeight: 600, minWidth: 'auto', px: 1, flexShrink: 0 }}
-              >
-                {t('Overview')}
-              </Button>
-            )}
           </Stack>
 
           <Box
@@ -425,33 +510,6 @@ export function RequestOverviewCard({
             ))}
           </Box>
         </Stack>
-
-        {hasOverviewPanel && expanded && (
-          <Box
-            sx={{
-              mt: 1.5,
-              pt: 1.5,
-              borderTop: '1px solid',
-              borderColor: 'divider',
-              display: 'grid',
-              gridTemplateColumns: {
-                xs: 'repeat(2, minmax(0, 1fr))',
-                sm: 'repeat(2, minmax(0, 1fr))',
-                md: 'repeat(4, minmax(0, 1fr))',
-              },
-              gap: { xs: 1.25, md: 2 },
-            }}
-          >
-            {detailFields.map((field) => (
-              <OverviewField
-                key={field.label}
-                label={field.label}
-                value={field.value}
-                tabular={Boolean(field.tabular)}
-              />
-            ))}
-          </Box>
-        )}
       </Paper>
 
       <AssetOverviewDialog
@@ -468,6 +526,39 @@ export function RequestOverviewCard({
         onClose={() => setCheckpointsDialogOpen(false)}
         items={assetDisplay.checkpointLabels}
         source={assetDisplay.checkpointsSource}
+      />
+      <CustomerOverviewDialog
+        open={customerDialogOpen}
+        onClose={() => setCustomerDialogOpen(false)}
+        request={request}
+        assetName={assetDisplay.name}
+      />
+      <Menu
+        anchorEl={inspectorMenuAnchorEl}
+        open={Boolean(inspectorMenuAnchorEl)}
+        onClose={() => setInspectorMenuAnchorEl(null)}
+      >
+        {assignedInspectors.map((inspector) => (
+          <MenuItem
+            key={inspector.id}
+            onClick={() => {
+              setInspectorMenuAnchorEl(null);
+              setSelectedInspector({ id: inspector.id, name: inspector.name });
+            }}
+          >
+            <ListItemText
+              primary={inspector.name}
+              secondary={inspector.occurrenceIndices.map((idx) => `#${idx}`).join(', ')}
+            />
+          </MenuItem>
+        ))}
+      </Menu>
+      <InspectorOverviewDialog
+        open={Boolean(selectedInspector)}
+        onClose={() => setSelectedInspector(null)}
+        inspectorId={selectedInspector?.id ?? null}
+        fallbackName={selectedInspector?.name}
+        assetName={assetDisplay.name}
       />
     </>
   );

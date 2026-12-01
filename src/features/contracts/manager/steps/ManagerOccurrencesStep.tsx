@@ -26,7 +26,6 @@ import EditCalendarOutlinedIcon from '@mui/icons-material/EditCalendarOutlined';
 import FlightOutlinedIcon from '@mui/icons-material/FlightOutlined';
 import PersonSearchOutlinedIcon from '@mui/icons-material/PersonSearchOutlined';
 import { Link, useSearchParams } from 'react-router-dom';
-import { InspectorProfileDialog } from '@/features/admin/components/InspectorProfileDialog';
 import { mf1ReviewApi } from '@/features/admin/api/mf1ReviewApi';
 import { useAsset } from '@/features/assets/hooks/useAssets';
 import { NoFlyFootprintAlert } from '@/shared/airspace/RestrictedAirspaceNotice';
@@ -60,6 +59,7 @@ import {
   isContractDepositSatisfied,
   resolveOccurrenceStatusChipProps,
 } from '../../shared/contractStage';
+import { InspectorOverviewDialog } from '../../shared/InspectorOverviewDialog';
 
 interface ManagerOccurrencesStepProps {
   request: ServiceRequest;
@@ -76,7 +76,7 @@ export function ManagerOccurrencesStep({
   const [searchParams] = useSearchParams();
   const activeOccurrenceId = searchParams.get('occurrenceId');
   const stepActive = activeOccurrenceId !== null;
-  const [detailInspectorId, setDetailInspectorId] = useState<string | null>(null);
+  const [detailInspector, setDetailInspector] = useState<{ id: string; name: string } | null>(null);
   const [detailDrone, setDetailDrone] = useState<{
     droneId: string;
     inspectorName: string | null;
@@ -151,7 +151,9 @@ export function ManagerOccurrencesStep({
                   activePairSelection={isActive}
                   onChanged={onChanged}
                   onError={onError}
-                  onOpenInspector={(inspectorId) => setDetailInspectorId(inspectorId)}
+                  onOpenInspector={(inspectorId, inspectorName) =>
+                    setDetailInspector({ id: inspectorId, name: inspectorName })
+                  }
                   onOpenDrone={(droneId, inspectorName, fallbackLabel) =>
                     setDetailDrone({ droneId, inspectorName, fallbackLabel })
                   }
@@ -162,13 +164,13 @@ export function ManagerOccurrencesStep({
         </Stack>
       </Box>
 
-      {detailInspectorId && (
-        <InspectorProfileDialog
-          open
-          onClose={() => setDetailInspectorId(null)}
-          inspectorId={detailInspectorId}
-        />
-      )}
+      <InspectorOverviewDialog
+        open={Boolean(detailInspector)}
+        onClose={() => setDetailInspector(null)}
+        inspectorId={detailInspector?.id ?? null}
+        fallbackName={detailInspector?.name}
+        assetName={assetQuery.data?.name ?? request.assetName ?? null}
+      />
 
       {detailDrone && (
         <PartnerDroneDetailDialog
@@ -197,7 +199,7 @@ function ManagerOccurrenceRow({
   activePairSelection: boolean;
   onChanged: () => void;
   onError: (message: string) => void;
-  onOpenInspector: (inspectorId: string) => void;
+  onOpenInspector: (inspectorId: string, inspectorName: string) => void;
   onOpenDrone: (droneId: string, inspectorName: string | null, fallbackLabel: string) => void;
 }) {
   const { formatNumber, locale, t } = useLocale();
@@ -609,7 +611,7 @@ function ManagerOccurrenceRow({
                   <ButtonBase
                     type="button"
                     aria-label={assignedInspectorName}
-                    onClick={() => onOpenInspector(occurrence.inspectorId as string)}
+                    onClick={() => onOpenInspector(occurrence.inspectorId as string, assignedInspectorName)}
                     sx={{
                       width: '100%',
                       textAlign: 'left',
