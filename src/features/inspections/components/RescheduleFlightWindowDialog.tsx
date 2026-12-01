@@ -22,7 +22,6 @@ import { MutationProblemAlert } from '@/shared/ui/MutationProblemAlert';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import type {
   InspectionDetail,
-  InspectorScheduleAvailability,
   ScheduleBusySlot,
 } from '../api/inspectionApi';
 import {
@@ -37,6 +36,14 @@ export interface RescheduleFlightWindowDialogProps {
 }
 
 const HOUR_BLOCKS = Array.from({ length: 16 }, (_, idx) => idx + 6); // 06:00 .. 21:00
+
+const SOFT_ACCENT = {
+  bg: 'rgba(55, 88, 249, 0.11)',
+  bgHover: 'rgba(55, 88, 249, 0.17)',
+  bgSubtle: 'rgba(55, 88, 249, 0.05)',
+  border: 'rgba(55, 88, 249, 0.44)',
+  borderSubtle: 'rgba(55, 88, 249, 0.25)',
+} as const;
 
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
@@ -200,9 +207,6 @@ function RescheduleFlightWindowContent({
   const [hourPickPhase, setHourPickPhase] = useState<'START' | 'END'>('START');
   const [focusedDateKey, setFocusedDateKey] = useState(initial.startDateKey);
   const [visibleMonth, setVisibleMonth] = useState<Date>(initial.monthStart);
-  const [selectedInspectorId, setSelectedInspectorId] = useState<string | null>(
-    inspection?.inspectorId ?? null,
-  );
 
   const rescheduleMutation = useRescheduleInspection(inspection?.id ?? null);
 
@@ -240,44 +244,21 @@ function RescheduleFlightWindowContent({
     return 120;
   }, [startDate, endDate]);
 
-  const inspectors: InspectorScheduleAvailability[] = useMemo(() => {
-    if (availability?.inspectors && availability.inspectors.length > 0) {
-      return availability.inspectors;
-    }
+  const assignedInspector = useMemo(() => {
+    const matched = availability?.inspectors?.find((item) => item.current);
+    if (matched) return matched;
     if (inspection?.inspectorId) {
-      return [
-        {
-          inspectorId: inspection.inspectorId,
-          fullName: inspection.inspectorName ?? null,
-          avatarUrl: inspection.inspectorAvatarUrl ?? null,
-          current: true,
-          pilotLicenseExpiresAt: null,
-          busySlots: [],
-        },
-      ];
+      return {
+        inspectorId: inspection.inspectorId,
+        fullName: inspection.inspectorName ?? null,
+        avatarUrl: inspection.inspectorAvatarUrl ?? null,
+        current: true,
+        pilotLicenseExpiresAt: null,
+        busySlots: [] as ScheduleBusySlot[],
+      };
     }
-    return [];
+    return null;
   }, [availability?.inspectors, inspection]);
-
-  const activeInspectorId = useMemo(() => {
-    if (selectedInspectorId && inspectors.some((item) => item.inspectorId === selectedInspectorId)) {
-      return selectedInspectorId;
-    }
-    return (
-      inspectors.find((item) => item.current)?.inspectorId ??
-      inspectors[0]?.inspectorId ??
-      null
-    );
-  }, [selectedInspectorId, inspectors]);
-
-  const assignedInspector = useMemo(
-    () => inspectors.find((item) => item.current) ?? null,
-    [inspectors],
-  );
-  const viewedInspector = useMemo(
-    () => inspectors.find((item) => item.inspectorId === activeInspectorId) ?? assignedInspector,
-    [inspectors, activeInspectorId, assignedInspector],
-  );
 
   const assignedEffectiveSlots = useMemo(
     () =>
@@ -288,17 +269,9 @@ function RescheduleFlightWindowContent({
     [assignedInspector, availability?.currentDroneBusySlots],
   );
 
-  const viewedEffectiveSlots = useMemo(() => {
-    if (!viewedInspector) return [];
-    if (viewedInspector.current) {
-      return assignedEffectiveSlots;
-    }
-    return viewedInspector.busySlots;
-  }, [viewedInspector, assignedEffectiveSlots]);
-
-  const viewedDaySlots = useMemo(
-    () => getSlotsOnDay(viewedEffectiveSlots, activeDayKey),
-    [viewedEffectiveSlots, activeDayKey],
+  const activeDaySlots = useMemo(
+    () => getSlotsOnDay(assignedEffectiveSlots, activeDayKey),
+    [assignedEffectiveSlots, activeDayKey],
   );
 
   const assignedConflicts = useMemo(() => {
@@ -309,16 +282,6 @@ function RescheduleFlightWindowContent({
       slotsOverlap(sMs, eMs, new Date(slot.startAt).getTime(), new Date(slot.endAt).getTime()),
     );
   }, [assignedEffectiveSlots, startDate, endDate]);
-
-  const viewedConflicts = useMemo(() => {
-    if (!startDate || !endDate || endDate.getTime() <= startDate.getTime()) return [];
-    if (viewedInspector?.current) return assignedConflicts;
-    const sMs = startDate.getTime();
-    const eMs = endDate.getTime();
-    return viewedEffectiveSlots.filter((slot) =>
-      slotsOverlap(sMs, eMs, new Date(slot.startAt).getTime(), new Date(slot.endAt).getTime()),
-    );
-  }, [viewedEffectiveSlots, viewedInspector, assignedConflicts, startDate, endDate]);
 
   const isInvalidWindow = useMemo(() => {
     if (!startDate || !endDate) return true;
@@ -516,81 +479,33 @@ function RescheduleFlightWindowContent({
 
       <DialogContent dividers sx={{ pt: 2, pb: 2 }}>
         <Stack spacing={2}>
-          {/* Crew availability strip */}
-          {inspectors.length > 0 && (
-            <Stack spacing={0.75}>
-              <Stack
-                direction="row"
-                sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}
-              >
-                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                  {t('Crew schedule')} · {formatDate(activeDayDate, { month: 'short', day: 'numeric' })}
+          {/* Assigned crew & drone summary (quiet neutral bar, no extra inspectors) */}
+          {(assignedInspector || availability?.currentDroneLabel) && (
+            <Stack
+              direction="row"
+              sx={{
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: 1,
+                px: 1.5,
+                py: 0.9,
+                borderRadius: '8px',
+                border: '1px solid',
+                borderColor: 'divider',
+                bgcolor: 'action.hover',
+              }}
+            >
+              {assignedInspector && (
+                <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary' }}>
+                  {assignedInspector.fullName?.trim() || assignedInspector.inspectorId.slice(0, 8)}
                 </Typography>
-                {availability?.currentDroneLabel && (
-                  <Typography variant="caption" color="text.secondary">
-                    {availability.currentDroneLabel}
-                  </Typography>
-                )}
-              </Stack>
-              <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', rowGap: 0.75 }}>
-                {inspectors.map((insp) => {
-                  const slots = insp.current
-                    ? mergeDistinctSlots(insp.busySlots, availability?.currentDroneBusySlots ?? [])
-                    : insp.busySlots;
-                  const dayCount = getSlotsOnDay(slots, activeDayKey).length;
-                  const hasConflict = Boolean(
-                    startDate &&
-                      endDate &&
-                      endDate.getTime() > startDate.getTime() &&
-                      slots.some((slot) =>
-                        slotsOverlap(
-                          startDate.getTime(),
-                          endDate.getTime(),
-                          new Date(slot.startAt).getTime(),
-                          new Date(slot.endAt).getTime(),
-                        ),
-                      ),
-                  );
-                  const dotColor = hasConflict
-                    ? '#EF4444'
-                    : dayCount > 0
-                      ? '#D97706'
-                      : '#16A34A';
-                  const isSelected = insp.inspectorId === activeInspectorId;
-                  const shortName = insp.fullName?.trim() || insp.inspectorId.slice(0, 8);
-                  const suffix = hasConflict
-                    ? t('Conflict')
-                    : dayCount > 0
-                      ? `${dayCount} ${t('busy')}`
-                      : t('Free');
-
-                  return (
-                    <Chip
-                      key={insp.inspectorId}
-                      size="small"
-                      clickable
-                      variant={isSelected ? 'filled' : 'outlined'}
-                      color={isSelected ? 'primary' : 'default'}
-                      onClick={() => setSelectedInspectorId(insp.inspectorId)}
-                      icon={
-                        <Box
-                          component="span"
-                          sx={{
-                            width: 8,
-                            height: 8,
-                            borderRadius: '50%',
-                            bgcolor: dotColor,
-                            ml: 1,
-                            flexShrink: 0,
-                          }}
-                        />
-                      }
-                      label={`${shortName}${insp.current ? ` (${t('Assigned')})` : ''} · ${suffix}`}
-                      sx={{ borderRadius: '8px', fontWeight: isSelected ? 600 : 500 }}
-                    />
-                  );
-                })}
-              </Stack>
+              )}
+              {availability?.currentDroneLabel && (
+                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                  {availability.currentDroneLabel}
+                </Typography>
+              )}
             </Stack>
           )}
 
@@ -649,9 +564,8 @@ function RescheduleFlightWindowContent({
                 <Chip
                   size="small"
                   clickable
+                  variant="outlined"
                   label={`${t('Start')}: ${startDateKey ? formatDate(parseDateAndTime(startDateKey, '00:00')!, { month: 'short', day: 'numeric' }) : '—'}`}
-                  color={datePickPhase === 'START' ? 'primary' : 'default'}
-                  variant={datePickPhase === 'START' ? 'filled' : 'outlined'}
                   onClick={() => {
                     setDatePickPhase('START');
                     if (startDateKey) {
@@ -661,14 +575,20 @@ function RescheduleFlightWindowContent({
                       if (d) setVisibleMonth(new Date(d.getFullYear(), d.getMonth(), 1));
                     }
                   }}
-                  sx={{ height: 22, fontSize: '0.72rem', fontWeight: 600 }}
+                  sx={{
+                    height: 24,
+                    fontSize: '0.74rem',
+                    fontWeight: 600,
+                    bgcolor: datePickPhase === 'START' ? SOFT_ACCENT.bg : 'transparent',
+                    borderColor: datePickPhase === 'START' ? SOFT_ACCENT.border : 'divider',
+                    color: datePickPhase === 'START' ? 'primary.main' : 'text.secondary',
+                  }}
                 />
                 <Chip
                   size="small"
                   clickable
+                  variant="outlined"
                   label={`${t('End')}: ${endDateKey ? formatDate(parseDateAndTime(endDateKey, '00:00')!, { month: 'short', day: 'numeric' }) : '—'}`}
-                  color={datePickPhase === 'END' ? 'primary' : 'default'}
-                  variant={datePickPhase === 'END' ? 'filled' : 'outlined'}
                   onClick={() => {
                     setDatePickPhase('END');
                     if (endDateKey) {
@@ -678,7 +598,14 @@ function RescheduleFlightWindowContent({
                       if (d) setVisibleMonth(new Date(d.getFullYear(), d.getMonth(), 1));
                     }
                   }}
-                  sx={{ height: 22, fontSize: '0.72rem', fontWeight: 600 }}
+                  sx={{
+                    height: 24,
+                    fontSize: '0.74rem',
+                    fontWeight: 600,
+                    bgcolor: datePickPhase === 'END' ? SOFT_ACCENT.bg : 'transparent',
+                    borderColor: datePickPhase === 'END' ? SOFT_ACCENT.border : 'divider',
+                    color: datePickPhase === 'END' ? 'primary.main' : 'text.secondary',
+                  }}
                 />
               </Stack>
 
@@ -713,7 +640,7 @@ function RescheduleFlightWindowContent({
                     Boolean(startDateKey && endDateKey) &&
                     key > startDateKey &&
                     key < endDateKey;
-                  const daySlots = getSlotsOnDay(viewedEffectiveSlots, key);
+                  const daySlots = getSlotsOnDay(assignedEffectiveSlots, key);
                   const overlapsSelected = Boolean(
                     startDate &&
                       endDate &&
@@ -733,7 +660,7 @@ function RescheduleFlightWindowContent({
                       ? '#EF4444'
                       : daySlots.length > 0
                         ? '#D97706'
-                        : '#16A34A';
+                        : '#22C55E';
                   const tooltipTitle =
                     daySlots.length > 0
                       ? daySlots
@@ -756,7 +683,7 @@ function RescheduleFlightWindowContent({
                         minWidth: 0,
                         height: 36,
                         p: 0,
-                        borderRadius: isInRange ? '4px' : '8px',
+                        borderRadius: isInRange ? '5px' : '8px',
                         display: 'flex',
                         flexDirection: 'column',
                         alignItems: 'center',
@@ -766,17 +693,21 @@ function RescheduleFlightWindowContent({
                         fontWeight: isRangeEndPoint ? 700 : 500,
                         opacity: inMonth ? 1 : 0.4,
                         bgcolor: isRangeEndPoint
-                          ? 'primary.main'
+                          ? SOFT_ACCENT.bg
                           : overlapsSelected
-                            ? 'rgba(239, 68, 68, 0.12)'
+                            ? 'rgba(239, 68, 68, 0.10)'
                             : isInRange
-                              ? 'rgba(55, 88, 249, 0.14)'
+                              ? SOFT_ACCENT.bgSubtle
                               : 'transparent',
-                        color: isRangeEndPoint ? 'primary.contrastText' : 'text.primary',
-                        border: key === todayKey && !isRangeEndPoint ? '1px solid' : 'none',
-                        borderColor: 'primary.main',
+                        color: isRangeEndPoint ? 'primary.main' : 'text.primary',
+                        border: isRangeEndPoint
+                          ? '1.5px solid'
+                          : key === todayKey
+                            ? '1px dashed'
+                            : 'none',
+                        borderColor: isRangeEndPoint ? SOFT_ACCENT.border : SOFT_ACCENT.borderSubtle,
                         '&:hover': {
-                          bgcolor: isRangeEndPoint ? 'primary.dark' : 'action.hover',
+                          bgcolor: isRangeEndPoint ? SOFT_ACCENT.bgHover : 'action.hover',
                         },
                       }}
                     >
@@ -787,7 +718,7 @@ function RescheduleFlightWindowContent({
                           width: 5,
                           height: 5,
                           borderRadius: '50%',
-                          bgcolor: isRangeEndPoint ? 'primary.contrastText' : dotColor,
+                          bgcolor: dotColor,
                         }}
                       />
                     </Button>
@@ -841,26 +772,38 @@ function RescheduleFlightWindowContent({
                   <Chip
                     size="small"
                     clickable
+                    variant="outlined"
                     label={`${t('Start')} · ${startTime || '—'}`}
-                    color={!editingEndHour ? 'primary' : 'default'}
-                    variant={!editingEndHour ? 'filled' : 'outlined'}
                     onClick={() => {
                       setFocusedDateKey(startDateKey);
                       setHourPickPhase('START');
                     }}
-                    sx={{ height: 24, fontWeight: 600, borderRadius: '6px' }}
+                    sx={{
+                      height: 24,
+                      fontWeight: 600,
+                      borderRadius: '6px',
+                      bgcolor: !editingEndHour ? SOFT_ACCENT.bg : 'transparent',
+                      borderColor: !editingEndHour ? SOFT_ACCENT.border : 'divider',
+                      color: !editingEndHour ? 'primary.main' : 'text.secondary',
+                    }}
                   />
                   <Chip
                     size="small"
                     clickable
+                    variant="outlined"
                     label={`${t('End')} · ${endTime || '—'}`}
-                    color={editingEndHour ? 'primary' : 'default'}
-                    variant={editingEndHour ? 'filled' : 'outlined'}
                     onClick={() => {
                       setFocusedDateKey(endDateKey || startDateKey);
                       setHourPickPhase('END');
                     }}
-                    sx={{ height: 24, fontWeight: 600, borderRadius: '6px' }}
+                    sx={{
+                      height: 24,
+                      fontWeight: 600,
+                      borderRadius: '6px',
+                      bgcolor: editingEndHour ? SOFT_ACCENT.bg : 'transparent',
+                      borderColor: editingEndHour ? SOFT_ACCENT.border : 'divider',
+                      color: editingEndHour ? 'primary.main' : 'text.secondary',
+                    }}
                   />
                 </Stack>
               </Stack>
@@ -878,7 +821,7 @@ function RescheduleFlightWindowContent({
                   const blockStart = new Date(y ?? 2026, (m ?? 1) - 1, d ?? 1, hour, 0, 0, 0).getTime();
                   const blockEnd = blockStart + 3600_000;
                   const isPastHour = blockEnd <= nowMs;
-                  const blockBusySlots = viewedDaySlots.filter((slot) =>
+                  const blockBusySlots = activeDaySlots.filter((slot) =>
                     slotsOverlap(
                       blockStart,
                       blockEnd,
@@ -926,34 +869,34 @@ function RescheduleFlightWindowContent({
                         fontSize: '0.78rem',
                         fontWeight: isSelected || isSecondaryPoint ? 700 : 500,
                         fontVariantNumeric: 'tabular-nums',
-                        border: '1px solid',
+                        border: isSelected ? '1.5px solid' : '1px solid',
                         borderColor: isConflict
+                          ? 'error.main'
+                          : isSelected
+                            ? SOFT_ACCENT.border
+                            : isSecondaryPoint
+                              ? SOFT_ACCENT.borderSubtle
+                              : isBusy
+                                ? 'rgba(217, 119, 6, 0.55)'
+                                : 'divider',
+                        bgcolor: isConflict
+                          ? 'rgba(239, 68, 68, 0.12)'
+                          : isSelected
+                            ? SOFT_ACCENT.bg
+                            : isSecondaryPoint
+                              ? SOFT_ACCENT.bgSubtle
+                              : isBusy
+                                ? 'rgba(217, 119, 6, 0.08)'
+                                : 'background.paper',
+                        color: isConflict
                           ? 'error.main'
                           : isSelected || isSecondaryPoint
                             ? 'primary.main'
                             : isBusy
-                              ? '#D97706'
-                              : 'divider',
-                        bgcolor: isConflict
-                          ? 'rgba(239, 68, 68, 0.16)'
-                          : isSelected
-                            ? 'primary.main'
-                            : isSecondaryPoint
-                              ? 'rgba(55, 88, 249, 0.12)'
-                              : isBusy
-                                ? 'rgba(217, 119, 6, 0.12)'
-                                : 'background.paper',
-                        color: isConflict
-                          ? 'error.main'
-                          : isSelected
-                            ? 'primary.contrastText'
-                            : isSecondaryPoint
-                              ? 'primary.main'
-                              : isBusy
-                                ? '#92400E'
-                                : 'text.primary',
+                              ? '#92400E'
+                              : 'text.primary',
                         '&:hover': {
-                          bgcolor: isSelected ? 'primary.dark' : 'action.hover',
+                          bgcolor: isSelected ? SOFT_ACCENT.bgHover : 'action.hover',
                         },
                       }}
                     >
@@ -972,7 +915,7 @@ function RescheduleFlightWindowContent({
               </Box>
 
               {/* Busy slots on active day */}
-              {viewedDaySlots.length > 0 && (
+              {activeDaySlots.length > 0 && (
                 <Stack
                   direction="row"
                   spacing={0.75}
@@ -981,7 +924,7 @@ function RescheduleFlightWindowContent({
                   <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
                     {t('Busy')}:
                   </Typography>
-                  {viewedDaySlots.map((slot, idx) => (
+                  {activeDaySlots.map((slot, idx) => (
                     <Chip
                       key={`${slot.startAt}-${idx}`}
                       size="small"
@@ -1053,16 +996,6 @@ function RescheduleFlightWindowContent({
                     : `${t('Schedule conflict')}: ${conflictSummary(assignedConflicts)}`}
                 </Alert>
               )}
-
-              {!isInvalidWindow &&
-                assignedConflicts.length === 0 &&
-                viewedInspector &&
-                !viewedInspector.current &&
-                viewedConflicts.length > 0 && (
-                  <Alert severity="warning" sx={{ py: 0.5, borderRadius: '8px' }}>
-                    {`${viewedInspector.fullName ?? ''}: ${t('Schedule conflict')} (${conflictSummary(viewedConflicts)})`}
-                  </Alert>
-                )}
 
               {startDate && endDate && endDate.getTime() <= startDate.getTime() && (
                 <Alert severity="error" sx={{ py: 0.5, borderRadius: '8px' }}>

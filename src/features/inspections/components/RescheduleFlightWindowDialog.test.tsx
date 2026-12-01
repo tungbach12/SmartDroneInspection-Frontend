@@ -132,8 +132,8 @@ describe('RescheduleFlightWindowDialog', () => {
     );
 
     expect(screen.getByRole('dialog', { name: 'Reschedule flight window' })).toBeTruthy();
-    expect(screen.getByText(/Pham Van Bay \(Assigned\) · Conflict/)).toBeTruthy();
-    expect(screen.getByText(/Do Thi Phi Cong · Free/)).toBeTruthy();
+    expect(screen.getByText('Pham Van Bay')).toBeTruthy();
+    expect(screen.queryByText(/Do Thi Phi Cong/)).toBeNull();
     expect(screen.getByText(/Schedule conflict:.*Cau Thu Thiem/)).toBeTruthy();
     expect(
       (screen.getByRole('button', { name: 'Save schedule' }) as HTMLButtonElement).disabled,
@@ -251,7 +251,20 @@ describe('RescheduleFlightWindowDialog', () => {
     );
   });
 
-  it('lets manager inspect another inspector schedule and see their busy slots', () => {
+  it('shows only the assigned inspector and drone busy slots without other crew', () => {
+    mocks.availabilityData!.currentDroneBusySlots = [
+      {
+        inspectionId: 'insp-drone',
+        inspectorId: 'ins-other',
+        droneId: 'drone-1',
+        startAt: futureDayAt(3, 13, 0).toISOString(),
+        endAt: futureDayAt(3, 15, 0).toISOString(),
+        assetName: 'Bitexco Tower',
+        status: 'SCHEDULED',
+        source: 'INSPECTION',
+      },
+    ];
+
     render(
       <RescheduleFlightWindowDialog
         open
@@ -261,7 +274,8 @@ describe('RescheduleFlightWindowDialog', () => {
       { wrapper },
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Do Thi Phi Cong/ }));
+    expect(screen.getByText('Pham Van Bay')).toBeTruthy();
+    expect(screen.queryByText(/Do Thi Phi Cong/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: toDateKey(futureDayAt(3, 9, 0)) }));
 
     expect(screen.getByText(/13:00–15:00 · Bitexco Tower/)).toBeTruthy();
