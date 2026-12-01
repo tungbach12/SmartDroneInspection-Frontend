@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocaleProvider } from '@/shared/i18n/LocaleProvider';
 import type { ServiceRequestOccurrence } from '../../api/contractApi';
@@ -66,7 +66,9 @@ describe('OccurrenceFinanceDrawer', () => {
     expect(screen.getByText('Customer collection & refunds')).toBeTruthy();
     expect(screen.getByText('INV-1858020523')).toBeTruthy();
     expect(screen.getByText('10,909,091 ₫')).toBeTruthy();
-    expect(screen.getByText('+1,090,909 ₫')).toBeTruthy();
+    expect(screen.queryByText(/VAT/)).toBeNull();
+    expect(screen.queryByText('+1,090,909 ₫')).toBeNull();
+    expect(screen.getAllByText('12,000,000 ₫').length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: 'Initiate refund' })).toBeTruthy();
 
     expect(screen.queryByPlaceholderText('Bank transfer reference (e.g. UNC-VCB-20261110)')).toBeNull();
@@ -74,7 +76,43 @@ describe('OccurrenceFinanceDrawer', () => {
     expect(screen.queryByText(/Inspector net payout/)).toBeNull();
   });
 
-  it('allows resetting an unpaid gateway order or confirming manual customer collection when PAYMENT_DUE', () => {
+  it('confirms the API balance rather than the contract total after a paid deposit', async () => {
+    const occurrence = {
+      id: 'occ-3',
+      occurrenceIndex: 1,
+      paymentStatus: 'PAYMENT_DUE',
+      totalPrice: 11000000,
+      reportAcceptedAt: '2026-11-24T10:00:00Z',
+      payment: { status: 'PAYMENT_DUE', depositStatus: 'PAID', balanceAmount: 7700000 },
+    } as ServiceRequestOccurrence;
+
+    render(
+      <LocaleProvider>
+        <OccurrenceFinanceDrawer
+          open
+          onClose={vi.fn()}
+          requestId="req-1"
+          occurrence={occurrence}
+          onChanged={vi.fn()}
+        />
+      </LocaleProvider>,
+    );
+
+    expect(screen.getByText('Amount to pay')).toBeTruthy();
+    expect(screen.getByText('7,700,000 ₫')).toBeTruthy();
+    fireEvent.change(screen.getByPlaceholderText('Wire reference (e.g. FT261123)'), {
+      target: { value: ' WIRE-42 ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm payment' }));
+    await waitFor(() => {
+      expect(mocks.confirmPayment.mutateAsync).toHaveBeenCalledWith({
+        paymentReference: 'WIRE-42',
+        amount: 7700000,
+      });
+    });
+  });
+
+  it('allows resetting an unpaid gateway order or confirming manual customer collection when PAYMENT_DUE', async () => {
     const onChanged = vi.fn();
     const occurrence = {
       id: 'occ-2',
@@ -103,6 +141,17 @@ describe('OccurrenceFinanceDrawer', () => {
     expect(screen.getByText('Refund and adjustment controls unlock after customer payment is confirmed.')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Reset order' }));
+    await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
     expect(mocks.cancelUnpaidOrder.mutateAsync).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(screen.getByPlaceholderText('Wire reference (e.g. FT261123)'), {
+      target: { value: 'WIRE-LEGACY' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm payment' }));
+    await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(2));
+    expect(mocks.confirmPayment.mutateAsync).toHaveBeenCalledWith({
+      paymentReference: 'WIRE-LEGACY',
+      amount: 12000000,
+    });
   });
 });

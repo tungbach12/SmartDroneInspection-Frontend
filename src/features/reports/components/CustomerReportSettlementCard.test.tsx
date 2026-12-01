@@ -73,7 +73,46 @@ describe('CustomerReportSettlementCard & CustomerReportDeliverablePage', () => {
     expect(screen.queryByText('Fulfilment')).toBeNull();
   });
 
-  it('hides removed helper texts and Reset order button on Customer settlement UI', () => {
+  it('shows the exact amount due without assuming a 30% deposit', () => {
+    render(
+      <LocaleProvider>
+        <CustomerReportSettlementCard
+          inspectionId="insp-1"
+          versionId="ver-1"
+          versionNo={1}
+          isPaid={false}
+          isReportAccepted
+          paymentStatus={{
+            reportAccepted: true,
+            paid: false,
+            paymentStatus: 'PAYMENT_DUE',
+            orderCode: 100046,
+            amount: 8000000,
+            depositRate: 25,
+            depositStatus: 'PAID',
+            depositAmount: 2000000,
+            balanceAmount: 6000000,
+            checkoutUrl: null,
+            paymentMethod: 'SEPAY',
+          }}
+          acceptPending={false}
+          sepayPending={false}
+          disputeSubmitted={false}
+          onAcceptReport={vi.fn()}
+          onProceedToSepay={vi.fn()}
+          onProceedToVnPay={vi.fn()}
+          onOpenDispute={vi.fn()}
+        />
+      </LocaleProvider>,
+    );
+
+    expect(screen.getByText('Amount to pay')).toBeTruthy();
+    expect(screen.queryByText(/70%/)).toBeNull();
+    expect(screen.getByText('6,000,000 ₫')).toBeTruthy();
+    expect(screen.getByText('8,000,000 ₫')).toBeTruthy();
+  });
+
+  it('offers a payment notice while keeping obsolete helpers and Reset order hidden', () => {
     render(
       <LocaleProvider>
         <CustomerReportSettlementCard
@@ -109,7 +148,7 @@ describe('CustomerReportSettlementCard & CustomerReportDeliverablePage', () => {
     expect(screen.queryByRole('button', { name: 'Preview PDF' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'View report' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Download report' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /payment notice/i })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Download payment notice (PDF)' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Reset order' })).toBeNull();
   });
 

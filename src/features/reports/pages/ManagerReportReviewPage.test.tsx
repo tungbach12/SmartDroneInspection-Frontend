@@ -155,7 +155,7 @@ describe('ManagerReportReviewPage separate review & payout stages', () => {
     expect(screen.queryByText(/before authoring, submitting or publishing/)).toBeNull();
   });
 
-  it('guides APPROVED report on Step 2 review stage toward Step 3 Inspector Payout', () => {
+  it('guides a previously approved report toward publication without waiting for payout', () => {
     mocks.versionsData = [
       { id: 'ver-1', versionNo: 1, status: 'APPROVED', authorUserId: 'insp-user-1' },
     ];
@@ -169,14 +169,14 @@ describe('ManagerReportReviewPage separate review & payout stages', () => {
     renderStagePage('review');
 
     expect(
-      screen.getByText('Report approved. Proceed to Inspector Payout before publishing to Customer.'),
+      screen.getByText('Publish the approved report so the Customer can accept it and pay.'),
     ).toBeTruthy();
-    const nextLink = screen.getByRole('link', { name: 'Continue to Inspector Payout' });
+    const nextLink = screen.getByRole('link', { name: 'Continue to Publish Report' });
     expect(nextLink.getAttribute('href')).toBe('/manager/inspections/insp-1/payout');
     expect(screen.queryByPlaceholderText('Bank transfer reference (e.g. UNC-VCB-20261110)')).toBeNull();
   });
 
-  it('blocks SePay payout on Step 3 when Inspector bank details are missing', () => {
+  it('allows publication while blocking payout before Customer payment', () => {
     mocks.versionsData = [
       { id: 'ver-1', versionNo: 1, status: 'APPROVED', authorUserId: 'insp-user-1' },
     ];
@@ -186,7 +186,7 @@ describe('ManagerReportReviewPage separate review & payout stages', () => {
       paymentStatus: 'PENDING',
       amount: 12000000,
       inspectorNetPayout: 8345455,
-      payoutStatus: 'ELIGIBLE',
+      payoutStatus: 'PENDING',
     };
 
     renderStagePage('payout');
@@ -197,17 +197,19 @@ describe('ManagerReportReviewPage separate review & payout stages', () => {
     const payBtn = screen.getByRole('button', { name: 'Pay Inspector via SePay (VietQR)' }) as HTMLButtonElement;
     expect(payBtn.disabled).toBe(true);
     const publishBtn = screen.getByRole('button', { name: 'Publish to Customer' }) as HTMLButtonElement;
-    expect(publishBtn.disabled).toBe(true);
+    expect(publishBtn.disabled).toBe(false);
+    expect(screen.getByText('Awaiting customer payment')).toBeTruthy();
+    expect(screen.queryByText(/70%|85%/)).toBeNull();
   });
 
   it('displays formatted bank details on Step 3 and opens SePay VietQR payout dialog automatically', async () => {
     mocks.versionsData = [
-      { id: 'ver-1', versionNo: 1, status: 'APPROVED', authorUserId: 'insp-user-1' },
+      { id: 'ver-1', versionNo: 1, status: 'PUBLISHED', authorUserId: 'insp-user-1' },
     ];
     mocks.paymentStatusData = {
-      reportAccepted: false,
-      paid: false,
-      paymentStatus: 'PENDING',
+      reportAccepted: true,
+      paid: true,
+      paymentStatus: 'PAID',
       amount: 12000000,
       inspectorNetPayout: 8345455,
       payoutStatus: 'ELIGIBLE',
@@ -243,7 +245,7 @@ describe('ManagerReportReviewPage separate review & payout stages', () => {
     });
   });
 
-  it('enables Publish to Customer on Step 3 once Inspector payout is PAID', () => {
+  it('still allows publication for a legacy report with an already-settled payout', () => {
     mocks.versionsData = [
       { id: 'ver-1', versionNo: 1, status: 'APPROVED', authorUserId: 'insp-user-1' },
     ];
