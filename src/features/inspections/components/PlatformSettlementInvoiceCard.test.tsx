@@ -15,7 +15,7 @@ describe('PlatformSettlementInvoiceCard', () => {
     cleanup();
   });
 
-  it('shows customer paid status, rounded invoice amounts, PDF receipt, and refunds dialog trigger without Inspector payout', () => {
+  it('shows customer paid status, rounded invoice total, PDF receipt, and refunds dialog trigger without Inspector payout or base-fee split', () => {
     const onManageFinance = vi.fn();
 
     render(
@@ -29,15 +29,9 @@ describe('PlatformSettlementInvoiceCard', () => {
             paymentStatus: 'PAID',
             orderCode: 1858020523,
             amount: 12000000,
-            serviceBaseAmount: 10909090.91,
-            vatRate: 10,
-            vatAmount: 1090909.09,
             commissionRate: 15,
-            commissionAmount: 1636363.64,
-            inspectorGrossPayout: 9272727.27,
-            tncnRate: 10,
-            tncnAmount: 927272.73,
-            inspectorNetPayout: 8345454.54,
+            commissionAmount: 1800000,
+            inspectorNetPayout: 10200000,
             payoutStatus: 'PAID',
             payoutReference: 'SEPAY-OUT-FT2601',
             paymentMethod: 'VNPAY',
@@ -54,8 +48,11 @@ describe('PlatformSettlementInvoiceCard', () => {
     expect(screen.getByText('Accepted')).toBeTruthy();
     expect(screen.getByText('Paid at')).toBeTruthy();
     expect(screen.getByText('VNPay · Order #1858020523 · Ref: VNPAY-14998899')).toBeTruthy();
-    expect(screen.getByText('10,909,091 ₫')).toBeTruthy();
+    expect(screen.getAllByText('12,000,000 ₫').length).toBeGreaterThan(0);
 
+    expect(screen.queryByText('Base fee')).toBeNull();
+    expect(screen.queryByText(/VAT/)).toBeNull();
+    expect(screen.queryByText(/TNCN/)).toBeNull();
     expect(screen.queryByText('Commission & payout')).toBeNull();
     expect(screen.queryByText('Inspector net payout')).toBeNull();
     expect(screen.queryByText('Go to Inspector Payout')).toBeNull();
@@ -97,7 +94,7 @@ describe('PlatformSettlementInvoiceCard', () => {
     expect(onManageFinance).toHaveBeenCalledTimes(1);
   });
 
-  it('omits the VAT row for a saved nonzero rate without changing the order total', () => {
+  it('renders only order total without base-fee or VAT breakdown', () => {
     render(
       <LocaleProvider>
         <PlatformSettlementInvoiceCard
@@ -108,17 +105,13 @@ describe('PlatformSettlementInvoiceCard', () => {
             paymentStatus: 'PENDING',
             orderCode: 1048968707,
             amount: 5000000,
-            serviceBaseAmount: 4629629.63,
-            vatRate: 8,
-            vatAmount: 370370.37,
           }}
         />
       </LocaleProvider>,
     );
 
-    expect(screen.queryByText('VAT (8%)')).toBeNull();
-    expect(screen.queryByText('+370,370 ₫')).toBeNull();
-    expect(screen.getByText('4,629,630 ₫')).toBeTruthy();
+    expect(screen.queryByText('Base fee')).toBeNull();
+    expect(screen.queryByText(/VAT/)).toBeNull();
     const orderTotal = screen.getByText('Order total');
     expect(orderTotal.parentElement?.nextElementSibling?.textContent).toBe('5,000,000 ₫');
   });

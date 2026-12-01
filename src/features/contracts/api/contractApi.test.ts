@@ -166,9 +166,7 @@ describe('contractApi', () => {
     const input = {
       inspectorPayoutReduction: 100,
       platformCommissionAdjustment: 20,
-      vatAdjustment: 10,
-      tncnAdjustment: 5,
-      platformAbsorbedAmount: 15,
+      platformAbsorbedAmount: 30,
       externalReference: 'BANK-REF-1',
     };
 
@@ -187,8 +185,6 @@ describe('contractApi', () => {
       platformAbsorbedPlanAmount: 25,
       inspectorPayoutReduction: 75,
       platformCommissionAdjustment: 0,
-      vatAdjustment: 0,
-      tncnAdjustment: 0,
       platformAbsorbedAmount: 25,
       reconciliationReference: 'LEGACY-DOC-1',
       note: 'Matched to bank statement',

@@ -845,7 +845,7 @@ export function CustomerDetailDialog({
                 </Grid>
                 <Grid size={{ xs: 12, sm: 6 }}>
                   <ReadOnlyField
-                    label={t('Contract Order Value (incl. VAT)')}
+                    label={t('Contract Order Value')}
                     value={finance ? `${formatNumber(finance.totalPrice)} ₫` : t('Standard rate')}
                   />
                 </Grid>

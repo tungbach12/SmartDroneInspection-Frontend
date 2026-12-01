@@ -534,9 +534,9 @@ export default function ManagerReportReviewPage({
                       {financeBreakdown ? (
                         <Stack divider={<Divider sx={{ opacity: 0.55 }} />} sx={{ fontVariantNumeric: 'tabular-nums' }}>
                           <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 3, py: 0.85 }}>
-                            <Typography variant="body2" color="text.secondary">{t('Base fee')}</Typography>
+                            <Typography variant="body2" color="text.secondary">{t('Contract value')}</Typography>
                             <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary' }}>
-                              {formatNumber(Math.round(financeBreakdown.serviceBaseAmount))} ₫
+                              {formatNumber(Math.round(financeBreakdown.totalPrice))} ₫
                             </Typography>
                           </Stack>
                           <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 3, py: 0.85 }}>

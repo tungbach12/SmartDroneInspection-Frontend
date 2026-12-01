@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import {
   Alert,
   Box,
@@ -16,16 +15,11 @@ import {
   useTheme,
 } from '@mui/material';
 import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded';
-import QrCode2Rounded from '@mui/icons-material/QrCode2Rounded';
 import ChatOutlinedIcon from '@mui/icons-material/ChatOutlined';
-import { useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { StatusChip } from '@/shared/ui/StatusChip';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
-import { getErrorMessage } from '@/shared/api/errorMessage';
-import { SepayQrDialog } from '@/features/reports/components/SepayQrDialog';
-import type { SepayCheckoutDetails } from '@/features/inspections/api/inspectionApi';
-import { contractApi, type ServiceRequest } from '../../api/contractApi';
+import { type ServiceRequest } from '../../api/contractApi';
 import { resolveOccurrenceStatusChipProps } from '../../shared/contractStage';
 
 interface CustomerOccurrencesStepProps {
@@ -36,41 +30,13 @@ interface CustomerOccurrencesStepProps {
 
 export function CustomerOccurrencesStep({
   request,
-  onError,
   onOpenInbox,
 }: CustomerOccurrencesStepProps) {
   const { formatNumber, locale, t } = useLocale();
-  const queryClient = useQueryClient();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'), { noSsr: true });
-  const [depositQr, setDepositQr] = useState<{
-    occurrenceId: string;
-    details: SepayCheckoutDetails;
-  } | null>(null);
-  const [depositBusyId, setDepositBusyId] = useState<string | null>(null);
   const isOneTime =
     request.requestType === 'ONE_TIME' && request.occurrences.length <= 1;
-
-  const handleOpenDepositQr = async (occurrenceId: string) => {
-    setDepositBusyId(occurrenceId);
-    try {
-      const link = await contractApi.createOccurrenceDepositSepayLink(request.id, occurrenceId);
-      setDepositQr({
-        occurrenceId,
-        details: {
-          orderCode: link.orderCode,
-          amount: link.amount,
-          paymentLinkId: link.paymentLinkId,
-          checkoutUrl: link.checkoutUrl ?? '',
-          qrCode: link.qrCode,
-        },
-      });
-    } catch (err) {
-      onError(getErrorMessage(err, t('Could not create 30% deposit QR code.')));
-    } finally {
-      setDepositBusyId(null);
-    }
-  };
 
   const activeOccurrences = request.occurrences.filter(
     (occurrence) => occurrence.status !== 'CANCELLED',
@@ -356,33 +322,6 @@ export function CustomerOccurrencesStep({
                         >
                           {t('Open inspection')}
                         </Button>
-                      ) : !isCancelled &&
-                        occurrence.payment?.depositStatus !== 'PAID' &&
-                        occurrence.totalPrice != null &&
-                        occurrence.totalPrice > 0 ? (
-                        <Button
-                          size="small"
-                          variant="contained"
-                          disabled={depositBusyId === occurrence.id}
-                          startIcon={<QrCode2Rounded sx={{ fontSize: 15 }} />}
-                          onClick={() => void handleOpenDepositQr(occurrence.id)}
-                          sx={{
-                            borderRadius: '8px',
-                            fontSize: '0.75rem',
-                            fontWeight: 600,
-                            textTransform: 'none',
-                            whiteSpace: 'nowrap',
-                            boxShadow: 'none',
-                          }}
-                        >
-                          {depositBusyId === occurrence.id
-                            ? t('Creating QR…')
-                            : `${t('Pay 30% deposit')} (${formatNumber(
-                                Math.round(
-                                  occurrence.payment?.depositAmount ?? occurrence.totalPrice * 0.3,
-                                ),
-                              )} ₫)`}
-                        </Button>
                       ) : (
                         <Typography variant="caption" color="text.secondary">
                           —
@@ -397,23 +336,6 @@ export function CustomerOccurrencesStep({
         </TableContainer>
         )}
       </Paper>
-
-      <SepayQrDialog
-        details={depositQr?.details}
-        onCheckNow={() => {
-          void queryClient.invalidateQueries({ queryKey: ['contracts'] });
-        }}
-        onMockPay={
-          depositQr
-            ? async () => {
-                await contractApi.mockConfirmDepositSepay(request.id, depositQr.occurrenceId);
-                await queryClient.invalidateQueries({ queryKey: ['contracts'] });
-                setDepositQr(null);
-              }
-            : undefined
-        }
-        onClose={() => setDepositQr(null)}
-      />
     </Stack>
   );
 }

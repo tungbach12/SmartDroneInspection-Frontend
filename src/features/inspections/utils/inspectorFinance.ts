@@ -2,15 +2,8 @@ import type { InspectionListItem, ReportPaymentStatusDetails } from '../api/insp
 
 export interface InspectorOrderFinanceBreakdown {
   totalPrice: number;
-  vatRate: number;
-  vatAmount: number;
-  serviceBaseAmount: number;
   commissionRate: number;
   commissionAmount: number;
-  afterCommissionAmount: number;
-  tncnRate: number;
-  tncnThresholdAmount: number;
-  tncnAmount: number;
   netPayoutAmount: number;
   payoutStatus: string;
   isPaid: boolean;
@@ -61,7 +54,7 @@ export function resolveInspectionMetadata(row?: Partial<InspectionListItem> | nu
 
 /**
  * Resolves the order value, platform commission, and net payout for an inspection occurrence
- * strictly from live backend API figures (no fabricated fallback prices or tax rates).
+ * strictly from live backend API figures using commission-only settlement.
  */
 export function resolveInspectorFinanceBreakdown(
   _inspectionId: string,
@@ -78,49 +71,23 @@ export function resolveInspectorFinanceBreakdown(
   }
 
   const totalPrice = Number(rawTotal);
-  const vatRate = Number(paymentDetails?.vatRate ?? 0);
   const commissionRate = Number(
     paymentDetails?.commissionRate ?? listRow?.commissionRate ?? 15,
   );
-  const tncnRate = Number(paymentDetails?.tncnRate ?? 0);
-  const tncnThresholdAmount = Number(paymentDetails?.tncnThresholdAmount ?? 0);
-
-  const serviceBaseAmount =
-    paymentDetails?.serviceBaseAmount != null
-      ? Number(paymentDetails.serviceBaseAmount)
-      : Math.round(totalPrice / (1 + vatRate / 100));
-  const vatAmount =
-    paymentDetails?.vatAmount != null
-      ? Number(paymentDetails.vatAmount)
-      : totalPrice - serviceBaseAmount;
 
   const commissionAmount =
     paymentDetails?.commissionAmount != null
       ? Number(paymentDetails.commissionAmount)
       : listRow?.commissionAmount != null
         ? Number(listRow.commissionAmount)
-        : Math.round(serviceBaseAmount * (commissionRate / 100));
-
-  const afterCommissionAmount =
-    paymentDetails?.inspectorGrossPayout != null
-      ? Number(paymentDetails.inspectorGrossPayout)
-      : serviceBaseAmount - commissionAmount;
-
-  const isExemptBelowThreshold =
-    tncnThresholdAmount > 0 && afterCommissionAmount < tncnThresholdAmount;
-  const tncnAmount =
-    paymentDetails?.tncnAmount != null
-      ? Number(paymentDetails.tncnAmount)
-      : isExemptBelowThreshold
-        ? 0
-        : Math.round(afterCommissionAmount * (tncnRate / 100));
+        : Math.round(totalPrice * (commissionRate / 100));
 
   const netPayoutAmount =
     paymentDetails?.inspectorNetPayout != null
       ? Number(paymentDetails.inspectorNetPayout)
       : listRow?.inspectorNetPayout != null
         ? Number(listRow.inspectorNetPayout)
-        : afterCommissionAmount - tncnAmount;
+        : totalPrice - commissionAmount;
 
   const paymentStatus = (
     paymentDetails?.paymentStatus ??
@@ -138,15 +105,8 @@ export function resolveInspectorFinanceBreakdown(
 
   return {
     totalPrice,
-    vatRate,
-    vatAmount,
-    serviceBaseAmount,
     commissionRate,
     commissionAmount,
-    afterCommissionAmount,
-    tncnRate,
-    tncnThresholdAmount,
-    tncnAmount,
     netPayoutAmount,
     payoutStatus,
     isPaid,

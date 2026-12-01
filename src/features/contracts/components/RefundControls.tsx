@@ -26,16 +26,12 @@ const amount = (value: string) => Number(value || 0);
 const fields = [
   ['inspectorPayoutReduction', 'Inspector payout reduction'],
   ['platformCommissionAdjustment', 'Platform commission adjustment'],
-  ['vatAdjustment', 'VAT adjustment'],
-  ['tncnAdjustment', 'TNCN adjustment'],
   ['platformAbsorbedAmount', 'Platform absorbed amount'],
 ] as const;
 type Allocation = Record<(typeof fields)[number][0], string>;
 const emptyAllocation = (): Allocation => ({
   inspectorPayoutReduction: '',
   platformCommissionAdjustment: '',
-  vatAdjustment: '',
-  tncnAdjustment: '',
   platformAbsorbedAmount: '',
 });
 const allocationPayload = (value: Allocation) =>
@@ -377,8 +373,6 @@ export function RefundControls({ requestId, occurrence, enabled, onChanged, onEr
                           [refund.id]: {
                             inspectorPayoutReduction: '0',
                             platformCommissionAdjustment: '0',
-                            vatAdjustment: '0',
-                            tncnAdjustment: '0',
                             platformAbsorbedAmount: String(refund.amount),
                           },
                         });

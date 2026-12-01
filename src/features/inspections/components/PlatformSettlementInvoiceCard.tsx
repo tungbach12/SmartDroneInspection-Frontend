@@ -385,10 +385,6 @@ export function PlatformSettlementInvoiceCard({
           <Stack spacing={2}>
             <Stack divider={<Divider sx={{ opacity: 0.55 }} />} sx={{ fontVariantNumeric: 'tabular-nums' }}>
               <StatementLine
-                label={t('Base fee')}
-                amount={`${formatNumber(Math.round(finance.serviceBaseAmount))} ₫`}
-              />
-              <StatementLine
                 label={finance.isPaid ? t('Total paid') : t('Order total')}
                 amount={`${formatNumber(Math.round(finance.totalPrice))} ₫`}
                 bold

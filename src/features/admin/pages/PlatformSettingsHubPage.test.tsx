@@ -38,7 +38,7 @@ describe('PlatformSettingsHubPage', () => {
     renderPage();
 
     expect(screen.getByRole('heading', { level: 1, name: 'Platform settings' })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: /Finance & Tax/i })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /Finance & Commission/i })).toBeTruthy();
     expect(screen.getByRole('tab', { name: /Operations & Dispatch/i })).toBeTruthy();
     expect(screen.getByRole('tab', { name: /AI & Model Performance/i })).toBeTruthy();
     expect(screen.getByRole('tab', { name: /Inspector Ratings/i })).toBeTruthy();

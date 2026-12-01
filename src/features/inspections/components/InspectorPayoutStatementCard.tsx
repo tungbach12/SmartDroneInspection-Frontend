@@ -1,4 +1,4 @@
-import { Box, Chip, Divider, Paper, Stack, Typography } from '@mui/material';
+import { Box, Chip, Paper, Stack, Typography } from '@mui/material';
 import CheckCircleRounded from '@mui/icons-material/CheckCircleRounded';
 import HourglassEmptyRounded from '@mui/icons-material/HourglassEmptyRounded';
 import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
@@ -77,7 +77,7 @@ function StatementLine({
 
 /**
  * Dedicated vertical payout statement card for Partner Inspector:
- * Shows how their net payout is calculated from the pre-VAT service fee after 15% platform commission and 10% TNCN tax.
+ * Shows how their net payout is calculated from the customer order total after the platform commission deduction.
  */
 export function InspectorPayoutStatementCard({
   inspectionId,
@@ -149,7 +149,7 @@ export function InspectorPayoutStatementCard({
             </Typography>
 
             <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 0.5 }}>
-              {`${t('Platform commission')} ${finance.commissionRate}% · ${t('TNCN tax')} ${finance.tncnRate}%`}
+              {`${t('Platform commission')} ${finance.commissionRate}%`}
             </Typography>
           </Box>
 
@@ -200,23 +200,12 @@ export function InspectorPayoutStatementCard({
 
           <Stack spacing={0}>
             <StatementLine
-              label={t('Base fee')}
-              amount={`${formatNumber(finance.serviceBaseAmount)} ₫`}
+              label={t('Contract value')}
+              amount={`${formatNumber(finance.totalPrice)} ₫`}
             />
             <StatementLine
               label={`${t('Platform commission')} (${finance.commissionRate}%)`}
               amount={`−${formatNumber(finance.commissionAmount)} ₫`}
-              tone="deduct"
-            />
-            <Divider sx={{ my: 0.5, borderStyle: 'dashed' }} />
-            <StatementLine
-              label={t('After commission')}
-              amount={`${formatNumber(finance.afterCommissionAmount)} ₫`}
-              bold
-            />
-            <StatementLine
-              label={`${t('TNCN tax')} (${finance.tncnRate}%)`}
-              amount={`−${formatNumber(finance.tncnAmount)} ₫`}
               tone="deduct"
             />
             <Box

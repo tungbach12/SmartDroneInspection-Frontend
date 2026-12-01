@@ -52,6 +52,16 @@ import {
   type OccurrenceFinanceHistoryDetail,
   type OccurrenceFinanceHistoryItem,
 } from '../api/contractApi';
+import { ContractDepositDetailDialog } from '../components/ContractDepositDetailDialog';
+import {
+  buildManagerRevenueLedgerRows,
+  filterAndSortManagerRevenueLedgerRows,
+  getLedgerMethodOptions,
+  resolvePaymentMethodLabel,
+  type ManagerRevenueLedgerRow,
+  type RevenueStatusFilter,
+  type RevenueTypeFilter,
+} from '../components/managerRevenueLedger';
 import { ReceiptPreviewDialog } from '../shared/ReceiptPreviewDialog';
 import { extractContractErrorText } from '../shared/contractStage';
 
@@ -81,7 +91,7 @@ function money(value: number | null | undefined, locale: string, currency = 'VND
 }
 
 type PayoutFilter = 'ALL' | 'ELIGIBLE' | 'PENDING' | 'PAID';
-type RevenueFilter = 'ALL' | 'PAID_ONLY' | 'REFUNDED';
+type RevenueFilter = RevenueStatusFilter;
 type FinanceSort = 'DATE_DESC' | 'DATE_ASC' | 'AMOUNT_DESC' | 'SECONDARY_DESC';
 
 function getInitials(name: string | null | undefined): string {
@@ -130,6 +140,7 @@ export default function FinanceHistoryPage({
   const [params, setParams] = useSearchParams();
   const page = Math.max(0, Number(params.get('page') ?? '0') || 0);
   const [payoutFilter, setPayoutFilter] = useState<PayoutFilter>('ALL');
+  const [revenueTypeFilter, setRevenueTypeFilter] = useState<RevenueTypeFilter>('ALL');
   const [revenueFilter, setRevenueFilter] = useState<RevenueFilter>('ALL');
   const [revenueMethodFilter, setRevenueMethodFilter] = useState<string>('ALL');
   const [payoutInspectorFilter, setPayoutInspectorFilter] = useState<string>('ALL');
@@ -159,7 +170,8 @@ export default function FinanceHistoryPage({
       payoutInspectorFilter !== 'ALL' ||
       search.trim().length > 0 ||
       sortOrder !== 'DATE_DESC'
-    : revenueFilter !== 'ALL' ||
+    : revenueTypeFilter !== 'ALL' ||
+      revenueFilter !== 'ALL' ||
       revenueMethodFilter !== 'ALL' ||
       search.trim().length > 0 ||
       sortOrder !== 'DATE_DESC';
@@ -195,25 +207,29 @@ export default function FinanceHistoryPage({
     managerHistoryQuery.data?.contractDeposits,
   ]);
 
-  const revenueMethodOptions = useMemo(() => {
-    const methods = new Set<string>(['VNPAY', 'SEPAY']);
-    managerContent.forEach((item) => {
-      if (item.paymentMethod) {
-        methods.add(item.paymentMethod.toUpperCase());
-      }
-    });
-    contractDeposits.forEach((item) => {
-      if (item.depositMethod) {
-        methods.add(item.depositMethod.toUpperCase());
-      }
-    });
-    return [
-      { value: 'ALL', label: t('All methods') },
-      ...Array.from(methods)
-        .sort()
-        .map((method) => ({ value: method, label: method })),
-    ];
-  }, [contractDeposits, managerContent, t]);
+  const managerRevenueLedgerRows: ManagerRevenueLedgerRow[] = useMemo(() => {
+    if (!manager || isPayoutView) return [];
+    return buildManagerRevenueLedgerRows(managerContent, contractDeposits);
+  }, [contractDeposits, isPayoutView, manager, managerContent]);
+
+  const revenueTypeCounts = useMemo(() => {
+    let deposit = 0;
+    let settlement = 0;
+    for (const row of managerRevenueLedgerRows) {
+      if (row.kind === 'DEPOSIT') deposit += 1;
+      else settlement += 1;
+    }
+    return {
+      all: managerRevenueLedgerRows.length,
+      deposit,
+      settlement,
+    };
+  }, [managerRevenueLedgerRows]);
+
+  const revenueMethodOptions = useMemo(
+    () => getLedgerMethodOptions(managerRevenueLedgerRows, t),
+    [managerRevenueLedgerRows, t],
+  );
 
   const payoutInspectorOptions = useMemo(() => {
     const byKey = new Map<string, string>();
@@ -235,6 +251,7 @@ export default function FinanceHistoryPage({
   const clearAllManagerControls = () => {
     setSearch('');
     setPayoutFilter('ALL');
+    setRevenueTypeFilter('ALL');
     setRevenueFilter('ALL');
     setRevenueMethodFilter('ALL');
     setPayoutInspectorFilter('ALL');
@@ -242,32 +259,37 @@ export default function FinanceHistoryPage({
     resetPageParam();
   };
 
+  const filteredManagerRevenueRows = useMemo(() => {
+    if (!manager || isPayoutView) return [];
+    return filterAndSortManagerRevenueLedgerRows(managerRevenueLedgerRows, {
+      typeFilter: revenueTypeFilter,
+      statusFilter: revenueFilter,
+      methodFilter: revenueMethodFilter,
+      search,
+      sortOrder,
+    });
+  }, [
+    isPayoutView,
+    manager,
+    managerRevenueLedgerRows,
+    revenueFilter,
+    revenueMethodFilter,
+    revenueTypeFilter,
+    search,
+    sortOrder,
+  ]);
+
   const filteredManagerItems = useMemo(() => {
+    if (!isPayoutView) return managerContent;
     const query = search.trim().toLowerCase();
     const filtered = managerContent.filter((item) => {
-      if (isPayoutView) {
-        if (payoutFilter !== 'ALL' && (item.payoutStatus ?? 'PENDING').toUpperCase() !== payoutFilter) {
-          return false;
-        }
-        if (payoutInspectorFilter !== 'ALL') {
-          const itemInspectorKey = item.inspectorId ?? item.inspectorName?.trim() ?? '';
-          if (itemInspectorKey !== payoutInspectorFilter) return false;
-        }
-      } else {
-        if (revenueFilter === 'REFUNDED' && !(item.refundedAmount > 0)) {
-          return false;
-        }
-        if (revenueFilter === 'PAID_ONLY' && item.refundedAmount > 0) {
-          return false;
-        }
-        if (
-          revenueMethodFilter !== 'ALL' &&
-          (item.paymentMethod ?? '').toUpperCase() !== revenueMethodFilter
-        ) {
-          return false;
-        }
+      if (payoutFilter !== 'ALL' && (item.payoutStatus ?? 'PENDING').toUpperCase() !== payoutFilter) {
+        return false;
       }
-
+      if (payoutInspectorFilter !== 'ALL') {
+        const itemInspectorKey = item.inspectorId ?? item.inspectorName?.trim() ?? '';
+        if (itemInspectorKey !== payoutInspectorFilter) return false;
+      }
       if (!query) return true;
       return (
         (item.assetName ?? '').toLowerCase().includes(query) ||
@@ -282,22 +304,17 @@ export default function FinanceHistoryPage({
 
     return [...filtered].sort((left, right) => {
       if (sortOrder === 'DATE_ASC') {
-        return getItemSortTimestamp(left, isPayoutView) - getItemSortTimestamp(right, isPayoutView);
+        return getItemSortTimestamp(left, true) - getItemSortTimestamp(right, true);
       }
       if (sortOrder === 'AMOUNT_DESC') {
-        const leftAmount = isPayoutView ? (left.inspectorNetPayout ?? 0) : (left.netPlatformInflow ?? 0);
-        const rightAmount = isPayoutView ? (right.inspectorNetPayout ?? 0) : (right.netPlatformInflow ?? 0);
-        return rightAmount - leftAmount;
+        return (right.inspectorNetPayout ?? 0) - (left.inspectorNetPayout ?? 0);
       }
       if (sortOrder === 'SECONDARY_DESC') {
-        if (isPayoutView) {
-          return (left.inspectorName ?? '').localeCompare(right.inspectorName ?? '', locale, {
-            sensitivity: 'base',
-          });
-        }
-        return (right.netCommissionAmount ?? 0) - (left.netCommissionAmount ?? 0);
+        return (left.inspectorName ?? '').localeCompare(right.inspectorName ?? '', locale, {
+          sensitivity: 'base',
+        });
       }
-      return getItemSortTimestamp(right, isPayoutView) - getItemSortTimestamp(left, isPayoutView);
+      return getItemSortTimestamp(right, true) - getItemSortTimestamp(left, true);
     });
   }, [
     isPayoutView,
@@ -305,8 +322,6 @@ export default function FinanceHistoryPage({
     managerContent,
     payoutFilter,
     payoutInspectorFilter,
-    revenueFilter,
-    revenueMethodFilter,
     search,
     sortOrder,
   ]);
@@ -347,6 +362,7 @@ export default function FinanceHistoryPage({
 
   const [detail, setDetail] = useState<OccurrenceFinanceHistoryDetail | null>(null);
   const [selectedManagerItem, setSelectedManagerItem] = useState<ManagerFinanceHistoryItem | null>(null);
+  const [selectedDeposit, setSelectedDeposit] = useState<ContractDepositHistoryItem | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [payoutQrDetails, setPayoutQrDetails] = useState<SepayCheckoutDetails | undefined>(undefined);
   const [payoutBusy, setPayoutBusy] = useState(false);
@@ -358,36 +374,14 @@ export default function FinanceHistoryPage({
     fetchBlob: () => Promise<Blob>;
   } | null>(null);
 
-  const filteredContractDeposits = useMemo(() => {
-    if (inspector || isPayoutView) return [];
-    const query = manager ? search.trim().toLowerCase() : '';
-    const filtered = contractDeposits.filter((item) => {
-      if (
-        manager &&
-        revenueMethodFilter !== 'ALL' &&
-        (item.depositMethod ?? '').toUpperCase() !== revenueMethodFilter
-      ) {
-        return false;
-      }
-      if (!query) return true;
-      return (
-        (item.assetName ?? '').toLowerCase().includes(query) ||
-        (item.requestDescription ?? '').toLowerCase().includes(query) ||
-        (item.customerName ?? '').toLowerCase().includes(query) ||
-        (item.reference ?? '').toLowerCase().includes(query) ||
-        (item.receiptFileName ?? '').toLowerCase().includes(query) ||
-        (item.depositMethod ?? '').toLowerCase().includes(query)
-      );
-    });
-    return [...filtered].sort((left, right) => {
-      if (sortOrder === 'AMOUNT_DESC') {
-        return (right.amount ?? 0) - (left.amount ?? 0);
-      }
+  const filteredCustomerDeposits = useMemo(() => {
+    if (manager || inspector) return [];
+    return [...contractDeposits].sort((left, right) => {
       const leftTs = left.confirmedAt ? Date.parse(left.confirmedAt) : 0;
       const rightTs = right.confirmedAt ? Date.parse(right.confirmedAt) : 0;
-      return sortOrder === 'DATE_ASC' ? leftTs - rightTs : rightTs - leftTs;
+      return rightTs - leftTs;
     });
-  }, [contractDeposits, inspector, isPayoutView, manager, revenueMethodFilter, search, sortOrder]);
+  }, [contractDeposits, inspector, manager]);
 
   const triggerDepositReceiptDownload = async (requestId: string, fileName: string) => {
     try {
@@ -625,7 +619,7 @@ export default function FinanceHistoryPage({
                       value={money(managerSummary.paidInspectorPayout, locale, managerSummary.currency)}
                       change={t('Disbursed')}
                       showTrend={false}
-                      subtext={`${t('TNCN withheld')}: ${money(managerSummary.totalTncnWithheld, locale, managerSummary.currency)}`}
+                      subtext={t('completed bank transfers')}
                       iconType="wallet"
                     />
                     <MetricCard
@@ -643,50 +637,72 @@ export default function FinanceHistoryPage({
                   </>
                 );
               })()
-            ) : (
-              <>
-                <MetricCard
-                  label={t('Collected (Net)')}
-                  value={money(managerSummary.netPlatformInflow, locale, managerSummary.currency)}
-                  change={`${managerSummary.transactionCount} ${t('transactions')}`}
-                  showTrend={false}
-                  subtext={
-                    managerSummary.totalRefunded > 0
-                      ? `${t('Refunded')}: ${money(managerSummary.totalRefunded, locale, managerSummary.currency)}`
-                      : t('gross customer inflow net of refunds')
-                  }
-                  iconType="building"
-                />
-                <MetricCard
-                  label={t('Commission earned')}
-                  value={money(managerSummary.totalCommissionEarned, locale, managerSummary.currency)}
-                  change={
-                    managerSummary.netPlatformInflow > 0
-                      ? `${((managerSummary.totalCommissionEarned / managerSummary.netPlatformInflow) * 100).toFixed(1)}% ${t('of net')}`
-                      : undefined
-                  }
-                  showTrend={managerSummary.totalCommissionEarned > 0}
-                  positive
-                  subtext={t('platform service fee revenue')}
-                  iconType="wallet"
-                />
-                <MetricCard
-                  label={t('VAT collected')}
-                  value={money(managerSummary.totalVatAmount, locale, managerSummary.currency)}
-                  change={t('Tax reserve')}
-                  showTrend={false}
-                  subtext={t('output value-added tax')}
-                  iconType="shield"
-                />
-              </>
-            )}
+            ) : (() => {
+              const depositCollected =
+                managerSummary.totalDepositCollected ??
+                contractDeposits.reduce((sum, item) => sum + (item.amount ?? 0), 0);
+              const settlementCollected =
+                managerSummary.totalSettlementCollected ?? managerSummary.totalCustomerPaid;
+              const cashInflow =
+                managerSummary.totalDepositCollected != null
+                  ? managerSummary.netPlatformInflow
+                  : Math.max(0, depositCollected + settlementCollected - managerSummary.totalRefunded);
+              const txCount =
+                managerSummary.totalDepositCollected != null
+                  ? managerSummary.transactionCount
+                  : managerSummary.transactionCount + contractDeposits.length;
+              const commissionRatio =
+                settlementCollected > 0 && managerSummary.totalCommissionEarned > 0
+                  ? ((managerSummary.totalCommissionEarned / settlementCollected) * 100).toFixed(1)
+                  : null;
+              return (
+                <>
+                  <MetricCard
+                    label={t('Collected (Net cash)')}
+                    value={money(cashInflow, locale, managerSummary.currency)}
+                    change={`${txCount} ${t('transactions')}`}
+                    showTrend={false}
+                    subtext={
+                      managerSummary.totalRefunded > 0
+                        ? `${t('Deposits')}: ${money(depositCollected, locale, managerSummary.currency)} · ${t('Remaining balance')}: ${money(settlementCollected, locale, managerSummary.currency)} · -${money(managerSummary.totalRefunded, locale, managerSummary.currency)}`
+                        : `${t('Deposits')}: ${money(depositCollected, locale, managerSummary.currency)} · ${t('Remaining balance')}: ${money(settlementCollected, locale, managerSummary.currency)}`
+                    }
+                    iconType="building"
+                  />
+                  <MetricCard
+                    label={t('Commission earned')}
+                    value={money(managerSummary.totalCommissionEarned, locale, managerSummary.currency)}
+                    change={commissionRatio ? `${commissionRatio}% ${t('of settled')}` : undefined}
+                    showTrend={managerSummary.totalCommissionEarned > 0}
+                    positive
+                    subtext={t('Recognized upon 100% occurrence settlement')}
+                    iconType="wallet"
+                  />
+                  <MetricCard
+                    label={t('Total net payout')}
+                    value={money(managerSummary.totalInspectorNetPayout, locale, managerSummary.currency)}
+                    change={
+                      managerSummary.totalInspectorNetPayout > 0
+                        ? `${Math.round((managerSummary.paidInspectorPayout / managerSummary.totalInspectorNetPayout) * 100)}% ${t('settled')}`
+                        : t('Pending')
+                    }
+                    showTrend={false}
+                    subtext={`${t('Paid')}: ${money(managerSummary.paidInspectorPayout, locale, managerSummary.currency)}`}
+                    iconType="shield"
+                  />
+                </>
+              );
+            })()}
           </Box>
         )}
 
         {error && <Alert severity="error" onClose={() => setRequestError(null)}>{error}</Alert>}
         {loading && <Box sx={{ display: 'grid', placeItems: 'center', py: 6 }}><CircularProgress /></Box>}
 
-        {!loading && items?.length === 0 && filteredContractDeposits.length === 0 && (
+        {!loading &&
+          (manager && !isPayoutView
+            ? managerRevenueLedgerRows.length === 0
+            : items?.length === 0 && filteredCustomerDeposits.length === 0) && (
           <EmptyState
             title={
               manager
@@ -698,7 +714,7 @@ export default function FinanceHistoryPage({
           />
         )}
 
-        {!loading && !inspector && !isPayoutView && filteredContractDeposits.length > 0 && (
+        {!loading && !manager && !inspector && filteredCustomerDeposits.length > 0 && (
           <Paper
             variant="outlined"
             sx={{
@@ -723,7 +739,7 @@ export default function FinanceHistoryPage({
                 {t('Contract deposits (upfront)')}
               </Typography>
               <Typography variant="caption" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                {filteredContractDeposits.length} {t('records')}
+                {filteredCustomerDeposits.length} {t('records')}
               </Typography>
             </Stack>
             <Box sx={{ overflowX: 'auto' }}>
@@ -731,7 +747,6 @@ export default function FinanceHistoryPage({
                 <TableHead>
                   <TableRow>
                     <TableCell>{t('Asset / Contract')}</TableCell>
-                    {manager && <TableCell>{t('Customer')}</TableCell>}
                     <TableCell>{t('Type')}</TableCell>
                     <TableCell>{t('Method')}</TableCell>
                     <TableCell align="right">{t('Amount')}</TableCell>
@@ -741,16 +756,8 @@ export default function FinanceHistoryPage({
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {filteredContractDeposits.map((deposit) => {
-                    const methodNormalized = (deposit.depositMethod ?? '').toUpperCase();
-                    const methodLabel =
-                      methodNormalized === 'SEPAY'
-                        ? 'Sepay (VietQR)'
-                        : methodNormalized === 'VNPAY'
-                          ? 'VNPay'
-                          : methodNormalized === 'NONE'
-                            ? t('Waived (0%)')
-                            : deposit.depositMethod ?? '—';
+                  {filteredCustomerDeposits.map((deposit) => {
+                    const methodLabel = resolvePaymentMethodLabel(deposit.depositMethod, t);
                     const receiptFileName =
                       deposit.receiptFileName ??
                       `contract-deposit-receipt-${deposit.requestId.slice(0, 8)}.pdf`;
@@ -766,11 +773,6 @@ export default function FinanceHistoryPage({
                             </Typography>
                           )}
                         </TableCell>
-                        {manager && (
-                          <TableCell>
-                            <Typography variant="body2">{deposit.customerName ?? '—'}</Typography>
-                          </TableCell>
-                        )}
                         <TableCell>
                           <StatusChip
                             status="paid"
@@ -833,9 +835,7 @@ export default function FinanceHistoryPage({
                               size="small"
                               endIcon={<OpenInNewRoundedIcon fontSize="small" />}
                               onClick={() =>
-                                navigate(
-                                  `${manager ? '/manager' : '/client'}/contracts?requestId=${deposit.requestId}`,
-                                )
+                                navigate(`/client/contracts?requestId=${deposit.requestId}`)
                               }
                               sx={{ textTransform: 'none', fontWeight: 600, whiteSpace: 'nowrap', px: 1 }}
                             >
@@ -852,14 +852,60 @@ export default function FinanceHistoryPage({
           </Paper>
         )}
 
-        {!loading && Boolean(items?.length) && filteredContractDeposits.length > 0 && (
+        {!loading && !manager && Boolean(items?.length) && filteredCustomerDeposits.length > 0 && (
           <Typography variant="subtitle2" sx={{ fontWeight: 700, pt: 0.5 }}>
             {t('Flight settlements')}
           </Typography>
         )}
 
-        {!loading && Boolean(items?.length) && (
+        {!loading &&
+          (manager && !isPayoutView
+            ? managerRevenueLedgerRows.length > 0
+            : Boolean(items?.length)) && (
           <Stack spacing={0}>
+            {manager && !isPayoutView && (
+              <Stack
+                direction="row"
+                spacing={1}
+                useFlexGap
+                sx={{ pb: 1.25, flexWrap: 'wrap', alignItems: 'center' }}
+              >
+                {(
+                  [
+                    {
+                      value: 'ALL' as RevenueTypeFilter,
+                      label: `${t('All types')} (${revenueTypeCounts.all})`,
+                    },
+                    {
+                      value: 'DEPOSIT' as RevenueTypeFilter,
+                      label: `${t('Contract deposits (30%)')} (${revenueTypeCounts.deposit})`,
+                    },
+                    {
+                      value: 'SETTLEMENT' as RevenueTypeFilter,
+                      label: `${t('Remaining settlements')} (${revenueTypeCounts.settlement})`,
+                    },
+                  ] as const
+                ).map((option) => {
+                  const active = revenueTypeFilter === option.value;
+                  return (
+                    <Chip
+                      key={option.value}
+                      clickable
+                      size="small"
+                      variant={active ? 'filled' : 'outlined'}
+                      color={active ? 'primary' : 'default'}
+                      label={option.label}
+                      onClick={() => {
+                        setRevenueTypeFilter(option.value);
+                        resetPageParam();
+                      }}
+                      sx={{ fontWeight: active ? 700 : 500 }}
+                    />
+                  );
+                })}
+              </Stack>
+            )}
+
             {manager && (
               <AdminTableToolbar
                 searchValue={search}
@@ -873,8 +919,12 @@ export default function FinanceHistoryPage({
                     : t('Search asset, customer, reference…')
                 }
                 searchLabel={isPayoutView ? t('Search payouts') : t('Search revenue')}
-                visibleCount={filteredManagerItems.length}
-                totalCount={managerContent.length}
+                visibleCount={
+                  isPayoutView ? filteredManagerItems.length : filteredManagerRevenueRows.length
+                }
+                totalCount={
+                  isPayoutView ? managerContent.length : managerRevenueLedgerRows.length
+                }
                 onClearAll={clearAllManagerControls}
                 filters={
                   isPayoutView
@@ -970,7 +1020,7 @@ export default function FinanceHistoryPage({
                             setRevenueMethodFilter(value);
                             resetPageParam();
                           },
-                          width: 140,
+                          width: 155,
                         },
                         {
                           key: 'sort',
@@ -992,16 +1042,12 @@ export default function FinanceHistoryPage({
             )}
 
             <Paper variant="outlined" sx={{ borderRadius: '12px', overflow: 'hidden', bgcolor: 'background.paper', boxShadow: 'none' }}>
-            {manager ? (
+            {manager && !isPayoutView ? (
               <>
-                {filteredManagerItems.length === 0 ? (
+                {filteredManagerRevenueRows.length === 0 ? (
                   <Box sx={{ p: 4 }}>
                     <EmptyState
-                      title={
-                        isPayoutView
-                          ? t('No matching payout records')
-                          : t('No matching revenue records')
-                      }
+                      title={t('No matching revenue records')}
                       description={t('Try adjusting your search or clearing the active filters.')}
                       action={
                         hasActiveFilter ? (
@@ -1028,15 +1074,310 @@ export default function FinanceHistoryPage({
                       <TableHead>
                         <TableRow sx={{ bgcolor: 'background.default' }}>
                           <TableCell sx={{ whiteSpace: 'nowrap' }}>{t('Date')}</TableCell>
-                          <TableCell>{isPayoutView ? t('Inspector') : t('Inspection')}</TableCell>
-                          <TableCell>{isPayoutView ? t('Inspection') : t('Customer')}</TableCell>
-                          {!isPayoutView && <TableCell>{t('Method')}</TableCell>}
-                          <TableCell align="right">
-                            {isPayoutView ? t('Inspector net payout') : t('Collected')}
-                          </TableCell>
-                          <TableCell align={isPayoutView ? 'left' : 'right'}>
-                            {isPayoutView ? t('Status') : t('Platform commission')}
-                          </TableCell>
+                          <TableCell>{t('Asset / Contract')}</TableCell>
+                          <TableCell>{t('Customer')}</TableCell>
+                          <TableCell>{t('Payment type')}</TableCell>
+                          <TableCell>{t('Method & Reference')}</TableCell>
+                          <TableCell align="right">{t('Collected')}</TableCell>
+                          <TableCell align="right">{t('Commission & Actions')}</TableCell>
+                        </TableRow>
+                      </TableHead>
+                      <TableBody>
+                        {filteredManagerRevenueRows.map((row) => {
+                          const customerAvatar = row.customerId
+                            ? managerHistoryQuery.data?.customerAvatarUrls?.[row.customerId]
+                            : undefined;
+                          const methodLabel = resolvePaymentMethodLabel(row.method, t);
+                          const subtitle = formatConciseSubtitle(row.assetName, row.requestDescription);
+                          if (row.kind === 'DEPOSIT') {
+                            const receiptFileName =
+                              row.deposit.receiptFileName ??
+                              `contract-deposit-receipt-${row.requestId.slice(0, 8)}.pdf`;
+                            return (
+                              <TableRow
+                                key={row.id}
+                                hover
+                                sx={{ cursor: 'pointer' }}
+                                onClick={() => setSelectedDeposit(row.deposit)}
+                              >
+                                <TableCell sx={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: 'text.secondary' }}>
+                                  {formatShortDate(row.confirmedAt)}
+                                </TableCell>
+                                <TableCell sx={{ maxWidth: 210, overflow: 'hidden' }}>
+                                  <Typography variant="body2" noWrap title={row.assetName ?? undefined} sx={{ fontWeight: 600 }}>
+                                    {row.assetName ?? t('Asset')}
+                                  </Typography>
+                                  <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>
+                                    {row.occurrenceCount > 1
+                                      ? `${row.occurrenceCount} ${t('occurrences')}`
+                                      : t('One-time contract')}
+                                    {subtitle ? ` · ${subtitle}` : ''}
+                                  </Typography>
+                                </TableCell>
+                                <TableCell sx={{ maxWidth: 165, overflow: 'hidden' }}>
+                                  <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
+                                    <Avatar
+                                      src={customerAvatar}
+                                      aria-hidden="true"
+                                      sx={{
+                                        width: 28,
+                                        height: 28,
+                                        flexShrink: 0,
+                                        fontSize: '0.75rem',
+                                        fontWeight: 700,
+                                        bgcolor: 'action.selected',
+                                        color: 'text.primary',
+                                      }}
+                                    >
+                                      {getInitials(row.customerName)}
+                                    </Avatar>
+                                    <Typography variant="body2" noWrap title={row.customerName ?? undefined} sx={{ fontWeight: 500, minWidth: 0 }}>
+                                      {row.customerName ?? '—'}
+                                    </Typography>
+                                  </Stack>
+                                </TableCell>
+                                <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                                  <StatusChip
+                                    status="paid"
+                                    tone="info"
+                                    label={
+                                      row.depositRate != null
+                                        ? `${t('Contract deposit')} (${row.depositRate}%)`
+                                        : t('Contract deposit')
+                                    }
+                                  />
+                                </TableCell>
+                                <TableCell sx={{ minWidth: 155 }}>
+                                  <Typography variant="body2" sx={{ fontWeight: 500 }}>
+                                    {methodLabel}
+                                  </Typography>
+                                  <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'monospace', display: 'block' }}>
+                                    {row.reference ?? '—'}
+                                  </Typography>
+                                </TableCell>
+                                <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                                  <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                                    {money(row.collectedAmount, locale, row.currency)}
+                                  </Typography>
+                                  {row.contractTotalAmount != null && (
+                                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                                      {t('of')} {money(row.contractTotalAmount, locale, row.currency)}
+                                    </Typography>
+                                  )}
+                                </TableCell>
+                                <TableCell align="right">
+                                  <Stack direction="row" spacing={0.5} useFlexGap sx={{ justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap' }}>
+                                    <Typography variant="caption" color="text.secondary" sx={{ mr: 0.5 }}>
+                                      {t('Deposit held · Awaiting settlement')}
+                                    </Typography>
+                                    <Button
+                                      size="small"
+                                      startIcon={<VisibilityOutlinedIcon fontSize="small" />}
+                                      onClick={(event) => {
+                                        event.stopPropagation();
+                                        setReceiptPreview({
+                                          title: t('Contract deposit receipt'),
+                                          fileName: receiptFileName,
+                                          fetchBlob: () => contractApi.downloadDepositReceipt(row.requestId),
+                                        });
+                                      }}
+                                      sx={{ textTransform: 'none', fontWeight: 600, whiteSpace: 'nowrap', px: 1 }}
+                                    >
+                                      {t('View receipt')}
+                                    </Button>
+                                    <Button
+                                      size="small"
+                                      startIcon={<DownloadRoundedIcon fontSize="small" />}
+                                      onClick={(event) => {
+                                        event.stopPropagation();
+                                        void triggerDepositReceiptDownload(row.requestId, receiptFileName);
+                                      }}
+                                      sx={{ textTransform: 'none', fontWeight: 600, whiteSpace: 'nowrap', px: 1 }}
+                                    >
+                                      {t('Download')}
+                                    </Button>
+                                    <Button
+                                      size="small"
+                                      variant="outlined"
+                                      color="inherit"
+                                      onClick={(event) => {
+                                        event.stopPropagation();
+                                        setSelectedDeposit(row.deposit);
+                                      }}
+                                      sx={{
+                                        textTransform: 'none',
+                                        fontWeight: 600,
+                                        whiteSpace: 'nowrap',
+                                        borderRadius: '8px',
+                                        borderColor: 'divider',
+                                        color: 'text.secondary',
+                                      }}
+                                    >
+                                      {t('Details')}
+                                    </Button>
+                                  </Stack>
+                                </TableCell>
+                              </TableRow>
+                            );
+                          }
+
+                          const balanceSharePct =
+                            row.totalContractValue > 0 && row.depositAllocatedAmount > 0
+                              ? Math.round(
+                                  ((row.totalContractValue - row.depositAllocatedAmount) /
+                                    row.totalContractValue) *
+                                    100,
+                                )
+                              : null;
+
+                          return (
+                            <TableRow
+                              key={row.id}
+                              hover
+                              sx={{ cursor: 'pointer' }}
+                              onClick={() => void openDetail(row.item)}
+                            >
+                              <TableCell sx={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: 'text.secondary' }}>
+                                {formatShortDate(row.confirmedAt)}
+                              </TableCell>
+                              <TableCell sx={{ maxWidth: 210, overflow: 'hidden' }}>
+                                <Typography variant="body2" noWrap title={row.assetName ?? undefined} sx={{ fontWeight: 600 }}>
+                                  {row.assetName ?? t('Asset')}
+                                </Typography>
+                                <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>
+                                  {t('Occurrence')} #{row.occurrenceIndex}
+                                  {row.depositAllocatedAmount > 0
+                                    ? ` · ${t('Order')}: ${money(row.totalContractValue, locale, row.currency)}`
+                                    : subtitle
+                                      ? ` · ${subtitle}`
+                                      : ''}
+                                </Typography>
+                              </TableCell>
+                              <TableCell sx={{ maxWidth: 165, overflow: 'hidden' }}>
+                                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
+                                  <Avatar
+                                    src={customerAvatar}
+                                    aria-hidden="true"
+                                    sx={{
+                                      width: 28,
+                                      height: 28,
+                                      flexShrink: 0,
+                                      fontSize: '0.75rem',
+                                      fontWeight: 700,
+                                      bgcolor: 'action.selected',
+                                      color: 'text.primary',
+                                    }}
+                                  >
+                                    {getInitials(row.customerName)}
+                                  </Avatar>
+                                  <Typography variant="body2" noWrap title={row.customerName ?? undefined} sx={{ fontWeight: 500, minWidth: 0 }}>
+                                    {row.customerName ?? '—'}
+                                  </Typography>
+                                </Stack>
+                              </TableCell>
+                              <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                                <StatusChip
+                                  status="paid"
+                                  tone="success"
+                                  label={
+                                    balanceSharePct != null
+                                      ? `${t('Remaining balance')} (${balanceSharePct}%)`
+                                      : t('Full settlement')
+                                  }
+                                />
+                              </TableCell>
+                              <TableCell sx={{ minWidth: 155 }}>
+                                <Typography variant="body2" sx={{ fontWeight: 500 }}>
+                                  {methodLabel}
+                                </Typography>
+                                <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'monospace', display: 'block' }}>
+                                  {row.reference ?? '—'}
+                                </Typography>
+                              </TableCell>
+                              <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                                <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                                  {money(row.netInflowAmount, locale, row.currency)}
+                                </Typography>
+                                {row.refundedAmount > 0 && (
+                                  <Typography variant="caption" color="error.main" sx={{ display: 'block' }}>
+                                    -{money(row.refundedAmount, locale, row.currency)}
+                                  </Typography>
+                                )}
+                              </TableCell>
+                              <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                                <Stack direction="row" spacing={0.75} sx={{ justifyContent: 'flex-end', alignItems: 'center' }}>
+                                  <Typography variant="body2" sx={{ fontWeight: 700, color: 'success.main' }}>
+                                    {money(row.commissionAmount, locale, row.currency)}
+                                  </Typography>
+                                  {row.commissionRate != null && (
+                                    <Chip
+                                      size="small"
+                                      label={`${row.commissionRate}%`}
+                                      sx={{ height: 20, fontSize: '0.75rem', fontWeight: 600 }}
+                                    />
+                                  )}
+                                  <Button
+                                    size="small"
+                                    variant="outlined"
+                                    color="inherit"
+                                    sx={{
+                                      textTransform: 'none',
+                                      fontWeight: 600,
+                                      whiteSpace: 'nowrap',
+                                      borderRadius: '8px',
+                                      borderColor: 'divider',
+                                      color: 'text.secondary',
+                                      boxShadow: 'none',
+                                    }}
+                                  >
+                                    {t('Details')}
+                                  </Button>
+                                </Stack>
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
+                  </TableContainer>
+                )}
+              </>
+            ) : manager ? (
+              <>
+                {filteredManagerItems.length === 0 ? (
+                  <Box sx={{ p: 4 }}>
+                    <EmptyState
+                      title={t('No matching payout records')}
+                      description={t('Try adjusting your search or clearing the active filters.')}
+                      action={
+                        hasActiveFilter ? (
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            onClick={clearAllManagerControls}
+                            sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}
+                          >
+                            {t('Clear filters')}
+                          </Button>
+                        ) : undefined
+                      }
+                    />
+                  </Box>
+                ) : (
+                  <TableContainer>
+                    <Table
+                      size="medium"
+                      sx={{
+                        '& th, & td': { px: 1.5 },
+                      }}
+                    >
+                      <TableHead>
+                        <TableRow sx={{ bgcolor: 'background.default' }}>
+                          <TableCell sx={{ whiteSpace: 'nowrap' }}>{t('Date')}</TableCell>
+                          <TableCell>{t('Inspector')}</TableCell>
+                          <TableCell>{t('Inspection')}</TableCell>
+                          <TableCell align="right">{t('Inspector net payout')}</TableCell>
+                          <TableCell>{t('Status')}</TableCell>
                           <TableCell />
                         </TableRow>
                       </TableHead>
@@ -1053,162 +1394,87 @@ export default function FinanceHistoryPage({
                               onClick={() => void openDetail(item)}
                             >
                               <TableCell sx={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: 'text.secondary' }}>
-                                {isPayoutView
-                                  ? formatShortDate(
-                                      item.payoutRecordedAt ??
-                                        item.paymentConfirmedAt ??
-                                        item.payoutUpdatedAt ??
-                                        null,
-                                    )
-                                  : formatShortDate(item.paymentConfirmedAt)}
+                                {formatShortDate(
+                                  item.payoutRecordedAt ??
+                                    item.paymentConfirmedAt ??
+                                    item.payoutUpdatedAt ??
+                                    null,
+                                )}
                               </TableCell>
-                               {isPayoutView ? (
-                                <>
-                                  <TableCell sx={{ maxWidth: 195, overflow: 'hidden' }}>
-                                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
-                                      <Avatar
-                                        sx={{
-                                          width: 28,
-                                          height: 28,
-                                          flexShrink: 0,
-                                          fontSize: '0.75rem',
-                                          fontWeight: 700,
-                                          bgcolor: 'primary.main',
-                                          color: 'primary.contrastText',
-                                        }}
-                                      >
-                                        {getInitials(item.inspectorName)}
-                                      </Avatar>
-                                      <Typography
-                                        variant="body2"
-                                        noWrap
-                                        title={item.inspectorName ?? undefined}
-                                        sx={{ fontWeight: 600, color: 'text.primary', minWidth: 0 }}
-                                      >
-                                        {item.inspectorName ?? '—'}
-                                      </Typography>
-                                    </Stack>
-                                  </TableCell>
-                                  <TableCell sx={{ maxWidth: 210, overflow: 'hidden' }}>
-                                    <Typography variant="body2" noWrap title={item.assetName ?? undefined} sx={{ fontWeight: 500 }}>
-                                      {item.assetName ?? t('Asset')}
+                              <TableCell sx={{ maxWidth: 195, overflow: 'hidden' }}>
+                                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
+                                  <Avatar
+                                    sx={{
+                                      width: 28,
+                                      height: 28,
+                                      flexShrink: 0,
+                                      fontSize: '0.75rem',
+                                      fontWeight: 700,
+                                      bgcolor: 'primary.main',
+                                      color: 'primary.contrastText',
+                                    }}
+                                  >
+                                    {getInitials(item.inspectorName)}
+                                  </Avatar>
+                                  <Typography
+                                    variant="body2"
+                                    noWrap
+                                    title={item.inspectorName ?? undefined}
+                                    sx={{ fontWeight: 600, color: 'text.primary', minWidth: 0 }}
+                                  >
+                                    {item.inspectorName ?? '—'}
+                                  </Typography>
+                                </Stack>
+                              </TableCell>
+                              <TableCell sx={{ maxWidth: 210, overflow: 'hidden' }}>
+                                <Typography variant="body2" noWrap title={item.assetName ?? undefined} sx={{ fontWeight: 500 }}>
+                                  {item.assetName ?? t('Asset')}
+                                </Typography>
+                                {subtitle && (
+                                  <Typography variant="caption" color="text.secondary" noWrap title={subtitle} sx={{ display: 'block' }}>
+                                    {subtitle}
+                                  </Typography>
+                                )}
+                              </TableCell>
+                              <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: 'text.primary' }}>
+                                  {money(item.inspectorNetPayout, locale, item.currency)}
+                                </Typography>
+                              </TableCell>
+                              <TableCell>
+                                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                                  <StatusChip
+                                    status={chipMeta.status}
+                                    label={chipMeta.label}
+                                    tone={chipMeta.tone}
+                                  />
+                                  {item.payoutReference && (
+                                    <Typography
+                                      variant="caption"
+                                      color="text.secondary"
+                                      sx={{ fontFamily: 'monospace' }}
+                                    >
+                                      {item.payoutReference}
                                     </Typography>
-                                    {subtitle && (
-                                      <Typography variant="caption" color="text.secondary" noWrap title={subtitle} sx={{ display: 'block' }}>
-                                        {subtitle}
-                                      </Typography>
-                                    )}
-                                  </TableCell>
-                                  <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
-                                    <Typography variant="body2" sx={{ fontWeight: 700, color: 'text.primary' }}>
-                                      {money(item.inspectorNetPayout, locale, item.currency)}
-                                    </Typography>
-                                  </TableCell>
-                                  <TableCell>
-                                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-                                      <StatusChip
-                                        status={chipMeta.status}
-                                        label={chipMeta.label}
-                                        tone={chipMeta.tone}
-                                      />
-                                      {item.payoutReference && (
-                                        <Typography
-                                          variant="caption"
-                                          color="text.secondary"
-                                          sx={{ fontFamily: 'monospace' }}
-                                        >
-                                          {item.payoutReference}
-                                        </Typography>
-                                      )}
-                                    </Stack>
-                                  </TableCell>
-                                </>
-                              ) : (
-                                <>
-                                  <TableCell sx={{ maxWidth: 185, overflow: 'hidden' }}>
-                                    <Typography variant="body2" noWrap title={item.assetName ?? undefined} sx={{ fontWeight: 600 }}>
-                                      {item.assetName ?? t('Asset')}
-                                    </Typography>
-                                    {subtitle && (
-                                      <Typography variant="caption" color="text.secondary" noWrap title={subtitle} sx={{ display: 'block' }}>
-                                        {subtitle}
-                                      </Typography>
-                                    )}
-                                  </TableCell>
-                                  <TableCell sx={{ maxWidth: 165, overflow: 'hidden' }}>
-                                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
-                                      <Avatar
-                                        src={item.customerId
-                                          ? managerHistoryQuery.data?.customerAvatarUrls?.[item.customerId]
-                                          : undefined}
-                                        aria-hidden="true"
-                                        sx={{
-                                          width: 28,
-                                          height: 28,
-                                          flexShrink: 0,
-                                          fontSize: '0.75rem',
-                                          fontWeight: 700,
-                                          bgcolor: 'action.selected',
-                                          color: 'text.primary',
-                                        }}
-                                      >
-                                        {getInitials(item.customerName)}
-                                      </Avatar>
-                                      <Typography
-                                        variant="body2"
-                                        noWrap
-                                        title={item.customerName ?? undefined}
-                                        sx={{ fontWeight: 500, minWidth: 0 }}
-                                      >
-                                        {item.customerName ?? '—'}
-                                      </Typography>
-                                    </Stack>
-                                  </TableCell>
-                                  <TableCell sx={{ whiteSpace: 'nowrap', color: 'text.secondary' }}>
-                                    {item.paymentMethod ?? '—'}
-                                  </TableCell>
-                                  <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
-                                    <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                                      {money(item.netPlatformInflow, locale, item.currency)}
-                                    </Typography>
-                                    {item.refundedAmount > 0 && (
-                                      <Typography variant="caption" color="error.main" sx={{ display: 'block' }}>
-                                        -{money(item.refundedAmount, locale, item.currency)}
-                                      </Typography>
-                                    )}
-                                  </TableCell>
-                                  <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
-                                    <Stack direction="row" spacing={0.75} sx={{ justifyContent: 'flex-end', alignItems: 'center' }}>
-                                      <Typography variant="body2" sx={{ fontWeight: 700, color: 'success.main' }}>
-                                        {money(item.netCommissionAmount, locale, item.currency)}
-                                      </Typography>
-                                      {item.commissionRate != null && (
-                                        <Chip
-                                          size="small"
-                                          label={`${item.commissionRate}%`}
-                                          sx={{ height: 20, fontSize: '0.75rem', fontWeight: 600 }}
-                                        />
-                                      )}
-                                    </Stack>
-                                  </TableCell>
-                                </>
-                              )}
+                                  )}
+                                </Stack>
+                              </TableCell>
                               <TableCell align="right">
                                 <Button
                                   size="small"
-                                  variant={isPayoutView && isEligible ? 'contained' : 'outlined'}
-                                  color={isPayoutView && isEligible ? 'primary' : 'inherit'}
+                                  variant={isEligible ? 'contained' : 'outlined'}
+                                  color={isEligible ? 'primary' : 'inherit'}
                                   sx={{
                                     textTransform: 'none',
                                     fontWeight: 600,
                                     whiteSpace: 'nowrap',
                                     borderRadius: '8px',
-                                    borderColor: isPayoutView && isEligible ? undefined : 'divider',
-                                    color: isPayoutView && isEligible ? undefined : 'text.secondary',
+                                    borderColor: isEligible ? undefined : 'divider',
+                                    color: isEligible ? undefined : 'text.secondary',
                                     boxShadow: 'none',
                                   }}
                                 >
-                                  {isPayoutView && isEligible ? t('Settle payout') : t('Details')}
+                                  {isEligible ? t('Settle payout') : t('Details')}
                                 </Button>
                               </TableCell>
                             </TableRow>
@@ -1258,9 +1524,11 @@ export default function FinanceHistoryPage({
               }}
             >
               <Typography variant="body2" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                {manager
-                  ? `${t('Showing')} ${filteredManagerItems.length} ${t('of')} ${total} ${t('records')}`
-                  : `${total} ${t('records')}`}
+                {manager && !isPayoutView
+                  ? `${t('Showing')} ${filteredManagerRevenueRows.length} ${t('of')} ${total + contractDeposits.length} ${t('records')}`
+                  : manager
+                    ? `${t('Showing')} ${filteredManagerItems.length} ${t('of')} ${total} ${t('records')}`
+                    : `${total} ${t('records')}`}
               </Typography>
               <Stack direction="row" sx={{ gap: 1 }}>
                 <Button
@@ -1354,26 +1622,36 @@ export default function FinanceHistoryPage({
                       tone={resolvePayoutChipMeta(detailPayoutStatus).tone}
                     />
                   </Stack>
-                ) : (
-                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ justifyContent: 'space-between' }}>
-                    <Box>
-                      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                        {t('Total collected (VAT incl.)')}
-                      </Typography>
-                      <Typography variant="h5" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
-                        {money(detail.paymentAmount ?? detail.totalPrice, locale, detail.currency)}
-                      </Typography>
-                    </Box>
-                    <Box sx={{ textAlign: { sm: 'right' } }}>
-                      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                        {t('Platform commission')}
-                      </Typography>
-                      <Typography variant="h5" sx={{ fontWeight: 700, color: 'success.main', fontVariantNumeric: 'tabular-nums' }}>
-                        {money(detail.commissionAmount, locale, detail.currency)}
-                      </Typography>
-                    </Box>
-                  </Stack>
-                )}
+                ) : (() => {
+                  const detailDepositApplied =
+                    detail.payment?.depositStatus === 'PAID' &&
+                    detail.payment.depositAmount != null &&
+                    detail.payment.depositAmount > 0;
+                  const detailSettlementAmount =
+                    detailDepositApplied && detail.payment.balanceAmount != null
+                      ? detail.payment.balanceAmount
+                      : (detail.paymentAmount ?? detail.totalPrice);
+                  return (
+                    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ justifyContent: 'space-between' }}>
+                      <Box>
+                        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                          {detailDepositApplied ? t('Final balance settled') : t('Total collected')}
+                        </Typography>
+                        <Typography variant="h5" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+                          {money(detailSettlementAmount, locale, detail.currency)}
+                        </Typography>
+                      </Box>
+                      <Box sx={{ textAlign: { sm: 'right' } }}>
+                        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                          {t('Platform commission')}
+                        </Typography>
+                        <Typography variant="h5" sx={{ fontWeight: 700, color: 'success.main', fontVariantNumeric: 'tabular-nums' }}>
+                          {money(detail.commissionAmount, locale, detail.currency)}
+                        </Typography>
+                      </Box>
+                    </Stack>
+                  );
+                })()}
               </Box>
 
               {isPayoutView && detail.payout?.heldForRefund && (
@@ -1498,14 +1776,33 @@ export default function FinanceHistoryPage({
               ) : (
                 <Stack spacing={0.9}>
                   <Detail label={t('Status')} value={detail.paymentStatus} />
-                  <Detail label={t('Payment method')} value={detail.payment?.method} />
+                  <Detail label={t('Payment method')} value={resolvePaymentMethodLabel(detail.payment?.method, t)} />
                   <Detail label={t('Payment confirmed')} value={formatTime(detail.paymentConfirmedAt)} />
                   <Detail label={t('Payment reference')} value={detail.payment?.reference} />
-                  <Detail label={t('Service base')} value={money(detail.serviceBaseAmount, locale, detail.currency)} />
+                  <Detail label={t('Contract value')} value={money(detail.totalPrice, locale, detail.currency)} />
+                  {detail.payment?.depositStatus === 'PAID' &&
+                    detail.payment.depositAmount != null &&
+                    detail.payment.depositAmount > 0 && (
+                      <>
+                        <Detail
+                          label={
+                            detail.payment.depositRate != null
+                              ? `${t('Deposit deducted')} (${detail.payment.depositRate}%)`
+                              : t('Deposit deducted')
+                          }
+                          value={`-${money(detail.payment.depositAmount, locale, detail.currency)}`}
+                        />
+                        <Detail
+                          label={t('Final balance settled')}
+                          value={money(detail.payment.balanceAmount, locale, detail.currency)}
+                        />
+                      </>
+                    )}
                   <Detail
                     label={detail.commissionRate != null ? `${t('Platform commission')} (${detail.commissionRate}%)` : t('Platform commission')}
                     value={money(detail.commissionAmount, locale, detail.currency)}
                   />
+                  <Detail label={t('Inspector net payout')} value={money(detail.inspectorNetPayout, locale, detail.currency)} />
                   {((detail.refundStatus && detail.refundStatus !== 'NONE') || (detail.refundedAmount ?? 0) > 0) && (
                     <>
                       <Detail label={t('Refund status')} value={detail.refundStatus} />
@@ -1562,8 +1859,8 @@ export default function FinanceHistoryPage({
             <Detail label={t('Payment method')} value={detail.payment?.method} />
             <Detail label={t('Payment confirmed')} value={formatTime(detail.paymentConfirmedAt)} />
             {inspector && <>
-              {detail.serviceBaseAmount != null && (
-                <Detail label={t('Service base')} value={money(detail.serviceBaseAmount, locale, detail.currency)} />
+              {detail.totalPrice != null && (
+                <Detail label={t('Contract value')} value={money(detail.totalPrice, locale, detail.currency)} />
               )}
               {detail.commissionAmount != null && (
                 <Detail
@@ -1579,7 +1876,9 @@ export default function FinanceHistoryPage({
               </>}
             </>}
             {!inspector && <>
-              <Detail label={t('Service base')} value={money(detail.serviceBaseAmount, locale, detail.currency)} />
+              {detail.totalPrice != null && (
+                <Detail label={t('Contract value')} value={money(detail.totalPrice, locale, detail.currency)} />
+              )}
               {((detail.refundStatus && detail.refundStatus !== 'NONE') || (detail.refundedAmount ?? 0) > 0) && <>
                 <Detail label={t('Refund status')} value={detail.refundStatus} />
                 <Detail label={t('Refunded amount')} value={money(detail.refundedAmount, locale, detail.currency)} />
@@ -1664,6 +1963,22 @@ export default function FinanceHistoryPage({
           onClose={() => setReceiptPreview(null)}
         />
       )}
+
+      <ContractDepositDetailDialog
+        deposit={selectedDeposit}
+        onClose={() => setSelectedDeposit(null)}
+        onViewReceipt={(deposit, fileName) =>
+          setReceiptPreview({
+            title: t('Contract deposit receipt'),
+            fileName,
+            fetchBlob: () => contractApi.downloadDepositReceipt(deposit.requestId),
+          })
+        }
+        onDownloadReceipt={(requestId, fileName) =>
+          void triggerDepositReceiptDownload(requestId, fileName)
+        }
+        onOpenContract={(requestId) => navigate(`/manager/contracts?requestId=${requestId}`)}
+      />
     </Box>
   );
 }
