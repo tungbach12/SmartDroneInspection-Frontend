@@ -15,12 +15,17 @@ import SecurityRounded from '@mui/icons-material/SecurityRounded';
 import VerifiedUserRounded from '@mui/icons-material/VerifiedUserRounded';
 import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
 import WarningAmberRounded from '@mui/icons-material/WarningAmberRounded';
+import {
+  GlassIconBadge,
+  GlassWarningIcon,
+} from '@/shared/ui/GradientGlassIcons';
 import { StatusChip } from '@/shared/ui/StatusChip';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import {
   evaluateAirspace,
   extractCoordinates,
 } from '@/shared/airspace/airspaceZones';
+import { isPermitFromDifferentInspector } from '../utils/workflowStepResolver';
 import type {
   FlightPermitVerificationStatus,
   InspectionDetail,
@@ -29,6 +34,7 @@ import type {
 export interface FlightPermitVerificationPanelProps {
   inspection: InspectionDetail;
   onPreviewPermit?: () => void;
+  audience?: 'inspector' | 'reviewer';
   compact?: boolean;
   hideHeader?: boolean;
   hideEmptyNotice?: boolean;
@@ -96,6 +102,7 @@ function resolveStatusMeta(
 export function FlightPermitVerificationPanel({
   inspection,
   onPreviewPermit,
+  audience = 'reviewer',
   compact = false,
   hideHeader = false,
   hideEmptyNotice = false,
@@ -108,6 +115,9 @@ export function FlightPermitVerificationPanel({
     inspection.flightPermitVerificationStatus ??
     (inspection.flightPermitFileName ? 'APPROVED' : 'NOT_UPLOADED');
   const hasPermit = Boolean(inspection.flightPermitFileName);
+  const isForeignPermit = isPermitFromDifferentInspector(inspection);
+  const hideForeignPermitDetails = audience === 'inspector' && isForeignPermit;
+  const effectiveHasPermit = hasPermit && !hideForeignPermitDetails;
   const statusMeta = resolveStatusMeta(verificationStatus, t);
 
   const coords = extractCoordinates(
@@ -121,6 +131,7 @@ export function FlightPermitVerificationPanel({
       : null;
 
   const serialMismatch =
+    effectiveHasPermit &&
     Boolean(inspection.flightPermitDroneSerial) &&
     Boolean(inspection.droneSerialNumber) &&
     inspection.flightPermitDroneSerial!.trim().toLowerCase() !==
@@ -140,26 +151,75 @@ export function FlightPermitVerificationPanel({
     : Number.NaN;
 
   const scheduleOutOfPermitWindow =
-    hasPermit &&
+    effectiveHasPermit &&
     Number.isFinite(validFromMs) &&
     Number.isFinite(validToMs) &&
     ((Number.isFinite(plannedStartMs) && validFromMs > plannedStartMs) ||
       (Number.isFinite(plannedEndMs) && validToMs < plannedEndMs));
 
   const isPermitExpired =
-    hasPermit && Number.isFinite(validToMs) && validToMs < Date.now();
+    effectiveHasPermit && Number.isFinite(validToMs) && validToMs < Date.now();
+
+  const showPendingNotice = showPendingPrompt && verificationStatus === 'PENDING_REVIEW';
+  const pendingPromptText =
+    audience === 'inspector'
+      ? isForeignPermit
+        ? t('Mission reassigned — upload your flight permit')
+        : t('The drone or schedule changed — upload an updated flight permit')
+      : isForeignPermit
+        ? t('Mission reassigned — awaiting updated flight permit from the assigned Inspector.')
+        : t(
+            'The drone or schedule changed. The assigned Inspector must upload an updated permit before pre-flight.',
+          );
 
   const hasVisibleBody =
     !hideHeader ||
     (showAirspace && Boolean(airspace)) ||
     Boolean(inspection.flightPermitRejectionReason) ||
-    (showPendingPrompt && verificationStatus === 'PENDING_REVIEW') ||
+    showPendingNotice ||
     (!compact && verificationStatus === 'APPROVED') ||
-    (!hasPermit && !hideEmptyNotice) ||
-    hasPermit;
+    (!effectiveHasPermit && !hideEmptyNotice) ||
+    effectiveHasPermit;
 
   if (!hasVisibleBody) {
     return null;
+  }
+
+  const onlyPendingNoticeVisible =
+    hideHeader &&
+    showPendingNotice &&
+    !(showAirspace && Boolean(airspace)) &&
+    !inspection.flightPermitRejectionReason &&
+    !effectiveHasPermit &&
+    hideEmptyNotice;
+
+  const pendingNoticeRow = (
+    <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', minWidth: 0 }}>
+      <GlassIconBadge size={34} borderRadius="10px" tone="amber">
+        <GlassWarningIcon size={18} />
+      </GlassIconBadge>
+      <Typography variant="subtitle2" sx={{ fontWeight: 600, color: 'text.primary' }}>
+        {pendingPromptText}
+      </Typography>
+    </Stack>
+  );
+
+  if (onlyPendingNoticeVisible) {
+    return (
+      <Paper
+        role="alert"
+        variant="outlined"
+        sx={{
+          px: 2,
+          py: 1.35,
+          borderRadius: '12px',
+          borderColor: 'divider',
+          bgcolor: 'background.paper',
+        }}
+      >
+        {pendingNoticeRow}
+      </Paper>
+    );
   }
 
   return (
@@ -195,7 +255,7 @@ export function FlightPermitVerificationPanel({
               />
             </Stack>
 
-            {hasPermit && onPreviewPermit && (
+            {effectiveHasPermit && onPreviewPermit && (
               <Button
                 size="small"
                 variant="outlined"
@@ -261,14 +321,20 @@ export function FlightPermitVerificationPanel({
           </Alert>
         )}
 
-        {showPendingPrompt && verificationStatus === 'PENDING_REVIEW' && (
-          <Alert severity="warning" icon={statusMeta.icon} sx={{ borderRadius: '10px' }}>
-            <Typography variant="body2" sx={{ fontWeight: 600 }}>
-              {t(
-                'The drone or schedule changed. The assigned Inspector must upload an updated permit before pre-flight.',
-              )}
-            </Typography>
-          </Alert>
+        {showPendingNotice && (
+          <Paper
+            role="alert"
+            variant="outlined"
+            sx={{
+              px: 1.75,
+              py: 1.25,
+              borderRadius: '10px',
+              borderColor: 'divider',
+              bgcolor: 'action.hover',
+            }}
+          >
+            {pendingNoticeRow}
+          </Paper>
         )}
 
         {!compact && verificationStatus === 'APPROVED' && (
@@ -279,7 +345,7 @@ export function FlightPermitVerificationPanel({
           </Alert>
         )}
 
-        {!hasPermit && !hideEmptyNotice && (
+        {!effectiveHasPermit && !hideEmptyNotice && (
           <Alert severity="info" sx={{ borderRadius: '10px' }}>
             {t('No flight permit document has been uploaded yet.')}
           </Alert>
@@ -308,7 +374,7 @@ export function FlightPermitVerificationPanel({
           </Alert>
         )}
 
-        {hasPermit && (
+        {effectiveHasPermit && (
           <Grid container spacing={1.5}>
             {inspection.flightPermitNumber && (
               <Grid size={{ xs: 12, sm: 6, md: 4 }}>

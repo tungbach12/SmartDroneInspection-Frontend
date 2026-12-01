@@ -33,6 +33,49 @@ export interface NotificationDayGroup {
   items: UnifiedNotificationEntry[];
 }
 
+const UUID_PATTERN =
+  /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+
+/**
+ * Normalizes legacy persisted notification prose at display time so previously stored rows
+ * never expose raw UUIDs, short hash tags (`#9F568646`), or ungrouped `1500000 VND` numbers.
+ */
+export function sanitizeNotificationDisplayText(text: string, locale: Locale): string {
+  if (!text) return '';
+  const vi = locale === 'vi';
+  let result = text
+    .replace(/\s*\(#[0-9a-f]{6,12}\)/gi, '')
+    .replace(
+      new RegExp(`\\s*\\((?:inspection|đợt kiểm tra)\\s+${UUID_PATTERN.source}\\)`, 'gi'),
+      '',
+    )
+    .replace(/Nhiệm vụ kiểm định\s+#?[0-9a-f]{6,12}\b/gi, vi ? 'đợt kiểm tra này' : 'this inspection')
+    .replace(
+      new RegExp(`\\bđợt kiểm tra\\s+(?:${UUID_PATTERN.source}|#[0-9a-f]{6,12})`, 'gi'),
+      'đợt kiểm tra này',
+    )
+    .replace(
+      new RegExp(`\\b(?:inspection|occurrence)\\s+(?:${UUID_PATTERN.source}|#[0-9a-f]{6,12})`, 'gi'),
+      vi ? 'đợt kiểm tra này' : 'this inspection',
+    )
+    .replace(/^#[0-9a-f]{6,12}\b/i, vi ? 'Đợt kiểm tra này' : 'This inspection')
+    .replace(/\s+#[0-9a-f]{6,12}\b/gi, vi ? ' đợt kiểm tra này' : ' this inspection')
+    .replace(UUID_PATTERN, '')
+    .replace(/\b(\d{4,})(?:\.00)?\s+VND\b/g, (_m, digits: string) => {
+      const num = Number(digits);
+      return Number.isFinite(num) ? `${num.toLocaleString('en-US')} VND` : `${digits} VND`;
+    })
+    .replace(/\s{2,}/g, ' ')
+    .replace(/\s+([.,):])/g, '$1')
+    .trim();
+  if (result.startsWith('this inspection')) {
+    result = 'This inspection' + result.slice('this inspection'.length);
+  } else if (result.startsWith('đợt kiểm tra này')) {
+    result = 'Đợt kiểm tra này' + result.slice('đợt kiểm tra này'.length);
+  }
+  return result;
+}
+
 export function resolveLocalizedNotificationText(text: string, locale: Locale): string {
   if (!text) return '';
   const separatorIndex = text.indexOf(' | ');
@@ -109,8 +152,14 @@ export function buildUnifiedNotificationEntries(
     kind: 'notification',
     eventType: item.eventType,
     category: resolveNotificationCategory(item.eventType),
-    title: resolveLocalizedNotificationText(item.title, locale),
-    body: resolveLocalizedNotificationText(item.body, locale),
+    title: sanitizeNotificationDisplayText(
+      resolveLocalizedNotificationText(item.title, locale),
+      locale,
+    ),
+    body: sanitizeNotificationDisplayText(
+      resolveLocalizedNotificationText(item.body, locale),
+      locale,
+    ),
     createdAt: item.createdAt,
     isUnread: !item.read && item.status !== 'READ',
     safeRoute: resolveSafeNotificationRoute(item.targetPath, portal, roles),

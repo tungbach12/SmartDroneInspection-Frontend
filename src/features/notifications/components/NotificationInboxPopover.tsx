@@ -58,7 +58,9 @@ export function NotificationInboxPopover({
   const isDark = useIsDarkMode();
   const navigate = useNavigate();
   const roles = useAuthStore((state) => state.roles);
-  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [activeTab, setActiveTab] = useState<'ALL' | 'UNREAD' | 'WARNING'>('ALL');
+  const unreadOnly = activeTab === 'UNREAD';
+  const warningOnly = activeTab === 'WARNING';
 
   const {
     data: pageData,
@@ -70,6 +72,7 @@ export function NotificationInboxPopover({
       page: 1,
       pageSize: 15,
       unreadOnly: unreadOnly ? true : undefined,
+      ...(warningOnly ? { category: 'WARNING' } : {}),
     },
     { enabled: open },
   );
@@ -103,8 +106,8 @@ export function NotificationInboxPopover({
     }
   };
 
-  const handleTabChange = (_: SyntheticEvent, newValue: number) => {
-    setUnreadOnly(newValue === 1);
+  const handleTabChange = (_: SyntheticEvent, newValue: 'ALL' | 'UNREAD' | 'WARNING') => {
+    setActiveTab(newValue);
   };
 
   const handleEntrySelect = (entry: UnifiedNotificationEntry) => {
@@ -126,18 +129,17 @@ export function NotificationInboxPopover({
   };
 
   const rawItems = useMemo(() => pageData?.items ?? [], [pageData?.items]);
-  const unifiedEntries = useMemo(
-    () =>
-      buildUnifiedNotificationEntries(
-        rawItems,
-        unreadChatItems,
-        portal,
-        roles,
-        unreadOnly,
-        locale,
-      ),
-    [rawItems, unreadChatItems, portal, roles, unreadOnly, locale],
-  );
+  const unifiedEntries = useMemo(() => {
+    const entries = buildUnifiedNotificationEntries(
+      rawItems,
+      warningOnly ? undefined : unreadChatItems,
+      portal,
+      roles,
+      unreadOnly,
+      locale,
+    );
+    return warningOnly ? entries.filter((entry) => entry.category === 'warning') : entries;
+  }, [rawItems, unreadChatItems, portal, roles, unreadOnly, warningOnly, locale]);
   const dayGroups = useMemo(
     () => groupNotificationsByDay(unifiedEntries),
     [unifiedEntries],
@@ -206,7 +208,7 @@ export function NotificationInboxPopover({
         </Stack>
 
         <Tabs
-          value={unreadOnly ? 1 : 0}
+          value={activeTab}
           onChange={handleTabChange}
           sx={{
             minHeight: 36,
@@ -221,8 +223,9 @@ export function NotificationInboxPopover({
             },
           }}
         >
-          <Tab label={t('All')} />
-          <Tab label={t('Only unread')} />
+          <Tab value="ALL" label={t('All')} />
+          <Tab value="UNREAD" label={t('Only unread')} />
+          <Tab value="WARNING" label={t('Alerts')} />
         </Tabs>
       </Box>
 

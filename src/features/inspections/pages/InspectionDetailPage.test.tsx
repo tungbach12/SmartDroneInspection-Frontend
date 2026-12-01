@@ -58,10 +58,12 @@ vi.mock('../hooks/useInspections', () => ({
   useAcceptInspection: () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null }),
   useDeclineInspection: () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null }),
   useRescheduleInspection: () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null }),
+  useUpdateInspectionDispatch: () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null }),
   useCancelInspection: () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null }),
   useForceAbortFieldSession: () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null }),
   useReassignInspection: () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null }),
   useReassignCandidates: () => ({ data: [], isLoading: false, isError: false, error: null }),
+  useScheduleAvailability: () => ({ data: undefined, isLoading: false, isError: false, error: null }),
 }));
 
 vi.mock('@/features/admin/api/inspectorProfileApi', () => ({
@@ -155,6 +157,10 @@ function renderInspectionPage({ route = '/operations/inspections/inspection-1/fi
       {
         path: '/operations/messages',
         element: <output data-testid="messages-page" />,
+      },
+      {
+        path: '/operations/inspections',
+        element: <output data-testid="inspections-page" />,
       },
     ],
     { initialEntries: initialEntries ?? [route] },
@@ -798,21 +804,20 @@ describe('InspectionDetailPage', () => {
     renderInspectionPage({ route: '/manager/inspections/inspection-1/audit' });
 
     expect(screen.getByText('Previous flight session was aborted')).toBeTruthy();
-    const rescheduleBtn = screen.getByRole('button', { name: 'Reschedule' });
-    expect(screen.getByRole('button', { name: 'Reassign Inspector & Drone' })).toBeTruthy();
+    const rescheduleBtn = screen.getByRole('button', { name: 'Reschedule & Reassign' });
     expect(screen.getByRole('button', { name: 'Cancel inspection' })).toBeTruthy();
 
     fireEvent.click(rescheduleBtn);
-    expect(screen.getByRole('dialog', { name: 'Reschedule flight window' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Reschedule & Reassign' })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => {
-      expect(screen.queryByRole('dialog', { name: 'Reschedule flight window' })).toBeNull();
+      expect(screen.queryByRole('dialog', { name: 'Reschedule & Reassign' })).toBeNull();
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Inspection actions' }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Reschedule' }));
-    expect(screen.getByRole('dialog', { name: 'Reschedule flight window' })).toBeTruthy();
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Reschedule & Reassign' }));
+    expect(screen.getByRole('dialog', { name: 'Reschedule & Reassign' })).toBeTruthy();
   });
 
   it('offers Manager recovery buttons in declined and overdue alerts while keeping Admin read-only', () => {
@@ -844,8 +849,7 @@ describe('InspectionDetailPage', () => {
 
     expect(screen.getByText('Reassignment required — assigned inspector declined')).toBeTruthy();
     expect(screen.getByText('Scheduled window passed without starting')).toBeTruthy();
-    expect(screen.getAllByRole('button', { name: 'Reschedule' }).length).toBe(2);
-    expect(screen.getAllByRole('button', { name: 'Reassign Inspector & Drone' }).length).toBe(2);
+    expect(screen.getAllByRole('button', { name: 'Reschedule & Reassign' }).length).toBe(2);
     expect(screen.getAllByRole('button', { name: 'Cancel inspection' }).length).toBe(2);
 
     cleanup();
@@ -853,8 +857,7 @@ describe('InspectionDetailPage', () => {
     renderInspectionPage({ route: '/admin/inspections/inspection-1/audit' });
 
     expect(screen.getByText('Scheduled window passed without starting')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Reschedule' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Reassign Inspector & Drone' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reschedule & Reassign' })).toBeNull();
   });
 
   it('guides INSPECTOR from an aborted session alert to pre-flight or permit upload when window is open', async () => {
@@ -967,7 +970,7 @@ describe('InspectionDetailPage', () => {
       screen.getByText(/The scheduled flight window has elapsed\. Contact the Manager to reschedule/i),
     ).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Go to Pre-flight Check' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Reschedule' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reschedule & Reassign' })).toBeNull();
 
     cleanup();
     signInAs('CUSTOMER');
@@ -977,7 +980,7 @@ describe('InspectionDetailPage', () => {
     expect(
       screen.getByText(/The Manager will reschedule or reassign this inspection as needed/i),
     ).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Reschedule' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reschedule & Reassign' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Go to Pre-flight Check' })).toBeNull();
   });
 
@@ -1133,12 +1136,12 @@ describe('InspectionDetailPage', () => {
 
     renderInspectionPage({ route: '/manager/inspections/inspection-1/audit' });
 
-    const rescheduleBtn = screen.getByRole('button', { name: 'Reschedule' }) as HTMLButtonElement;
-    const reassignBtn = screen.getByRole('button', {
-      name: 'Reassign Inspector & Drone',
+    const dispatchBtn = screen.getByRole('button', {
+      name: 'Reschedule & Reassign',
     }) as HTMLButtonElement;
-    expect(rescheduleBtn.disabled).toBe(false);
-    expect(reassignBtn.disabled).toBe(true);
+    expect(dispatchBtn.disabled).toBe(false);
+    fireEvent.click(dispatchBtn);
+    expect(screen.getByRole('dialog', { name: 'Reschedule & Reassign' })).toBeTruthy();
   });
 
   it('shows Need help? button for Inspector to chat freely with Manager and links Manager modal Messages directly to partner chat', async () => {
@@ -1415,8 +1418,7 @@ describe('InspectionDetailPage', () => {
 
     expect(screen.getByText('Previous flight session was aborted')).toBeTruthy();
     expect(screen.getByText(/Motor overheating/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Reschedule' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Reassign Inspector & Drone' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Reschedule & Reassign' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Cancel inspection' })).toBeTruthy();
 
     cleanup();
@@ -1426,8 +1428,7 @@ describe('InspectionDetailPage', () => {
     };
     renderInspectionPage({ route: '/manager/inspections/inspection-1/audit' });
 
-    expect(screen.queryByRole('button', { name: 'Reschedule' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Reassign Inspector & Drone' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reschedule & Reassign' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Cancel inspection' })).toBeNull();
   });
 
@@ -1461,5 +1462,55 @@ describe('InspectionDetailPage', () => {
     expect(screen.getByText('Assignment pending confirmation')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Accept mission' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Decline mission' })).toBeTruthy();
+  });
+
+  it('hides stale cached context and stepper when a reassigned inspector gets 404 on refetch', () => {
+    signInAs('INSPECTOR');
+    mocks.inspectionQuery = {
+      data: {
+        id: 'inspection-1',
+        assetId: 'asset-1',
+        assetName: 'Nhà Văn hóa Sinh viên TP.HCM',
+        droneModel: 'DJI Mavic 3 Enterprise',
+        status: 'SCHEDULED',
+        assignmentStatus: 'ACCEPTED',
+        flightPermitFileName: 'permit.pdf',
+        flightPermitVerificationStatus: 'APPROVED',
+      },
+      isLoading: false,
+      isError: true,
+      error: Object.assign(new Error('Request failed with status code 404'), {
+        isAxiosError: true,
+        response: { status: 404 },
+      }),
+      refetch: vi.fn(),
+    };
+    mocks.workflowQuery = {
+      data: { status: 'SCHEDULED', findingsConfirmedAt: null },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    const { router } = renderInspectionPage({
+      route: '/operations/inspections/inspection-1/permit',
+    });
+
+    expect(screen.getByText('Inspection is no longer available')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'This inspection may have been reassigned to another Inspector or you no longer have access.',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText('DJI Mavic 3 Enterprise')).toBeNull();
+    expect(screen.queryByLabelText('Inspection workflow stages')).toBeNull();
+    expect(screen.queryByText(/We could not load this information/i)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'View assignments' }));
+    expect(screen.getByTestId('inspections-page')).toBeTruthy();
+    expect(`${router.state.location.pathname}${router.state.location.search}`).toBe(
+      '/operations/inspections?view=assignments',
+    );
   });
 });

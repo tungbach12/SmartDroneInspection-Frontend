@@ -58,6 +58,7 @@ import { FlightPermitVerificationPanel } from '../components/FlightPermitVerific
 import { StepActionBar } from '../components/StepActionBar';
 import {
   isFlightPermitVerified,
+  isPermitFromDifferentInspector,
   resolveFlightPermitVerificationStatus,
 } from '../utils/workflowStepResolver';
 import { FlightOperationsReportView } from '@/features/reports/components/FlightOperationsReportView';
@@ -839,10 +840,15 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
   const hasPermit = Boolean(inspection?.flightPermitFileName);
   const permitVerificationStatus = resolveFlightPermitVerificationStatus(inspection);
   const isPermitApproved = isFlightPermitVerified(inspection);
+  const isForeignReassignedPermit =
+    !isManagerOrAdmin &&
+    permitVerificationStatus === 'PENDING_REVIEW' &&
+    isPermitFromDifferentInspector(inspection);
+  const hasOwnOrCurrentPermit = hasPermit && !isForeignReassignedPermit;
   const showPermitForm =
     inspection?.status === 'SCHEDULED' &&
     !isManagerOrAdmin &&
-    (!hasPermit ||
+    (!hasOwnOrCurrentPermit ||
       permitVerificationStatus === 'REJECTED' ||
       permitVerificationStatus === 'PENDING_REVIEW' ||
       replacePermitOpen);
@@ -856,8 +862,11 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
     !isWindowExpired &&
     !inspection?.findingsConfirmedAt;
 
-  const permitNumber = permitNumberDraft ?? inspection?.flightPermitNumber ?? '';
-  const issuingAuthority = issuingAuthorityDraft ?? inspection?.flightPermitAuthority ?? '';
+  const permitNumber =
+    permitNumberDraft ?? (isForeignReassignedPermit ? '' : inspection?.flightPermitNumber ?? '');
+  const issuingAuthority =
+    issuingAuthorityDraft ??
+    (isForeignReassignedPermit ? '' : inspection?.flightPermitAuthority ?? '');
   const plannedStartMs = inspection?.plannedStartAt
     ? new Date(inspection.plannedStartAt).getTime()
     : Number.NaN;
@@ -872,10 +881,16 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
   ).toISOString();
   const permitValidFrom =
     permitValidFromDraft ??
-    toDateTimeLocalValue(inspection?.flightPermitValidFrom ?? defaultPermitValidFromIso);
+    toDateTimeLocalValue(
+      (isForeignReassignedPermit ? null : inspection?.flightPermitValidFrom) ??
+        defaultPermitValidFromIso,
+    );
   const permitValidTo =
     permitValidToDraft ??
-    toDateTimeLocalValue(inspection?.flightPermitValidTo ?? defaultPermitValidToIso);
+    toDateTimeLocalValue(
+      (isForeignReassignedPermit ? null : inspection?.flightPermitValidTo) ??
+        defaultPermitValidToIso,
+    );
   const canContinueToEvidence =
     !openSession &&
     (inspection?.status === 'FIELD_COMPLETED' || Boolean(latestCompletedSession));
@@ -1329,7 +1344,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                   </Box>
 
                   <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', flexShrink: 0 }}>
-                    {hasPermit && (
+                    {hasOwnOrCurrentPermit && (
                       <Button
                         size="small"
                         variant="outlined"
@@ -1343,8 +1358,9 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
 
                     {inspection.status === 'SCHEDULED' &&
                       !isManagerOrAdmin &&
-                      hasPermit &&
-                      permitVerificationStatus !== 'REJECTED' && (
+                      hasOwnOrCurrentPermit &&
+                      permitVerificationStatus !== 'REJECTED' &&
+                      permitVerificationStatus !== 'PENDING_REVIEW' && (
                         <Button
                           size="small"
                           variant={replacePermitOpen ? 'text' : 'outlined'}
@@ -1365,6 +1381,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
 
                 <FlightPermitVerificationPanel
                   inspection={inspection}
+                  audience={isManagerOrAdmin ? 'reviewer' : 'inspector'}
                   onPreviewPermit={() => setPermitPreviewOpen(true)}
                   compact
                   showAirspace={false}
@@ -1539,7 +1556,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                         <Typography sx={{ fontSize: '0.9375rem', fontWeight: 600, color: 'text.primary' }}>
                           {permitFile
                             ? permitFile.name
-                            : hasPermit
+                            : hasOwnOrCurrentPermit
                               ? t('Replace flight permit document')
                               : t('Drag and drop flight permit file here, or click to browse')}
                         </Typography>
@@ -1573,7 +1590,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                           >
                             {permitFile
                               ? t('Choose another file')
-                              : hasPermit
+                              : hasOwnOrCurrentPermit
                                 ? t('Choose replacement permit file')
                                 : t('Choose permit file')}
                           </Box>
@@ -1737,7 +1754,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
               />
             </Box>
           )}
-          {inspection && (hasPermit || permitFile) && (
+          {inspection && (hasOwnOrCurrentPermit || permitFile) && (
             <FlightPermitPreviewDialog
               open={permitPreviewOpen}
               onClose={() => setPermitPreviewOpen(false)}
@@ -1750,21 +1767,29 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                 null
               }
               localFile={permitFile}
-              permitNumber={inspection.flightPermitNumber}
-              issuingAuthority={inspection.flightPermitAuthority}
-              validFrom={inspection.flightPermitValidFrom}
-              validTo={inspection.flightPermitValidTo}
-              verificationStatus={permitVerificationStatus}
-              fileSha256={inspection.flightPermitFileSha256}
+              permitNumber={hasOwnOrCurrentPermit ? inspection.flightPermitNumber : permitNumber}
+              issuingAuthority={
+                hasOwnOrCurrentPermit ? inspection.flightPermitAuthority : issuingAuthority
+              }
+              validFrom={hasOwnOrCurrentPermit ? inspection.flightPermitValidFrom : permitValidFrom}
+              validTo={hasOwnOrCurrentPermit ? inspection.flightPermitValidTo : permitValidTo}
+              verificationStatus={
+                hasOwnOrCurrentPermit ? permitVerificationStatus : undefined
+              }
+              fileSha256={hasOwnOrCurrentPermit ? inspection.flightPermitFileSha256 : undefined}
             />
           )}
           <ConfirmDialog
             open={Boolean(pendingPermitPayload)}
-            title={hasPermit ? t('Confirm flight permit replacement') : t('Confirm flight permit')}
+            title={
+              hasOwnOrCurrentPermit
+                ? t('Confirm flight permit replacement')
+                : t('Confirm flight permit')
+            }
             message={t(
               'I confirm this permit is valid for the assigned drone, site, and scheduled flight window. I take responsibility for the document and the details provided.',
             )}
-            confirmLabel={hasPermit ? t('Confirm & replace') : t('Confirm & save')}
+            confirmLabel={hasOwnOrCurrentPermit ? t('Confirm & replace') : t('Confirm & save')}
             cancelLabel={t('Cancel')}
             loading={uploadPermit.isPending}
             onCancel={() => setPendingPermitPayload(null)}

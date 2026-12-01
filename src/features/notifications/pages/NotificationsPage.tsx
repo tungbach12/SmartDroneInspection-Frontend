@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Box,
   Button,
   InputAdornment,
   List,
+  MenuItem,
   Pagination,
   Paper,
   Stack,
@@ -14,6 +15,7 @@ import {
   Typography,
 } from '@mui/material';
 import DoneAllRounded from '@mui/icons-material/DoneAllRounded';
+import FilterListRounded from '@mui/icons-material/FilterListRounded';
 import SearchIcon from '@mui/icons-material/Search';
 import { getSectionPath, PORTAL_IDS, type PortalId } from '@/app/permissions/accessPolicy';
 import { useAuthStore } from '@/features/auth/store/authStore';
@@ -28,6 +30,7 @@ import { EmptyState } from '@/shared/ui/EmptyState';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { QueryState } from '@/shared/ui/QueryState';
 import { NotificationItemCard } from '../components/NotificationItemCard';
+import type { NotificationCategoryFilter } from '../api/notificationApi';
 import {
   useMarkAllNotificationsAsRead,
   useMarkNotificationAsRead,
@@ -40,15 +43,29 @@ import {
   type UnifiedNotificationEntry,
 } from '../utils/notificationFeed';
 
+const VALID_NOTIFICATION_CATEGORIES = new Set<NotificationCategoryFilter>([
+  'ALL',
+  'WARNING',
+  'MISSION',
+  'PAYMENT',
+  'MESSAGE',
+  'SYSTEM',
+]);
+
 export default function NotificationsPage() {
   const { locale, t } = useLocale();
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams] = useSearchParams();
   const portal = (location.pathname.split('/').filter(Boolean)[0] ??
     PORTAL_IDS[0]) as PortalId;
   const roles = useAuthStore((state) => state.roles);
 
+  const rawCategory = (searchParams.get('category') ?? '').trim().toUpperCase() as NotificationCategoryFilter;
   const [unreadOnly, setUnreadOnly] = useState(false);
+  const [categoryFilter, setCategoryFilter] = useState<NotificationCategoryFilter>(
+    VALID_NOTIFICATION_CATEGORIES.has(rawCategory) ? rawCategory : 'ALL',
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(1);
   const pageSize = 20;
@@ -57,6 +74,7 @@ export default function NotificationsPage() {
     page,
     pageSize,
     unreadOnly: unreadOnly ? true : undefined,
+    ...(categoryFilter !== 'ALL' ? { category: categoryFilter } : {}),
   });
   const { data: unreadCountData } = useNotificationUnreadCount();
   const { items: unreadChatItems, totalUnread: unreadChatCount } = useUnreadChatSummary();
@@ -97,22 +115,28 @@ export default function NotificationsPage() {
   const totalPages = notificationsQuery.data?.totalPages ?? 1;
 
   const filteredEntries = useMemo(() => {
+    const includeUnreadChat =
+      page === 1 && (categoryFilter === 'ALL' || categoryFilter === 'MESSAGE');
     const entries = buildUnifiedNotificationEntries(
       rawItems,
-      page === 1 ? unreadChatItems : undefined,
+      includeUnreadChat ? unreadChatItems : undefined,
       portal,
       roles,
       unreadOnly,
       locale,
     );
+    const byCategory =
+      categoryFilter === 'ALL'
+        ? entries
+        : entries.filter((entry) => entry.category === categoryFilter.toLowerCase());
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return entries;
-    return entries.filter(
+    if (!q) return byCategory;
+    return byCategory.filter(
       (entry) =>
         entry.title.toLowerCase().includes(q) ||
         entry.body.toLowerCase().includes(q),
     );
-  }, [rawItems, page, unreadChatItems, portal, roles, unreadOnly, locale, searchQuery]);
+  }, [rawItems, page, unreadChatItems, portal, roles, unreadOnly, categoryFilter, locale, searchQuery]);
 
   const dayGroups = useMemo(
     () => groupNotificationsByDay(filteredEntries),
@@ -217,6 +241,40 @@ export default function NotificationsPage() {
             spacing={1.25}
             sx={{ alignItems: { sm: 'center' }, width: { xs: '100%', md: 'auto' } }}
           >
+            <TextField
+              select
+              size="small"
+              value={categoryFilter}
+              onChange={(e) => {
+                setCategoryFilter(e.target.value as NotificationCategoryFilter);
+                setPage(1);
+              }}
+              slotProps={{
+                htmlInput: { 'aria-label': t('Filter notifications') },
+                input: {
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <FilterListRounded fontSize="small" sx={{ color: 'text.secondary' }} />
+                    </InputAdornment>
+                  ),
+                },
+              }}
+              sx={{
+                minWidth: 155,
+                '& .MuiOutlinedInput-root': {
+                  height: 40,
+                  borderRadius: '8px',
+                  fontSize: '0.875rem',
+                },
+              }}
+            >
+              <MenuItem value="ALL">{t('All types')}</MenuItem>
+              <MenuItem value="WARNING">{t('Alerts')}</MenuItem>
+              <MenuItem value="MISSION">{t('Inspections')}</MenuItem>
+              <MenuItem value="PAYMENT">{t('Payments')}</MenuItem>
+              <MenuItem value="MESSAGE">{t('Messages')}</MenuItem>
+            </TextField>
+
             <TextField
               size="small"
               placeholder={t('Search notifications…')}

@@ -178,4 +178,60 @@ describe('NotificationsPage', () => {
       expect(notificationApi.markAllAsRead).toHaveBeenCalledTimes(1);
     });
   });
+
+  it('filters notifications by Alerts category and forwards category to API', async () => {
+    const nowIso = new Date().toISOString();
+    vi.mocked(notificationApi.getUnreadCount).mockResolvedValue({ unreadCount: 1 });
+    vi.mocked(notificationApi.list).mockResolvedValue({
+      items: [
+        {
+          id: 'n-overdue',
+          eventType: 'INSPECTION_OVERDUE',
+          channel: 'IN_APP',
+          title: 'Inspection overdue',
+          body: 'Passed window',
+          targetPath: '/manager/inspections/insp-1',
+          status: 'SENT',
+          readAt: null,
+          createdAt: nowIso,
+          read: false,
+        },
+        {
+          id: 'n-paid',
+          eventType: 'PAYMENT_SETTLED',
+          channel: 'IN_APP',
+          title: 'Payment settled',
+          body: 'Invoice paid',
+          targetPath: '/manager/contracts',
+          status: 'READ',
+          readAt: nowIso,
+          createdAt: nowIso,
+          read: true,
+        },
+      ],
+      page: 1,
+      pageSize: 20,
+      totalCount: 2,
+      totalPages: 1,
+    });
+
+    render(<NotificationsPage />, { wrapper: createWrapper(queryClient) });
+
+    expect(await screen.findByText('Inspection overdue')).toBeTruthy();
+    expect(screen.getByText('Payment settled')).toBeTruthy();
+
+    fireEvent.mouseDown(screen.getByLabelText('Filter notifications'));
+    fireEvent.click(screen.getByRole('option', { name: 'Alerts' }));
+
+    await waitFor(() => {
+      expect(notificationApi.list).toHaveBeenCalledWith({
+        page: 1,
+        pageSize: 20,
+        unreadOnly: undefined,
+        category: 'WARNING',
+      });
+    });
+    expect(await screen.findByText('Inspection overdue')).toBeTruthy();
+    expect(screen.queryByText('Payment settled')).toBeNull();
+  });
 });
