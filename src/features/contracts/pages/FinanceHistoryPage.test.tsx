@@ -505,23 +505,31 @@ describe('finance history page', () => {
     expect(screen.getByText('East Bridge')).toBeTruthy();
     expect(screen.getByText('Collected (Net cash)')).toBeTruthy();
     expect(screen.getByRole('group', { name: 'Collected (Net cash): ₫10,000,000' })).toBeTruthy();
-    expect(screen.getByText('Deposits: ₫3,000,000 · Remaining balance: ₫7,000,000')).toBeTruthy();
+    expect(screen.queryByText(/Deposits:.*Remaining balance:/)).toBeNull();
+    expect(screen.queryByText(/Recognized upon 100% occurrence settlement/i)).toBeNull();
+    expect(screen.queryByText(/Deposit held · Awaiting settlement/i)).toBeNull();
     expect(screen.getByText('2 transactions')).toBeTruthy();
     expect(screen.getByText('SP-WEST-01')).toBeTruthy();
     expect(screen.getByText('VN-7M-1')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'All types (2)' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Contract deposits (30%) (1)' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Remaining settlements (1)' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'View receipt' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Download' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'View details' })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Contract deposits (30%) (1)' }));
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Type' }));
+    expect(await screen.findByRole('option', { name: 'All types (2)' })).toBeTruthy();
+    expect(screen.getByRole('option', { name: 'Contract deposits (30%) (1)' })).toBeTruthy();
+    expect(screen.getByRole('option', { name: 'Remaining settlements (1)' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('option', { name: 'Contract deposits (30%) (1)' }));
     expect(screen.getByText('West Plant')).toBeTruthy();
     expect(screen.queryByText('East Bridge')).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Remaining settlements (1)' }));
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Type' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Remaining settlements (1)' }));
     expect(screen.getByText('East Bridge')).toBeTruthy();
     expect(screen.queryByText('West Plant')).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'All types (2)' }));
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Type' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'All types (2)' }));
     fireEvent.click(screen.getByText('West Plant'));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Contract deposit & reconciliation')).toBeTruthy();
@@ -573,7 +581,7 @@ describe('finance history page', () => {
 
     renderPage('revenue');
     expect(await screen.findByText('Alinbabaa Tower')).toBeTruthy();
-    expect(screen.getByText('10 occurrences · 10-flight recurring contract')).toBeTruthy();
+    expect(screen.getByText('10 occurrences')).toBeTruthy();
     expect(screen.getByText('1 transactions')).toBeTruthy();
     expect(screen.getAllByText(/30,000,000/).length).toBeGreaterThan(0);
     expect(screen.queryByText('No revenue records yet')).toBeNull();

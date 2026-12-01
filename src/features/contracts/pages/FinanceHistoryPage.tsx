@@ -22,6 +22,7 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  Tooltip,
   Typography,
 } from '@mui/material';
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
@@ -655,6 +656,10 @@ export default function FinanceHistoryPage({
                 settlementCollected > 0 && managerSummary.totalCommissionEarned > 0
                   ? ((managerSummary.totalCommissionEarned / settlementCollected) * 100).toFixed(1)
                   : null;
+              const payoutSettledPct =
+                managerSummary.totalInspectorNetPayout > 0
+                  ? Math.round((managerSummary.paidInspectorPayout / managerSummary.totalInspectorNetPayout) * 100)
+                  : null;
               return (
                 <>
                   <MetricCard
@@ -662,11 +667,11 @@ export default function FinanceHistoryPage({
                     value={money(cashInflow, locale, managerSummary.currency)}
                     change={`${txCount} ${t('transactions')}`}
                     showTrend={false}
-                    subtext={
-                      managerSummary.totalRefunded > 0
-                        ? `${t('Deposits')}: ${money(depositCollected, locale, managerSummary.currency)} · ${t('Remaining balance')}: ${money(settlementCollected, locale, managerSummary.currency)} · -${money(managerSummary.totalRefunded, locale, managerSummary.currency)}`
-                        : `${t('Deposits')}: ${money(depositCollected, locale, managerSummary.currency)} · ${t('Remaining balance')}: ${money(settlementCollected, locale, managerSummary.currency)}`
-                    }
+                    {...(managerSummary.totalRefunded > 0
+                      ? {
+                          subtext: `${t('Refunded')}: -${money(managerSummary.totalRefunded, locale, managerSummary.currency)}`,
+                        }
+                      : {})}
                     iconType="building"
                   />
                   <MetricCard
@@ -675,19 +680,17 @@ export default function FinanceHistoryPage({
                     change={commissionRatio ? `${commissionRatio}% ${t('of settled')}` : undefined}
                     showTrend={managerSummary.totalCommissionEarned > 0}
                     positive
-                    subtext={t('Recognized upon 100% occurrence settlement')}
                     iconType="wallet"
                   />
                   <MetricCard
                     label={t('Total net payout')}
                     value={money(managerSummary.totalInspectorNetPayout, locale, managerSummary.currency)}
                     change={
-                      managerSummary.totalInspectorNetPayout > 0
-                        ? `${Math.round((managerSummary.paidInspectorPayout / managerSummary.totalInspectorNetPayout) * 100)}% ${t('settled')}`
+                      payoutSettledPct != null
+                        ? `${payoutSettledPct}% ${t('settled')}`
                         : t('Pending')
                     }
                     showTrend={false}
-                    subtext={`${t('Paid')}: ${money(managerSummary.paidInspectorPayout, locale, managerSummary.currency)}`}
                     iconType="shield"
                   />
                 </>
@@ -863,49 +866,6 @@ export default function FinanceHistoryPage({
             ? managerRevenueLedgerRows.length > 0
             : Boolean(items?.length)) && (
           <Stack spacing={0}>
-            {manager && !isPayoutView && (
-              <Stack
-                direction="row"
-                spacing={1}
-                useFlexGap
-                sx={{ pb: 1.25, flexWrap: 'wrap', alignItems: 'center' }}
-              >
-                {(
-                  [
-                    {
-                      value: 'ALL' as RevenueTypeFilter,
-                      label: `${t('All types')} (${revenueTypeCounts.all})`,
-                    },
-                    {
-                      value: 'DEPOSIT' as RevenueTypeFilter,
-                      label: `${t('Contract deposits (30%)')} (${revenueTypeCounts.deposit})`,
-                    },
-                    {
-                      value: 'SETTLEMENT' as RevenueTypeFilter,
-                      label: `${t('Remaining settlements')} (${revenueTypeCounts.settlement})`,
-                    },
-                  ] as const
-                ).map((option) => {
-                  const active = revenueTypeFilter === option.value;
-                  return (
-                    <Chip
-                      key={option.value}
-                      clickable
-                      size="small"
-                      variant={active ? 'filled' : 'outlined'}
-                      color={active ? 'primary' : 'default'}
-                      label={option.label}
-                      onClick={() => {
-                        setRevenueTypeFilter(option.value);
-                        resetPageParam();
-                      }}
-                      sx={{ fontWeight: active ? 700 : 500 }}
-                    />
-                  );
-                })}
-              </Stack>
-            )}
-
             {manager && (
               <AdminTableToolbar
                 searchValue={search}
@@ -997,6 +957,33 @@ export default function FinanceHistoryPage({
                       ]
                     : [
                         {
+                          key: 'type',
+                          label: t('Type'),
+                          value: revenueTypeFilter,
+                          options: [
+                            {
+                              value: 'ALL',
+                              label:
+                                revenueTypeCounts.all > 0
+                                  ? `${t('All types')} (${revenueTypeCounts.all})`
+                                  : t('All types'),
+                            },
+                            {
+                              value: 'DEPOSIT',
+                              label: `${t('Contract deposits (30%)')} (${revenueTypeCounts.deposit})`,
+                            },
+                            {
+                              value: 'SETTLEMENT',
+                              label: `${t('Remaining settlements')} (${revenueTypeCounts.settlement})`,
+                            },
+                          ],
+                          onChange: (value) => {
+                            setRevenueTypeFilter(value as RevenueTypeFilter);
+                            resetPageParam();
+                          },
+                          width: 160,
+                        },
+                        {
                           key: 'status',
                           label: t('Status'),
                           value: revenueFilter,
@@ -1009,7 +996,7 @@ export default function FinanceHistoryPage({
                             setRevenueFilter(value as RevenueFilter);
                             resetPageParam();
                           },
-                          width: 145,
+                          width: 118,
                         },
                         {
                           key: 'method',
@@ -1020,7 +1007,7 @@ export default function FinanceHistoryPage({
                             setRevenueMethodFilter(value);
                             resetPageParam();
                           },
-                          width: 155,
+                          width: 122,
                         },
                         {
                           key: 'sort',
@@ -1034,7 +1021,7 @@ export default function FinanceHistoryPage({
                             { value: 'SECONDARY_DESC', label: t('Highest commission') },
                           ],
                           onChange: (value) => setSortOrder(value as FinanceSort),
-                          width: 175,
+                          width: 134,
                         },
                       ]
                 }
@@ -1066,20 +1053,35 @@ export default function FinanceHistoryPage({
                 ) : (
                   <TableContainer>
                     <Table
-                      size="medium"
+                      size="small"
                       sx={{
-                        '& th, & td': { px: 1.5 },
+                        tableLayout: 'fixed',
+                        minWidth: 820,
+                        '& th, & td': { px: 1, py: 1.25 },
+                        '& th:first-of-type, & td:first-of-type': { pl: 2 },
+                        '& th:last-of-type, & td:last-of-type': { pr: 1.75 },
                       }}
                     >
+                      <colgroup>
+                        <col style={{ width: 96 }} />
+                        <col />
+                        <col />
+                        <col style={{ width: 124 }} />
+                        <col />
+                        <col style={{ width: 102 }} />
+                        <col style={{ width: 104 }} />
+                        <col style={{ width: 68 }} />
+                      </colgroup>
                       <TableHead>
                         <TableRow sx={{ bgcolor: 'background.default' }}>
                           <TableCell sx={{ whiteSpace: 'nowrap' }}>{t('Date')}</TableCell>
                           <TableCell>{t('Asset / Contract')}</TableCell>
                           <TableCell>{t('Customer')}</TableCell>
-                          <TableCell>{t('Payment type')}</TableCell>
+                          <TableCell sx={{ whiteSpace: 'nowrap' }}>{t('Payment type')}</TableCell>
                           <TableCell>{t('Method & Reference')}</TableCell>
-                          <TableCell align="right">{t('Collected')}</TableCell>
-                          <TableCell align="right">{t('Commission & Actions')}</TableCell>
+                          <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>{t('Collected')}</TableCell>
+                          <TableCell align="right" sx={{ lineHeight: 1.25 }}>{t('Platform commission')}</TableCell>
+                          <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>{t('Actions')}</TableCell>
                         </TableRow>
                       </TableHead>
                       <TableBody>
@@ -1088,179 +1090,54 @@ export default function FinanceHistoryPage({
                             ? managerHistoryQuery.data?.customerAvatarUrls?.[row.customerId]
                             : undefined;
                           const methodLabel = resolvePaymentMethodLabel(row.method, t);
-                          const subtitle = formatConciseSubtitle(row.assetName, row.requestDescription);
-                          if (row.kind === 'DEPOSIT') {
-                            const receiptFileName =
-                              row.deposit.receiptFileName ??
-                              `contract-deposit-receipt-${row.requestId.slice(0, 8)}.pdf`;
-                            return (
-                              <TableRow
-                                key={row.id}
-                                hover
-                                sx={{ cursor: 'pointer' }}
-                                onClick={() => setSelectedDeposit(row.deposit)}
-                              >
-                                <TableCell sx={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: 'text.secondary' }}>
-                                  {formatShortDate(row.confirmedAt)}
-                                </TableCell>
-                                <TableCell sx={{ maxWidth: 210, overflow: 'hidden' }}>
-                                  <Typography variant="body2" noWrap title={row.assetName ?? undefined} sx={{ fontWeight: 600 }}>
-                                    {row.assetName ?? t('Asset')}
-                                  </Typography>
-                                  <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>
-                                    {row.occurrenceCount > 1
-                                      ? `${row.occurrenceCount} ${t('occurrences')}`
-                                      : t('One-time contract')}
-                                    {subtitle ? ` · ${subtitle}` : ''}
-                                  </Typography>
-                                </TableCell>
-                                <TableCell sx={{ maxWidth: 165, overflow: 'hidden' }}>
-                                  <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
-                                    <Avatar
-                                      src={customerAvatar}
-                                      aria-hidden="true"
-                                      sx={{
-                                        width: 28,
-                                        height: 28,
-                                        flexShrink: 0,
-                                        fontSize: '0.75rem',
-                                        fontWeight: 700,
-                                        bgcolor: 'action.selected',
-                                        color: 'text.primary',
-                                      }}
-                                    >
-                                      {getInitials(row.customerName)}
-                                    </Avatar>
-                                    <Typography variant="body2" noWrap title={row.customerName ?? undefined} sx={{ fontWeight: 500, minWidth: 0 }}>
-                                      {row.customerName ?? '—'}
-                                    </Typography>
-                                  </Stack>
-                                </TableCell>
-                                <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                                  <StatusChip
-                                    status="paid"
-                                    tone="info"
-                                    label={
-                                      row.depositRate != null
-                                        ? `${t('Contract deposit')} (${row.depositRate}%)`
-                                        : t('Contract deposit')
-                                    }
-                                  />
-                                </TableCell>
-                                <TableCell sx={{ minWidth: 155 }}>
-                                  <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                                    {methodLabel}
-                                  </Typography>
-                                  <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'monospace', display: 'block' }}>
-                                    {row.reference ?? '—'}
-                                  </Typography>
-                                </TableCell>
-                                <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
-                                  <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                                    {money(row.collectedAmount, locale, row.currency)}
-                                  </Typography>
-                                  {row.contractTotalAmount != null && (
-                                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                                      {t('of')} {money(row.contractTotalAmount, locale, row.currency)}
-                                    </Typography>
-                                  )}
-                                </TableCell>
-                                <TableCell align="right">
-                                  <Stack direction="row" spacing={0.5} useFlexGap sx={{ justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap' }}>
-                                    <Typography variant="caption" color="text.secondary" sx={{ mr: 0.5 }}>
-                                      {t('Deposit held · Awaiting settlement')}
-                                    </Typography>
-                                    <Button
-                                      size="small"
-                                      startIcon={<VisibilityOutlinedIcon fontSize="small" />}
-                                      onClick={(event) => {
-                                        event.stopPropagation();
-                                        setReceiptPreview({
-                                          title: t('Contract deposit receipt'),
-                                          fileName: receiptFileName,
-                                          fetchBlob: () => contractApi.downloadDepositReceipt(row.requestId),
-                                        });
-                                      }}
-                                      sx={{ textTransform: 'none', fontWeight: 600, whiteSpace: 'nowrap', px: 1 }}
-                                    >
-                                      {t('View receipt')}
-                                    </Button>
-                                    <Button
-                                      size="small"
-                                      startIcon={<DownloadRoundedIcon fontSize="small" />}
-                                      onClick={(event) => {
-                                        event.stopPropagation();
-                                        void triggerDepositReceiptDownload(row.requestId, receiptFileName);
-                                      }}
-                                      sx={{ textTransform: 'none', fontWeight: 600, whiteSpace: 'nowrap', px: 1 }}
-                                    >
-                                      {t('Download')}
-                                    </Button>
-                                    <Button
-                                      size="small"
-                                      variant="outlined"
-                                      color="inherit"
-                                      onClick={(event) => {
-                                        event.stopPropagation();
-                                        setSelectedDeposit(row.deposit);
-                                      }}
-                                      sx={{
-                                        textTransform: 'none',
-                                        fontWeight: 600,
-                                        whiteSpace: 'nowrap',
-                                        borderRadius: '8px',
-                                        borderColor: 'divider',
-                                        color: 'text.secondary',
-                                      }}
-                                    >
-                                      {t('Details')}
-                                    </Button>
-                                  </Stack>
-                                </TableCell>
-                              </TableRow>
-                            );
-                          }
-
+                          const isDeposit = row.kind === 'DEPOSIT';
                           const balanceSharePct =
-                            row.totalContractValue > 0 && row.depositAllocatedAmount > 0
+                            !isDeposit && row.totalContractValue > 0 && row.depositAllocatedAmount > 0
                               ? Math.round(
                                   ((row.totalContractValue - row.depositAllocatedAmount) /
                                     row.totalContractValue) *
                                     100,
                                 )
                               : null;
+                          const receiptFileName = isDeposit
+                            ? (row.deposit.receiptFileName ??
+                              `contract-deposit-receipt-${row.requestId.slice(0, 8)}.pdf`)
+                            : '';
 
                           return (
                             <TableRow
                               key={row.id}
                               hover
                               sx={{ cursor: 'pointer' }}
-                              onClick={() => void openDetail(row.item)}
+                              onClick={() =>
+                                isDeposit
+                                  ? setSelectedDeposit(row.deposit)
+                                  : void openDetail(row.item)
+                              }
                             >
-                              <TableCell sx={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: 'text.secondary' }}>
+                              <TableCell sx={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: 'text.secondary', fontSize: '0.8125rem' }}>
                                 {formatShortDate(row.confirmedAt)}
                               </TableCell>
-                              <TableCell sx={{ maxWidth: 210, overflow: 'hidden' }}>
+                              <TableCell sx={{ overflow: 'hidden' }}>
                                 <Typography variant="body2" noWrap title={row.assetName ?? undefined} sx={{ fontWeight: 600 }}>
                                   {row.assetName ?? t('Asset')}
                                 </Typography>
                                 <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>
-                                  {t('Occurrence')} #{row.occurrenceIndex}
-                                  {row.depositAllocatedAmount > 0
-                                    ? ` · ${t('Order')}: ${money(row.totalContractValue, locale, row.currency)}`
-                                    : subtitle
-                                      ? ` · ${subtitle}`
-                                      : ''}
+                                  {isDeposit
+                                    ? row.occurrenceCount > 1
+                                      ? `${row.occurrenceCount} ${t('occurrences')}`
+                                      : t('One-time')
+                                    : `${t('Occurrence')} #${row.occurrenceIndex}`}
                                 </Typography>
                               </TableCell>
-                              <TableCell sx={{ maxWidth: 165, overflow: 'hidden' }}>
-                                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
+                              <TableCell sx={{ overflow: 'hidden' }}>
+                                <Stack direction="row" spacing={0.875} sx={{ alignItems: 'center', minWidth: 0 }}>
                                   <Avatar
                                     src={customerAvatar}
                                     aria-hidden="true"
                                     sx={{
-                                      width: 28,
-                                      height: 28,
+                                      width: 24,
+                                      height: 24,
                                       flexShrink: 0,
                                       fontSize: '0.75rem',
                                       fontWeight: 700,
@@ -1278,61 +1155,109 @@ export default function FinanceHistoryPage({
                               <TableCell sx={{ whiteSpace: 'nowrap' }}>
                                 <StatusChip
                                   status="paid"
-                                  tone="success"
+                                  tone={isDeposit ? 'info' : 'success'}
                                   label={
-                                    balanceSharePct != null
-                                      ? `${t('Remaining balance')} (${balanceSharePct}%)`
-                                      : t('Full settlement')
+                                    isDeposit
+                                      ? row.depositRate != null
+                                        ? `${t('Deposit')} (${row.depositRate}%)`
+                                        : t('Deposit')
+                                      : balanceSharePct != null
+                                        ? `${t('Remaining')} (${balanceSharePct}%)`
+                                        : t('Full settlement')
                                   }
                                 />
                               </TableCell>
-                              <TableCell sx={{ minWidth: 155 }}>
-                                <Typography variant="body2" sx={{ fontWeight: 500 }}>
+                              <TableCell sx={{ overflow: 'hidden' }}>
+                                <Typography variant="body2" noWrap sx={{ fontWeight: 500 }}>
                                   {methodLabel}
                                 </Typography>
-                                <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'monospace', display: 'block' }}>
+                                <Typography
+                                  variant="caption"
+                                  color="text.secondary"
+                                  noWrap
+                                  title={row.reference ?? undefined}
+                                  sx={{ fontFamily: 'monospace', fontSize: '0.75rem', display: 'block' }}
+                                >
                                   {row.reference ?? '—'}
                                 </Typography>
                               </TableCell>
                               <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
                                 <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                                  {money(row.netInflowAmount, locale, row.currency)}
+                                  {money(isDeposit ? row.collectedAmount : row.netInflowAmount, locale, row.currency)}
                                 </Typography>
-                                {row.refundedAmount > 0 && (
+                                {!isDeposit && row.refundedAmount > 0 && (
                                   <Typography variant="caption" color="error.main" sx={{ display: 'block' }}>
                                     -{money(row.refundedAmount, locale, row.currency)}
                                   </Typography>
                                 )}
                               </TableCell>
                               <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
-                                <Stack direction="row" spacing={0.75} sx={{ justifyContent: 'flex-end', alignItems: 'center' }}>
-                                  <Typography variant="body2" sx={{ fontWeight: 700, color: 'success.main' }}>
-                                    {money(row.commissionAmount, locale, row.currency)}
+                                {isDeposit ? (
+                                  <Typography variant="body2" color="text.disabled">
+                                    —
                                   </Typography>
-                                  {row.commissionRate != null && (
-                                    <Chip
+                                ) : (
+                                  <>
+                                    <Typography variant="body2" sx={{ fontWeight: 700, color: 'success.main' }}>
+                                      {money(row.commissionAmount, locale, row.currency)}
+                                    </Typography>
+                                    {row.commissionRate != null && (
+                                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                                        {row.commissionRate}%
+                                      </Typography>
+                                    )}
+                                  </>
+                                )}
+                              </TableCell>
+                              <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                                {isDeposit ? (
+                                  <Stack direction="row" spacing={0.25} sx={{ justifyContent: 'flex-end', alignItems: 'center' }}>
+                                    <Tooltip title={t('View receipt')}>
+                                      <IconButton
+                                        size="small"
+                                        aria-label={t('View receipt')}
+                                        onClick={(event) => {
+                                          event.stopPropagation();
+                                          setReceiptPreview({
+                                            title: t('Contract deposit receipt'),
+                                            fileName: receiptFileName,
+                                            fetchBlob: () => contractApi.downloadDepositReceipt(row.requestId),
+                                          });
+                                        }}
+                                        sx={{ color: 'text.secondary' }}
+                                      >
+                                        <VisibilityOutlinedIcon sx={{ fontSize: 18 }} />
+                                      </IconButton>
+                                    </Tooltip>
+                                    <Tooltip title={t('Download')}>
+                                      <IconButton
+                                        size="small"
+                                        aria-label={t('Download')}
+                                        onClick={(event) => {
+                                          event.stopPropagation();
+                                          void triggerDepositReceiptDownload(row.requestId, receiptFileName);
+                                        }}
+                                        sx={{ color: 'text.secondary' }}
+                                      >
+                                        <DownloadRoundedIcon sx={{ fontSize: 18 }} />
+                                      </IconButton>
+                                    </Tooltip>
+                                  </Stack>
+                                ) : (
+                                  <Tooltip title={t('View details')}>
+                                    <IconButton
                                       size="small"
-                                      label={`${row.commissionRate}%`}
-                                      sx={{ height: 20, fontSize: '0.75rem', fontWeight: 600 }}
-                                    />
-                                  )}
-                                  <Button
-                                    size="small"
-                                    variant="outlined"
-                                    color="inherit"
-                                    sx={{
-                                      textTransform: 'none',
-                                      fontWeight: 600,
-                                      whiteSpace: 'nowrap',
-                                      borderRadius: '8px',
-                                      borderColor: 'divider',
-                                      color: 'text.secondary',
-                                      boxShadow: 'none',
-                                    }}
-                                  >
-                                    {t('Details')}
-                                  </Button>
-                                </Stack>
+                                      aria-label={t('View details')}
+                                      onClick={(event) => {
+                                        event.stopPropagation();
+                                        void openDetail(row.item);
+                                      }}
+                                      sx={{ color: 'text.secondary' }}
+                                    >
+                                      <VisibilityOutlinedIcon sx={{ fontSize: 18 }} />
+                                    </IconButton>
+                                  </Tooltip>
+                                )}
                               </TableCell>
                             </TableRow>
                           );
