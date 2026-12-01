@@ -315,7 +315,7 @@ describe('InspectionListTable multi-day schedule formatting', () => {
     expect(screen.queryByText('Report')).toBeNull();
     expect(screen.queryByText('AST-3JPWR')).toBeNull();
     expect(screen.queryByText(/\bv1\b/)).toBeNull();
-    expect(screen.getByText('+1,636,364 ₫')).toBeTruthy();
+    expect(screen.getByText('+1,800,000 ₫')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
     expect(onSearchChange).toHaveBeenCalledWith('');
