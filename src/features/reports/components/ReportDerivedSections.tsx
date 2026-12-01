@@ -18,6 +18,7 @@ import CloseRounded from '@mui/icons-material/CloseRounded';
 import ExpandLessRounded from '@mui/icons-material/ExpandLessRounded';
 import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded';
 import FlightTakeoffRounded from '@mui/icons-material/FlightTakeoffRounded';
+import HistoryOutlined from '@mui/icons-material/HistoryOutlined';
 import MovieOutlined from '@mui/icons-material/MovieOutlined';
 import PlaceOutlined from '@mui/icons-material/PlaceOutlined';
 import PlayCircleOutlineRounded from '@mui/icons-material/PlayCircleOutlineRounded';
@@ -39,6 +40,7 @@ import { parseBoundingBox } from '@/features/inspections/utils/boundingBox';
 import { formatLocation } from '@/shared/airspace/airspaceZones';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { localizeChecklistText } from '@/shared/i18n/inspectionItemsI18n';
+import { formatDroneLabel } from '@/features/reports/utils/formatDroneLabel';
 import { ReportAiSummaryCard } from './ReportAiSummaryCard';
 import { ReportFindingsMapPanel } from './ReportFindingsMapPanel';
 
@@ -162,30 +164,6 @@ function formatChecklistLabel(
     return `${t('Inspected')}: ${trimmed.slice('Inspected:'.length).trim()}`;
   }
   return t(trimmed);
-}
-
-function getTelemetryOriginBadge(
-  telemetrySource: string | null | undefined,
-  t: (key: string) => string,
-): { label: string } | null {
-  if (!telemetrySource) return null;
-  if (telemetrySource === 'MISSION_PLANNER_MAVLINK') {
-    return { label: `${t('Telemetry source')}: ${t('Live stream during flight')} (MAVLink)` };
-  }
-  if (telemetrySource.startsWith('IMPORTED_LOG_')) {
-    const fmt = telemetrySource.replace('IMPORTED_LOG_', '');
-    return { label: `${t('Telemetry source')}: ${t('Uploaded flight log file')} (${fmt})` };
-  }
-  if (telemetrySource === 'SMARTDRONEHUB_SIMULATION') {
-    return { label: `${t('Telemetry source')}: ${t('Simulated telemetry')}` };
-  }
-  if (telemetrySource === 'MANUAL_DECLARATION') {
-    return { label: `${t('Telemetry source')}: ${t('Manual declaration (no file or stream)')}` };
-  }
-  if (telemetrySource === 'NONE') {
-    return { label: `${t('Telemetry source')}: ${t('Not recorded')}` };
-  }
-  return null;
 }
 
 type ParsedChecklist = {
@@ -532,18 +510,38 @@ function ReadOnlySection({
   );
 }
 
-function SummaryItem({ label, value }: { label: string; value: string | null | undefined }) {
+function SummaryItem({
+  label,
+  value,
+  secondary,
+  noWrap = true,
+}: {
+  label: string;
+  value: string | null | undefined;
+  secondary?: string | null | undefined;
+  noWrap?: boolean | undefined;
+}) {
   if (!value?.trim()) return null;
+  const valueNode = (
+    <Typography
+      variant="body2"
+      noWrap={noWrap}
+      sx={{ color: 'text.primary', fontWeight: 600, fontSize: '0.875rem', lineHeight: 1.4 }}
+    >
+      {value}
+    </Typography>
+  );
   return (
     <Box sx={{ minWidth: 0 }}>
       <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600, display: 'block', mb: 0.25 }}>
         {label}
       </Typography>
-      <Tooltip title={value}>
-        <Typography variant="body2" noWrap sx={{ color: 'text.primary', fontWeight: 600, fontSize: '0.875rem' }}>
-          {value}
+      {noWrap ? <Tooltip title={value}>{valueNode}</Tooltip> : valueNode}
+      {secondary?.trim() && (
+        <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 0.25, lineHeight: 1.35 }}>
+          {secondary}
         </Typography>
-      </Tooltip>
+      )}
     </Box>
   );
 }
@@ -642,18 +640,19 @@ export function ReportDerivedSections({
   version,
   findings,
   evidenceList,
-  fieldSessions,
+  fieldSessions: _fieldSessions,
   reinspectionVerifications,
   inspectionId,
   droneSummary: externalDroneSummary,
   flightPermitFileName: externalPermitFileName,
   canRegenerateSummary,
 }: ReportDerivedSectionsProps) {
-  const { t, formatDateTime: formatDateTimeValue } = useLocale();
+  const { t, formatDate: formatDateValue, formatDateTime: formatDateTimeValue } = useLocale();
   const [selectedMapEvidenceId, setSelectedMapEvidenceId] = useState<string | null>(null);
   const [mapFocusNonce, setMapFocusNonce] = useState(0);
   const [standaloneMapEvidence, setStandaloneMapEvidence] = useState<EvidenceItem | null>(null);
   const [permitDialogOpen, setPermitDialogOpen] = useState(false);
+  const [auditExpanded, setAuditExpanded] = useState(false);
   const [evidenceFilter, setEvidenceFilter] = useState<'all' | 'defects' | 'videos' | 'clear'>('all');
   const [videoSeekById, setVideoSeekById] = useState<Record<string, MediaSeekRequest>>({});
   const [videoModal, setVideoModal] = useState<{
@@ -666,16 +665,12 @@ export function ReportDerivedSections({
   const sessionDrone = context?.fieldSessions?.at(-1);
   const droneManufacturer = (context?.assignedDrone?.manufacturer ?? sessionDrone?.droneManufacturer ?? '').trim();
   const droneModel = (context?.assignedDrone?.model ?? sessionDrone?.droneModel ?? '').trim();
-  const droneModelDisplay =
-    droneManufacturer && droneModel
-      ? droneModel.toLowerCase().startsWith(droneManufacturer.toLowerCase())
-        ? droneModel
-        : `${droneManufacturer} ${droneModel}`
-      : droneModel || droneManufacturer;
   const droneSummary =
-    [droneModelDisplay, context?.assignedDrone?.serialNumber ?? sessionDrone?.droneSerialNumber]
-      .filter(Boolean)
-      .join(' · ') ||
+    formatDroneLabel(
+      droneManufacturer,
+      droneModel,
+      context?.assignedDrone?.serialNumber ?? sessionDrone?.droneSerialNumber,
+    ) ||
     externalDroneSummary ||
     '';
   const resolvedPermitFileName =
@@ -733,14 +728,77 @@ export function ReportDerivedSections({
   };
   const reportSummaryText = version.summary?.trim() || null;
   const isDraftPreview = version.id.startsWith('preview-');
-  const latestContextSession = context?.fieldSessions?.at(-1);
-  const latestLiveSession = latestContextSession
-    ? fieldSessions?.find((s) => s.id === latestContextSession.id)
-    : fieldSessions?.at(-1);
-  const telemetryOrigin = getTelemetryOriginBadge(
-    latestContextSession?.telemetrySource ?? latestLiveSession?.telemetrySource,
-    t,
+  const reportReferenceCode = `SDI-RPT-${version.id.slice(0, 8).toUpperCase()}-V${version.versionNo}`;
+  const assetDisplayValue = [
+    [context?.assetName, context?.assetCode].filter(Boolean).join(' · '),
+    context?.assetLocation ? formatLocation(context.assetLocation) : null,
+  ]
+    .filter(Boolean)
+    .join(' — ');
+  const findingsOverviewValue =
+    reportableFindings.length === 0
+      ? t('No confirmed findings')
+      : `${reportableFindings.length} ${t(reportableFindings.length === 1 ? 'confirmed finding' : 'confirmed findings')}`;
+  const severityCounts = (
+    [
+      ['CRITICAL', 'Critical'],
+      ['HIGH', 'High'],
+      ['MEDIUM', 'Medium'],
+      ['LOW', 'Low'],
+    ] as const
+  )
+    .map(([sev, label]) => {
+      const count = reportableFindings.filter((f) => f.severity === sev).length;
+      return count > 0 ? `${count} ${t(label)}` : null;
+    })
+    .filter(Boolean);
+  const activeEvidenceCount = evidenceList.filter((item) => !item.isDeleted).length;
+  const findingsOverviewSecondary = [
+    ...severityCounts,
+    activeEvidenceCount > 0
+      ? `${activeEvidenceCount} ${t(activeEvidenceCount === 1 ? 'evidence item' : 'evidence items')}`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const latestFieldSession = context?.fieldSessions?.at(-1);
+  const inspectedDateRaw = latestFieldSession?.endedAt ?? latestFieldSession?.startedAt ?? latestFieldSession?.sessionDate;
+  const inspectedDateSecondary = inspectedDateRaw
+    ? `${t('Inspected on')}: ${formatDateTime(inspectedDateRaw, (d) => formatDateValue(d, { dateStyle: 'medium' }), '')}`
+    : null;
+  const primaryDateLabel = version.publishedAt
+    ? t('Published')
+    : version.submittedAt
+      ? t('Submitted')
+      : context?.findingsConfirmedAt
+        ? t('Findings confirmation')
+        : null;
+  const primaryDateValue = version.publishedAt
+    ? formatDateTime(version.publishedAt, formatDateTimeValue, '')
+    : version.submittedAt
+      ? formatDateTime(version.submittedAt, formatDateTimeValue, '')
+      : context?.findingsConfirmedAt
+        ? formatDateTime(context.findingsConfirmedAt, formatDateTimeValue, '')
+        : '';
+  const hasSecondaryAuditDetails = Boolean(
+    !isDraftPreview ||
+      droneSummary ||
+      resolvedPermitFileName ||
+      context?.findingsConfirmedAt ||
+      version.submittedAt ||
+      version.reviewedAt ||
+      (version.publishedAt && (version.submittedAt || version.reviewedAt || context?.findingsConfirmedAt)) ||
+      context?.fieldSessions?.length,
   );
+  const auditSummaryText = [
+    droneSummary ? t('Assigned Drone') : null,
+    resolvedPermitFileName ? t('Flight permit') : null,
+    context?.fieldSessions?.length
+      ? `${context.fieldSessions.length} ${t(context.fieldSessions.length === 1 ? 'field session' : 'field sessions')}`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <Box>
@@ -758,16 +816,7 @@ export function ReportDerivedSections({
         />
       </Box>
 
-      <ReadOnlySection
-        title={t('Identification')}
-        headerAction={
-          telemetryOrigin ? (
-            <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
-              {telemetryOrigin.label}
-            </Typography>
-          ) : null
-        }
-      >
+      <ReadOnlySection title={t('Identification')}>
         <Box
           sx={{
             p: 2,
@@ -780,263 +829,43 @@ export function ReportDerivedSections({
           <Box
             sx={{
               display: 'grid',
-              gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', md: 'repeat(4, minmax(0, 1fr))' },
+              gridTemplateColumns: {
+                xs: '1fr',
+                sm: 'repeat(2, minmax(0, 1fr))',
+                md: 'minmax(0, 1.55fr) minmax(0, 1.05fr) minmax(0, 1fr)',
+              },
               gap: 2,
             }}
           >
-            {!isDraftPreview && (
-              <>
-                <SummaryItem
-                  label={t('Report reference')}
-                  value={`SDI-RPT-${version.id.slice(0, 8).toUpperCase()}-V${version.versionNo}`}
-                />
-                <SummaryItem
-                  label={t('Version / status')}
-                  value={`v${version.versionNo} · ${version.status}`}
-                />
-              </>
-            )}
             <SummaryItem
               label={t('Asset')}
-              value={[
-                [context?.assetName, context?.assetCode].filter(Boolean).join(' · '),
-                context?.assetLocation ? formatLocation(context.assetLocation) : null,
-              ]
-                .filter(Boolean)
-                .join(' — ')}
+              value={assetDisplayValue}
+              secondary={context?.assetCategory}
+              noWrap={false}
             />
-            {context?.assetCategory && (
-              <SummaryItem label={t('Asset category')} value={context.assetCategory} />
-            )}
-            <SummaryItem label={t('Assigned Drone')} value={droneSummary} />
-            {resolvedPermitFileName && (
-              <Box sx={{ minWidth: 0 }}>
-                <Typography
-                  variant="caption"
-                  sx={{ color: 'text.secondary', fontWeight: 600, display: 'block', mb: 0.25 }}
-                >
-                  {t('Flight permit')}
-                </Typography>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
-                  <Tooltip title={resolvedPermitFileName}>
-                    <Typography
-                      variant="body2"
-                      noWrap
-                      sx={{
-                        color: 'text.primary',
-                        fontWeight: 600,
-                        fontSize: '0.875rem',
-                        minWidth: 0,
-                      }}
-                    >
-                      {resolvedPermitFileName}
-                    </Typography>
-                  </Tooltip>
-                  <Button
-                    size="small"
-                    variant="text"
-                    startIcon={<VisibilityOutlined sx={{ fontSize: 14 }} />}
-                    onClick={() => setPermitDialogOpen(true)}
-                    sx={{
-                      minWidth: 0,
-                      minHeight: 20,
-                      py: 0,
-                      px: 0.5,
-                      flexShrink: 0,
-                      whiteSpace: 'nowrap',
-                      fontSize: '0.75rem',
-                      fontWeight: 600,
-                      textTransform: 'none',
-                    }}
-                  >
-                    {t('View permit')}
-                  </Button>
-                </Box>
-              </Box>
-            )}
-            {context?.findingsConfirmedAt && (
+            <SummaryItem
+              label={t('Findings overview')}
+              value={findingsOverviewValue}
+              secondary={findingsOverviewSecondary}
+              noWrap={false}
+            />
+            {primaryDateLabel && primaryDateValue ? (
               <SummaryItem
-                label={t('Findings confirmation')}
-                value={formatDateTime(context.findingsConfirmedAt, formatDateTimeValue, '')}
+                label={primaryDateLabel}
+                value={primaryDateValue}
+                secondary={inspectedDateSecondary}
               />
-            )}
-            {version.submittedAt && (
+            ) : inspectedDateSecondary ? (
               <SummaryItem
-                label={t('Submitted')}
-                value={formatDateTime(version.submittedAt, formatDateTimeValue, '')}
+                label={t('Inspected on')}
+                value={formatDateTime(inspectedDateRaw, (d) => formatDateValue(d, { dateStyle: 'medium' }), '')}
               />
-            )}
-            {version.reviewedAt && (
-              <SummaryItem
-                label={t('Review decision')}
-                value={formatDateTime(version.reviewedAt, formatDateTimeValue, '')}
-              />
-            )}
-            {version.publishedAt && (
-              <SummaryItem
-                label={t('Published')}
-                value={formatDateTime(version.publishedAt, formatDateTimeValue, '')}
-              />
-            )}
-            {version.returnReason && (
-              <SummaryItem label={t('Return rationale')} value={version.returnReason} />
-            )}
+            ) : null}
           </Box>
-
-          {context?.fieldSessions && context.fieldSessions.length > 0 && (
-            <Stack
-              spacing={1.25}
-              sx={{ mt: 2, pt: 1.75, borderTop: '1px solid', borderColor: 'divider' }}
-            >
-              {context.fieldSessions.map((session, idx) => {
-                const { postFlightChecklist, inspectionChecklist, isUnstructuredRemarkOnly } =
-                  splitOutcomeAndInspectionChecklists(
-                    session.outcomeNotes,
-                    context?.inspectionItems,
-                    session.status,
-                  );
-                const snapshotPreChecklist = formatChecklistSnapshot(session.preFlightChecklistSnapshot);
-                const snapshotPostChecklist = formatChecklistSnapshot(session.postFlightChecklistSnapshot);
-                const hasPreChecklist = Boolean(
-                  snapshotPreChecklist || session.preFlightChecklistNote?.trim(),
-                );
-                const hasPostChecklist =
-                  Boolean(snapshotPostChecklist) ||
-                  postFlightChecklist.checkedItems.length > 0 ||
-                  postFlightChecklist.skippedItems.length > 0 ||
-                  (isUnstructuredRemarkOnly && Boolean(session.outcomeNotes?.trim()));
-                const hasInspectionChecklist =
-                  inspectionChecklist.checkedItems.length > 0 ||
-                  inspectionChecklist.skippedItems.length > 0;
-                const checklistColumnCount = Math.max(
-                  1,
-                  (hasPreChecklist ? 1 : 0) +
-                    (hasPostChecklist ? 1 : 0) +
-                    (hasInspectionChecklist ? 1 : 0),
-                );
-                return (
-                <Box
-                  key={session.id}
-                  sx={
-                    idx > 0
-                      ? {
-                          pt: 1.5,
-                          borderTop: '1px solid',
-                          borderColor: 'divider',
-                        }
-                      : undefined
-                  }
-                >
-                  <Stack spacing={1.25}>
-                    <Stack
-                      direction={{ xs: 'column', sm: 'row' }}
-                      spacing={1}
-                      sx={{
-                        alignItems: { sm: 'center' },
-                        justifyContent: 'space-between',
-                        flexWrap: 'wrap',
-                      }}
-                    >
-                      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-                        <FlightTakeoffRounded sx={{ fontSize: 18, color: 'primary.main' }} />
-                        <Typography variant="body2" sx={{ fontWeight: 700, color: 'text.primary' }}>
-                          {t('Field session')}
-                          {session.sessionDate ? ` · ${session.sessionDate}` : ''}
-                        </Typography>
-                      </Stack>
-
-                      <Stack
-                        direction="row"
-                        spacing={1.5}
-                        sx={{ color: 'text.secondary', flexWrap: 'wrap', rowGap: 0.5 }}
-                      >
-                        {(session.startedAt || session.endedAt) && (
-                          <Typography variant="caption" sx={{ fontWeight: 500 }}>
-                            {session.startedAt && session.endedAt
-                              ? `${formatDateTime(session.startedAt, formatDateTimeValue, '')} – ${formatDateTime(session.endedAt, formatDateTimeValue, '')}`
-                              : session.startedAt
-                                ? `${t('Started')}: ${formatDateTime(session.startedAt, formatDateTimeValue, '')}`
-                                : `${t('Ended')}: ${formatDateTime(session.endedAt, formatDateTimeValue, '')}`}
-                          </Typography>
-                        )}
-                      </Stack>
-                    </Stack>
-
-                    {session.preFlightConditions && (
-                      <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', rowGap: 0.75, mb: 1.25 }}>
-                        {session.preFlightConditions.windSpeedMs != null && (
-                          <Chip size="small" variant="outlined" label={`${t('Wind')}: ${session.preFlightConditions.windSpeedMs} m/s`} />
-                        )}
-                        {session.preFlightConditions.minBatteryPercent != null && (
-                          <Chip size="small" variant="outlined" label={`${t('Battery')}: ${session.preFlightConditions.minBatteryPercent}%`} />
-                        )}
-                        {session.preFlightConditions.gpsSatellites != null && (
-                          <Chip size="small" variant="outlined" label={`GNSS: ${session.preFlightConditions.gpsSatellites} sats`} />
-                        )}
-                        {session.preFlightConditions.rthAltitudeMeters != null && (
-                          <Chip size="small" variant="outlined" label={`RTH: ${session.preFlightConditions.rthAltitudeMeters} m`} />
-                        )}
-                        {session.preFlightConditions.weatherSummary && (
-                          <Chip size="small" variant="outlined" label={session.preFlightConditions.weatherSummary} />
-                        )}
-                      </Stack>
-                    )}
-
-                    <Box
-                      sx={{
-                        display: 'grid',
-                        gridTemplateColumns: {
-                          xs: '1fr',
-                          lg:
-                            checklistColumnCount >= 3
-                              ? 'repeat(3, minmax(0, 1fr))'
-                              : checklistColumnCount === 2
-                                ? 'repeat(2, minmax(0, 1fr))'
-                                : '1fr',
-                        },
-                        gap: 1.5,
-                        alignItems: 'start',
-                      }}
-                    >
-                      {hasPreChecklist && (
-                        <SessionChecklistBlock
-                          label={t('Pre-flight safety checklist')}
-                          {...(session.preFlightChecklistNote ? { rawNote: session.preFlightChecklistNote } : {})}
-                          {...(snapshotPreChecklist ? { parsedChecklist: snapshotPreChecklist } : {})}
-                        />
-                      )}
-
-                      {hasPostChecklist && (
-                        <SessionChecklistBlock
-                          label={t('Post-flight checklist')}
-                          rawNote={session.outcomeNotes ?? undefined}
-                          parsedChecklist={snapshotPostChecklist ?? postFlightChecklist}
-                        />
-                      )}
-
-                      {hasInspectionChecklist && (
-                        <SessionChecklistBlock
-                          label={t('Inspection items')}
-                          parsedChecklist={inspectionChecklist}
-                        />
-                      )}
-                    </Box>
-
-                    {session.postponementReason && (
-                      <Typography variant="caption" color="warning.main" sx={{ fontWeight: 600 }}>
-                        {t('Postponement reason')}: {session.postponementReason}
-                      </Typography>
-                    )}
-                    {session.abortReason && (
-                      <Typography variant="caption" color="error.main" sx={{ fontWeight: 600 }}>
-                        {t('Abort reason')}: {session.abortReason}
-                      </Typography>
-                    )}
-                  </Stack>
-                </Box>
-                );
-              })}
-            </Stack>
+          {version.returnReason && (
+            <Box sx={{ mt: 1.5, pt: 1.5, borderTop: '1px solid', borderColor: 'divider' }}>
+              <SummaryItem label={t('Return rationale')} value={version.returnReason} noWrap={false} />
+            </Box>
           )}
         </Box>
       </ReadOnlySection>
@@ -1769,6 +1598,338 @@ export function ReportDerivedSections({
           </Stack>
         )}
       </ReadOnlySection>
+
+      {hasSecondaryAuditDetails && (
+        <Box
+          sx={{
+            mt: 2.5,
+            borderRadius: '10px',
+            border: '1px solid',
+            borderColor: 'divider',
+            bgcolor: 'background.paper',
+            overflow: 'hidden',
+          }}
+        >
+          <Box
+            component="button"
+            type="button"
+            onClick={() => setAuditExpanded((prev) => !prev)}
+            aria-expanded={auditExpanded}
+            sx={{
+              width: '100%',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 1.5,
+              flexWrap: 'wrap',
+              px: 2,
+              py: 1.5,
+              border: 0,
+              bgcolor: 'transparent',
+              cursor: 'pointer',
+              textAlign: 'left',
+              '&:hover': { bgcolor: 'action.hover' },
+            }}
+          >
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0, flexWrap: 'wrap' }}>
+              <HistoryOutlined fontSize="small" color="action" />
+              <Typography variant="body2" sx={{ fontWeight: 700, color: 'text.primary' }}>
+                {t('Audit timeline, equipment & field checklists')}
+              </Typography>
+              {auditSummaryText && (
+                <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 500 }}>
+                  {auditSummaryText}
+                </Typography>
+              )}
+            </Stack>
+            <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', color: 'primary.main', flexShrink: 0 }}>
+              <Typography variant="caption" sx={{ fontWeight: 600 }}>
+                {auditExpanded ? t('Collapse') : t('Expand')}
+              </Typography>
+              {auditExpanded ? <ExpandLessRounded fontSize="small" /> : <ExpandMoreRounded fontSize="small" />}
+            </Stack>
+          </Box>
+
+          <Collapse in={auditExpanded} timeout="auto" unmountOnExit>
+            <Box sx={{ p: 2, pt: 1.75, borderTop: '1px solid', borderColor: 'divider' }}>
+              {(!isDraftPreview ||
+                droneSummary ||
+                resolvedPermitFileName ||
+                context?.findingsConfirmedAt ||
+                version.submittedAt ||
+                version.reviewedAt ||
+                version.publishedAt) && (
+                <Box
+                  sx={{
+                    display: 'grid',
+                    gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', md: 'repeat(3, minmax(0, 1fr))' },
+                    gap: 2,
+                  }}
+                >
+                  {!isDraftPreview && (
+                    <SummaryItem label={t('Report reference')} value={reportReferenceCode} />
+                  )}
+                  <SummaryItem label={t('Assigned Drone')} value={droneSummary} noWrap={false} />
+                  {resolvedPermitFileName && (
+                    <Box sx={{ minWidth: 0 }}>
+                      <Typography
+                        variant="caption"
+                        sx={{ color: 'text.secondary', fontWeight: 600, display: 'block', mb: 0.25 }}
+                      >
+                        {t('Flight permit')}
+                      </Typography>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
+                        <Tooltip title={resolvedPermitFileName}>
+                          <Typography
+                            variant="body2"
+                            noWrap
+                            sx={{
+                              color: 'text.primary',
+                              fontWeight: 600,
+                              fontSize: '0.875rem',
+                              minWidth: 0,
+                            }}
+                          >
+                            {resolvedPermitFileName}
+                          </Typography>
+                        </Tooltip>
+                        <Button
+                          size="small"
+                          variant="text"
+                          startIcon={<VisibilityOutlined sx={{ fontSize: 14 }} />}
+                          onClick={() => setPermitDialogOpen(true)}
+                          sx={{
+                            minWidth: 0,
+                            minHeight: 20,
+                            py: 0,
+                            px: 0.5,
+                            flexShrink: 0,
+                            whiteSpace: 'nowrap',
+                            fontSize: '0.75rem',
+                            fontWeight: 600,
+                            textTransform: 'none',
+                          }}
+                        >
+                          {t('View permit')}
+                        </Button>
+                      </Box>
+                    </Box>
+                  )}
+                  {context?.findingsConfirmedAt && (
+                    <SummaryItem
+                      label={t('Findings confirmation')}
+                      value={formatDateTime(context.findingsConfirmedAt, formatDateTimeValue, '')}
+                    />
+                  )}
+                  {version.submittedAt && (
+                    <SummaryItem
+                      label={t('Submitted')}
+                      value={formatDateTime(version.submittedAt, formatDateTimeValue, '')}
+                    />
+                  )}
+                  {version.reviewedAt && (
+                    <SummaryItem
+                      label={t('Review decision')}
+                      value={formatDateTime(version.reviewedAt, formatDateTimeValue, '')}
+                    />
+                  )}
+                  {version.publishedAt && (
+                    <SummaryItem
+                      label={t('Published')}
+                      value={formatDateTime(version.publishedAt, formatDateTimeValue, '')}
+                    />
+                  )}
+                </Box>
+              )}
+
+              {context?.fieldSessions && context.fieldSessions.length > 0 && (
+                <Stack
+                  spacing={1.25}
+                  sx={{
+                    mt:
+                      droneSummary ||
+                      resolvedPermitFileName ||
+                      context?.findingsConfirmedAt ||
+                      version.submittedAt ||
+                      version.reviewedAt ||
+                      version.publishedAt
+                        ? 2
+                        : 0,
+                    pt:
+                      droneSummary ||
+                      resolvedPermitFileName ||
+                      context?.findingsConfirmedAt ||
+                      version.submittedAt ||
+                      version.reviewedAt ||
+                      version.publishedAt
+                        ? 1.75
+                        : 0,
+                    borderTop:
+                      droneSummary ||
+                      resolvedPermitFileName ||
+                      context?.findingsConfirmedAt ||
+                      version.submittedAt ||
+                      version.reviewedAt ||
+                      version.publishedAt
+                        ? '1px solid'
+                        : 'none',
+                    borderColor: 'divider',
+                  }}
+                >
+                  {context.fieldSessions.map((session, idx) => {
+                    const { postFlightChecklist, inspectionChecklist, isUnstructuredRemarkOnly } =
+                      splitOutcomeAndInspectionChecklists(
+                        session.outcomeNotes,
+                        context?.inspectionItems,
+                        session.status,
+                      );
+                    const snapshotPreChecklist = formatChecklistSnapshot(session.preFlightChecklistSnapshot);
+                    const snapshotPostChecklist = formatChecklistSnapshot(session.postFlightChecklistSnapshot);
+                    const hasPreChecklist = Boolean(
+                      snapshotPreChecklist || session.preFlightChecklistNote?.trim(),
+                    );
+                    const hasPostChecklist =
+                      Boolean(snapshotPostChecklist) ||
+                      postFlightChecklist.checkedItems.length > 0 ||
+                      postFlightChecklist.skippedItems.length > 0 ||
+                      (isUnstructuredRemarkOnly && Boolean(session.outcomeNotes?.trim()));
+                    const hasInspectionChecklist =
+                      inspectionChecklist.checkedItems.length > 0 ||
+                      inspectionChecklist.skippedItems.length > 0;
+                    const checklistColumnCount = Math.max(
+                      1,
+                      (hasPreChecklist ? 1 : 0) +
+                        (hasPostChecklist ? 1 : 0) +
+                        (hasInspectionChecklist ? 1 : 0),
+                    );
+                    return (
+                      <Box
+                        key={session.id}
+                        sx={
+                          idx > 0
+                            ? {
+                                pt: 1.5,
+                                borderTop: '1px solid',
+                                borderColor: 'divider',
+                              }
+                            : undefined
+                        }
+                      >
+                        <Stack spacing={1.25}>
+                          <Stack
+                            direction={{ xs: 'column', sm: 'row' }}
+                            spacing={1}
+                            sx={{
+                              alignItems: { sm: 'center' },
+                              justifyContent: 'space-between',
+                              flexWrap: 'wrap',
+                            }}
+                          >
+                            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                              <FlightTakeoffRounded sx={{ fontSize: 18, color: 'primary.main' }} />
+                              <Typography variant="body2" sx={{ fontWeight: 700, color: 'text.primary' }}>
+                                {t('Field session')}
+                                {session.sessionDate ? ` · ${session.sessionDate}` : ''}
+                              </Typography>
+                            </Stack>
+
+                            <Stack
+                              direction="row"
+                              spacing={1.5}
+                              sx={{ color: 'text.secondary', flexWrap: 'wrap', rowGap: 0.5 }}
+                            >
+                              {(session.startedAt || session.endedAt) && (
+                                <Typography variant="caption" sx={{ fontWeight: 500 }}>
+                                  {session.startedAt && session.endedAt
+                                    ? `${formatDateTime(session.startedAt, formatDateTimeValue, '')} – ${formatDateTime(session.endedAt, formatDateTimeValue, '')}`
+                                    : session.startedAt
+                                      ? `${t('Started')}: ${formatDateTime(session.startedAt, formatDateTimeValue, '')}`
+                                      : `${t('Ended')}: ${formatDateTime(session.endedAt, formatDateTimeValue, '')}`}
+                                </Typography>
+                              )}
+                            </Stack>
+                          </Stack>
+
+                          {session.preFlightConditions && (
+                            <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', rowGap: 0.75, mb: 1.25 }}>
+                              {session.preFlightConditions.windSpeedMs != null && (
+                                <Chip size="small" variant="outlined" label={`${t('Wind')}: ${session.preFlightConditions.windSpeedMs} m/s`} />
+                              )}
+                              {session.preFlightConditions.minBatteryPercent != null && (
+                                <Chip size="small" variant="outlined" label={`${t('Battery')}: ${session.preFlightConditions.minBatteryPercent}%`} />
+                              )}
+                              {session.preFlightConditions.gpsSatellites != null && (
+                                <Chip size="small" variant="outlined" label={`GNSS: ${session.preFlightConditions.gpsSatellites} sats`} />
+                              )}
+                              {session.preFlightConditions.rthAltitudeMeters != null && (
+                                <Chip size="small" variant="outlined" label={`RTH: ${session.preFlightConditions.rthAltitudeMeters} m`} />
+                              )}
+                              {session.preFlightConditions.weatherSummary && (
+                                <Chip size="small" variant="outlined" label={session.preFlightConditions.weatherSummary} />
+                              )}
+                            </Stack>
+                          )}
+
+                          <Box
+                            sx={{
+                              display: 'grid',
+                              gridTemplateColumns: {
+                                xs: '1fr',
+                                lg:
+                                  checklistColumnCount >= 3
+                                    ? 'repeat(3, minmax(0, 1fr))'
+                                    : checklistColumnCount === 2
+                                      ? 'repeat(2, minmax(0, 1fr))'
+                                      : '1fr',
+                              },
+                              gap: 1.5,
+                              alignItems: 'start',
+                            }}
+                          >
+                            {hasPreChecklist && (
+                              <SessionChecklistBlock
+                                label={t('Pre-flight safety checklist')}
+                                {...(session.preFlightChecklistNote ? { rawNote: session.preFlightChecklistNote } : {})}
+                                {...(snapshotPreChecklist ? { parsedChecklist: snapshotPreChecklist } : {})}
+                              />
+                            )}
+
+                            {hasPostChecklist && (
+                              <SessionChecklistBlock
+                                label={t('Post-flight checklist')}
+                                rawNote={session.outcomeNotes ?? undefined}
+                                parsedChecklist={snapshotPostChecklist ?? postFlightChecklist}
+                              />
+                            )}
+
+                            {hasInspectionChecklist && (
+                              <SessionChecklistBlock
+                                label={t('Inspection items')}
+                                parsedChecklist={inspectionChecklist}
+                              />
+                            )}
+                          </Box>
+
+                          {session.postponementReason && (
+                            <Typography variant="caption" color="warning.main" sx={{ fontWeight: 600 }}>
+                              {t('Postponement reason')}: {session.postponementReason}
+                            </Typography>
+                          )}
+                          {session.abortReason && (
+                            <Typography variant="caption" color="error.main" sx={{ fontWeight: 600 }}>
+                              {t('Abort reason')}: {session.abortReason}
+                            </Typography>
+                          )}
+                        </Stack>
+                      </Box>
+                    );
+                  })}
+                </Stack>
+              )}
+            </Box>
+          </Collapse>
+        </Box>
+      )}
 
       {/* Video Context Playback Dialog (jumps to exact timestamp of cropped/extracted frame) */}
       <Dialog

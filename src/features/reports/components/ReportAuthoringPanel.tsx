@@ -3,6 +3,7 @@ import {
   Alert,
   Box,
   Button,
+  Chip,
   Stack,
   Tooltip,
   Typography,
@@ -18,6 +19,7 @@ import type {
 } from '@/features/inspections/api/inspectionApi';
 import { inspectionApi } from '@/features/inspections/api/inspectionApi';
 import { getErrorMessage } from '@/shared/api/errorMessage';
+import { StatusChip } from '@/shared/ui/StatusChip';
 import { ReportDerivedSections } from './ReportDerivedSections';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 
@@ -95,6 +97,17 @@ export function ReportAuthoringPanel({
           <Typography sx={{ fontWeight: 700, fontSize: '1rem', color: 'text.primary' }}>
             {t('Report details')}
           </Typography>
+          {!version.id.startsWith('preview-') && (
+            <>
+              <Chip
+                size="small"
+                variant="outlined"
+                label={`v${version.versionNo}`}
+                sx={{ height: 22, fontWeight: 700, fontSize: '0.75rem', borderRadius: '6px' }}
+              />
+              <StatusChip status={version.status} />
+            </>
+          )}
           {headerBadge}
         </Stack>
         <Stack direction="row" spacing={1}>

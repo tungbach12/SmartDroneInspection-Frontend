@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FlightOperationsReportView } from './FlightOperationsReportView';
 
@@ -222,7 +222,17 @@ describe('FlightOperationsReportView', () => {
     expect(await screen.findByText(/MAVLink telemetry/)).toBeTruthy();
     expect(screen.getByText('Data source: Live stream during flight')).toBeTruthy();
     expect(screen.getByText('Reported state: LANDED')).toBeTruthy();
-    expect(screen.getByText('Recorded telemetry samples & evidence geotags')).toBeTruthy();
+    expect(screen.getByText('Ground Speed (m/s)')).toBeTruthy();
+    expect(screen.getByText('Battery Profile (%)')).toBeTruthy();
+    expect(screen.queryByText('20% RTH')).toBeNull();
+    expect(screen.queryByText(/AUTO \(/)).toBeNull();
+    expect(screen.queryByText('First recorded sample')).toBeNull();
+
+    const logToggle = screen.getByRole('button', {
+      name: /Recorded telemetry samples & evidence geotags/i,
+    });
+    expect(logToggle.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(logToggle);
     expect(screen.getByText('First recorded sample')).toBeTruthy();
     expect(screen.getByText('Maximum altitude recorded')).toBeTruthy();
     expect(screen.getByText('Last recorded sample')).toBeTruthy();
@@ -362,6 +372,9 @@ describe('FlightOperationsReportView', () => {
     // Excludes idle 0 m/s ground wait sample: avg(2, 3) = 2.5 m/s
     expect(screen.getAllByText('3.0 m/s').length).toBeGreaterThan(0);
     expect(screen.getByText('Avg: 2.5 m/s')).toBeTruthy();
+    // Suppresses stale IN_FLIGHT badge on ended sessions and boilerplate live MAVLink note
+    expect(screen.queryByText(/Reported state:\s*IN_FLIGHT/i)).toBeNull();
+    expect(screen.queryByText('Telemetry is live MAVLink data.')).toBeNull();
   });
 });
 

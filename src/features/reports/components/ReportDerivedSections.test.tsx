@@ -142,12 +142,15 @@ afterEach(() => {
 });
 
 describe('ReportDerivedSections source context', () => {
-  it('shows source-backed asset, drone and session details without legacy Organization or raw UUIDs', () => {
+  it('shows source-backed asset and findings overview cleanly while tucking report ref, equipment, and checklists inside the collapsed audit drawer', () => {
     const { container } = render(
       <ReportDerivedSections
         version={version}
-        findings={[]}
-        evidenceList={[]}
+        findings={[
+          finding({ id: 'f-summary-1', severity: 'HIGH', status: 'CONFIRMED' }),
+          finding({ id: 'f-summary-2', severity: 'MEDIUM', status: 'CONFIRMED' }),
+        ]}
+        evidenceList={[evidence]}
         inspectionId="inspection-1"
       />,
     );
@@ -155,13 +158,57 @@ describe('ReportDerivedSections source context', () => {
     expect(container.textContent).not.toContain('Northwind Infrastructure');
     expect(container.textContent).toContain('North span bridge');
     expect(container.textContent).toContain('BR-014');
-    expect(container.textContent).toContain('SurveyCo S2 · DR-17');
-    expect(container.textContent).toContain('Drone identified; bridge accessible');
+    expect(screen.getByText('Findings overview')).toBeTruthy();
+    expect(screen.getByText('2 confirmed findings')).toBeTruthy();
+    expect(screen.getByText('1 High · 1 Medium · 1 evidence item')).toBeTruthy();
     expect(container.textContent).not.toContain('author-1');
     expect(container.textContent).not.toContain('title={t(');
+    expect(screen.queryByText('SDI-RPT-VERSION--V1')).toBeNull();
+    expect(screen.queryByText('Drone identified; bridge accessible')).toBeNull();
+
+    const auditToggle = screen.getByRole('button', {
+      name: /Audit timeline, equipment & field checklists/i,
+    });
+    expect(auditToggle.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(auditToggle);
+    expect(auditToggle.getAttribute('aria-expanded')).toBe('true');
+
+    expect(screen.getByText('SDI-RPT-VERSION--V1')).toBeTruthy();
+    expect(screen.getByText('SurveyCo S2 · DR-17')).toBeTruthy();
+    expect(container.textContent).toContain('Drone identified; bridge accessible');
   });
 
-  it('renders structured field-session checklists and View permit button when provided', () => {
+  it('deduplicates repeated brand prefix between droneManufacturer and droneModel', () => {
+    const versionWithBrandOverlap: InspectionReport = {
+      ...version,
+      reportContext: {
+        ...version.reportContext!,
+        assignedDrone: {
+          serialNumber: 'AEV4T-2026-00412',
+          manufacturer: 'Autel Robotics',
+          model: 'Autel EVO Max 4T',
+        },
+        fieldSessions: [],
+      },
+    };
+
+    render(
+      <ReportDerivedSections
+        version={versionWithBrandOverlap}
+        findings={[]}
+        evidenceList={[]}
+        inspectionId="inspection-1"
+      />,
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /Audit timeline, equipment & field checklists/i }),
+    );
+    expect(screen.getByText('Autel EVO Max 4T · AEV4T-2026-00412')).toBeTruthy();
+    expect(screen.queryByText(/Autel Robotics Autel/i)).toBeNull();
+  });
+
+  it('renders structured field-session checklists and View permit button inside expanded audit section', () => {
     const versionWithChecklists: InspectionReport = {
       ...version,
       reportContext: {
@@ -194,6 +241,10 @@ describe('ReportDerivedSections source context', () => {
         evidenceList={[]}
         inspectionId="inspection-1"
       />,
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /Audit timeline, equipment & field checklists/i }),
     );
 
     const preBtn = screen.getByRole('button', { name: /Pre-flight safety checklist/i });
@@ -244,6 +295,10 @@ describe('ReportDerivedSections source context', () => {
         evidenceList={[]}
         inspectionId="inspection-1"
       />,
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /Audit timeline, equipment & field checklists/i }),
     );
 
     const postBtn = screen.getByRole('button', {
@@ -443,7 +498,7 @@ describe('ReportDerivedSections confirmed findings', () => {
     expect(container.textContent).not.toContain('{"label"');
   });
 
-  it('shows telemetry acquisition origin in Field session and normalizes legacy Vietnamese crop notes in EN locale', () => {
+  it('omits duplicate telemetry origin badge from Findings report and normalizes legacy Vietnamese crop notes in EN locale', () => {
     const cropItem: EvidenceItem = {
       ...evidence,
       id: 'crop-1',
@@ -480,7 +535,7 @@ describe('ReportDerivedSections confirmed findings', () => {
       />,
     );
 
-    expect(screen.getByText('Telemetry source: Uploaded flight log file (SRT)')).toBeTruthy();
+    expect(screen.queryByText(/Telemetry source:/i)).toBeNull();
     expect(screen.getByText('Extracted from video site_tour.mp4 @ 00m03s')).toBeTruthy();
     expect(screen.queryByText(/Trích xuất & cắt từ video/)).toBeNull();
   });
