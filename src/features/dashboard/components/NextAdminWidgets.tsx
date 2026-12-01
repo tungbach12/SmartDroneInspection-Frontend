@@ -15,7 +15,7 @@ import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded';
 import CalendarTodayOutlined from '@mui/icons-material/CalendarTodayOutlined';
 import StarRounded from '@mui/icons-material/StarRounded';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
-import { useLocale } from '@/shared/i18n/LocaleProvider';
+import { useLocale, type Locale } from '@/shared/i18n/LocaleProvider';
 import type {
   DashboardActionItem,
   DashboardInspectorWorkload,
@@ -23,6 +23,38 @@ import type {
   DashboardServiceHealth,
   PipelineStage,
 } from '../api/dashboardApi';
+
+function formatDashboardStatus(status: string, locale: Locale): string {
+  const tr = (vi: string, en: string) => (locale === 'vi' ? vi : en);
+  switch (status.trim().toUpperCase()) {
+    case 'PENDING_REVIEW':
+      return tr('Chờ xét duyệt', 'Pending review');
+    case 'PENDING':
+      return tr('Chờ duyệt', 'Pending');
+    case 'PENDING_ASSIGNMENT':
+      return tr('Chờ phân công', 'Pending assignment');
+    case 'OPEN':
+      return tr('Mở', 'Open');
+    case 'QUOTED':
+      return tr('Đã báo giá', 'Quoted');
+    case 'SUBMITTED':
+      return tr('Đã nộp', 'Submitted');
+    case 'ABORTED':
+      return tr('Đã hủy', 'Aborted');
+    case 'APPROVED':
+      return tr('Đã duyệt', 'Approved');
+    case 'SUCCESS':
+      return tr('Thành công', 'Success');
+    case 'FAILURE':
+      return tr('Thất bại', 'Failure');
+    case 'DENIED':
+      return tr('Từ chối', 'Denied');
+    case 'LOGGED':
+      return tr('Đã ghi nhận', 'Logged');
+    default:
+      return status;
+  }
+}
 
 function toneColors(tone: string) {
   switch (tone) {
@@ -121,13 +153,17 @@ export function ManagerActionQueueCard({ items }: { items: DashboardActionItem[]
         bgcolor: 'background.paper',
         boxShadow: 'none',
         overflow: 'hidden',
+        minWidth: 0,
         height: '100%',
         display: 'flex',
         flexDirection: 'column',
       }}
     >
       <Box sx={{ px: 2.5, pt: 2, pb: 0.5 }}>
-        <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+        <Stack
+          direction="row"
+          sx={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 1 }}
+        >
           <Typography component="h2" sx={{ fontSize: '1rem', fontWeight: 600 }}>
             {tr('Việc cần xử lý ngay', 'Action Queue')}
           </Typography>
@@ -186,7 +222,7 @@ export function ManagerActionQueueCard({ items }: { items: DashboardActionItem[]
                 </Box>
                 <Chip
                   size="small"
-                  label={item.status}
+                  label={formatDashboardStatus(item.status, locale)}
                   sx={{
                     height: 22,
                     fontSize: '0.7rem',
@@ -224,12 +260,16 @@ export function ManagerScheduleAndWorkloadCard({
         borderColor: 'divider',
         bgcolor: 'background.paper',
         boxShadow: 'none',
+        minWidth: 0,
         height: '100%',
       }}
     >
       <Stack spacing={2.5}>
         <Box>
-          <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 1.25 }}>
+          <Stack
+            direction="row"
+            sx={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 1.25 }}
+          >
             <Typography component="h2" sx={{ fontSize: '1rem', fontWeight: 600 }}>
               {tr('Lịch bay sắp tới', 'Upcoming Flight Schedule')}
             </Typography>
@@ -289,7 +329,7 @@ export function ManagerScheduleAndWorkloadCard({
 
         <Box>
           <Typography component="h3" sx={{ fontSize: '0.9375rem', fontWeight: 600, mb: 1.25 }}>
-            {tr('Tải công việc Inspector', 'Inspector Workload')}
+            {tr('Tải công việc kiểm định viên', 'Inspector Workload')}
           </Typography>
           {workloads.length === 0 ? (
             <Typography variant="body2" color="text.secondary">
@@ -397,7 +437,7 @@ export function AdminServiceHealthCard({
           <Typography component="h3" sx={{ fontSize: '0.9375rem', fontWeight: 600, mb: 1.25 }}>
             {tr('Trạng thái dịch vụ', 'Service Status')}
           </Typography>
-          <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'minmax(0, 1fr) minmax(0, 1fr)' }, gap: 1 }}>
             {services.map((svc) => (
               <Box
                 key={svc.name}
@@ -448,6 +488,7 @@ export function AdminActionListCard({
   viewAllLabel: string;
   items: DashboardActionItem[];
 }) {
+  const { locale } = useLocale();
   const navigate = useNavigate();
   return (
     <Paper
@@ -470,6 +511,8 @@ export function AdminActionListCard({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: 1,
         }}
       >
         <Typography component="h2" sx={{ fontSize: '1rem', fontWeight: 600 }}>
@@ -516,7 +559,7 @@ export function AdminActionListCard({
               </Box>
               <Chip
                 size="small"
-                label={item.status}
+                label={formatDashboardStatus(item.status, locale)}
                 sx={{
                   height: 22,
                   fontSize: '0.7rem',
@@ -549,19 +592,19 @@ export function DefectSeverityDonutCard({
   const circ = 2 * Math.PI * r;
   const segments = [
     {
-      label: tr('Nghiêm trọng (High/Critical)', 'Critical / High'),
+      label: tr('Nghiêm trọng', 'Critical / High'),
       count: criticalHigh,
       color: '#F04438',
       trackBg: 'rgba(240, 68, 56, 0.12)',
     },
     {
-      label: tr('Trung bình (Medium)', 'Medium'),
+      label: tr('Trung bình', 'Medium'),
       count: medium,
       color: '#F79009',
       trackBg: 'rgba(247, 144, 9, 0.14)',
     },
     {
-      label: tr('Thấp (Low)', 'Low'),
+      label: tr('Thấp', 'Low'),
       count: low,
       color: '#12B76A',
       trackBg: 'rgba(18, 183, 106, 0.12)',

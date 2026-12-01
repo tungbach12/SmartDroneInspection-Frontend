@@ -42,7 +42,7 @@ export function InspectorMonthlyRevenueChart({
   totalCommission,
   totalDisbursed: _totalDisbursed,
 }: InspectorMonthlyRevenueChartProps) {
-  const { formatNumber, t } = useLocale();
+  const { formatNumber, locale, t } = useLocale();
   const theme = useTheme();
   const isDark = useIsDarkMode();
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
@@ -177,7 +177,7 @@ export function InspectorMonthlyRevenueChart({
                       fontFamily="Inter, sans-serif"
                     >
                       {tickVal >= 1_000_000
-                        ? `${(tickVal / 1_000_000).toFixed(0)}M`
+                        ? `${(tickVal / 1_000_000).toFixed(0)}${locale === 'vi' ? ' tr' : 'M'}`
                         : tickVal === 0
                           ? '0'
                           : formatNumber(tickVal)}

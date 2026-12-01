@@ -38,6 +38,20 @@ import FlightRounded from '@mui/icons-material/FlightRounded';
 import { useMyInspectorRatings } from '@/features/inspections/hooks/useInspectorRatings';
 import { InspectorRatingsBreakdownPanel } from '@/features/inspections/components/InspectorRatingDialog';
 
+const SHORT_MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
+
+function formatLicenseClass(raw: string | null | undefined, locale: 'en' | 'vi'): string | null {
+  if (!raw || !raw.trim()) return null;
+  const norm = raw.trim().toUpperCase();
+  if (norm === 'CLASS_B' || norm === 'HANG_B' || norm === 'HẠNG B') {
+    return locale === 'vi' ? 'Hạng B' : 'Class B';
+  }
+  if (norm === 'CLASS_A' || norm === 'HANG_A' || norm === 'HẠNG A') {
+    return locale === 'vi' ? 'Hạng A' : 'Class A';
+  }
+  return raw.trim();
+}
+
 /**
  * Partner Drone Inspector Dashboard (`/operations/dashboard`).
  *
@@ -47,7 +61,7 @@ import { InspectorRatingsBreakdownPanel } from '@/features/inspections/component
  * 3. Monthly Financial Settlement Table (Month, Missions, Gross, Commission, Net, Disbursement status)
  */
 export function InspectorDashboardPage() {
-  const { formatNumber, locale, t } = useLocale();
+  const { formatDate, formatNumber, locale, t } = useLocale();
   const tr = (vi: string, en: string) => (locale === 'vi' ? vi : en);
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -100,7 +114,7 @@ export function InspectorDashboardPage() {
         const monthNum = i + 1;
         return {
           month: monthNum,
-          label: `Thg ${monthNum}`,
+          label: locale === 'vi' ? `Thg ${monthNum}` : SHORT_MONTHS_EN[i]!,
           fullLabel: `${t('Month')} ${monthNum} / 2026`,
           missionCount: 0,
           grossAmount: 0,
@@ -153,7 +167,7 @@ export function InspectorDashboardPage() {
         totalDisbursed: disbursedSum,
         activeMonths: active,
       };
-    }, [items, t]);
+    }, [items, locale, t]);
 
   const disbursementPercent =
     totalNet > 0 ? Math.round((totalDisbursed / totalNet) * 100) : 100;
@@ -182,7 +196,7 @@ export function InspectorDashboardPage() {
             </Typography>
           </Box>
 
-          <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center' }}>
+          <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 1 }}>
             <Button
               variant="outlined"
               size="small"
@@ -267,7 +281,11 @@ export function InspectorDashboardPage() {
             const isExpired = myProfile.licenseExpirationStatus === 'EXPIRED';
             const remainingDays = myProfile.licenseRemainingDays ?? 0;
             const expiryDateText = myProfile.pilotLicenseExpiresAt
-              ? new Date(myProfile.pilotLicenseExpiresAt).toLocaleDateString('vi-VN')
+              ? formatDate(myProfile.pilotLicenseExpiresAt, {
+                  day: '2-digit',
+                  month: '2-digit',
+                  year: 'numeric',
+                })
               : null;
             const severity = isExpired ? 'error' : remainingDays <= 7 ? 'warning' : 'info';
 
@@ -291,7 +309,9 @@ export function InspectorDashboardPage() {
                       bgcolor: 'background.paper',
                     }}
                   >
-                    {isExpired ? 'Cập nhật bằng lái ngay' : 'Gia hạn / Cập nhật'}
+                    {isExpired
+                      ? tr('Cập nhật bằng lái ngay', 'Update license now')
+                      : tr('Gia hạn / Cập nhật', 'Renew / Update')}
                   </Button>
                 }
                 sx={{
@@ -312,8 +332,8 @@ export function InspectorDashboardPage() {
                 <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', mb: 0.5 }}>
                   <Typography variant="subtitle2" sx={{ fontWeight: 700, lineHeight: 1.3 }}>
                     {isExpired
-                      ? 'Giấy phép điều khiển UAV đã hết hạn'
-                      : 'Giấy phép điều khiển UAV sắp hết hạn'}
+                      ? tr('Giấy phép điều khiển UAV đã hết hạn', 'UAV pilot license expired')
+                      : tr('Giấy phép điều khiển UAV sắp hết hạn', 'UAV pilot license expiring soon')}
                   </Typography>
                   <Chip
                     size="small"
@@ -322,11 +342,11 @@ export function InspectorDashboardPage() {
                     label={
                       isExpired
                         ? expiryDateText
-                          ? `Hết hạn ngày ${expiryDateText}`
-                          : 'Đã hết hạn'
+                          ? tr(`Hết hạn ngày ${expiryDateText}`, `Expired ${expiryDateText}`)
+                          : tr('Đã hết hạn', 'Expired')
                         : expiryDateText
-                          ? `Còn ${remainingDays} ngày · ${expiryDateText}`
-                          : `Còn ${remainingDays} ngày`
+                          ? tr(`Còn ${remainingDays} ngày · ${expiryDateText}`, `${remainingDays} days left · ${expiryDateText}`)
+                          : tr(`Còn ${remainingDays} ngày`, `${remainingDays} days left`)
                     }
                     sx={{ height: 22, fontSize: '0.75rem', fontWeight: 650 }}
                   />
@@ -334,7 +354,7 @@ export function InspectorDashboardPage() {
                 <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.5 }}>
                   {myProfile.pilotLicenseNumber ? (
                     <>
-                      Số bằng{' '}
+                      {tr('Số bằng', 'License no.')}{' '}
                       <Box component="span" sx={{ fontWeight: 650, color: 'text.primary', fontFamily: 'monospace' }}>
                         {myProfile.pilotLicenseNumber}
                       </Box>
@@ -342,8 +362,14 @@ export function InspectorDashboardPage() {
                     </>
                   ) : null}
                   {isExpired
-                    ? 'Tài khoản tạm thời bị khóa quyền nhận lịch bay và bắt đầu chuyến bay mới cho đến khi cập nhật bằng gia hạn.'
-                    : 'Vui lòng gia hạn và tải lên bản scan mới để tránh gián đoạn lịch bay.'}
+                    ? tr(
+                        'Tài khoản tạm thời bị khóa quyền nhận lịch bay và bắt đầu chuyến bay mới cho đến khi cập nhật bằng gia hạn.',
+                        'Your account is temporarily restricted from accepting or starting new flight missions until you upload a renewed license.',
+                      )
+                    : tr(
+                        'Vui lòng gia hạn và tải lên bản scan mới để tránh gián đoạn lịch bay.',
+                        'Please renew and upload an updated scan to avoid flight schedule interruptions.',
+                      )}
                 </Typography>
               </Alert>
             );
@@ -361,14 +387,20 @@ export function InspectorDashboardPage() {
                 onClick={() => navigate('/operations/settings?tab=pilot-profile')}
                 sx={{ textTransform: 'none', fontWeight: 700, whiteSpace: 'nowrap' }}
               >
-                Hoàn tất hồ sơ
+                {tr('Hoàn tất hồ sơ', 'Complete profile')}
               </Button>
             }
             sx={{ borderRadius: '10px', alignItems: 'center' }}
           >
             {myProfile.onboardingStatus === 'REJECTED'
-              ? `Hồ sơ cần bổ sung: ${myProfile.rejectionReason || 'Vui lòng kiểm tra lại bằng lái và hợp đồng.'}`
-              : 'Tài khoản đang chờ hoàn tất Bằng lái & Hợp đồng đối tác để bắt đầu nhận nhiệm vụ bay.'}
+              ? tr(
+                  `Hồ sơ cần bổ sung: ${myProfile.rejectionReason || 'Vui lòng kiểm tra lại bằng lái và hợp đồng.'}`,
+                  `Profile update required: ${myProfile.rejectionReason || 'Please check your pilot license and partner contract.'}`,
+                )
+              : tr(
+                  'Tài khoản đang chờ hoàn tất Bằng lái & Hợp đồng đối tác để bắt đầu nhận nhiệm vụ bay.',
+                  'Your account is awaiting Pilot License & Partner Contract completion before receiving flight assignments.',
+                )}
           </Alert>
         )}
 
@@ -385,12 +417,15 @@ export function InspectorDashboardPage() {
                 onClick={() => navigate('/operations/inspector-drones')}
                 sx={{ textTransform: 'none', fontWeight: 700, whiteSpace: 'nowrap' }}
               >
-                Đăng ký Drone ngay
+                {tr('Đăng ký Drone ngay', 'Register drone now')}
               </Button>
             }
             sx={{ borderRadius: '10px', alignItems: 'center' }}
           >
-            Đội bay của bạn chưa có Drone nào. Hãy đăng ký thiết bị Drone (kèm 3 giấy tờ pháp lý) để sẵn sàng được phân công nhiệm vụ bay kiểm tra.
+            {tr(
+              'Đội bay của bạn chưa có Drone nào. Hãy đăng ký thiết bị Drone (kèm 3 giấy tờ pháp lý) để sẵn sàng được phân công nhiệm vụ bay kiểm tra.',
+              'Your fleet has no registered drones yet. Register a drone (with 3 required legal documents) to become eligible for inspection assignments.',
+            )}
           </Alert>
         )}
 
@@ -460,7 +495,10 @@ export function InspectorDashboardPage() {
             boxShadow: 'none',
           }}
         >
-          <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 1.5 }}>
+          <Stack
+            direction="row"
+            sx={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 1.5 }}
+          >
             <Typography component="h2" sx={{ fontSize: '1rem', fontWeight: 600 }}>
               {tr('Nhiệm vụ sắp tới / Cần nộp Flight Permit', 'Upcoming Missions & Flight Permits')}
             </Typography>
@@ -481,7 +519,7 @@ export function InspectorDashboardPage() {
             <Box
               sx={{
                 display: 'grid',
-                gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
+                gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) minmax(0, 1fr)' },
                 gap: 1.25,
               }}
             >
@@ -509,6 +547,7 @@ export function InspectorDashboardPage() {
                       alignItems: 'center',
                       justifyContent: 'space-between',
                       gap: 1.5,
+                      minWidth: 0,
                       cursor: 'pointer',
                       '&:hover': { borderColor: 'primary.main', bgcolor: 'action.hover' },
                     }}
@@ -553,7 +592,7 @@ export function InspectorDashboardPage() {
         <Box
           sx={{
             display: 'grid',
-            gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr' },
+            gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) minmax(0, 1fr)' },
             gap: 2.5,
           }}
         >
@@ -565,15 +604,19 @@ export function InspectorDashboardPage() {
               borderColor: 'divider',
               bgcolor: 'background.paper',
               boxShadow: 'none',
+              minWidth: 0,
             }}
           >
-            <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+            <Stack
+              direction="row"
+              sx={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 2 }}
+            >
               <Box>
                 <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
                   {t('My Drone Fleet')}
                 </Typography>
                 <Typography variant="caption" color="text.secondary">
-                  {activeDroneCount} {t('active')} · {droneCount - activeDroneCount} {t('unactive')}
+                  {activeDroneCount} {t('active')} · {droneCount - activeDroneCount} {t('inactive')}
                 </Typography>
               </Box>
               <Button
@@ -614,7 +657,7 @@ export function InspectorDashboardPage() {
                     </Box>
                     <Chip
                       size="small"
-                      label={drone.serviceability === 'ACTIVE' ? 'Active' : 'Unactive'}
+                      label={drone.serviceability === 'ACTIVE' ? t('Active') : t('Inactive')}
                       color={drone.serviceability === 'ACTIVE' ? 'success' : 'warning'}
                       variant="outlined"
                       sx={{ fontWeight: 650, fontSize: '0.75rem' }}
@@ -633,15 +676,19 @@ export function InspectorDashboardPage() {
               borderColor: 'divider',
               bgcolor: 'background.paper',
               boxShadow: 'none',
+              minWidth: 0,
             }}
           >
-            <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+            <Stack
+              direction="row"
+              sx={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 2 }}
+            >
               <Box>
                 <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
                   {t('Pilot License & Flight Readiness')}
                 </Typography>
                 <Typography variant="caption" color="text.secondary">
-                  {myProfile?.pilotLicenseClass || t('Not set')}
+                  {formatLicenseClass(myProfile?.pilotLicenseClass, locale) ?? t('Not set')}
                 </Typography>
               </Box>
               <Button
@@ -657,7 +704,7 @@ export function InspectorDashboardPage() {
             <Box
               sx={{
                 display: 'grid',
-                gridTemplateColumns: '1fr 1fr',
+                gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'minmax(0, 1fr) minmax(0, 1fr)' },
                 gap: 1.5,
               }}
             >
@@ -675,7 +722,11 @@ export function InspectorDashboardPage() {
                 </Typography>
                 <Typography variant="body2" sx={{ fontWeight: 700, mt: 0.25 }}>
                   {myProfile?.pilotLicenseExpiresAt
-                    ? new Date(myProfile.pilotLicenseExpiresAt).toLocaleDateString('vi-VN')
+                    ? formatDate(myProfile.pilotLicenseExpiresAt, {
+                        day: '2-digit',
+                        month: '2-digit',
+                        year: 'numeric',
+                      })
                     : '—'}
                 </Typography>
               </Box>
@@ -684,7 +735,7 @@ export function InspectorDashboardPage() {
                   {t('Total Flight Hours')}
                 </Typography>
                 <Typography variant="body2" sx={{ fontWeight: 700, mt: 0.25 }}>
-                  {myProfile?.totalFlightHours ?? 0} hrs
+                  {myProfile?.totalFlightHours ?? 0} {t('hrs')}
                 </Typography>
               </Box>
               <Box sx={{ p: 1.5, borderRadius: '8px', bgcolor: 'action.hover' }}>
@@ -716,6 +767,8 @@ export function InspectorDashboardPage() {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: 1,
               px: 2.5,
               py: 2,
               borderBottom: '1px solid',
@@ -733,7 +786,14 @@ export function InspectorDashboardPage() {
               variant="text"
               endIcon={<ArrowForwardRounded sx={{ fontSize: 14 }} />}
               onClick={() => navigate('/operations/inspections')}
-              sx={{ color: '#2B84EB', textTransform: 'none', fontWeight: 600, fontSize: '0.875rem' }}
+              sx={{
+                color: '#2B84EB',
+                textTransform: 'none',
+                fontWeight: 600,
+                fontSize: '0.875rem',
+                whiteSpace: 'nowrap',
+                flexShrink: 0,
+              }}
             >
               {t('View inspection orders')}
             </Button>
