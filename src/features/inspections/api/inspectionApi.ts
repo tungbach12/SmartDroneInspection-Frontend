@@ -313,15 +313,8 @@ export interface ReportPaymentStatusDetails {
   orderCode: number | null;
   amount: number | null;
   checkoutUrl: string | null;
-  serviceBaseAmount?: number | null;
-  vatRate?: number | null;
-  vatAmount?: number | null;
   commissionRate?: number | null;
   commissionAmount?: number | null;
-  inspectorGrossPayout?: number | null;
-  tncnRate?: number | null;
-  tncnThresholdAmount?: number | null;
-  tncnAmount?: number | null;
   inspectorNetPayout?: number | null;
   payoutStatus?: 'PENDING' | 'ELIGIBLE' | 'PAID' | string | null;
   payoutReference?: string | null;

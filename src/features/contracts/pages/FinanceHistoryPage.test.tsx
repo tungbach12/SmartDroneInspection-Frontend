@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   getCustomerDetail: vi.fn(),
   getInspectorDetail: vi.fn(),
   getManagerDetail: vi.fn(),
+  getRequest: vi.fn(),
   recordPayout: vi.fn(),
   createSepayPayoutLink: vi.fn(),
 }));
@@ -33,6 +34,7 @@ vi.mock('@/shared/i18n/LocaleProvider', () => ({
 vi.mock('../api/contractApi', () => ({
   contractQueryKeys: {
     requests: () => ['contracts', 'requests'] as const,
+    request: (id: string) => ['contracts', 'request', id] as const,
   },
   contractApi: {
     listCustomerFinanceHistory: mocks.listCustomer,
@@ -41,6 +43,7 @@ vi.mock('../api/contractApi', () => ({
     getCustomerFinanceHistoryDetail: mocks.getCustomerDetail,
     getInspectorFinanceHistoryDetail: mocks.getInspectorDetail,
     getManagerFinanceHistoryDetail: mocks.getManagerDetail,
+    getRequest: mocks.getRequest,
     recordOccurrencePayout: mocks.recordPayout,
     createOccurrenceSepayPayoutLink: mocks.createSepayPayoutLink,
   },
@@ -74,13 +77,13 @@ describe('finance history page', () => {
     mocks.listInspector.mockResolvedValue({ content: [], totalElements: 0, page: 0, size: 20 });
     mocks.getCustomerDetail.mockResolvedValue({
       occurrenceId: 'occ-1', requestId: 'req-1', occurrenceIndex: 1, currency: 'VND',
-      paymentAmount: 2500000, paymentStatus: 'PAID', serviceBaseAmount: 2300000,
-      vatAmount: 200000, paymentConfirmedAt: '2026-11-14T10:00:00Z',
+      totalPrice: 2500000, paymentAmount: 2500000, paymentStatus: 'PAID',
+      paymentConfirmedAt: '2026-11-14T10:00:00Z',
       refunds: [], payment: { status: 'PAID', method: 'PAYOS', reference: 'REF-1' },
     });
     mocks.getInspectorDetail.mockResolvedValue({
       occurrenceId: 'occ-2', requestId: 'req-1', occurrenceIndex: 2, currency: 'VND',
-      paymentStatus: 'PAID', serviceBaseAmount: 2000000, commissionAmount: 100000,
+      totalPrice: 2000000, paymentStatus: 'PAID', commissionAmount: 100000,
       inspectorNetPayout: 1900000, payoutStatus: 'PAID', payoutReference: 'PAYOUT-1',
       payoutRecordedAt: '2026-11-14T11:00:00Z', payment: { status: 'PAID', method: 'PAYOS' },
     });
@@ -93,7 +96,7 @@ describe('finance history page', () => {
     fireEvent.click(screen.getByText('North Bridge'));
     expect(await screen.findByText('Payment details')).toBeTruthy();
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText(/2,500,000/)).toBeTruthy();
+    expect(within(dialog).getAllByText(/2,500,000/).length).toBeGreaterThan(0);
     expect(within(dialog).queryByText('Payment reference')).toBeNull();
     expect(within(dialog).queryByText('Refund status')).toBeNull();
     expect(mocks.getCustomerDetail).toHaveBeenCalledWith('occ-1');
@@ -116,7 +119,7 @@ describe('finance history page', () => {
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/1,900,000/)).toBeTruthy();
     expect(within(dialog).getByText('Net received')).toBeTruthy();
-    expect(within(dialog).getByText('Service base')).toBeTruthy();
+    expect(within(dialog).getByText('Contract value')).toBeTruthy();
     expect(mocks.getInspectorDetail).toHaveBeenCalledWith('occ-2');
   });
 
@@ -129,20 +132,18 @@ describe('finance history page', () => {
         totalCustomerPaid: 15000000,
         totalRefunded: 0,
         netPlatformInflow: 15000000,
-        totalCommissionEarned: 2045455,
-        totalVatAmount: 1363636,
-        totalTncnWithheld: 1159091,
-        totalInspectorNetPayout: 10431818,
-        paidInspectorPayout: 10431818,
+        totalCommissionEarned: 2250000,
+        totalInspectorNetPayout: 12750000,
+        paidInspectorPayout: 12750000,
         pendingInspectorPayout: 0,
       },
       content: [{
         occurrenceId: 'occ-3', requestId: 'req-3', occurrenceIndex: 1,
         requestDescription: 'VSIP II Roof', assetId: 'asset-3', assetName: 'Kho lanh VSIP II',
         customerId: 'cust-1', customerName: 'Customer Demo', inspectorId: 'ins-1', inspectorName: 'Nguyen Minh Tuan',
-        currency: 'VND', customerPaidAmount: 15000000, serviceBaseAmount: 13636364,
-        vatRate: 10, vatAmount: 1363636, commissionRate: 15, commissionAmount: 2045455, netCommissionAmount: 2045455,
-        tncnRate: 10, tncnAmount: 1159091, inspectorNetPayout: 10431818, refundedAmount: 0, netPlatformInflow: 15000000,
+        currency: 'VND', customerPaidAmount: 15000000,
+        commissionRate: 15, commissionAmount: 2250000, netCommissionAmount: 2250000,
+        inspectorNetPayout: 12750000, refundedAmount: 0, netPlatformInflow: 15000000,
         paymentStatus: 'PAID', paymentMethod: 'VNPAY', paymentReference: 'VN-1', paymentConfirmedAt: '2026-11-10T10:00:00Z',
         payoutStatus: 'PAID', payoutReference: 'PAYOUT-3', payoutRecordedAt: '2026-11-12T10:00:00Z',
       }],
@@ -151,9 +152,9 @@ describe('finance history page', () => {
     });
     mocks.getManagerDetail.mockResolvedValue({
       occurrenceId: 'occ-3', requestId: 'req-3', occurrenceIndex: 1, currency: 'VND',
-      totalPrice: 15000000, paymentAmount: 15000000, paymentStatus: 'PAID', serviceBaseAmount: 13636364,
-      vatRate: 10, vatAmount: 1363636, commissionRate: 15, commissionAmount: 2045455,
-      inspectorGrossPayout: 11590909, tncnRate: 10, tncnAmount: 1159091, inspectorNetPayout: 10431818,
+      totalPrice: 15000000, paymentAmount: 15000000, paymentStatus: 'PAID',
+      commissionRate: 15, commissionAmount: 2250000,
+      inspectorNetPayout: 12750000,
       payoutStatus: 'PAID', payoutReference: 'PAYOUT-3', payoutRecordedAt: '2026-11-12T10:00:00Z',
       paymentConfirmedAt: '2026-11-10T10:00:00Z', refunds: [],
       payment: { status: 'PAID', method: 'VNPAY', reference: 'VN-1' },
@@ -166,7 +167,7 @@ describe('finance history page', () => {
     fireEvent.click(screen.getByText('Kho lanh VSIP II'));
     expect(await screen.findByText('Platform finance details')).toBeTruthy();
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getAllByText(/2,045,455/).length).toBeGreaterThan(0);
+    expect(within(dialog).getAllByText(/2,250,000/).length).toBeGreaterThan(0);
     expect(mocks.listManager).toHaveBeenCalledWith(0, 20, 'REVENUE');
     expect(mocks.getManagerDetail).toHaveBeenCalledWith('occ-3');
   });
@@ -181,19 +182,17 @@ describe('finance history page', () => {
         totalRefunded: 0,
         netPlatformInflow: 0,
         totalCommissionEarned: 0,
-        totalVatAmount: 0,
-        totalTncnWithheld: 927273,
-        totalInspectorNetPayout: 8345454,
+        totalInspectorNetPayout: 10200000,
         paidInspectorPayout: 0,
-        pendingInspectorPayout: 8345454,
+        pendingInspectorPayout: 10200000,
       },
       content: [{
         occurrenceId: 'occ-4', requestId: 'req-4', occurrenceIndex: 1,
         requestDescription: 'Highlands survey', assetId: 'asset-4', assetName: 'Highlands Coffee',
         customerId: 'cust-1', customerName: 'Sai Gon Infra', inspectorId: 'ins-2', inspectorName: 'Do Thi Phi Cong',
-        currency: 'VND', customerPaidAmount: 0, serviceBaseAmount: 10909091,
-        vatRate: 10, vatAmount: 1090909, commissionRate: 15, commissionAmount: 1636364, netCommissionAmount: 1636364,
-        tncnRate: 10, tncnAmount: 927273, inspectorNetPayout: 8345454, refundedAmount: 0, netPlatformInflow: 0,
+        currency: 'VND', customerPaidAmount: 0,
+        commissionRate: 15, commissionAmount: 1800000, netCommissionAmount: 1800000,
+        inspectorNetPayout: 10200000, refundedAmount: 0, netPlatformInflow: 0,
         paymentStatus: 'PENDING', paymentMethod: null, paymentReference: null, paymentConfirmedAt: null,
         payoutStatus: 'ELIGIBLE', payoutReference: null, payoutRecordedAt: null, payoutUpdatedAt: '2026-11-24T05:00:00Z',
       }],
@@ -201,9 +200,9 @@ describe('finance history page', () => {
     });
     mocks.getManagerDetail.mockResolvedValue({
       occurrenceId: 'occ-4', requestId: 'req-4', occurrenceIndex: 1, currency: 'VND',
-      totalPrice: 12000000, paymentAmount: null, paymentStatus: 'PENDING', serviceBaseAmount: 10909091,
-      vatRate: 10, vatAmount: 1090909, commissionRate: 15, commissionAmount: 1636364,
-      inspectorGrossPayout: 9272727, tncnRate: 10, tncnAmount: 927273, inspectorNetPayout: 8345454,
+      totalPrice: 12000000, paymentAmount: null, paymentStatus: 'PENDING',
+      commissionRate: 15, commissionAmount: 1800000,
+      inspectorNetPayout: 10200000,
       payoutStatus: 'ELIGIBLE', payoutReference: null, payoutRecordedAt: null,
       paymentConfirmedAt: null, refunds: [],
       payment: { status: 'PENDING', method: null, reference: null },
@@ -219,9 +218,9 @@ describe('finance history page', () => {
     });
     mocks.createSepayPayoutLink.mockResolvedValue({
       orderCode: 200999888,
-      amount: 8345454,
+      amount: 10200000,
       paymentLinkId: 'payout-200999888',
-      checkoutUrl: 'https://vietqr.app/img?acc=0071001234567&bank=VCB&amount=8345454&des=SDIPAY200999888',
+      checkoutUrl: 'https://vietqr.app/img?acc=0071001234567&bank=VCB&amount=10200000&des=SDIPAY200999888',
       qrCode: 'SDIPAY200999888',
     });
 
@@ -250,11 +249,9 @@ describe('finance history page', () => {
         totalCustomerPaid: 25000000,
         totalRefunded: 2000000,
         netPlatformInflow: 23000000,
-        totalCommissionEarned: 3500000,
-        totalVatAmount: 2000000,
-        totalTncnWithheld: 1500000,
-        totalInspectorNetPayout: 14000000,
-        paidInspectorPayout: 14000000,
+        totalCommissionEarned: 3750000,
+        totalInspectorNetPayout: 21250000,
+        paidInspectorPayout: 21250000,
         pendingInspectorPayout: 0,
       },
       content: [
@@ -262,9 +259,9 @@ describe('finance history page', () => {
           occurrenceId: 'occ-rev-1', requestId: 'req-rev-1', occurrenceIndex: 1,
           requestDescription: 'Solar array audit', assetId: 'a-1', assetName: 'Solar Plant Alpha',
           customerId: 'c-1', customerName: 'Alpha Energy', inspectorId: 'i-1', inspectorName: 'Inspector A',
-          currency: 'VND', customerPaidAmount: 10000000, serviceBaseAmount: 9090909,
-          vatRate: 10, vatAmount: 909091, commissionRate: 15, commissionAmount: 1363636, netCommissionAmount: 1363636,
-          tncnRate: 10, tncnAmount: 772727, inspectorNetPayout: 6954546, refundedAmount: 2000000, netPlatformInflow: 8000000,
+          currency: 'VND', customerPaidAmount: 10000000,
+          commissionRate: 15, commissionAmount: 1500000, netCommissionAmount: 1500000,
+          inspectorNetPayout: 8500000, refundedAmount: 2000000, netPlatformInflow: 8000000,
           paymentStatus: 'PAID', paymentMethod: 'VNPAY', paymentReference: 'VNP-999', paymentConfirmedAt: '2026-11-10T10:00:00Z',
           payoutStatus: 'PAID', payoutReference: 'PAYOUT-1', payoutRecordedAt: '2026-11-11T10:00:00Z',
         },
@@ -272,9 +269,9 @@ describe('finance history page', () => {
           occurrenceId: 'occ-rev-2', requestId: 'req-rev-2', occurrenceIndex: 1,
           requestDescription: 'Tower facade scan', assetId: 'a-2', assetName: 'Saigon Tower B',
           customerId: 'c-2', customerName: 'Metro Holdings', inspectorId: 'i-2', inspectorName: 'Inspector B',
-          currency: 'VND', customerPaidAmount: 15000000, serviceBaseAmount: 13636364,
-          vatRate: 10, vatAmount: 1363636, commissionRate: 15, commissionAmount: 2045455, netCommissionAmount: 2045455,
-          tncnRate: 10, tncnAmount: 1159091, inspectorNetPayout: 10431818, refundedAmount: 0, netPlatformInflow: 15000000,
+          currency: 'VND', customerPaidAmount: 15000000,
+          commissionRate: 15, commissionAmount: 2250000, netCommissionAmount: 2250000,
+          inspectorNetPayout: 12750000, refundedAmount: 0, netPlatformInflow: 15000000,
           paymentStatus: 'PAID', paymentMethod: 'SEPAY', paymentReference: 'SEP-123', paymentConfirmedAt: '2026-11-12T10:00:00Z',
           payoutStatus: 'PAID', payoutReference: 'PAYOUT-2', payoutRecordedAt: '2026-11-13T10:00:00Z',
         },
@@ -299,7 +296,7 @@ describe('finance history page', () => {
     expect(await screen.findByText('Solar Plant Alpha')).toBeTruthy();
 
     fireEvent.mouseDown(screen.getByLabelText('Method'));
-    fireEvent.click(await screen.findByRole('option', { name: 'VNPAY' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'VNPay' }));
     expect(await screen.findByText('Solar Plant Alpha')).toBeTruthy();
     expect(screen.queryByText('Saigon Tower B')).toBeNull();
 
@@ -319,20 +316,18 @@ describe('finance history page', () => {
         totalRefunded: 0,
         netPlatformInflow: 20000000,
         totalCommissionEarned: 3000000,
-        totalVatAmount: 1800000,
-        totalTncnWithheld: 1500000,
-        totalInspectorNetPayout: 13700000,
-        paidInspectorPayout: 6700000,
-        pendingInspectorPayout: 7000000,
+        totalInspectorNetPayout: 17000000,
+        paidInspectorPayout: 8330000,
+        pendingInspectorPayout: 8670000,
       },
       content: [
         {
           occurrenceId: 'occ-pay-1', requestId: 'req-pay-1', occurrenceIndex: 1,
           requestDescription: 'East bridge', assetId: 'a-10', assetName: 'East Bridge',
           customerId: 'c-10', customerName: 'Infra Co', inspectorId: 'ins-1', inspectorName: 'Pham Van Bay',
-          currency: 'VND', customerPaidAmount: 10000000, serviceBaseAmount: 9090909,
-          vatRate: 10, vatAmount: 909091, commissionRate: 15, commissionAmount: 1363636, netCommissionAmount: 1363636,
-          tncnRate: 10, tncnAmount: 772727, inspectorNetPayout: 7000000, refundedAmount: 0, netPlatformInflow: 10000000,
+          currency: 'VND', customerPaidAmount: 10000000,
+          commissionRate: 15, commissionAmount: 1500000, netCommissionAmount: 1500000,
+          inspectorNetPayout: 8500000, refundedAmount: 0, netPlatformInflow: 10000000,
           paymentStatus: 'PAID', paymentMethod: 'VNPAY', paymentReference: 'VN-10', paymentConfirmedAt: '2026-11-10T10:00:00Z',
           payoutStatus: 'ELIGIBLE', payoutReference: null, payoutRecordedAt: null,
         },
@@ -340,9 +335,9 @@ describe('finance history page', () => {
           occurrenceId: 'occ-pay-2', requestId: 'req-pay-2', occurrenceIndex: 1,
           requestDescription: 'West port', assetId: 'a-11', assetName: 'West Port',
           customerId: 'c-11', customerName: 'Port Co', inspectorId: 'ins-2', inspectorName: 'Do Thi Phi Cong',
-          currency: 'VND', customerPaidAmount: 10000000, serviceBaseAmount: 9090909,
-          vatRate: 10, vatAmount: 909091, commissionRate: 15, commissionAmount: 1363636, netCommissionAmount: 1363636,
-          tncnRate: 10, tncnAmount: 772727, inspectorNetPayout: 6700000, refundedAmount: 0, netPlatformInflow: 10000000,
+          currency: 'VND', customerPaidAmount: 10000000,
+          commissionRate: 15, commissionAmount: 1500000, netCommissionAmount: 1500000,
+          inspectorNetPayout: 8500000, refundedAmount: 0, netPlatformInflow: 10000000,
           paymentStatus: 'PAID', paymentMethod: 'SEPAY', paymentReference: 'SP-11', paymentConfirmedAt: '2026-11-11T10:00:00Z',
           payoutStatus: 'PAID', payoutReference: 'PAYOUT-22', payoutRecordedAt: '2026-11-12T10:00:00Z',
         },
@@ -420,21 +415,21 @@ describe('finance history page', () => {
     expect(screen.queryByText('No payment history yet')).toBeNull();
   });
 
-  it('shows Manager online contract deposits with transaction proof alongside flight settlements', async () => {
+  it('renders Manager unified payment ledger combining 30% contract deposits and remaining 70% settlements with type filters and deposit reconciliation dialog', async () => {
     mocks.roles = ['MANAGER'];
     mocks.listManager.mockResolvedValue({
       summary: {
         currency: 'VND',
-        transactionCount: 1,
+        transactionCount: 2,
         totalCustomerPaid: 10000000,
         totalRefunded: 0,
         netPlatformInflow: 10000000,
         totalCommissionEarned: 1500000,
-        totalVatAmount: 909091,
-        totalTncnWithheld: 750000,
-        totalInspectorNetPayout: 6840909,
+        totalInspectorNetPayout: 8500000,
         paidInspectorPayout: 0,
-        pendingInspectorPayout: 6840909,
+        pendingInspectorPayout: 8500000,
+        totalDepositCollected: 3000000,
+        totalSettlementCollected: 7000000,
       },
       content: [
         {
@@ -449,21 +444,19 @@ describe('finance history page', () => {
           inspectorId: 'ins-1',
           inspectorName: 'Inspector A',
           currency: 'VND',
-          customerPaidAmount: 10000000,
-          serviceBaseAmount: 9090909,
-          vatRate: 10,
-          vatAmount: 909091,
+          customerPaidAmount: 7000000,
+          totalContractValue: 10000000,
+          depositAllocatedAmount: 3000000,
+          settlementPaidAmount: 7000000,
           commissionRate: 15,
-          commissionAmount: 1363636,
-          netCommissionAmount: 1363636,
-          tncnRate: 10,
-          tncnAmount: 772727,
-          inspectorNetPayout: 6954546,
+          commissionAmount: 1500000,
+          netCommissionAmount: 1500000,
+          inspectorNetPayout: 8500000,
           refundedAmount: 0,
-          netPlatformInflow: 10000000,
+          netPlatformInflow: 7000000,
           paymentStatus: 'PAID',
           paymentMethod: 'VNPAY',
-          paymentReference: 'VN-1',
+          paymentReference: 'VN-7M-1',
           paymentConfirmedAt: '2026-11-10T10:00:00Z',
           payoutStatus: 'ELIGIBLE',
           payoutReference: null,
@@ -479,6 +472,8 @@ describe('finance history page', () => {
           customerId: 'c-2',
           customerName: 'Plant Co',
           currency: 'VND',
+          contractTotalAmount: 10000000,
+          occurrenceCount: 1,
           depositRate: 30,
           amount: 3000000,
           depositMethod: 'SEPAY',
@@ -491,13 +486,96 @@ describe('finance history page', () => {
       page: 0,
       size: 20,
     });
+    mocks.getRequest.mockResolvedValue({
+      id: 'req-dep-sepay',
+      occurrences: [
+        {
+          id: 'occ-dep-1',
+          occurrenceIndex: 1,
+          status: 'ASSIGNED',
+          totalPrice: 10000000,
+          paymentStatus: 'PAYMENT_DUE',
+          depositAllocatedAmount: 3000000,
+        },
+      ],
+    });
 
-    renderPage();
-    expect(await screen.findByText('Contract deposits (upfront)')).toBeTruthy();
-    expect(screen.getByText('Flight settlements')).toBeTruthy();
-    expect(screen.getByText('West Plant')).toBeTruthy();
+    renderPage('revenue');
+    expect(await screen.findByText('West Plant')).toBeTruthy();
+    expect(screen.getByText('East Bridge')).toBeTruthy();
+    expect(screen.getByText('Collected (Net cash)')).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Collected (Net cash): ₫10,000,000' })).toBeTruthy();
+    expect(screen.getByText('Deposits: ₫3,000,000 · Remaining balance: ₫7,000,000')).toBeTruthy();
+    expect(screen.getByText('2 transactions')).toBeTruthy();
     expect(screen.getByText('SP-WEST-01')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'View receipt' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Download' })).toBeTruthy();
+    expect(screen.getByText('VN-7M-1')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'All types (2)' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Contract deposits (30%) (1)' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Remaining settlements (1)' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Contract deposits (30%) (1)' }));
+    expect(screen.getByText('West Plant')).toBeTruthy();
+    expect(screen.queryByText('East Bridge')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remaining settlements (1)' }));
+    expect(screen.getByText('East Bridge')).toBeTruthy();
+    expect(screen.queryByText('West Plant')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'All types (2)' }));
+    fireEvent.click(screen.getByText('West Plant'));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Contract deposit & reconciliation')).toBeTruthy();
+    expect(within(dialog).getByText('1. Upfront contract deposit')).toBeTruthy();
+    expect(within(dialog).getByText('2. Remaining balance & settlement schedule')).toBeTruthy();
+    expect(await within(dialog).findByText('Occurrence #1')).toBeTruthy();
+  });
+
+  it('shows non-zero Manager KPI cash inflow when only 30% upfront deposits are paid and zero settlements have closed yet', async () => {
+    mocks.roles = ['MANAGER'];
+    mocks.listManager.mockResolvedValue({
+      summary: {
+        currency: 'VND',
+        transactionCount: 1,
+        totalCustomerPaid: 30000000,
+        totalRefunded: 0,
+        netPlatformInflow: 30000000,
+        totalCommissionEarned: 0,
+        totalInspectorNetPayout: 0,
+        paidInspectorPayout: 0,
+        pendingInspectorPayout: 0,
+        totalDepositCollected: 30000000,
+        totalSettlementCollected: 0,
+      },
+      content: [],
+      contractDeposits: [
+        {
+          requestId: 'req-10-flights',
+          requestDescription: '10-flight recurring contract',
+          assetId: 'a-10',
+          assetName: 'Alinbabaa Tower',
+          customerId: 'c-10',
+          customerName: 'Customer Alpha',
+          currency: 'VND',
+          contractTotalAmount: 100000000,
+          occurrenceCount: 10,
+          depositRate: 30,
+          amount: 30000000,
+          depositMethod: 'SEPAY',
+          reference: 'SEPAY-MOCK-30M',
+          receiptFileName: 'contract-deposit-receipt-30m.pdf',
+          confirmedAt: '2026-12-01T08:00:00Z',
+        },
+      ],
+      totalElements: 0,
+      page: 0,
+      size: 20,
+    });
+
+    renderPage('revenue');
+    expect(await screen.findByText('Alinbabaa Tower')).toBeTruthy();
+    expect(screen.getByText('10 occurrences · 10-flight recurring contract')).toBeTruthy();
+    expect(screen.getByText('1 transactions')).toBeTruthy();
+    expect(screen.getAllByText(/30,000,000/).length).toBeGreaterThan(0);
+    expect(screen.queryByText('No revenue records yet')).toBeNull();
   });
 });

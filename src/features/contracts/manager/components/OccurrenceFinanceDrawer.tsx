@@ -278,12 +278,6 @@ export function OccurrenceFinanceDrawer({
                           .join(' · ')}
                       />
                     ) : null}
-                    {occurrence.serviceBaseAmount != null && (
-                      <SummaryRow
-                        label={t('Base fee')}
-                        value={`${formatNumber(Math.round(occurrence.serviceBaseAmount))} ₫`}
-                      />
-                    )}
                     {feeVnd && (
                       <SummaryRow
                         label={isPaid ? t('Total paid') : t('Order total')}

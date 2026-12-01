@@ -87,9 +87,7 @@ function assignedRequest(): ServiceRequest {
         assignedAt: '2026-11-20T00:00:00Z',
         invoice: {
           totalPrice: 11000000,
-          vatRate: 10,
           commissionRate: 15,
-          tncnRate: 10,
           reportAcceptedAt: null,
         },
         payment: {

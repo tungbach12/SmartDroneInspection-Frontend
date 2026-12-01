@@ -937,9 +937,7 @@ describe('ContractsPage', () => {
               assignedAt: null,
               invoice: {
                 totalPrice: 11000000,
-                vatRate: 10,
                 commissionRate: 15,
-                tncnRate: 10,
                 reportAcceptedAt: null,
               },
               payment: {

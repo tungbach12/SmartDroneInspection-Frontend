@@ -12,7 +12,7 @@ import PlatformAiSettingsPage from './PlatformAiSettingsPage';
 import { RatingCriteriaConfigTab } from '../components/RatingCriteriaConfigTab';
 
 const SETTINGS_TABS = [
-  { value: 'finance', label: 'Finance & Tax', icon: <ReceiptLongOutlined fontSize="small" /> },
+  { value: 'finance', label: 'Finance & Commission', icon: <ReceiptLongOutlined fontSize="small" /> },
   { value: 'operations', label: 'Operations & Dispatch', icon: <TuneRounded fontSize="small" /> },
   { value: 'ai', label: 'AI & Model Performance', icon: <AnalyticsOutlined fontSize="small" /> },
   { value: 'ratings', label: 'Inspector Ratings', icon: <StarOutlineRounded fontSize="small" /> },

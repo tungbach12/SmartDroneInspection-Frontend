@@ -360,7 +360,7 @@ export function useInitiateOccurrenceRefund(requestId: string, occurrenceId: str
 }
 
 export function useCompleteOccurrenceRefund(requestId: string, occurrenceId: string, refundId: string) {
-  return useContractMutation<{ inspectorPayoutReduction: number; platformCommissionAdjustment: number; vatAdjustment: number; tncnAdjustment: number; platformAbsorbedAmount: number; externalReference: string }>(
+  return useContractMutation<{ inspectorPayoutReduction: number; platformCommissionAdjustment: number; platformAbsorbedAmount: number; externalReference: string }>(
     (input) => contractApi.completeOccurrenceRefund(requestId, occurrenceId, refundId, input),
     'External refund transfer recorded.', requestId);
 }
@@ -375,7 +375,7 @@ export function useReconcileRefundAllocation(requestId: string, occurrenceId: st
   return useContractMutation<{
     inspectorReceivableAmount: number; platformAbsorbedPlanAmount: number;
     inspectorPayoutReduction: number; platformCommissionAdjustment: number;
-    vatAdjustment: number; tncnAdjustment: number; platformAbsorbedAmount: number;
+    platformAbsorbedAmount: number;
     reconciliationReference: string; note: string;
   }>((input) => contractApi.reconcileRefundAllocation(requestId, occurrenceId, refundId, input),
     'Legacy refund allocation reconciled.', requestId);

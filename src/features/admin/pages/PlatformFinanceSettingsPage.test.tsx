@@ -20,19 +20,15 @@ describe('PlatformFinanceSettingsPage', () => {
     vi.clearAllMocks();
   });
 
-  it('renders settings fields and allows submitting updated rates', async () => {
+  it('renders commission and deposit fields and allows submitting updated rates', async () => {
     const mutateAsync = vi.fn().mockResolvedValue({});
     vi.spyOn(financeHooks, 'useInspectionFinanceSettings').mockReturnValue({
       data: {
         commissionRate: 25.0,
-        vatRate: 10.0,
-        tncnRate: 10.0,
-        tncnThresholdAmount: 2000000,
         depositRate: 30.0,
         configured: true,
         updatedByUserId: 'admin-1',
         updatedAt: '2026-10-30T10:00:00Z',
-        accountingDisclaimer: 'Test disclaimer',
       },
       isLoading: false,
       error: null,
@@ -50,28 +46,21 @@ describe('PlatformFinanceSettingsPage', () => {
 
     const depositInput = screen.getByLabelText(/Contract Deposit Rate/i) as HTMLInputElement;
     const commInput = screen.getByLabelText(/Commission Rate/i) as HTMLInputElement;
-    const vatInput = screen.getByLabelText(/VAT Rate/i) as HTMLInputElement;
-    const tncnInput = screen.getByLabelText(/TNCN Rate/i) as HTMLInputElement;
-    const thresholdInput = screen.getByLabelText(/TNCN Withholding Threshold/i) as HTMLInputElement;
 
     expect(depositInput.value).toBe('30');
     expect(commInput.value).toBe('25');
-    expect(vatInput.value).toBe('10');
-    expect(tncnInput.value).toBe('10');
-    expect(thresholdInput.value).toBe('2000000');
+    expect(screen.queryByLabelText(/VAT Rate/i)).toBeNull();
+    expect(screen.queryByLabelText(/TNCN Rate/i)).toBeNull();
+    expect(screen.queryByLabelText(/TNCN Withholding Threshold/i)).toBeNull();
 
     fireEvent.change(depositInput, { target: { value: '40' } });
     fireEvent.change(commInput, { target: { value: '20' } });
-    fireEvent.change(thresholdInput, { target: { value: '0' } });
     fireEvent.click(screen.getByRole('button', { name: /Save Rates/i }));
     fireEvent.click(await screen.findByRole('button', { name: /Confirm save/i }));
 
     await waitFor(() => {
       expect(mutateAsync).toHaveBeenCalledWith({
         commissionRate: 20,
-        vatRate: 10,
-        tncnRate: 10,
-        tncnThresholdAmount: 0,
         depositRate: 40,
       });
     });

@@ -41,9 +41,6 @@ describe('OccurrenceFinanceDrawer', () => {
       occurrenceIndex: 1,
       paymentStatus: 'PAID',
       totalPrice: 12000000,
-      serviceBaseAmount: 10909090.91,
-      vatAmount: 1090909.09,
-      invoice: { vatRate: 10 },
       payment: { status: 'PAID', method: 'VNPAY', gatewayOrderCode: 1858020523 },
       payout: { status: 'ELIGIBLE' },
       refunds: [],
@@ -65,9 +62,9 @@ describe('OccurrenceFinanceDrawer', () => {
     expect(screen.getByRole('dialog')).toBeTruthy();
     expect(screen.getByText('Customer collection & refunds')).toBeTruthy();
     expect(screen.getByText('INV-1858020523')).toBeTruthy();
-    expect(screen.getByText('10,909,091 ₫')).toBeTruthy();
+    expect(screen.queryByText('Base fee')).toBeNull();
     expect(screen.queryByText(/VAT/)).toBeNull();
-    expect(screen.queryByText('+1,090,909 ₫')).toBeNull();
+    expect(screen.queryByText(/TNCN/)).toBeNull();
     expect(screen.getAllByText('12,000,000 ₫').length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: 'Initiate refund' })).toBeTruthy();
 

@@ -163,7 +163,7 @@ Quản lý sàn sẽ kiểm tra chi tiết hồ sơ kỹ thuật của công tr�
     return `🤖 [Trợ lý AI - SmartDrone]
 Về đơn giá và chi phí kiểm định ${assetScope}:
 • Cơ chế định giá: Đơn giá được tính minh bạch dựa trên quy mô công trình, số lượng đợt bay, số lượng điểm kiểm tra (checkpoints) và yêu cầu camera quang học/nhiệt. Mức giá tham khảo tiêu chuẩn thường từ 1.500.000đ – 3.500.000đ / đợt bay.
-• Báo giá chính thức: Quản lý sàn đang hoàn thiện Bảng báo giá chi tiết (bao gồm chi phí phi công, thiết bị, thuế VAT và phí dịch vụ sàn). Báo giá sẽ được phát hành trực tiếp vào mục "Báo giá" của yêu cầu này để bạn kiểm tra và bấm "Chấp thuận báo giá".`;
+• Báo giá chính thức: Quản lý sàn đang hoàn thiện Bảng báo giá chi tiết (bao gồm chi phí phi công, thiết bị và phí hoa hồng sàn). Báo giá sẽ được phát hành trực tiếp vào mục "Báo giá" của yêu cầu này để bạn kiểm tra và bấm "Chấp thuận báo giá".`;
   }
 
   // 5. Schedule, Timing, Flight window, Weather conditions
