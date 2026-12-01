@@ -3,6 +3,7 @@ import {
   buildUnifiedNotificationEntries,
   resolveLocalizedNotificationText,
   resolveNotificationCategory,
+  sanitizeNotificationDisplayText,
 } from './notificationFeed';
 
 describe('notificationFeed', () => {
@@ -74,5 +75,47 @@ describe('notificationFeed', () => {
     expect(entries.find((e) => e.chatChannel === 'partners')?.safeRoute).toBe(
       '/operations/messages?partnerRequestId=req-2&inspectorId=user-9',
     );
+  });
+
+  it('strips raw UUIDs, short inspection hashes, and formats raw VND amounts on persisted notifications', () => {
+    expect(
+      sanitizeNotificationDisplayText('#9F568646 has been reassigned to another inspector.', 'en'),
+    ).toBe('This inspection has been reassigned to another inspector.');
+    expect(
+      sanitizeNotificationDisplayText('You have been assigned to inspection #9F568646.', 'en'),
+    ).toBe('You have been assigned to this inspection.');
+    expect(
+      sanitizeNotificationDisplayText('Nhà Văn hóa (#9F568646) has been rescheduled.', 'en'),
+    ).toBe('Nhà Văn hóa has been rescheduled.');
+    expect(
+      sanitizeNotificationDisplayText(
+        'Report version 1 for inspection fd8039ee-9901-4e08-9e27-3052b4e27230 was submitted.',
+        'en',
+      ),
+    ).toBe('Report version 1 for this inspection was submitted.');
+    expect(
+      sanitizeNotificationDisplayText(
+        'Manager rated your inspection performance 5/5 stars (inspection fd8039ee-9901-4e08-9e27-3052b4e27230).',
+        'en',
+      ),
+    ).toBe('Manager rated your inspection performance 5/5 stars.');
+    expect(
+      sanitizeNotificationDisplayText(
+        'Contract "Bridge" recorded a 1500000 VND deposit.',
+        'en',
+      ),
+    ).toBe('Contract "Bridge" recorded a 1,500,000 VND deposit.');
+    expect(
+      sanitizeNotificationDisplayText(
+        'The field flight session for "Nhiệm vụ kiểm định D5403ED5" has finished.',
+        'en',
+      ),
+    ).toBe('The field flight session for "this inspection" has finished.');
+    expect(
+      sanitizeNotificationDisplayText(
+        'inspection fd8039ee-9901-4e08-9e27-3052b4e27230 has been reassigned.',
+        'en',
+      ),
+    ).toBe('This inspection has been reassigned.');
   });
 });
