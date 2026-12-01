@@ -162,10 +162,6 @@ function renderInspectionPage({ route = '/operations/inspections/inspection-1/fi
         path: '/operations/inspections',
         element: <output data-testid="inspections-page" />,
       },
-      {
-        path: '/operations/assignments',
-        element: <output data-testid="assignments-page" />,
-      },
     ],
     { initialEntries: initialEntries ?? [route] },
   );
@@ -1497,7 +1493,9 @@ describe('InspectionDetailPage', () => {
       refetch: vi.fn(),
     };
 
-    renderInspectionPage({ route: '/operations/inspections/inspection-1/permit' });
+    const { router } = renderInspectionPage({
+      route: '/operations/inspections/inspection-1/permit',
+    });
 
     expect(screen.getByText('Inspection is no longer available')).toBeTruthy();
     expect(
@@ -1510,6 +1508,9 @@ describe('InspectionDetailPage', () => {
     expect(screen.queryByText(/We could not load this information/i)).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'View assignments' }));
-    expect(screen.getByTestId('assignments-page')).toBeTruthy();
+    expect(screen.getByTestId('inspections-page')).toBeTruthy();
+    expect(`${router.state.location.pathname}${router.state.location.search}`).toBe(
+      '/operations/inspections?view=assignments',
+    );
   });
 });

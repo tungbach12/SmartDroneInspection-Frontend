@@ -1952,7 +1952,9 @@ export default function InspectionDetailPage() {
                   <Button
                     variant="outlined"
                     size="small"
-                    onClick={() => navigate(getSectionPath('operations', 'assignments'))}
+                    onClick={() =>
+                      navigate(`${getSectionPath('operations', 'inspections')}?view=assignments`)
+                    }
                     sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '8px' }}
                   >
                     {t('View assignments')}
