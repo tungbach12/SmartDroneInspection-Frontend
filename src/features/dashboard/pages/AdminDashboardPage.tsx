@@ -77,7 +77,9 @@ export function AdminDashboardPage({
     series2Name: 'Vision Fallback',
     series2Color: '#13B2E4',
     series2Data: Array(8).fill(0),
-    months: ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8'],
+    months: locale === 'vi'
+      ? ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8']
+      : ['W1', 'W2', 'W3', 'W4', 'W5', 'W6', 'W7', 'W8'],
     yTicks: ['0', '1', '2', '3', '4'],
     maxVal: 4,
   };
@@ -99,11 +101,12 @@ export function AdminDashboardPage({
           alignItems: { xs: 'flex-start', md: 'center' },
           justifyContent: 'space-between',
           flexDirection: { xs: 'column', md: 'row' },
+          flexWrap: 'wrap',
           gap: 2,
           mb: 3,
         }}
       >
-        <Box>
+        <Box sx={{ minWidth: 0 }}>
           <Typography
             component="h1"
             sx={{
@@ -163,7 +166,7 @@ export function AdminDashboardPage({
       <Box
         sx={{
           display: 'grid',
-          gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1.55fr) minmax(300px, 1fr)' },
+          gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1.55fr) minmax(300px, 1fr)' },
           gap: 2.5,
           mb: 3,
           alignItems: 'stretch',
@@ -191,7 +194,7 @@ export function AdminDashboardPage({
       <Box
         sx={{
           display: 'grid',
-          gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr' },
+          gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) minmax(0, 1fr)' },
           gap: 2.5,
           alignItems: 'stretch',
         }}
@@ -204,7 +207,7 @@ export function AdminDashboardPage({
           items={mf1PendingItems}
         />
         <AdminActionListCard
-          title={tr('Hoạt động gần đây (Audit Log)', 'Recent Activities')}
+          title={tr('Hoạt động gần đây', 'Recent Activities')}
           emptyText={tr('Chưa có nhật ký kiểm toán.', 'No recent audit events.')}
           viewAllLink="/admin/audit-logs"
           viewAllLabel={tr('Nhật ký hệ thống', 'Audit logs')}

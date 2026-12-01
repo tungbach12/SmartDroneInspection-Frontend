@@ -98,6 +98,7 @@ export const LyticPerformanceChart: React.FC<LyticPerformanceChartProps> = ({
         boxShadow: 'none',
         display: 'flex',
         flexDirection: 'column',
+        minWidth: 0,
         height: '100%',
       }}
     >
@@ -253,12 +254,12 @@ export const LyticPerformanceChart: React.FC<LyticPerformanceChartProps> = ({
       </Box>
 
       {/* SVG Responsive Chart */}
-      <Box sx={{ width: '100%', position: 'relative', flexGrow: 1, minHeight: 260 }}>
-        <svg
-          viewBox={`0 0 ${svgWidth} ${svgHeight}`}
-          preserveAspectRatio="none"
-          style={{ width: '100%', height: '100%', overflow: 'visible' }}
-        >
+      <Box sx={{ width: '100%', overflowX: 'auto', position: 'relative', flexGrow: 1 }}>
+        <Box sx={{ minWidth: { xs: 520, sm: '100%' }, position: 'relative' }}>
+          <svg
+            viewBox={`0 0 ${svgWidth} ${svgHeight}`}
+            style={{ width: '100%', height: 'auto', minHeight: 220, display: 'block', overflow: 'visible' }}
+          >
           <defs>
             <linearGradient id="nextadminAreaGrad" x1="0" y1="0" x2="0" y2="1">
               <stop offset="5%" stopColor="#3758F9" stopOpacity="0.18" />
@@ -416,6 +417,7 @@ export const LyticPerformanceChart: React.FC<LyticPerformanceChartProps> = ({
             </Box>
           </Box>
         )}
+        </Box>
       </Box>
     </Box>
   );

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Role } from '@/features/auth/store/authStore';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { theme } from '@/app/theme/theme';
+import { LocaleProvider } from '@/shared/i18n/LocaleProvider';
 import DashboardPage from './DashboardPage';
 
 const mocks = vi.hoisted(() => ({
@@ -34,18 +35,23 @@ function renderDashboard(roles: Role[], path = '/client/dashboard') {
   });
   useAuthStore.setState({ roles, userName: 'Alex Rivera' });
   return render(
-    <QueryClientProvider client={queryClient}>
-      <ThemeProvider theme={theme}>
-        <MemoryRouter initialEntries={[path]}>
-          <DashboardPage />
-        </MemoryRouter>
-      </ThemeProvider>
-    </QueryClientProvider>,
+    <LocaleProvider>
+      <QueryClientProvider client={queryClient}>
+        <ThemeProvider theme={theme}>
+          <MemoryRouter initialEntries={[path]}>
+            <DashboardPage />
+          </MemoryRouter>
+        </ThemeProvider>
+      </QueryClientProvider>
+    </LocaleProvider>,
   );
 }
 
 describe('dashboard', () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    localStorage.removeItem('sdi-locale');
+  });
   beforeEach(() => {
     mocks.useAssets.mockReset().mockReturnValue({
       data: { items: assetRows, totalCount: 12 },
@@ -114,5 +120,34 @@ describe('dashboard', () => {
     expect(screen.getByRole('heading', { name: 'Asset overview' })).toBeTruthy();
     expect(document.querySelector('a[href="/client/assets"]')).toBeTruthy();
     expect(document.querySelector('a[href="/operations/inspections"]')).toBeNull();
+  });
+
+  it('renders localized Vietnamese copy across all 4 role dashboards without English fallbacks', () => {
+    localStorage.setItem('sdi-locale', 'vi');
+
+    renderDashboard(['CUSTOMER'], '/client/dashboard');
+    expect(screen.getByRole('heading', { name: 'Tổng quan tài sản' })).toBeTruthy();
+    expect(screen.getByText('Tài sản đã đăng ký')).toBeTruthy();
+    expect(screen.getByText('Đang hoạt động')).toBeTruthy();
+    expect(screen.queryByText('ACTIVE')).toBeNull();
+    expect(screen.queryByText(/^Year\b/)).toBeNull();
+    cleanup();
+
+    renderDashboard(['INSPECTOR'], '/operations/dashboard');
+    expect(screen.getByRole('heading', { name: 'Bảng điều khiển Kiểm định viên' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Tất cả đợt kiểm tra' })).toBeTruthy();
+    expect(screen.getByText('Đội bay Drone của tôi')).toBeTruthy();
+    expect(screen.getByText('Chi tiết quyết toán theo tháng')).toBeTruthy();
+    cleanup();
+
+    renderDashboard(['ADMIN'], '/admin/dashboard');
+    expect(screen.getByRole('heading', { name: 'Tổng quan nền tảng' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Hoạt động gần đây' })).toBeTruthy();
+    expect(screen.queryByText(/Audit Log/)).toBeNull();
+    cleanup();
+
+    renderDashboard(['MANAGER'], '/manager/dashboard');
+    expect(screen.getByRole('heading', { name: 'Điều phối & Thương mại' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Tải công việc kiểm định viên' })).toBeTruthy();
   });
 });

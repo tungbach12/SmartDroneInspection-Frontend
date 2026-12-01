@@ -235,11 +235,12 @@ export function CustomerDashboardPage() {
           alignItems: { xs: 'flex-start', md: 'center' },
           justifyContent: 'space-between',
           flexDirection: { xs: 'column', md: 'row' },
+          flexWrap: 'wrap',
           gap: 1.5,
           mb: 3,
         }}
       >
-        <Box>
+        <Box sx={{ minWidth: 0 }}>
           <Typography
             component="h1"
             sx={{
@@ -257,7 +258,7 @@ export function CustomerDashboardPage() {
         <Stack
           direction="row"
           spacing={1}
-          sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 1, flexShrink: 0 }}
+          sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 1, minWidth: 0 }}
         >
           <Button
             component={RouterLink}
@@ -329,7 +330,14 @@ export function CustomerDashboardPage() {
           sx={{
             mb: 3,
             borderRadius: '10px',
-            alignItems: { xs: 'flex-start', sm: 'center' },
+            flexDirection: { xs: 'column', sm: 'row' },
+            alignItems: { xs: 'stretch', sm: 'center' },
+            '& .MuiAlert-action': {
+              ml: { xs: 0, sm: 'auto' },
+              pl: { xs: 0, sm: 2 },
+              pt: { xs: 1, sm: 0 },
+              justifyContent: { xs: 'flex-start', sm: 'flex-end' },
+            },
           }}
           action={
             <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 0.75 }}>
@@ -377,7 +385,7 @@ export function CustomerDashboardPage() {
         sx={{
           display: 'grid',
           gridTemplateColumns: {
-            xs: '1fr',
+            xs: 'minmax(0, 1fr)',
             lg: 'minmax(0, 1.35fr) minmax(0, 1fr)',
           },
           gap: 2.5,
@@ -394,6 +402,7 @@ export function CustomerDashboardPage() {
             bgcolor: 'background.paper',
             boxShadow: 'none',
             overflow: 'hidden',
+            minWidth: 0,
             height: '100%',
             display: 'flex',
             flexDirection: 'column',
@@ -408,6 +417,7 @@ export function CustomerDashboardPage() {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
+              flexWrap: 'wrap',
               gap: 1,
             }}
           >
@@ -445,41 +455,44 @@ export function CustomerDashboardPage() {
             <>
               {/* Desktop / Tablet Table (`sm+`) */}
               <TableContainer sx={{ display: { xs: 'none', sm: 'block' }, flex: 1 }}>
-                <Table size="small" aria-label={t('Recent customer inspections')}>
+                <Table size="small" aria-label={t('Recent customer inspections')} sx={{ tableLayout: 'fixed', width: '100%' }}>
                   <TableHead>
                     <TableRow>
                       <TableCell
                         sx={{
+                          width: { sm: '38%', lg: '35%', xl: '41%' },
                           bgcolor: (muiTheme) => (muiTheme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.03)' : '#F9FAFB'),
                           color: 'text.secondary',
                           fontSize: '0.75rem',
                           fontWeight: 600,
                           py: 1.35,
-                          px: 2.5,
+                          px: { sm: 1.75, md: 2 },
                         }}
                       >
                         {t('Asset & Scope')}
                       </TableCell>
                       <TableCell
                         sx={{
+                          width: { sm: '18%', lg: '20%', xl: '18%' },
                           bgcolor: (muiTheme) => (muiTheme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.03)' : '#F9FAFB'),
                           color: 'text.secondary',
                           fontSize: '0.75rem',
                           fontWeight: 600,
                           py: 1.35,
-                          px: 1.5,
+                          px: 1,
                         }}
                       >
                         {t('Report')}
                       </TableCell>
                       <TableCell
                         sx={{
+                          width: { sm: '23%', lg: '23%', xl: '21%' },
                           bgcolor: (muiTheme) => (muiTheme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.03)' : '#F9FAFB'),
                           color: 'text.secondary',
                           fontSize: '0.75rem',
                           fontWeight: 600,
                           py: 1.35,
-                          px: 1.5,
+                          px: 1,
                         }}
                       >
                         {t('Fee')}
@@ -487,12 +500,13 @@ export function CustomerDashboardPage() {
                       <TableCell
                         align="right"
                         sx={{
+                          width: { sm: '21%', lg: '22%', xl: '20%' },
                           bgcolor: (muiTheme) => (muiTheme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.03)' : '#F9FAFB'),
                           color: 'text.secondary',
                           fontSize: '0.75rem',
                           fontWeight: 600,
                           py: 1.35,
-                          px: 2.5,
+                          px: { sm: 1.75, md: 2 },
                         }}
                       >
                         {t('Action')}
@@ -513,7 +527,7 @@ export function CustomerDashboardPage() {
                           }
                           sx={{ cursor: 'pointer' }}
                         >
-                          <TableCell sx={{ py: 1.5, px: 2.5, maxWidth: 280 }}>
+                          <TableCell sx={{ py: 1.5, px: { sm: 1.75, md: 2 }, minWidth: 0 }}>
                             <Typography
                               variant="body2"
                               sx={{ fontWeight: 650, color: 'text.primary' }}
@@ -530,7 +544,7 @@ export function CustomerDashboardPage() {
                             </Typography>
                           </TableCell>
 
-                          <TableCell sx={{ py: 1.5, px: 1.5 }}>
+                          <TableCell sx={{ py: 1.5, px: 1 }}>
                             {isPublished ? (
                               <Chip
                                 size="small"
@@ -562,7 +576,7 @@ export function CustomerDashboardPage() {
                             )}
                           </TableCell>
 
-                          <TableCell sx={{ py: 1.5, px: 1.5 }}>
+                          <TableCell sx={{ py: 1.5, px: 1 }}>
                             <Typography
                               variant="body2"
                               sx={{
@@ -586,17 +600,19 @@ export function CustomerDashboardPage() {
                                       ? 'warning.main'
                                       : 'text.secondary',
                                 fontWeight: 600,
+                                display: 'block',
+                                lineHeight: 1.25,
                               }}
                             >
                               {item.resolvedPaymentStatus === 'PAID'
                                 ? t('Paid')
                                 : item.resolvedPaymentStatus === 'PAYMENT_DUE'
                                   ? t('Payment due')
-                                  : t('Pending')}
+                                  : t('Awaiting payment')}
                             </Typography>
                           </TableCell>
 
-                          <TableCell align="right" sx={{ py: 1.5, px: 2.5 }}>
+                          <TableCell align="right" sx={{ py: 1.5, px: { sm: 1.75, md: 2 } }}>
                             <Stack
                               direction="row"
                               spacing={0.75}
@@ -616,9 +632,9 @@ export function CustomerDashboardPage() {
                                   fontSize: '0.75rem',
                                   fontWeight: 600,
                                   textTransform: 'none',
-                                  minWidth: 104,
-                                  height: 32,
-                                  px: 1.5,
+                                  minWidth: 'auto',
+                                  height: 30,
+                                  px: 1.25,
                                   whiteSpace: 'nowrap',
                                 }}
                               >
@@ -727,7 +743,7 @@ export function CustomerDashboardPage() {
                             ? t('Paid')
                             : item.resolvedPaymentStatus === 'PAYMENT_DUE'
                               ? t('Payment due')
-                              : t('Pending')}
+                              : t('Awaiting payment')}
                         </Typography>
                       </Stack>
                     </Box>
@@ -739,7 +755,7 @@ export function CustomerDashboardPage() {
         </Paper>
 
         {/* Right: Defect Severity Donut + Asset Overview Register */}
-        <Stack spacing={2.5} sx={{ height: '100%' }}>
+        <Stack spacing={2.5} sx={{ minWidth: 0, height: '100%' }}>
           <DefectSeverityDonutCard
             criticalHigh={severityTotals.criticalHigh}
             medium={severityTotals.medium}
@@ -755,6 +771,7 @@ export function CustomerDashboardPage() {
             bgcolor: 'background.paper',
             boxShadow: 'none',
             overflow: 'hidden',
+            minWidth: 0,
             flex: 1,
             display: 'flex',
             flexDirection: 'column',
@@ -769,6 +786,7 @@ export function CustomerDashboardPage() {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
+              flexWrap: 'wrap',
               gap: 1,
             }}
           >
@@ -816,29 +834,31 @@ export function CustomerDashboardPage() {
             </Box>
           ) : (
             <TableContainer sx={{ overflowX: 'auto' }}>
-              <Table size="small" aria-label={t('Asset overview')}>
+              <Table size="small" aria-label={t('Asset overview')} sx={{ tableLayout: 'fixed', width: '100%' }}>
                 <TableHead>
                   <TableRow>
                     <TableCell
                       sx={{
+                        width: '54%',
                         bgcolor: (muiTheme) => (muiTheme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.03)' : '#F9FAFB'),
                         color: 'text.secondary',
                         fontSize: '0.75rem',
                         fontWeight: 600,
                         py: 1.35,
-                        px: 2.5,
+                        px: { xs: 1.75, md: 2 },
                       }}
                     >
                       {t('Asset')}
                     </TableCell>
                     <TableCell
                       sx={{
+                        width: '28%',
                         bgcolor: (muiTheme) => (muiTheme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.03)' : '#F9FAFB'),
                         color: 'text.secondary',
                         fontSize: '0.75rem',
                         fontWeight: 600,
                         py: 1.35,
-                        px: 1.5,
+                        px: 1,
                       }}
                     >
                       {t('Status')}
@@ -846,12 +866,13 @@ export function CustomerDashboardPage() {
                     <TableCell
                       align="right"
                       sx={{
+                        width: '18%',
                         bgcolor: (muiTheme) => (muiTheme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.03)' : '#F9FAFB'),
                         color: 'text.secondary',
                         fontSize: '0.75rem',
                         fontWeight: 600,
                         py: 1.35,
-                        px: 2.5,
+                        px: { xs: 1.75, md: 2 },
                       }}
                     >
                       {t('Reports')}
@@ -864,6 +885,14 @@ export function CustomerDashboardPage() {
                     .slice(0, 4)
                     .map((asset) => {
                     const counts = inspectionCountByAssetId.get(asset.id);
+                    const assetStatusLabel =
+                      asset.status === 'ACTIVE'
+                        ? t('Active')
+                        : asset.status === 'INACTIVE'
+                          ? t('Inactive')
+                          : asset.status === 'PENDING_REVIEW'
+                            ? t('Pending Review')
+                            : null;
                     return (
                       <TableRow
                         key={asset.id}
@@ -871,28 +900,32 @@ export function CustomerDashboardPage() {
                         onClick={() => navigate('/client/assets')}
                         sx={{ cursor: 'pointer' }}
                       >
-                        <TableCell sx={{ py: 1.5, px: 2.5 }}>
+                        <TableCell sx={{ py: 1.5, px: { xs: 1.75, md: 2 }, minWidth: 0 }}>
                           <Typography
                             variant="body2"
                             sx={{ fontWeight: 650, color: 'text.primary' }}
+                            noWrap
                           >
                             {asset.name}
                           </Typography>
                           <Stack
                             direction="row"
                             spacing={0.5}
-                            sx={{ alignItems: 'center', color: 'text.secondary' }}
+                            sx={{ alignItems: 'center', color: 'text.secondary', minWidth: 0 }}
                           >
-                            <PlaceOutlined sx={{ fontSize: 13 }} />
-                            <Typography variant="caption">
+                            <PlaceOutlined sx={{ fontSize: 13, flexShrink: 0 }} />
+                            <Typography variant="caption" noWrap>
                               {formatLocation(asset.locationText)}
                             </Typography>
                           </Stack>
                         </TableCell>
-                        <TableCell sx={{ py: 1.5, px: 1.5 }}>
-                          <StatusChip status={asset.status} />
+                        <TableCell sx={{ py: 1.5, px: 1 }}>
+                          <StatusChip
+                            status={asset.status}
+                            {...(assetStatusLabel ? { label: assetStatusLabel } : {})}
+                          />
                         </TableCell>
-                        <TableCell align="right" sx={{ py: 1.5, px: 2.5 }}>
+                        <TableCell align="right" sx={{ py: 1.5, px: { xs: 1.75, md: 2 } }}>
                           <Typography
                             variant="caption"
                             sx={{

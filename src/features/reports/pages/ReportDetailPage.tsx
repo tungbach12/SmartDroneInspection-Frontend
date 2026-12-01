@@ -42,6 +42,7 @@ import {
 import ManagerReportReviewPage from './ManagerReportReviewPage';
 import CustomerReportDeliverablePage from './CustomerReportDeliverablePage';
 import { ReportDeliverableTabs } from '@/features/reports/components/ReportDeliverableTabs';
+import { formatDroneLabel } from '@/features/reports/utils/formatDroneLabel';
 import { ReportReviewDecisionBar } from '@/features/reports/components/ReportReviewDecisionBar';
 import {
   CustomerReportAcceptanceBar,
@@ -133,14 +134,12 @@ export default function ReportDetailPage() {
 
   const isAuthor = Boolean(openVersion && userId === openVersion.authorUserId);
   const resolvedDroneSummary =
-    [
+    formatDroneLabel(
       openVersion?.reportContext?.assignedDrone?.manufacturer,
       openVersion?.reportContext?.assignedDrone?.model ?? inspectionQuery.data?.droneModel,
       openVersion?.reportContext?.assignedDrone?.serialNumber ??
         inspectionQuery.data?.droneSerialNumber,
-    ]
-      .filter(Boolean)
-      .join(' · ') || null;
+    ) || null;
   const resolvedPermitFileName =
     openVersion?.reportContext?.flightPermitFileName ??
     inspectionQuery.data?.flightPermitFileName ??

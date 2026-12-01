@@ -361,7 +361,7 @@ describe('ReportDetailPage MF3 gates', () => {
 
     renderPage();
 
-    await screen.findByText('SDI-RPT-VERSION--V1');
+    await screen.findByRole('heading', { name: 'Identification' });
     expect(screen.queryByRole('button', { name: 'Approve & publish' })).toBeNull();
     expect(screen.queryByLabelText('Reason for return')).toBeNull();
   });

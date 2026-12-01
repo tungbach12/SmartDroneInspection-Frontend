@@ -37,6 +37,7 @@ import {
 import { InspectorRatingPromptCard } from '@/features/inspections/components/InspectorRatingDialog';
 import { VerdictExpiryBanner } from '@/features/inspections/components/VerdictExpiryBanner';
 import { ReportDeliverableTabs } from '@/features/reports/components/ReportDeliverableTabs';
+import { formatDroneLabel } from '@/features/reports/utils/formatDroneLabel';
 import { SepayQrDialog } from '@/features/reports/components/SepayQrDialog';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { QueryState } from '@/shared/ui/QueryState';
@@ -117,14 +118,12 @@ export default function CustomerReportDeliverablePage({
   );
 
   const resolvedDroneSummary =
-    [
+    formatDroneLabel(
       openVersion?.reportContext?.assignedDrone?.manufacturer,
       openVersion?.reportContext?.assignedDrone?.model ?? inspectionQuery.data?.droneModel,
       openVersion?.reportContext?.assignedDrone?.serialNumber ??
         inspectionQuery.data?.droneSerialNumber,
-    ]
-      .filter(Boolean)
-      .join(' · ') || null;
+    ) || null;
   const resolvedPermitFileName =
     openVersion?.reportContext?.flightPermitFileName ??
     inspectionQuery.data?.flightPermitFileName ??

@@ -13,12 +13,14 @@ import {
   Divider,
   LinearProgress,
   Stack,
+  Tooltip,
   Typography,
 } from '@mui/material';
 import CheckCircleOutlineRounded from '@mui/icons-material/CheckCircleOutlineRounded';
 import ErrorOutlineRounded from '@mui/icons-material/ErrorOutlineRounded';
 import ExpandLessRounded from '@mui/icons-material/ExpandLessRounded';
 import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded';
+import InfoOutlined from '@mui/icons-material/InfoOutlined';
 import RefreshRounded from '@mui/icons-material/RefreshRounded';
 import WarningAmberRounded from '@mui/icons-material/WarningAmberRounded';
 import {
@@ -887,9 +889,21 @@ export function ReportAiSummaryCard({
               label={`${t('Overall Risk')}: ${t(aiSummary.overallRisk)}`}
               sx={getRiskChipSx(aiSummary.overallRisk)}
             />
-            <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
-              {t('Advisory — not an approval')}
-            </Typography>
+            <Tooltip title={t('Advisory — not an approval')}>
+              <Box
+                component="span"
+                tabIndex={0}
+                aria-label={t('Advisory — not an approval')}
+                sx={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  color: 'text.secondary',
+                  cursor: 'help',
+                }}
+              >
+                <InfoOutlined sx={{ fontSize: 16 }} />
+              </Box>
+            </Tooltip>
           </Stack>
 
           <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>

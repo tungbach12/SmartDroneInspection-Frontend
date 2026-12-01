@@ -52,6 +52,7 @@ import { VerdictExpiryBanner } from '@/features/inspections/components/VerdictEx
 import { resolveInspectorFinanceBreakdown } from '@/features/inspections/utils/inspectorFinance';
 import { FlightOperationsReportView } from '@/features/reports/components/FlightOperationsReportView';
 import { ReportDeliverableTabs } from '@/features/reports/components/ReportDeliverableTabs';
+import { formatDroneLabel } from '@/features/reports/utils/formatDroneLabel';
 import { InspectorRatingPromptCard } from '@/features/inspections/components/InspectorRatingDialog';
 import { ReportReviewDecisionBar } from '@/features/reports/components/ReportReviewDecisionBar';
 import { SepayPayoutQrDialog } from '@/features/reports/components/SepayPayoutQrDialog';
@@ -124,14 +125,12 @@ export default function ManagerReportReviewPage({
     findings.isLoading || evidence.isLoading || Boolean(findings.error || evidence.error);
 
   const resolvedDroneSummary =
-    [
+    formatDroneLabel(
       openVersion?.reportContext?.assignedDrone?.manufacturer,
       openVersion?.reportContext?.assignedDrone?.model ?? inspectionQuery.data?.droneModel,
       openVersion?.reportContext?.assignedDrone?.serialNumber ??
         inspectionQuery.data?.droneSerialNumber,
-    ]
-      .filter(Boolean)
-      .join(' · ') || null;
+    ) || null;
   const resolvedPermitFileName =
     openVersion?.reportContext?.flightPermitFileName ??
     inspectionQuery.data?.flightPermitFileName ??

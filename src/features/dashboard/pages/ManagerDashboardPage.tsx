@@ -85,7 +85,9 @@ export function ManagerDashboardPage({
           series2Name: tr('Tổng hóa đơn (triệu ₫)', 'Invoiced (M VND)'),
           series2Color: '#13B2E4',
           series2Data: Array(12).fill(0),
-          months: ['Thg 1', 'Thg 2', 'Thg 3', 'Thg 4', 'Thg 5', 'Thg 6', 'Thg 7', 'Thg 8', 'Thg 9', 'Thg 10', 'Thg 11', 'Thg 12'],
+          months: locale === 'vi'
+            ? ['Thg 1', 'Thg 2', 'Thg 3', 'Thg 4', 'Thg 5', 'Thg 6', 'Thg 7', 'Thg 8', 'Thg 9', 'Thg 10', 'Thg 11', 'Thg 12']
+            : ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
           yTicks: ['0', '1', '2', '3', '4'],
           maxVal: 4,
         };
@@ -106,11 +108,12 @@ export function ManagerDashboardPage({
           alignItems: { xs: 'flex-start', md: 'center' },
           justifyContent: 'space-between',
           flexDirection: { xs: 'column', md: 'row' },
+          flexWrap: 'wrap',
           gap: 2,
           mb: 3,
         }}
       >
-        <Box>
+        <Box sx={{ minWidth: 0 }}>
           <Typography
             component="h1"
             sx={{
@@ -189,7 +192,7 @@ export function ManagerDashboardPage({
       <Box
         sx={{
           display: 'grid',
-          gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1.85fr) minmax(300px, 1fr)' },
+          gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1.85fr) minmax(300px, 1fr)' },
           gap: 2.5,
           mb: 3,
           alignItems: 'stretch',
@@ -273,7 +276,7 @@ export function ManagerDashboardPage({
       <Box
         sx={{
           display: 'grid',
-          gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1.2fr) minmax(0, 1fr)' },
+          gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1.2fr) minmax(0, 1fr)' },
           gap: 2.5,
           alignItems: 'stretch',
         }}

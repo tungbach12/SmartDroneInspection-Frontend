@@ -49,6 +49,7 @@ import type {
   FieldSessionFlight,
 } from '@/features/inspections/api/fieldSessionApi';
 import { FlightPermitPreviewDialog } from '@/features/inspections/components/FlightPermitPreviewDialog';
+import { formatDroneLabel } from '@/features/reports/utils/formatDroneLabel';
 import { QueryState } from '@/shared/ui/QueryState';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { MapLibreFlightTrajectoryCanvas } from './MapLibreFlightTrajectoryCanvas';
@@ -122,6 +123,13 @@ interface ParsedFlightNote {
   conciseNote: string | null;
 }
 
+const REDUNDANT_FLIGHT_NOTE_PATTERNS = [
+  /^Telemetry is live MAVLink data\.?$/i,
+  /^Generated in SmartDroneHub simulation mode\.?$/i,
+  /^Recorded from MAVLink stream\.?$/i,
+  /^No MAVLink flight telemetry was recorded for this field session\.?$/i,
+];
+
 function parseFlightReportNote(
   rawNote: string | null | undefined,
   t: (key: string) => string,
@@ -144,6 +152,10 @@ function parseFlightReportNote(
   if (importedMatch) {
     importedFileName = importedMatch[1]?.trim() ?? null;
     return { importedFileName, conciseNote: null };
+  }
+
+  if (REDUNDANT_FLIGHT_NOTE_PATTERNS.some((pattern) => pattern.test(text))) {
+    return { importedFileName: null, conciseNote: null };
   }
 
   const manualMatch = text.match(/^Manual flight declaration \(no telemetry\)\.\s*(.+)$/i);
@@ -335,21 +347,6 @@ export function FlightOperationsReportView({
     const drainRatePerMin =
       batUsed == null || durationMin == null ? null : batUsed / durationMin;
 
-    const slotOrder = [pal.series1, pal.series2, pal.series3, pal.series4];
-    const modeCounts: Record<string, number> = {};
-    enrichedSamples.forEach((point) => {
-      if (point.mode !== '—') {
-        modeCounts[point.mode] = (modeCounts[point.mode] ?? 0) + 1;
-      }
-    });
-    const totalModes = Object.values(modeCounts).reduce((total, count) => total + count, 0);
-    const modeBreakdown = Object.entries(modeCounts).map(([mode, count], index) => ({
-      mode,
-      count,
-      pct: Math.round((count / totalModes) * 100),
-      color: slotOrder[index % slotOrder.length]!,
-    }));
-
     return {
       maxAlt,
       avgAlt,
@@ -359,9 +356,8 @@ export function FlightOperationsReportView({
       endBat,
       batUsed,
       drainRatePerMin,
-      modeBreakdown,
     };
-  }, [report, enrichedSamples, pal]);
+  }, [report, enrichedSamples]);
 
   const context = version?.reportContext;
   const sessionDrone = context?.fieldSessions?.at(-1);
@@ -370,13 +366,11 @@ export function FlightOperationsReportView({
     ([context?.assetName, context?.assetCode].filter(Boolean).join(' · ') || '—');
   const resolvedDrone =
     droneSummary ||
-    [
+    formatDroneLabel(
       context?.assignedDrone?.manufacturer ?? sessionDrone?.droneManufacturer,
       context?.assignedDrone?.model ?? sessionDrone?.droneModel,
       context?.assignedDrone?.serialNumber ?? sessionDrone?.droneSerialNumber,
-    ]
-      .filter(Boolean)
-      .join(' · ') ||
+    ) ||
     '—';
   const resolvedPermit = flightPermitFileName ?? context?.flightPermitFileName ?? null;
   const telemetrySourceLabel =
@@ -392,8 +386,18 @@ export function FlightOperationsReportView({
   const isSimulationSource = report?.telemetrySource === 'SMARTDRONEHUB_SIMULATION';
   const isImportedSource = Boolean(report?.telemetrySource.startsWith('IMPORTED_LOG_'));
   const isLiveMavlink = report?.telemetrySource === 'MISSION_PLANNER_MAVLINK';
+  const isStaleActiveState = Boolean(
+    report?.endedAt &&
+      (report.finalState === 'IN_FLIGHT' ||
+        report.finalState === 'READY' ||
+        report.finalState === 'RETURNING'),
+  );
   const reportedFinalState =
-    report?.finalState && report.finalState !== 'UNKNOWN' ? report.finalState : null;
+    report?.finalState &&
+    report.finalState !== 'UNKNOWN' &&
+    !isStaleActiveState
+      ? report.finalState
+      : null;
   const hasFlightTrace = trace.length > 0;
   const isManualDeclaration = report?.telemetrySource === 'MANUAL_DECLARATION';
   const parsedNote = useMemo(
@@ -549,7 +553,7 @@ export function FlightOperationsReportView({
           <Paper
             variant="outlined"
             sx={{
-              p: 2.5,
+              p: 2,
               borderRadius: '10px',
               bgcolor: 'background.paper',
               borderColor: 'divider',
@@ -602,7 +606,7 @@ export function FlightOperationsReportView({
                   <Chip
                     size="small"
                     variant="outlined"
-                    label={`${t('Reported state')}: ${reportedFinalState}`}
+                    label={`${t('Reported state')}: ${t(reportedFinalState)}`}
                     sx={{ fontWeight: 700 }}
                   />
                 )}
@@ -623,7 +627,10 @@ export function FlightOperationsReportView({
                 display: 'grid',
                 gridTemplateColumns: {
                   xs: '1fr',
-                  sm: 'minmax(0, 1.15fr) minmax(0, 1fr)',
+                  sm: 'repeat(2, minmax(0, 1fr))',
+                  md: parsedNote.importedFileName
+                    ? 'minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 0.9fr)'
+                    : 'minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1.45fr)',
                 },
                 gap: 2,
               }}
@@ -639,13 +646,13 @@ export function FlightOperationsReportView({
                       : '—'
                 }
               />
-              <MetaItem label={t('Assigned UAV / Drone')} value={resolvedDrone} />
+              <MetaItem label={t('Assigned Drone')} value={resolvedDrone} noWrap={false} />
               <Box sx={{ minWidth: 0 }}>
                 <Typography
                   variant="caption"
                   sx={{ color: 'text.secondary', fontWeight: 600, display: 'block', mb: 0.25 }}
                 >
-                  {t('Permit document')}
+                  {t('Flight permit')}
                 </Typography>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
                   <Tooltip title={resolvedPermit ?? ''}>
@@ -675,7 +682,7 @@ export function FlightOperationsReportView({
                         textTransform: 'none',
                       }}
                     >
-                      {t('View document')}
+                      {t('View permit')}
                     </Button>
                   )}
                 </Box>
@@ -684,7 +691,7 @@ export function FlightOperationsReportView({
                 <MetaItem label={t('Log file')} value={parsedNote.importedFileName} />
               )}
               {parsedNote.conciseNote && (
-                <Box sx={{ gridColumn: { sm: '1 / -1' }, minWidth: 0 }}>
+                <Box sx={{ gridColumn: '1 / -1', minWidth: 0 }}>
                   <MetaItem
                     label={t('Flight data note')}
                     value={parsedNote.conciseNote}
@@ -812,9 +819,8 @@ export function FlightOperationsReportView({
                 {t('Battery data not included in this log')}
               </Alert>
             ) : (
-              <BatteryAndModeSummaryCard
+              <BatterySummaryCard
                 samples={enrichedSamples}
-                modeBreakdown={metrics.modeBreakdown}
                 pal={pal}
                 hoverIdx={hoverIdx}
                 onHoverIdx={setHoverIdx}
@@ -822,7 +828,7 @@ export function FlightOperationsReportView({
             )}
           </Box>
 
-          {/* 4. Recorded Telemetry Milestones & Evidence Geotag Log Table */}
+          {/* 4. Recorded Telemetry Milestones & Evidence Geotag Log Table (Collapsed by Default) */}
           {report.telemetrySource === 'MISSION_PLANNER_MAVLINK' && (
             <AutomatedEventLogTable
               samples={enrichedSamples}
@@ -1469,22 +1475,20 @@ function SingleSeriesTimelineCard({
   );
 }
 
-function BatteryAndModeSummaryCard({
+function BatterySummaryCard({
   samples,
-  modeBreakdown,
   pal,
   hoverIdx,
   onHoverIdx,
 }: {
   samples: EnrichedSample[];
-  modeBreakdown: Array<{ mode: string; count: number; pct: number; color: string }>;
   pal: typeof VIZ_PALETTE.light;
   hoverIdx: number | null;
   onHoverIdx: (idx: number | null) => void;
 }) {
   const { t } = useLocale();
   const w = 480;
-  const h = modeBreakdown.length > 0 ? 165 : 235;
+  const h = 235;
   const padL = 44;
   const padR = 24;
   const padT = 16;
@@ -1518,7 +1522,6 @@ function BatteryAndModeSummaryCard({
     coords.length > 1
       ? `${linePath} L ${coords.at(-1)!.x} ${padT + plotH} L ${coords[0]!.x} ${padT + plotH} Z`
       : '';
-  const rthY = padT + plotH - 0.2 * plotH;
   const hovered =
     hoverIdx != null ? coords.find((coord) => coord.sample.idx === hoverIdx) ?? null : null;
 
@@ -1546,14 +1549,14 @@ function BatteryAndModeSummaryCard({
         <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
           <BatteryChargingFullRounded fontSize="small" color="primary" />
           <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-            {t('Battery & Flight Mode')}
+            {t('Battery Profile (%)')}
           </Typography>
         </Stack>
         {hovered && (
           <Chip
             size="small"
             variant="outlined"
-            label={`${fmtOffsetSec(hovered.sample.elapsedSec)} · ${hovered.sample.batteryAvailable ? `${hovered.bat}%` : '—'} · ${hovered.sample.mode}`}
+            label={`${fmtOffsetSec(hovered.sample.elapsedSec)} · ${hovered.sample.batteryAvailable ? `${hovered.bat}%` : '—'}${hovered.sample.mode !== '—' ? ` · ${hovered.sample.mode}` : ''}`}
             sx={{ fontWeight: 600, height: 22, fontSize: '0.75rem' }}
           />
         )}
@@ -1568,16 +1571,14 @@ function BatteryAndModeSummaryCard({
           justifyContent: 'space-between',
         }}
       >
-        {/* Battery Discharge Mini-Plot */}
         <Box
           sx={{
-            flex: modeBreakdown.length > 0 ? undefined : 1,
+            flex: 1,
             borderRadius: '8px',
             bgcolor: pal.surface,
             border: '1px solid',
             borderColor: 'divider',
             p: 0.5,
-            mb: modeBreakdown.length > 0 ? 1.5 : 0,
             display: 'flex',
             alignItems: 'center',
           }}
@@ -1587,7 +1588,7 @@ function BatteryAndModeSummaryCard({
             viewBox={`0 0 ${w} ${h}`}
             sx={{
               width: '100%',
-              height: modeBreakdown.length > 0 ? 168 : 225,
+              height: 225,
               display: 'block',
             }}
             onMouseLeave={() => onHoverIdx(null)}
@@ -1617,26 +1618,6 @@ function BatteryAndModeSummaryCard({
                 </g>
               );
             })}
-
-            {/* 20% RTH safety threshold */}
-            <line
-              x1={padL}
-              y1={rthY}
-              x2={w - padR}
-              y2={rthY}
-              stroke={pal.danger}
-              strokeWidth="1"
-            />
-            <text
-              x={w - padR - 4}
-              y={rthY - 4}
-              textAnchor="end"
-              fill={pal.textSecondary}
-              fontSize="8.5"
-              fontWeight="600"
-            >
-              20% RTH
-            </text>
 
             {areaPath && (
               <path d={areaPath} fill={pal.series3} fillOpacity={0.1} />
@@ -1675,53 +1656,6 @@ function BatteryAndModeSummaryCard({
             })}
           </Box>
         </Box>
-
-        {modeBreakdown.length > 0 && (
-          <>
-            <Box
-              sx={{
-                display: 'flex',
-                width: '100%',
-                height: 24,
-                gap: '2px',
-                bgcolor: pal.surface,
-                mb: 1,
-              }}
-            >
-              {modeBreakdown.map((item) => (
-                <Box
-                  key={item.mode}
-                  sx={{
-                    flexGrow: Math.max(item.pct, 4),
-                    flexBasis: 0,
-                    bgcolor: item.color,
-                    borderRadius: '6px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    px: 1,
-                    color: '#ffffff',
-                    fontSize: '0.75rem',
-                    fontWeight: 700,
-                    whiteSpace: 'nowrap',
-                  }}
-                  title={`${item.mode}: ${item.pct}%`}
-                >
-                  {item.pct >= 22 ? `${item.pct}%` : ''}
-                </Box>
-              ))}
-            </Box>
-
-            <Stack direction="row" spacing={2} sx={{ flexWrap: 'wrap', rowGap: 0.5 }}>
-              {modeBreakdown.map((item) => (
-                <LegendSwatch
-                  key={item.mode}
-                  color={item.color}
-                  label={`${item.mode} (${item.pct}%)`}
-                />
-              ))}
-            </Stack>
-          </>
-        )}
       </Box>
     </Paper>
   );
@@ -1765,6 +1699,7 @@ function AutomatedEventLogTable({
   endBat: number | null;
 }) {
   const { t, formatDateTime } = useLocale();
+  const [open, setOpen] = useState(false);
 
   const rows = useMemo(() => {
     const list: Array<{
@@ -1865,24 +1800,48 @@ function AutomatedEventLogTable({
   }, [samples, evidenceList, startedAt, endedAt, startBat, endBat, t]);
 
   return (
-    <Paper variant="outlined" sx={{ p: 2.25, borderRadius: '10px' }}>
-      <Stack
-        direction="row"
-        spacing={1}
-        sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', mb: 1.5 }}
+    <Paper variant="outlined" sx={{ borderRadius: '10px', overflow: 'hidden' }}>
+      <Box
+        component="button"
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        aria-expanded={open}
+        sx={{
+          width: '100%',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: 1.5,
+          px: 2,
+          py: 1.5,
+          border: 0,
+          bgcolor: 'transparent',
+          cursor: 'pointer',
+          textAlign: 'left',
+          '&:hover': { bgcolor: 'action.hover' },
+        }}
       >
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
           <CameraAltRounded fontSize="small" color="primary" />
-          <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+          <Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'text.primary' }}>
             {t('Recorded telemetry samples & evidence geotags')}
           </Typography>
+          <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+            {`${samples.length} ${t('Samples')}${evidenceList.length > 0 ? ` · ${evidenceList.length} ${t('captures')}` : ''}`}
+          </Typography>
         </Stack>
-        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-          {`${samples.length} ${t('Samples')}${evidenceList.length > 0 ? ` · ${evidenceList.length} ${t('captures')}` : ''}`}
-        </Typography>
-      </Stack>
+        <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', color: 'primary.main', flexShrink: 0 }}>
+          <Typography variant="caption" sx={{ fontWeight: 600 }}>
+            {open ? t('Collapse') : t('Expand')}
+          </Typography>
+          {open ? <ExpandLessRounded fontSize="small" /> : <ExpandMoreRounded fontSize="small" />}
+        </Stack>
+      </Box>
 
-      <TableContainer>
+      <Collapse in={open} timeout="auto" unmountOnExit>
+        <Box sx={{ p: 2, pt: 1.5, borderTop: '1px solid', borderColor: 'divider' }}>
+          <TableContainer>
         <Table size="small">
           <TableHead>
             <TableRow>
@@ -1930,7 +1889,9 @@ function AutomatedEventLogTable({
             ))}
           </TableBody>
         </Table>
-      </TableContainer>
+          </TableContainer>
+        </Box>
+      </Collapse>
     </Paper>
   );
 }
