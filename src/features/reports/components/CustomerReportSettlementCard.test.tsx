@@ -73,6 +73,45 @@ describe('CustomerReportSettlementCard & CustomerReportDeliverablePage', () => {
     expect(screen.queryByText('Fulfilment')).toBeNull();
   });
 
+  it('shows exact final balance paid (8,400,000 ₫) instead of 12,000,000 ₫ when a deposit was paid', () => {
+    render(
+      <LocaleProvider>
+        <CustomerReportSettlementCard
+          inspectionId="insp-1"
+          versionId="ver-1"
+          versionNo={1}
+          isPaid
+          isReportAccepted
+          paymentStatus={{
+            reportAccepted: true,
+            paid: true,
+            paymentStatus: 'PAID',
+            orderCode: 1154805629,
+            amount: 12000000,
+            depositRate: 30,
+            depositStatus: 'PAID',
+            depositAmount: 3600000,
+            balanceAmount: 8400000,
+            checkoutUrl: null,
+            paymentMethod: 'SEPAY',
+          }}
+          acceptPending={false}
+          sepayPending={false}
+          disputeSubmitted={false}
+          onAcceptReport={vi.fn()}
+          onProceedToSepay={vi.fn()}
+          onOpenDispute={vi.fn()}
+        />
+      </LocaleProvider>,
+    );
+
+    expect(screen.getByText('Final balance paid')).toBeTruthy();
+    expect(screen.queryByText('Total paid')).toBeNull();
+    expect(screen.getByText('12,000,000 ₫')).toBeTruthy();
+    expect(screen.getAllByText(/8,400,000 ₫/).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText(/Order #1154805629 · 8,400,000 ₫/)).toBeTruthy();
+  });
+
   it('shows the exact amount due without assuming a 30% deposit', () => {
     render(
       <LocaleProvider>
@@ -539,5 +578,69 @@ describe('CustomerReportSettlementCard & CustomerReportDeliverablePage', () => {
 
     expect(await screen.findByText(/Service Payment on the original paid report/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Schedule Re-inspection' })).toBeNull();
+  });
+
+  it('displays the remaining balance rather than contract total inside SepayQrDialog when deposit is paid', async () => {
+    mockedApi.getById.mockResolvedValue({
+      id: 'insp-1',
+      assetId: 'asset-1',
+      assetName: 'PM-BRIDGE-01',
+      inspectionType: 'INITIAL',
+    } as never);
+    mockedApi.listVersions.mockResolvedValue([
+      { id: 'ver-1', versionNo: 1, status: 'PUBLISHED', summary: 'Summary' } as never,
+    ]);
+    mockedApi.listFindings.mockResolvedValue([]);
+    mockedApi.listEvidence.mockResolvedValue([]);
+    mockedApi.getReportPaymentStatus.mockResolvedValue({
+      reportAccepted: true,
+      paid: false,
+      paymentStatus: 'PAYMENT_DUE',
+      orderCode: 1615953554,
+      amount: 12000000,
+      depositRate: 30,
+      depositStatus: 'PAID',
+      depositAmount: 3600000,
+      balanceAmount: 8400000,
+      checkoutUrl:
+        'https://vietqr.app/img?acc=07723264801&bank=TPB&amount=8400000&des=SDI1615953554&template=compact&holder=TRUONG+THAI+NHU',
+      paymentMethod: 'SEPAY',
+    });
+    mockedApi.createSepayPaymentLink.mockResolvedValue({
+      orderCode: 1615953554,
+      amount: 8400000,
+      paymentLinkId: '1615953554',
+      checkoutUrl:
+        'https://vietqr.app/img?acc=07723264801&bank=TPB&amount=8400000&des=SDI1615953554&template=compact&holder=TRUONG+THAI+NHU',
+      qrCode: 'SDI1615953554',
+    });
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+
+    render(
+      <LocaleProvider>
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter initialEntries={['/client/inspections/insp-1/settlement']}>
+            <Routes>
+              <Route
+                path="/client/inspections/:inspectionId/settlement"
+                element={<CustomerReportDeliverablePage stage="settlement" />}
+              />
+            </Routes>
+          </MemoryRouter>
+        </QueryClientProvider>
+      </LocaleProvider>,
+    );
+
+    const sepayBtn = await screen.findByRole('button', { name: 'Pay with VietQR (Sepay)' });
+    fireEvent.click(sepayBtn);
+
+    expect(await screen.findByText('Sepay VietQR payment')).toBeTruthy();
+    expect(screen.getAllByText('8,400,000 ₫').length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByRole('dialog')).toBeTruthy();
+    expect(screen.getByRole('dialog').textContent).toContain('8,400,000 ₫');
+    expect(screen.getByRole('dialog').textContent).not.toContain('12,000,000 ₫');
   });
 });

@@ -39,7 +39,7 @@ const mocks = vi.hoisted(() => ({
   sessionsQuery: { data: [] as any[], isLoading: false, isError: false },
   paymentStatusQuery: {
     data: undefined as
-      | { reportAccepted?: boolean; paid?: boolean; paymentStatus?: string }
+      | { reportAccepted?: boolean; paid?: boolean; paymentStatus?: string; payoutStatus?: string }
       | undefined,
     isLoading: false,
     isError: false,
@@ -534,19 +534,41 @@ describe('InspectionDetailPage', () => {
     const { unmount } = renderInspectionPage({ route: '/manager/inspections/inspection-1/settlement' });
     const managerNav = screen.getByRole('navigation', { name: 'Inspection workflow stages' });
     expect(managerNav.querySelector('a[aria-label="Report Decision: Complete"]')).toBeTruthy();
-    expect(managerNav.querySelector('a[aria-label="Inspector Payout: Complete"]')).toBeTruthy();
     expect(managerNav.querySelector('a[aria-label="Customer Settlement: Complete"]')).toBeNull();
+    expect(managerNav.querySelector('a[aria-label="Inspector Payout: Waiting"]')).toBeTruthy();
+    expect(managerNav.querySelector('a[aria-label="Inspector Payout: Complete"]')).toBeNull();
     expect(screen.getAllByText('Awaiting customer').length).toBeGreaterThan(0);
+    const navLabelsBeforePay = Array.from(managerNav.querySelectorAll('a')).map((a) =>
+      a.getAttribute('aria-label'),
+    );
+    expect(navLabelsBeforePay.findIndex((l) => l?.includes('Customer Settlement'))).toBeLessThan(
+      navLabelsBeforePay.findIndex((l) => l?.includes('Inspector Payout')),
+    );
     unmount();
 
     mocks.paymentStatusQuery = {
-      data: { reportAccepted: true, paid: true, paymentStatus: 'PAID' },
+      data: { reportAccepted: true, paid: true, paymentStatus: 'PAID', payoutStatus: 'ELIGIBLE' },
       isLoading: false,
       isError: false,
     };
-    renderInspectionPage({ route: '/manager/inspections/inspection-1/settlement' });
+    const { unmount: unmountAfterCustomerPay } = renderInspectionPage({
+      route: '/manager/inspections/inspection-1/settlement',
+    });
     const settledNav = screen.getByRole('navigation', { name: 'Inspection workflow stages' });
     expect(settledNav.querySelector('a[aria-label="Customer Settlement: Complete"]')).toBeTruthy();
+    expect(settledNav.querySelector('a[aria-label="Inspector Payout: Ready"]')).toBeTruthy();
+    expect(settledNav.querySelector('a[aria-label="Inspector Payout: Complete"]')).toBeNull();
+    unmountAfterCustomerPay();
+
+    mocks.paymentStatusQuery = {
+      data: { reportAccepted: true, paid: true, paymentStatus: 'PAID', payoutStatus: 'PAID' },
+      isLoading: false,
+      isError: false,
+    };
+    renderInspectionPage({ route: '/manager/inspections/inspection-1/payout' });
+    const payoutCompleteNav = screen.getByRole('navigation', { name: 'Inspection workflow stages' });
+    expect(payoutCompleteNav.querySelector('a[aria-label="Customer Settlement: Complete"]')).toBeTruthy();
+    expect(payoutCompleteNav.querySelector('a[aria-label="Inspector Payout: Complete"]')).toBeTruthy();
   });
 
   it('renders Customer tracking workspace on client portal and provides customer progress stages', () => {

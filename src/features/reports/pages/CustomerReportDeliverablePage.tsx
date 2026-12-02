@@ -39,6 +39,7 @@ import { VerdictExpiryBanner } from '@/features/inspections/components/VerdictEx
 import { ReportDeliverableTabs } from '@/features/reports/components/ReportDeliverableTabs';
 import { formatDroneLabel } from '@/features/reports/utils/formatDroneLabel';
 import { SepayQrDialog } from '@/features/reports/components/SepayQrDialog';
+import { resolveSettlementPayableAmount } from '@/features/inspections/utils/inspectorFinance';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { QueryState } from '@/shared/ui/QueryState';
 import { StatusChip } from '@/shared/ui/StatusChip';
@@ -90,6 +91,7 @@ export default function CustomerReportDeliverablePage({
     paymentParam === 'cancelled' || paymentParam === 'failed' || paymentParam === 'error';
   const returnedPaymentSuccess = paymentParam === 'success';
   const [sepayQrOpen, setSepayQrOpen] = useState(false);
+  const [manualPaymentCheckPending, setManualPaymentCheckPending] = useState(false);
   const paymentStatusQuery = useReportPaymentStatus(inspectionId, {
     pollWhenUnpaid: sepayQrOpen || returnedPaymentSuccess,
   });
@@ -101,6 +103,8 @@ export default function CustomerReportDeliverablePage({
   );
   const isPaymentConfirming = returnedPaymentSuccess && !isPaid;
   const isReportAccepted = Boolean(paymentStatus?.reportAccepted);
+  const payableAmount = resolveSettlementPayableAmount(paymentStatus);
+  const sepayAmount = resolveSettlementPayableAmount(paymentStatus, sepayLink.data?.amount);
 
   useEffect(() => {
     if (sepayQrOpen && isPaid) {
@@ -208,7 +212,7 @@ export default function CustomerReportDeliverablePage({
                   disputeReason={disputeReason.trim() || null}
                   disputeSubmittedAt={disputeSubmittedAt}
                   amountVnd={
-                    paymentStatus?.amount ? `${formatNumber(paymentStatus.amount)} ₫` : null
+                    payableAmount != null ? `${formatNumber(payableAmount)} ₫` : null
                   }
                   onAcceptReport={() =>
                     acceptReport.mutate(openVersion.id, {
@@ -294,9 +298,14 @@ export default function CustomerReportDeliverablePage({
 
             <SepayQrDialog
               details={sepayQrOpen ? sepayLink.data : undefined}
-              amountVnd={paymentStatus?.amount ? `${formatNumber(paymentStatus.amount)} ₫` : undefined}
-              checking={paymentStatusQuery.isFetching}
-              onCheckNow={() => void paymentStatusQuery.refetch()}
+              amountVnd={sepayAmount != null ? `${formatNumber(sepayAmount)} ₫` : undefined}
+              checking={manualPaymentCheckPending}
+              onCheckNow={() => {
+                setManualPaymentCheckPending(true);
+                void Promise.resolve(paymentStatusQuery.refetch()).finally(() =>
+                  setManualPaymentCheckPending(false),
+                );
+              }}
               onMockPay={
                 inspectionId && sepayLink.data
                   ? async () => {

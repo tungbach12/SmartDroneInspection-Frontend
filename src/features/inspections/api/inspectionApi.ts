@@ -1301,6 +1301,12 @@ export const inspectionApi = {
       )
       .then((response) => response.data),
 
+  /** Issues a short-lived single-use ticket for upgrading the real-time WebSocket stream. */
+  issueRealtimeWsTicket: () =>
+    api
+      .post<{ ticket: string; expiresInSeconds: number }>('/realtime/ws-ticket')
+      .then((response) => response.data),
+
   /** Clears a resolvable unpaid gateway order on the accepted inspection so another method can be used. */
   cancelUnpaidPaymentOrder: (inspectionId: string) =>
     api

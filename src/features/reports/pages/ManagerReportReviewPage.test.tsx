@@ -93,7 +93,7 @@ vi.mock('@/features/reports/components/ReportDeliverableTabs', () => ({
   ReportDeliverableTabs: () => <div data-testid="report-deliverable-tabs" />,
 }));
 
-function renderStagePage(stage: 'review' | 'payout') {
+function renderStagePage(stage: 'review' | 'payout' | 'settlement') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
@@ -103,6 +103,10 @@ function renderStagePage(stage: 'review' | 'payout') {
             <Route
               path="review"
               element={<ManagerReportReviewPage stage="review" />}
+            />
+            <Route
+              path="settlement"
+              element={<ManagerReportReviewPage stage="settlement" />}
             />
             <Route
               path="payout"
@@ -272,5 +276,59 @@ describe('ManagerReportReviewPage separate review & payout stages', () => {
       { versionId: 'ver-1' },
       expect.objectContaining({ onSuccess: expect.any(Function) }),
     );
+  });
+
+  it('blocks Step 4 Inspector Payout until Customer Settlement is paid on published reports', () => {
+    mocks.versionsData = [
+      { id: 'ver-1', versionNo: 1, status: 'PUBLISHED', authorUserId: 'insp-user-1' },
+    ];
+    mocks.paymentStatusData = {
+      reportAccepted: true,
+      paid: false,
+      paymentStatus: 'PAYMENT_DUE',
+      amount: 12000000,
+      inspectorNetPayout: 10200000,
+      payoutStatus: 'PENDING',
+    };
+
+    renderStagePage('payout');
+
+    expect(screen.getByText('Customer settlement required before Inspector payout')).toBeTruthy();
+    const backLink = screen.getByRole('link', { name: 'Back to Customer Settlement' });
+    expect(backLink.getAttribute('href')).toBe('/manager/inspections/insp-1/settlement');
+    expect(screen.queryByRole('button', { name: 'Pay Inspector via SePay (VietQR)' })).toBeNull();
+  });
+
+  it('shows Continue to Inspector Payout on Step 3 once Customer has paid and removes obsolete link on Step 4', () => {
+    mocks.versionsData = [
+      { id: 'ver-1', versionNo: 1, status: 'PUBLISHED', authorUserId: 'insp-user-1' },
+    ];
+    mocks.paymentStatusData = {
+      reportAccepted: true,
+      paid: true,
+      paymentStatus: 'PAID',
+      amount: 12000000,
+      depositRate: 30,
+      depositStatus: 'PAID',
+      depositAmount: 3600000,
+      balanceAmount: 8400000,
+      commissionRate: 15,
+      commissionAmount: 1800000,
+      inspectorNetPayout: 10200000,
+      payoutStatus: 'PAID',
+      payoutReference: 'SEPAY-MOCK-2197385180',
+      inspectorBankName: 'MB',
+      inspectorBankAccountNumber: '042042004',
+      inspectorBankAccountHolder: 'PHAM VAN BAY',
+    };
+
+    const { unmount } = renderStagePage('settlement');
+    const nextPayoutLink = screen.getByRole('link', { name: 'Continue to Inspector Payout' });
+    expect(nextPayoutLink.getAttribute('href')).toBe('/manager/inspections/insp-1/payout');
+    unmount();
+
+    renderStagePage('payout');
+    expect(screen.getByText('Payout settled')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Continue to Customer Settlement' })).toBeNull();
   });
 });

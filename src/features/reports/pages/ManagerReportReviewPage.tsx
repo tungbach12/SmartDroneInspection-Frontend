@@ -365,6 +365,19 @@ export default function ManagerReportReviewPage({
               portal === 'manager' ? () => void handleOpenFinanceDrawer() : undefined
             }
           />
+          {openVersion?.status === 'PUBLISHED' && (isPaid || isPayoutSettled) && portal === 'manager' && (
+            <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <Button
+                component={RouterLink}
+                to="../payout"
+                variant="contained"
+                endIcon={<ArrowForwardRounded sx={{ fontSize: 16 }} />}
+                sx={{ textTransform: 'none', fontWeight: 650, borderRadius: '8px', px: 2.5, boxShadow: 'none' }}
+              >
+                {t('Continue to Inspector Payout')}
+              </Button>
+            </Box>
+          )}
         </Stack>
       ) : (
       <QueryState
@@ -456,7 +469,7 @@ export default function ManagerReportReviewPage({
                       {t('Report approval required before Inspector payout')}
                     </Typography>
                     <Typography variant="body2" color="text.secondary">
-                      {t('Approve the inspection report in Report Decision before transferring payout and publishing to Customer.')}
+                      {t('Approve the inspection report in Report Decision before tracking customer settlement and Inspector payout.')}
                     </Typography>
                     <Button
                       component={RouterLink}
@@ -465,6 +478,28 @@ export default function ManagerReportReviewPage({
                       sx={{ textTransform: 'none', fontWeight: 650, borderRadius: '8px', boxShadow: 'none' }}
                     >
                       {t('Back to Report Decision')}
+                    </Button>
+                  </Stack>
+                </Paper>
+              ) : openVersion.status === 'PUBLISHED' && !isPaid && !isPayoutSettled ? (
+                <Paper
+                  variant="outlined"
+                  sx={{ p: 3, borderRadius: '12px', borderColor: 'divider', bgcolor: 'background.paper' }}
+                >
+                  <Stack spacing={2} sx={{ alignItems: 'flex-start' }}>
+                    <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+                      {t('Customer settlement required before Inspector payout')}
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary">
+                      {t('Complete Customer Settlement in Step 3 before transferring Inspector payout.')}
+                    </Typography>
+                    <Button
+                      component={RouterLink}
+                      to="../settlement"
+                      variant="contained"
+                      sx={{ textTransform: 'none', fontWeight: 650, borderRadius: '8px', boxShadow: 'none' }}
+                    >
+                      {t('Back to Customer Settlement')}
                     </Button>
                   </Stack>
                 </Paper>
@@ -706,64 +741,56 @@ export default function ManagerReportReviewPage({
                       </Stack>
                     </Box>
 
-                    {/* 3. Bottom: Publish action bar */}
-                    <Box
-                      sx={{
-                        px: { xs: 2.5, sm: 3 },
-                        py: 2,
-                        bgcolor: isDark ? 'rgba(255, 255, 255, 0.02)' : '#FCFCFD',
-                      }}
-                    >
-                      <Stack spacing={1.25}>
-                        <MutationProblemAlert
-                          error={publishReport.error}
-                          isError={publishReport.isError}
-                          fallbackMessage={t('The report could not be published.')}
-                        />
-                        <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
-                          {openVersion.status === 'PUBLISHED' ? (
-                            <Button
-                              component={RouterLink}
-                              to="../settlement"
-                              variant="contained"
-                              endIcon={<ArrowForwardRounded sx={{ fontSize: 16 }} />}
-                              sx={{ textTransform: 'none', fontWeight: 650, borderRadius: '8px', boxShadow: 'none' }}
-                            >
-                              {t('Continue to Customer Settlement')}
-                            </Button>
-                          ) : canReviewAndPublish && !isAuthor ? (
-                            <LoadingButton
-                              variant="contained"
-                              color="primary"
-                              loading={publishReport.isPending}
-                              onClick={() =>
-                                publishReport.mutate(
-                                  { versionId: openVersion.id },
-                                  {
-                                    onSuccess: () => {
-                                      if (portal === 'manager') {
-                                        navigate('../settlement');
-                                      }
+                    {/* 3. Bottom: Publish action bar (legacy APPROVED state only) */}
+                    {openVersion.status !== 'PUBLISHED' && (
+                      <Box
+                        sx={{
+                          px: { xs: 2.5, sm: 3 },
+                          py: 2,
+                          bgcolor: isDark ? 'rgba(255, 255, 255, 0.02)' : '#FCFCFD',
+                        }}
+                      >
+                        <Stack spacing={1.25}>
+                          <MutationProblemAlert
+                            error={publishReport.error}
+                            isError={publishReport.isError}
+                            fallbackMessage={t('The report could not be published.')}
+                          />
+                          <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+                            {canReviewAndPublish && !isAuthor ? (
+                              <LoadingButton
+                                variant="contained"
+                                color="primary"
+                                loading={publishReport.isPending}
+                                onClick={() =>
+                                  publishReport.mutate(
+                                    { versionId: openVersion.id },
+                                    {
+                                      onSuccess: () => {
+                                        if (portal === 'manager') {
+                                          navigate('../settlement');
+                                        }
+                                      },
                                     },
-                                  },
-                                )
-                              }
-                              sx={{ textTransform: 'none', fontWeight: 650, borderRadius: '8px', px: 2.5, boxShadow: 'none' }}
-                            >
-                              {publishReport.isPending ? t('Publishing…') : t('Publish to Customer')}
-                            </LoadingButton>
-                          ) : canReviewAndPublish && isAuthor ? (
-                            <Alert severity="warning" variant="outlined" sx={{ width: '100%' }}>
-                              {t('You authored this report. Another Manager must independently review and publish it.')}
-                            </Alert>
-                          ) : (
-                            <Alert severity="info" variant="outlined" sx={{ width: '100%' }}>
-                              {t('Admin has read-only audit access; only Manager can settle payout and publish the report.')}
-                            </Alert>
-                          )}
-                        </Box>
-                      </Stack>
-                    </Box>
+                                  )
+                                }
+                                sx={{ textTransform: 'none', fontWeight: 650, borderRadius: '8px', px: 2.5, boxShadow: 'none' }}
+                              >
+                                {publishReport.isPending ? t('Publishing…') : t('Publish to Customer')}
+                              </LoadingButton>
+                            ) : canReviewAndPublish && isAuthor ? (
+                              <Alert severity="warning" variant="outlined" sx={{ width: '100%' }}>
+                                {t('You authored this report. Another Manager must independently review and publish it.')}
+                              </Alert>
+                            ) : (
+                              <Alert severity="info" variant="outlined" sx={{ width: '100%' }}>
+                                {t('Admin has read-only audit access; only Manager can settle payout and publish the report.')}
+                              </Alert>
+                            )}
+                          </Box>
+                        </Stack>
+                      </Box>
+                    )}
                   </Stack>
                 </Paper>
               )
@@ -791,7 +818,7 @@ export default function ManagerReportReviewPage({
                       {
                         onSuccess: () => {
                           if (portal === 'manager') {
-                            navigate('../payout');
+                            navigate('../settlement');
                           }
                         },
                       },

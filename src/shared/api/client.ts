@@ -20,6 +20,7 @@ const NO_REFRESH_ENDPOINTS = [
   '/auth/register',
   '/auth/password/setup',
   '/auth/refresh',
+  '/realtime/ws-ticket',
 ];
 
 const NO_BEARER_ENDPOINTS = [

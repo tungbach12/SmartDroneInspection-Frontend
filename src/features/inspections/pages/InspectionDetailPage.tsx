@@ -49,6 +49,8 @@ import {
   type PlatformUser,
 } from '@/features/admin/api/platformUserApi';
 import '../styles/trace-ledger.css';
+import { useInspectionRealtime } from '../hooks/useInspectionRealtime';
+import { useToastStore } from '@/shared/ui/Toast';
 import {
   useAcceptInspection,
   useCancelInspection,
@@ -226,7 +228,7 @@ const REINSPECTION_STEPS: readonly WorkflowStep[] = [
 
 /**
  * Platform Manager workspace stages (4 steps):
- * 1. Field & Evidence Audit -> 2. Report Decision -> 3. Inspector Payout -> 4. Customer Settlement
+ * 1. Field & Evidence Audit -> 2. Report Decision -> 3. Customer Settlement -> 4. Inspector Payout
  */
 const MANAGER_REVIEWER_STEPS: readonly WorkflowStep[] = [
   {
@@ -249,20 +251,20 @@ const MANAGER_REVIEWER_STEPS: readonly WorkflowStep[] = [
   },
   {
     step: 3,
-    value: 'payout',
-    label: 'Inspector Payout',
-    title: 'Inspector Payout',
-    sublabel: 'Transfer & Publish',
-    to: 'payout',
-    icon: FactCheckOutlined,
-  },
-  {
-    step: 4,
     value: 'settlement',
     label: 'Customer Settlement',
     title: 'Customer Settlement',
     sublabel: 'Invoice & Payment',
     to: 'settlement',
+    icon: FactCheckOutlined,
+  },
+  {
+    step: 4,
+    value: 'payout',
+    label: 'Inspector Payout',
+    title: 'Inspector Payout',
+    sublabel: 'Commission & Payout',
+    to: 'payout',
     icon: FactCheckOutlined,
   },
 ] as const;
@@ -440,6 +442,22 @@ export default function InspectionDetailPage() {
   const isPaymentSettled =
     Boolean(paymentStatusQuery?.data?.paid) ||
     paymentStatusQuery?.data?.paymentStatus === 'PAID';
+  const payoutStatus = (paymentStatusQuery?.data?.payoutStatus ?? '').toUpperCase();
+  const isPayoutSettled = payoutStatus === 'PAID' || payoutStatus === 'SETTLED';
+  const showToast = useToastStore((state) => state.showToast);
+
+  useInspectionRealtime?.({
+    inspectionId,
+    managerFeed: isReviewerAdmin,
+    enabled: Boolean(inspectionId),
+    onEvent: (evt) => {
+      if (isReviewerAdmin && evt.event === 'PAYMENT_SETTLED') {
+        showToast(t('Customer payment confirmed — ready for Inspector payout.'), 'success');
+      } else if (isReviewerAdmin && evt.event === 'REPORT_ACCEPTED') {
+        showToast(t('Customer accepted the official report.'), 'info');
+      }
+    },
+  });
 
   const sessionsQuery = useFieldSessions(inspectionId);
   const acceptMutation = useAcceptInspection(inspectionId);
@@ -778,11 +796,11 @@ export default function InspectionDetailPage() {
       if (stepValue === 'review') {
         return hasApprovedVersion || hasPublishedVersion;
       }
-      if (stepValue === 'payout') {
-        return hasPublishedVersion;
-      }
       if (stepValue === 'settlement') {
         return hasPublishedVersion && isPaymentSettled;
+      }
+      if (stepValue === 'payout') {
+        return isPayoutSettled;
       }
       return false;
     }
@@ -884,17 +902,22 @@ export default function InspectionDetailPage() {
     if (step.value === 'evidence' && !isFieldWorkComplete) return 'blocked';
     if (step.value === 'findings' && !hasEvidence) return 'blocked';
     if (step.value === 'report' && !findingsComplete) return 'blocked';
-    if (step.value === 'payout' && !hasApprovedVersion && !hasPublishedVersion) return 'blocked';
     if (step.value === 'settlement' && !hasPublishedVersion) return 'blocked';
+    if (
+      step.value === 'payout' &&
+      ((!hasPublishedVersion && !hasApprovedVersion) || (!isPaymentSettled && !isPayoutSettled))
+    ) {
+      return 'blocked';
+    }
     if (tabValue === step.value) return 'active';
     if (step.value === 'permit' || step.value === 'audit') return 'ready';
     if (step.value === 'field-session') return hasPermitReady ? 'ready' : 'blocked';
     if (step.value === 'review') return versions.data?.length ? 'ready' : 'blocked';
-    if (step.value === 'payout') {
-      return hasApprovedVersion || hasPublishedVersion ? 'ready' : 'blocked';
-    }
     if (step.value === 'settlement') {
       return hasPublishedVersion ? 'ready' : 'blocked';
+    }
+    if (step.value === 'payout') {
+      return (hasPublishedVersion && isPaymentSettled) || isPayoutSettled ? 'ready' : 'blocked';
     }
     if (step.value === 'pre-flight') return hasPermitReady ? 'ready' : 'blocked';
     if (step.value === 'post-flight') return hasSessionStarted ? 'ready' : 'blocked';
@@ -943,11 +966,16 @@ export default function InspectionDetailPage() {
     if (step.value === 'review' && !versions.data?.length) {
       return t('Awaiting Inspector report submission before manager review.');
     }
-    if (step.value === 'payout' && !hasApprovedVersion && !hasPublishedVersion) {
-      return t('Approve the inspection report before settling Inspector payout.');
-    }
     if (step.value === 'settlement' && !hasPublishedVersion) {
-      return t('Settle Inspector payout and publish the report before tracking customer settlement.');
+      return t('Approve and publish the inspection report before tracking customer settlement.');
+    }
+    if (
+      step.value === 'payout' &&
+      ((!hasPublishedVersion && !hasApprovedVersion) || (!isPaymentSettled && !isPayoutSettled))
+    ) {
+      return hasPublishedVersion || hasApprovedVersion
+        ? t('Complete Customer Settlement before settling Inspector payout.')
+        : t('Approve and publish the report, and complete Customer Settlement before paying Inspector.');
     }
     return null;
   };
