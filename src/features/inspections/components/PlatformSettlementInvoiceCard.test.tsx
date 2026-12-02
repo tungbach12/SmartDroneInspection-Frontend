@@ -115,4 +115,31 @@ describe('PlatformSettlementInvoiceCard', () => {
     const orderTotal = screen.getByText('Order total');
     expect(orderTotal.parentElement?.nextElementSibling?.textContent).toBe('5,000,000 ₫');
   });
+
+  it('shows contract total, deposit paid, and final balance paid on Manager invoice when deposit exists', () => {
+    render(
+      <LocaleProvider>
+        <PlatformSettlementInvoiceCard
+          inspectionId="insp-4"
+          paymentDetails={{
+            reportAccepted: true,
+            paid: true,
+            paymentStatus: 'PAID',
+            orderCode: 1154805629,
+            amount: 12000000,
+            depositRate: 30,
+            depositStatus: 'PAID',
+            depositAmount: 3600000,
+            balanceAmount: 8400000,
+            paymentMethod: 'SEPAY',
+          }}
+        />
+      </LocaleProvider>,
+    );
+
+    expect(screen.getByText('Contract total')).toBeTruthy();
+    expect(screen.getByText('Deposit paid (30%)')).toBeTruthy();
+    expect(screen.getByText('Final balance paid')).toBeTruthy();
+    expect(screen.getByText('8,400,000 ₫')).toBeTruthy();
+  });
 });

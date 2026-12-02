@@ -16,7 +16,10 @@ import {
   inspectionApi,
   type ReportPaymentStatusDetails,
 } from '@/features/inspections/api/inspectionApi';
-import { resolveInspectorFinanceBreakdown } from '@/features/inspections/utils/inspectorFinance';
+import {
+  resolveInspectorFinanceBreakdown,
+  resolveSettlementPayableAmount,
+} from '@/features/inspections/utils/inspectorFinance';
 import { getErrorMessage } from '@/shared/api/errorMessage';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
 import { SepayVietQrLogoMark, VnPayLogoMark } from '@/shared/ui/PaymentBrandLogos';
@@ -276,6 +279,16 @@ export function CustomerReportSettlementCard({
   const rawTotal = paymentStatus?.amount ?? finance?.totalPrice ?? null;
   const amountVnd =
     rawTotal != null && rawTotal > 0 ? `${formatNumber(rawTotal)} ₫` : null;
+  const payableAmount = resolveSettlementPayableAmount(paymentStatus);
+  const payableVnd =
+    payableAmount != null && payableAmount > 0 ? `${formatNumber(payableAmount)} ₫` : amountVnd;
+  const depositAmount =
+    paymentStatus?.depositStatus === 'PAID' &&
+    paymentStatus.depositAmount != null &&
+    paymentStatus.depositAmount > 0
+      ? Math.round(paymentStatus.depositAmount)
+      : 0;
+  const hasDepositPaid = depositAmount > 0;
   const invoiceRef = paymentStatus?.orderCode
     ? `INV-${paymentStatus.orderCode}`
     : `INV-${inspectionId.slice(0, 8).toUpperCase()}`;
@@ -409,30 +422,28 @@ export function CustomerReportSettlementCard({
                         {formatNumber(finance.totalPrice)} ₫
                       </Typography>
                     </Stack>
-                    {paymentStatus?.depositStatus === 'PAID' &&
-                      paymentStatus.depositAmount != null &&
-                      paymentStatus.depositAmount > 0 && (
-                        <Stack
-                          direction="row"
-                          spacing={2}
-                          sx={{ justifyContent: 'space-between', py: 0.4 }}
+                    {hasDepositPaid && (
+                      <Stack
+                        direction="row"
+                        spacing={2}
+                        sx={{ justifyContent: 'space-between', py: 0.4 }}
+                      >
+                        <Typography variant="body2" sx={{ fontSize: '0.8125rem', color: '#16A34A' }}>
+                          {`${t('Deposit paid')} (${paymentStatus?.depositRate ?? 30}%)`}
+                        </Typography>
+                        <Typography
+                          variant="body2"
+                          sx={{
+                            fontSize: '0.8125rem',
+                            fontWeight: 600,
+                            fontVariantNumeric: 'tabular-nums',
+                            color: '#16A34A',
+                          }}
                         >
-                          <Typography variant="body2" sx={{ fontSize: '0.8125rem', color: '#16A34A' }}>
-                            {`${t('Deposit paid')} (${paymentStatus.depositRate ?? 30}%)`}
-                          </Typography>
-                          <Typography
-                            variant="body2"
-                            sx={{
-                              fontSize: '0.8125rem',
-                              fontWeight: 600,
-                              fontVariantNumeric: 'tabular-nums',
-                              color: '#16A34A',
-                            }}
-                          >
-                            −{formatNumber(Math.round(paymentStatus.depositAmount))} ₫
-                          </Typography>
-                        </Stack>
-                      )}
+                          −{formatNumber(depositAmount)} ₫
+                        </Typography>
+                      </Stack>
+                    )}
                     <Divider sx={{ my: 1, borderStyle: 'dashed' }} />
                   </>
                 )}
@@ -442,7 +453,11 @@ export function CustomerReportSettlementCard({
                   sx={{ justifyContent: 'space-between', alignItems: 'baseline' }}
                 >
                   <Typography variant="body2" sx={{ fontWeight: 650, fontSize: '0.875rem', color: 'text.primary' }}>
-                    {isPaid ? t('Total paid') : t('Amount to pay')}
+                    {isPaid
+                      ? hasDepositPaid
+                        ? t('Final balance paid')
+                        : t('Total paid')
+                      : t('Amount to pay')}
                   </Typography>
                   <Typography
                     sx={{
@@ -452,11 +467,7 @@ export function CustomerReportSettlementCard({
                       fontVariantNumeric: 'tabular-nums',
                     }}
                   >
-                    {!isPaid &&
-                    paymentStatus?.depositStatus === 'PAID' &&
-                    paymentStatus.balanceAmount != null
-                      ? `${formatNumber(Math.round(paymentStatus.balanceAmount))} ₫`
-                      : amountVnd}
+                    {!isPaid || hasDepositPaid ? payableVnd : amountVnd}
                   </Typography>
                 </Stack>
               </Box>
@@ -504,6 +515,7 @@ export function CustomerReportSettlementCard({
                         {paymentStatus?.orderCode
                           ? `${t('Order')} #${paymentStatus.orderCode}`
                           : t('Official receipt verified')}
+                        {hasDepositPaid && payableVnd ? ` · ${payableVnd}` : ''}
                       </Typography>
                     </Box>
                   </Stack>
@@ -670,7 +682,7 @@ export function CustomerReportSettlementCard({
                 disputeSubmitted={disputeSubmitted}
                 disputeReason={disputeReason}
                 disputeSubmittedAt={disputeSubmittedAt}
-                amountVnd={amountVnd}
+                amountVnd={payableVnd}
                 onAcceptReport={onAcceptReport}
                 onOpenDispute={onOpenDispute}
               />

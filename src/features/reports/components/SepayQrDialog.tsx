@@ -66,10 +66,16 @@ export function SepayQrDialog({
   onMockPay,
   onClose,
 }: SepayQrDialogProps) {
-  const { t } = useLocale();
+  const { formatNumber, t } = useLocale();
   const [copiedKey, setCopiedKey] = useState<'account' | 'content' | null>(null);
   const [qrLoadError, setQrLoadError] = useState(false);
   const [mockBusy, setMockBusy] = useState(false);
+
+  const effectiveAmountVnd =
+    amountVnd ??
+    (details?.amount != null && Number.isFinite(details.amount) && details.amount > 0
+      ? `${formatNumber(Math.round(details.amount))} ₫`
+      : undefined);
 
   const bankInfo = useMemo(
     () => parseBankInfoFromQrUrl(details?.checkoutUrl),
@@ -93,39 +99,45 @@ export function SepayQrDialog({
       onClose={onClose}
       maxWidth="xs"
       fullWidth
-      slotProps={{ paper: { sx: { borderRadius: '16px' } } }}
+      slotProps={{ paper: { sx: { borderRadius: '16px', maxWidth: 460 } } }}
     >
-      <DialogTitle sx={{ pb: 1 }}>
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
-          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+      <DialogTitle sx={{ px: 2.5, py: 1.5 }}>
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
             <QrCode2Rounded color="primary" fontSize="small" />
-            <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+            <Typography variant="subtitle1" sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
               {t('Sepay VietQR payment')}
             </Typography>
           </Stack>
           <Chip
             size="small"
-            icon={<HourglassTopRounded sx={{ fontSize: 14 }} />}
-            label={t('Awaiting automatic confirmation')}
-            color="primary"
+            role="status"
+            aria-live="polite"
+            icon={
+              copiedKey === 'content' ? (
+                <CheckRounded sx={{ fontSize: 13 }} />
+              ) : (
+                <HourglassTopRounded sx={{ fontSize: 13 }} />
+              )
+            }
+            label={
+              copiedKey === 'content'
+                ? t('Transfer content copied.')
+                : t('Awaiting SePay confirmation')
+            }
+            color={copiedKey === 'content' ? 'success' : 'primary'}
             variant="outlined"
-            sx={{ height: 24, fontSize: '0.75rem', fontWeight: 600 }}
+            sx={{ height: 24, fontSize: '0.72rem', fontWeight: 600, flexShrink: 0 }}
           />
         </Stack>
       </DialogTitle>
 
-      <DialogContent dividers sx={{ pt: 2 }}>
-        <Stack spacing={2} sx={{ alignItems: 'center' }}>
-          <Typography variant="body2" sx={{ color: 'text.secondary', textAlign: 'center' }}>
-            {t(
-              'Scan this VietQR code with your banking app to transfer the service fee. Payment is confirmed automatically within a few minutes.',
-            )}
-          </Typography>
-
+      <DialogContent dividers sx={{ px: 2.5, py: 1.75 }}>
+        <Stack spacing={1.25} sx={{ alignItems: 'center' }}>
           {details?.checkoutUrl && !qrLoadError ? (
             <Box
               sx={{
-                p: 1.5,
+                p: 1,
                 borderRadius: '12px',
                 border: '1px solid',
                 borderColor: 'divider',
@@ -140,7 +152,7 @@ export function SepayQrDialog({
                 alt={t('VietQR code for this service fee payment')}
                 onError={() => setQrLoadError(true)}
                 sx={{
-                  width: 224,
+                  width: 168,
                   height: 'auto',
                   display: 'block',
                   borderRadius: '6px',
@@ -166,21 +178,21 @@ export function SepayQrDialog({
           <Box
             sx={{
               width: '100%',
-              p: 1.5,
+              p: 1.35,
               borderRadius: '10px',
               border: '1px solid',
               borderColor: 'divider',
               bgcolor: 'background.default',
             }}
           >
-            <Stack spacing={0.85} sx={{ fontVariantNumeric: 'tabular-nums' }}>
-              {amountVnd && (
+            <Stack spacing={0.75} sx={{ fontVariantNumeric: 'tabular-nums' }}>
+              {effectiveAmountVnd && (
                 <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
                   <Typography variant="caption" color="text.secondary">
                     {t('Amount to pay')}
                   </Typography>
                   <Typography variant="subtitle1" sx={{ fontWeight: 800, color: 'primary.main' }}>
-                    {amountVnd}
+                    {effectiveAmountVnd}
                   </Typography>
                 </Stack>
               )}
@@ -272,34 +284,23 @@ export function SepayQrDialog({
               )}
             </Stack>
           </Box>
-
-          <Typography variant="caption" sx={{ color: 'text.secondary', textAlign: 'center' }}>
-            {t('Use the transfer content below when you pay; the invoice reference on the settlement page is for your records.')}
-          </Typography>
-          <Typography
-            component="p"
-            role="status"
-            aria-live="polite"
-            variant="caption"
-            sx={{ color: 'text.secondary', textAlign: 'center', m: 0 }}
-          >
-            {checking
-              ? t('Checking…')
-              : copiedKey === 'content'
-                ? t('Transfer content copied.')
-                : t('Keep the transfer content unchanged so the payment can be matched.')}
-          </Typography>
         </Stack>
       </DialogContent>
 
-      <DialogActions sx={{ px: 2.5, py: 1.5, justifyContent: onCheckNow || onMockPay ? 'space-between' : 'flex-end' }}>
+      <DialogActions sx={{ px: 2.5, py: 1.25, justifyContent: onCheckNow || onMockPay ? 'space-between' : 'flex-end' }}>
         <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
           {onCheckNow && (
             <Button
               onClick={onCheckNow}
               disabled={checking || mockBusy}
               size="small"
-              sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '8px' }}
+              sx={{
+                textTransform: 'none',
+                fontWeight: 600,
+                borderRadius: '8px',
+                minWidth: 165,
+                whiteSpace: 'nowrap',
+              }}
             >
               {checking ? t('Checking…') : t('Check payment status')}
             </Button>

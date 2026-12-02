@@ -49,6 +49,7 @@ import {
   CustomerReportSettlementCard,
 } from '@/features/reports/components/CustomerReportSettlementCard';
 import { SepayQrDialog } from '@/features/reports/components/SepayQrDialog';
+import { resolveSettlementPayableAmount } from '@/features/inspections/utils/inspectorFinance';
 import { InspectorPayoutSummaryBar } from '@/features/inspections/components/InspectorPayoutSummaryBar';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { getErrorMessage } from '@/shared/api/errorMessage';
@@ -82,6 +83,7 @@ export default function ReportDetailPage() {
   const [disputeSubmitted, setDisputeSubmitted] = useState(false);
   const [disputeSubmittedAt, setDisputeSubmittedAt] = useState<string | null>(null);
   const [sepayQrOpen, setSepayQrOpen] = useState(false);
+  const [manualPaymentCheckPending, setManualPaymentCheckPending] = useState(false);
 
   const isClientPortal = portal === 'client';
   const isManagerPortal = portal === 'admin' || portal === 'manager';
@@ -115,6 +117,8 @@ export default function ReportDetailPage() {
   );
   const isPaymentConfirming = returnedPaymentSuccess && !isPaid;
   const isReportAccepted = Boolean(paymentStatus?.reportAccepted);
+  const payableAmount = resolveSettlementPayableAmount(paymentStatus);
+  const sepayAmount = resolveSettlementPayableAmount(paymentStatus, sepayLink.data?.amount);
   const priorClarificationCount = inspectionQuery.data?.clarificationCount ?? 0;
 
   useEffect(() => {
@@ -409,7 +413,7 @@ export default function ReportDetailPage() {
                     disputeReason={disputeReason.trim() || null}
                     disputeSubmittedAt={disputeSubmittedAt}
                     amountVnd={
-                      paymentStatus?.amount ? `${formatNumber(paymentStatus.amount)} ₫` : null
+                      payableAmount != null ? `${formatNumber(payableAmount)} ₫` : null
                     }
                     onAcceptReport={() =>
                       acceptReport.mutate(openVersion.id, {
@@ -425,13 +429,14 @@ export default function ReportDetailPage() {
 
               <SepayQrDialog
                 details={sepayQrOpen ? sepayLink.data : undefined}
-                amountVnd={
-                  paymentStatus?.amount
-                    ? `${formatNumber(paymentStatus.amount)} ₫`
-                    : undefined
-                }
-                checking={paymentStatusQuery.isFetching}
-                onCheckNow={() => void paymentStatusQuery.refetch()}
+                amountVnd={sepayAmount != null ? `${formatNumber(sepayAmount)} ₫` : undefined}
+                checking={manualPaymentCheckPending}
+                onCheckNow={() => {
+                  setManualPaymentCheckPending(true);
+                  void Promise.resolve(paymentStatusQuery.refetch()).finally(() =>
+                    setManualPaymentCheckPending(false),
+                  );
+                }}
                 onMockPay={
                   inspectionId && sepayLink.data
                     ? async () => {

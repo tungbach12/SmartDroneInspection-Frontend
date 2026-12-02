@@ -114,3 +114,26 @@ export function resolveInspectorFinanceBreakdown(
     isDisbursed,
   };
 }
+
+/**
+ * Resolves the customer's actual payable VND amount for report settlement (remaining balance after
+ * a confirmed deposit, or gateway checkout amount when present), rather than the gross contract total.
+ */
+export function resolveSettlementPayableAmount(
+  paymentDetails?: Partial<ReportPaymentStatusDetails> | null,
+  checkoutAmount?: number | null,
+): number | null {
+  if (checkoutAmount != null && Number.isFinite(checkoutAmount) && checkoutAmount > 0) {
+    return Math.round(checkoutAmount);
+  }
+  if (!paymentDetails) {
+    return null;
+  }
+  if (
+    paymentDetails.depositStatus === 'PAID' &&
+    paymentDetails.balanceAmount != null
+  ) {
+    return Math.round(paymentDetails.balanceAmount);
+  }
+  return paymentDetails.amount != null ? Math.round(paymentDetails.amount) : null;
+}

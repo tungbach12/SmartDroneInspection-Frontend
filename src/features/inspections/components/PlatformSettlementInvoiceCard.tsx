@@ -8,7 +8,7 @@ import ScheduleRounded from '@mui/icons-material/ScheduleRounded';
 import { useIsDarkMode } from '@/app/layouts/ColorModeContext';
 import { getErrorMessage } from '@/shared/api/errorMessage';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
-import { resolveInspectorFinanceBreakdown } from '../utils/inspectorFinance';
+import { resolveInspectorFinanceBreakdown, resolveSettlementPayableAmount } from '../utils/inspectorFinance';
 import {
   inspectionApi,
   type InspectionListItem,
@@ -117,6 +117,15 @@ export function PlatformSettlementInvoiceCard({
   if (!finance) {
     return null;
   }
+
+  const depositPaidAmount =
+    paymentDetails?.depositStatus === 'PAID' &&
+    paymentDetails.depositAmount != null &&
+    paymentDetails.depositAmount > 0
+      ? Math.round(paymentDetails.depositAmount)
+      : 0;
+  const balanceSettledAmount = resolveSettlementPayableAmount(paymentDetails);
+  const hasDepositBreakdown = depositPaidAmount > 0 && balanceSettledAmount != null;
 
   const invoiceRef = paymentDetails?.orderCode ? `INV-${paymentDetails.orderCode}` : null;
   const methodLabel = formatPaymentMethodLabel(paymentDetails?.paymentMethod, t);
@@ -384,11 +393,30 @@ export function PlatformSettlementInvoiceCard({
 
           <Stack spacing={2}>
             <Stack divider={<Divider sx={{ opacity: 0.55 }} />} sx={{ fontVariantNumeric: 'tabular-nums' }}>
-              <StatementLine
-                label={finance.isPaid ? t('Total paid') : t('Order total')}
-                amount={`${formatNumber(Math.round(finance.totalPrice))} ₫`}
-                bold
-              />
+              {hasDepositBreakdown ? (
+                <>
+                  <StatementLine
+                    label={t('Contract total')}
+                    amount={`${formatNumber(Math.round(finance.totalPrice))} ₫`}
+                  />
+                  <StatementLine
+                    label={`${t('Deposit paid')} (${paymentDetails?.depositRate ?? 30}%)`}
+                    amount={`−${formatNumber(depositPaidAmount)} ₫`}
+                    tone="deduct"
+                  />
+                  <StatementLine
+                    label={finance.isPaid ? t('Final balance paid') : t('Balance due')}
+                    amount={`${formatNumber(Math.round(balanceSettledAmount))} ₫`}
+                    bold
+                  />
+                </>
+              ) : (
+                <StatementLine
+                  label={finance.isPaid ? t('Total paid') : t('Order total')}
+                  amount={`${formatNumber(Math.round(finance.totalPrice))} ₫`}
+                  bold
+                />
+              )}
             </Stack>
 
             {onManageFinance && (

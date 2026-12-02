@@ -86,7 +86,7 @@ export function resolveInitialStepForRow(
 
   if (roleView === 'manager') {
     if (row?.reportStatus === 'PUBLISHED' || row?.status === 'COMPLETED') {
-      return 'settlement';
+      return row?.paymentStatus === 'PAID' ? 'payout' : 'settlement';
     }
     if (row?.reportStatus === 'APPROVED') {
       return 'payout';
@@ -158,12 +158,16 @@ export function resolveRowStageSubtitle(
 ): string {
   if (roleView === 'manager') {
     if (row.reportStatus === 'PUBLISHED' || row.status === 'COMPLETED') {
-      return row.paymentStatus === 'PAID'
+      if (row.paymentStatus !== 'PAID') {
+        return 'Step 3/4 · Customer Settlement';
+      }
+      const payout = (row.payoutStatus ?? '').toUpperCase();
+      return payout === 'PAID' || payout === 'SETTLED'
         ? 'Step 4/4 · Settled'
-        : 'Step 4/4 · Customer Settlement';
+        : 'Step 4/4 · Inspector Payout';
     }
     if (row.reportStatus === 'APPROVED') {
-      return 'Step 3/4 · Inspector Payout';
+      return 'Step 4/4 · Inspector Payout';
     }
     if (row.status === 'UNDER_REVIEW' || row.reportStatus === 'SUBMITTED') {
       return 'Step 2/4 · Report Decision';

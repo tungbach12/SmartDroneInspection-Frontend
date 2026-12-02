@@ -90,6 +90,8 @@ describe('SepayQrDialog', () => {
 
     const checkButton = screen.getByRole('button', { name: 'Checking…' });
     expect(checkButton.hasAttribute('disabled')).toBe(true);
+    // Checking state must stay confined to the footer button so DialogContent never jumps vertically.
+    expect(screen.getAllByText('Checking…')).toHaveLength(1);
 
     cleanup();
     render(<SepayQrDialog details={checkout} onCheckNow={onCheckNow} onClose={vi.fn()} />);
@@ -111,5 +113,16 @@ describe('SepayQrDialog', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Mock pay' }));
     expect(onMockPay).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to details.amount when amountVnd prop is omitted', () => {
+    render(
+      <SepayQrDialog
+        details={{ ...checkout, amount: 8400000 }}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('8400000 ₫')).toBeTruthy();
   });
 });

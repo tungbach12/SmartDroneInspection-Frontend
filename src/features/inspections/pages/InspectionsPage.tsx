@@ -42,6 +42,7 @@ import {
   useInspections,
   useInspectionsWithReports,
 } from '../hooks/useInspections';
+import { useInspectionRealtime } from '../hooks/useInspectionRealtime';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { LoadingButton } from '@/shared/ui/LoadingButton';
 import { MutationProblemAlert } from '@/shared/ui/MutationProblemAlert';
@@ -154,6 +155,10 @@ export default function InspectionsPage() {
     view === 'all' || view === 'assignments',
   );
   const reportInspections = useInspectionsWithReports(listFilters, view === 'reports');
+  useInspectionRealtime?.({
+    managerFeed: isPlatformManager,
+    enabled: canBrowse && !isOrganizationAdmin,
+  });
   const inspections = view === 'reports' ? reportInspections : allInspections;
 
   const roleView: InspectionRoleView =
