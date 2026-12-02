@@ -421,6 +421,25 @@ export function CreateRequestDialog({
       ? recurrenceDates
       : [...recurrenceDates.slice(0, 3), '…', recurrenceDates[recurrenceDates.length - 1]];
 
+  const resetForm = () => {
+    setAssetId(initialAssetId ?? '');
+    setAssetSearch('');
+    setFrom('');
+    setRequestType('ONE_TIME');
+    setIntervalPreset('1');
+    setCustomInterval('2');
+    setRecurrenceLimit('COUNT');
+    setCount('4');
+    setRecurrenceEndDate('');
+    setValidationError('');
+  };
+
+  const handleCancel = () => {
+    if (create.isPending) return;
+    resetForm();
+    onClose();
+  };
+
   const handleSubmit = async () => {
     setValidationError('');
     const chosenAssetId = assetId || initialAssetId || '';
@@ -488,16 +507,8 @@ export function CreateRequestDialog({
     try {
       const request = await create.mutateAsync(input);
       onCreated(request.id);
+      resetForm();
       onClose();
-      setAssetId('');
-      setAssetSearch('');
-      setFrom('');
-      setRequestType('ONE_TIME');
-      setIntervalPreset('1');
-      setCustomInterval('2');
-      setCount('4');
-      setRecurrenceLimit('COUNT');
-      setRecurrenceEndDate('');
     } catch (error) {
       const message = getErrorMessage(error, t('Unable to create service request.'));
       setValidationError(message);
@@ -567,7 +578,7 @@ export function CreateRequestDialog({
         </DialogTitle>
         <IconButton
           size="small"
-          aria-label={t('Cancel')}
+          aria-label={t('Close')}
           onClick={onClose}
           sx={{ color: 'text.secondary', mr: -0.5 }}
         >
@@ -1107,6 +1118,21 @@ export function CreateRequestDialog({
           gap: 1,
         }}
       >
+        <Button
+          variant="outlined"
+          color="inherit"
+          disabled={create.isPending}
+          onClick={handleCancel}
+          sx={{
+            textTransform: 'none',
+            fontWeight: 600,
+            borderRadius: '8px',
+            borderColor: 'divider',
+            color: 'text.secondary',
+          }}
+        >
+          {t('Cancel')}
+        </Button>
         <LoadingButton
           variant="contained"
           disableElevation

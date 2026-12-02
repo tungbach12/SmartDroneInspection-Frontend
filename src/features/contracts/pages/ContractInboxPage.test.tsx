@@ -371,6 +371,8 @@ describe('ContractInboxPage', () => {
           serviceManager: {
             id: 'mgr-1',
             fullName: 'Primary Manager',
+            email: 'manager@smartdrone.local',
+            phoneNumber: '0909123456',
             avatarUrl: 'data:image/jpeg;base64,SVCMGRAVATAR',
           },
           occurrences: [],
@@ -411,6 +413,9 @@ describe('ContractInboxPage', () => {
     expect(
       document.querySelectorAll(`img[src="data:image/jpeg;base64,${counterpartAvatar}"]`),
     ).toHaveLength(2);
+    if (role === 'CUSTOMER') {
+      expect(screen.getByText('manager@smartdrone.local · 0909123456')).toBeTruthy();
+    }
   });
 
   it('groups multiple inspections per counterpart into one chat and lets user switch attached context', async () => {

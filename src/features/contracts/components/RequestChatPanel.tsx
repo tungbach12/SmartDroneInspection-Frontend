@@ -1512,6 +1512,11 @@ export function RequestChatPanel({
     (isManagerRole ? t('Customer') : t('Service Manager'));
   const currentQuote = resolveCurrentQuote(request);
   const statusLabel = getStatusLabel(getEffectiveRequestStatus(request), t);
+  const managerContactText = !isManagerRole
+    ? [request.serviceManager?.email?.trim(), request.serviceManager?.phoneNumber?.trim()]
+        .filter(Boolean)
+        .join(' · ')
+    : '';
   const quoteAmount = Number(
     currentQuote?.pricePerOccurrenceVnd ?? currentQuote?.pricePerOccurrenceUsd ?? 0,
   );
@@ -1545,6 +1550,20 @@ export function RequestChatPanel({
               ? request.requestedFrom
               : `${request.requestedFrom} – ${request.requestedUntil}`}
           </Typography>
+          {managerContactText && (
+            <>
+              <Typography component="span" variant="caption" color="text.secondary" sx={{ opacity: 0.6 }}>
+                ·
+              </Typography>
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                sx={{ fontSize: '0.75rem' }}
+              >
+                {managerContactText}
+              </Typography>
+            </>
+          )}
           {currentQuote && quoteAmount > 0 && (
             <>
               <Typography component="span" variant="caption" color="text.secondary" sx={{ opacity: 0.6 }}>

@@ -1950,4 +1950,122 @@ describe('ContractsPage', () => {
     openTrackProgress();
     expect(screen.queryByRole('button', { name: 'Replace signed scan' })).toBeNull();
   });
+
+  it('clears CreateRequestDialog draft fields on Cancel while Close preserves them on reopen', async () => {
+    vi.spyOn(contractsHook, 'useServiceRequests').mockReturnValue({
+      data: [],
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as any);
+    vi.spyOn(contractsHook, 'useServiceRequest').mockReturnValue({
+      data: undefined,
+      isFetching: false,
+    } as any);
+    vi.spyOn(contractsHook, 'useCreateServiceRequest').mockReturnValue({
+      mutateAsync: vi.fn(),
+      isPending: false,
+    } as any);
+    vi.spyOn(assetsHook, 'useAssets').mockReturnValue({
+      data: {
+        items: [
+          { id: 'asset-1', code: 'AST-1', name: 'Alpha Bridge', status: 'ACTIVE' },
+          { id: 'asset-2', code: 'AST-2', name: 'Beta Tower', status: 'ACTIVE' },
+          { id: 'asset-3', code: 'AST-3', name: 'Gamma Roof', status: 'ACTIVE' },
+          { id: 'asset-4', code: 'AST-4', name: 'Delta Pier', status: 'ACTIVE' },
+          { id: 'asset-5', code: 'AST-5', name: 'Epsilon Dam', status: 'ACTIVE' },
+        ],
+      },
+      isPending: false,
+      isError: false,
+    } as any);
+
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'New service request' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Create inspection request' });
+    const searchInput = within(dialog).getByPlaceholderText('Search asset, code, or location…');
+    fireEvent.change(searchInput, { target: { value: 'Alpha' } });
+
+    const assetGroup = within(dialog).getByRole('radiogroup', { name: 'Asset / structure' });
+    fireEvent.click(within(assetGroup).getByRole('radio'));
+
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Recurring inspection' }));
+    fireEvent.change(within(dialog).getByLabelText('Total planned inspections'), {
+      target: { value: '6' },
+    });
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'First expected inspection date' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next month' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next month' }));
+    const dayButton = screen
+      .getAllByRole('button')
+      .find((button) => button.getAttribute('aria-disabled') === 'false' && button.textContent === '15');
+    if (!dayButton) throw new Error('Expected enabled calendar day 15');
+    fireEvent.click(dayButton);
+
+    expect(
+      (within(dialog).getByLabelText('First expected inspection date') as HTMLInputElement).value,
+    ).not.toBe('');
+    expect(
+      within(dialog).getByRole('button', { name: 'Submit service request' }).hasAttribute('disabled'),
+    ).toBe(false);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Create inspection request' })).toBeNull(),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'New service request' }));
+    const reopenedDialog = screen.getByRole('dialog', { name: 'Create inspection request' });
+    expect(
+      (
+        within(reopenedDialog).getByPlaceholderText(
+          'Search asset, code, or location…',
+        ) as HTMLInputElement
+      ).value,
+    ).toBe('Alpha');
+    expect(
+      within(reopenedDialog).getByRole('radio', { name: 'Recurring inspection' }).getAttribute('aria-checked'),
+    ).toBe('true');
+    expect(
+      (within(reopenedDialog).getByLabelText('Total planned inspections') as HTMLInputElement).value,
+    ).toBe('6');
+
+    fireEvent.click(within(reopenedDialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Create inspection request' })).toBeNull(),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'New service request' }));
+    const freshDialog = screen.getByRole('dialog', { name: 'Create inspection request' });
+    expect(
+      (
+        within(freshDialog).getByPlaceholderText(
+          'Search asset, code, or location…',
+        ) as HTMLInputElement
+      ).value,
+    ).toBe('');
+    const freshAssetRadios = within(
+      within(freshDialog).getByRole('radiogroup', { name: 'Asset / structure' }),
+    ).getAllByRole('radio');
+    expect(freshAssetRadios.every((radio) => radio.getAttribute('aria-checked') === 'false')).toBe(
+      true,
+    );
+    expect(
+      within(freshDialog).getByRole('radio', { name: 'One-time inspection' }).getAttribute('aria-checked'),
+    ).toBe('true');
+    expect(
+      (within(freshDialog).getByLabelText('Inspection date') as HTMLInputElement).value,
+    ).toBe('');
+    expect(
+      within(freshDialog).getByRole('button', { name: 'Submit service request' }).hasAttribute('disabled'),
+    ).toBe(true);
+
+    fireEvent.click(within(freshDialog).getByRole('radio', { name: 'Recurring inspection' }));
+    expect(
+      (within(freshDialog).getByLabelText('Total planned inspections') as HTMLInputElement).value,
+    ).toBe('4');
+  });
 });
