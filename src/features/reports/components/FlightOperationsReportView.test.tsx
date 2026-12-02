@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FlightOperationsReportView } from './FlightOperationsReportView';
 
@@ -166,7 +166,7 @@ describe('FlightOperationsReportView', () => {
     expect(screen.queryByText(/0m 00s|100%|GUIDED|LANDED|Takeoff|Landing/i)).toBeNull();
   });
 
-  it('renders live MAVLink telemetry with real badge and recorded sample table without synthetic defaults', async () => {
+  it('renders live MAVLink telemetry with real badge without synthetic defaults or recorded sample table', async () => {
     mocks.report.mockResolvedValue({
       inspectionId: 'inspection-1',
       fieldSessionId: 'session-1',
@@ -227,15 +227,11 @@ describe('FlightOperationsReportView', () => {
     expect(screen.queryByText('20% RTH')).toBeNull();
     expect(screen.queryByText(/AUTO \(/)).toBeNull();
     expect(screen.queryByText('First recorded sample')).toBeNull();
-
-    const logToggle = screen.getByRole('button', {
-      name: /Recorded telemetry samples & evidence geotags/i,
-    });
-    expect(logToggle.getAttribute('aria-expanded')).toBe('false');
-    fireEvent.click(logToggle);
-    expect(screen.getByText('First recorded sample')).toBeTruthy();
-    expect(screen.getByText('Maximum altitude recorded')).toBeTruthy();
-    expect(screen.getByText('Last recorded sample')).toBeTruthy();
+    expect(
+      screen.queryByRole('button', {
+        name: /Recorded telemetry samples & evidence geotags/i,
+      }),
+    ).toBeNull();
     expect(screen.queryByText(/Verified MAVLink/i)).toBeNull();
   });
 
