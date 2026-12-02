@@ -491,6 +491,14 @@ function RescheduleFlightWindowContent({
     startDate && endDate && endDate.getTime() > startDate.getTime()
       ? `${formatDateTime(startDate)} – ${formatDateTime(endDate)}`
       : undefined;
+  const declinedNotice =
+    !selectedPair && inspection?.reassignmentRequired ? (
+      <Alert severity="warning" sx={{ py: 0.5, borderRadius: '8px' }}>
+        {inspection.declineReason
+          ? `${t('Assigned inspector declined')}: ${inspection.declineReason}`
+          : t('Assigned inspector declined')}
+      </Alert>
+    ) : null;
 
   const previewInspection: InspectionDetail | null = useMemo(() => {
     if (!inspection) return null;
@@ -722,6 +730,8 @@ function RescheduleFlightWindowContent({
                   </Button>
                 </Stack>
               </Stack>
+
+              {declinedNotice}
 
               {/* 2-column visual picker */}
           <Box
@@ -1205,9 +1215,7 @@ function RescheduleFlightWindowContent({
                   severity={canBypassConflict ? 'warning' : 'error'}
                   sx={{ py: 0.5, borderRadius: '8px' }}
                 >
-                  {canBypassConflict
-                    ? `${t('Assigned inspector declined')} · ${conflictSummary(assignedConflicts)}`
-                    : `${t('Schedule conflict')}: ${conflictSummary(assignedConflicts)}`}
+                  {`${t('Schedule conflict')}: ${conflictSummary(assignedConflicts)}`}
                 </Alert>
               )}
 
@@ -1290,13 +1298,7 @@ function RescheduleFlightWindowContent({
                 </Stack>
               )}
 
-              {!selectedPair && inspection?.reassignmentRequired && (
-                <Alert severity="warning" sx={{ py: 0.5, borderRadius: '8px' }}>
-                  {inspection.declineReason
-                    ? `${t('Assigned inspector declined')}: ${inspection.declineReason}`
-                    : t('Assigned inspector declined')}
-                </Alert>
-              )}
+              {declinedNotice}
 
               {candidatesQuery.isError ? (
                 <MutationProblemAlert

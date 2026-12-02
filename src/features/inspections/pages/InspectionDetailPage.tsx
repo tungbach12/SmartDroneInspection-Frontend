@@ -641,15 +641,7 @@ export default function InspectionDetailPage() {
               slotProps={{ paper: { sx: { minWidth: 200, borderRadius: '12px' } } }}
             >
               {hasScheduledDispatchActions && (
-                <MenuItem
-                  onClick={() =>
-                    openDispatchAction(
-                      inspection?.reassignmentRequired && !isWindowExpired
-                        ? 'reassign'
-                        : 'reschedule',
-                    )
-                  }
-                >
+                <MenuItem onClick={() => openDispatchAction('reschedule')}>
                   {t('Reschedule & Reassign')}
                 </MenuItem>
               )}
@@ -1519,7 +1511,7 @@ export default function InspectionDetailPage() {
                   )}
                 </Box>
               </Stack>
-              {renderDispatchRecoveryActions('reassign')}
+              {renderDispatchRecoveryActions('reschedule')}
             </Stack>
           </Paper>
         )}
