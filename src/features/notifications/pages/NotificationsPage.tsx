@@ -202,8 +202,8 @@ export default function NotificationsPage() {
             borderBottom: '1px solid',
             borderColor: 'divider',
             display: 'flex',
-            flexDirection: { xs: 'column', md: 'row' },
-            alignItems: { md: 'center' },
+            flexDirection: { xs: 'column', lg: 'row' },
+            alignItems: { lg: 'center' },
             justifyContent: 'space-between',
             gap: 1.5,
           }}
@@ -216,6 +216,7 @@ export default function NotificationsPage() {
             }}
             sx={{
               minHeight: 40,
+              flexShrink: 0,
               '& .MuiTab-root': {
                 minHeight: 40,
                 py: 0.75,
@@ -223,6 +224,7 @@ export default function NotificationsPage() {
                 fontSize: '0.875rem',
                 fontWeight: 600,
                 textTransform: 'none',
+                whiteSpace: 'nowrap',
               },
             }}
           >
@@ -239,7 +241,11 @@ export default function NotificationsPage() {
           <Stack
             direction={{ xs: 'column', sm: 'row' }}
             spacing={1.25}
-            sx={{ alignItems: { sm: 'center' }, width: { xs: '100%', md: 'auto' } }}
+            sx={{
+              alignItems: { sm: 'center' },
+              flexWrap: { sm: 'wrap', lg: 'nowrap' },
+              width: { xs: '100%', lg: 'auto' },
+            }}
           >
             <TextField
               select

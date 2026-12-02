@@ -234,4 +234,35 @@ describe('NotificationsPage', () => {
     expect(await screen.findByText('Inspection overdue')).toBeTruthy();
     expect(screen.queryByText('Payment settled')).toBeNull();
   });
+
+  it('shows unclipped Only unread count and resolves bilingual notification text', async () => {
+    const nowIso = new Date().toISOString();
+    vi.mocked(notificationApi.getUnreadCount).mockResolvedValue({ unreadCount: 6 });
+    vi.mocked(notificationApi.list).mockResolvedValue({
+      items: [
+        {
+          id: 'n-bi',
+          eventType: 'SERVICE_REQUEST_CREATED',
+          channel: 'IN_APP',
+          title: 'Yêu cầu dịch vụ mới | New service request',
+          body: 'Tòa nhà Beta đang chờ Quản lý tiếp nhận. | Tòa nhà Beta is awaiting Manager assignment.',
+          targetPath: '/manager/contracts?requestId=req-1',
+          status: 'SENT',
+          readAt: null,
+          createdAt: nowIso,
+          read: false,
+        },
+      ],
+      page: 1,
+      pageSize: 20,
+      totalCount: 1,
+      totalPages: 1,
+    });
+
+    render(<NotificationsPage />, { wrapper: createWrapper(queryClient) });
+
+    expect(await screen.findByRole('tab', { name: 'Only unread (6)' })).toBeTruthy();
+    expect(await screen.findByText('New service request')).toBeTruthy();
+    expect(screen.queryByText(/\|/)).toBeNull();
+  });
 });
