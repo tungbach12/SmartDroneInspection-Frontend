@@ -197,11 +197,18 @@ describe('InspectionsPage', () => {
     );
   });
 
-  it('routes a Manager dispatch action to the workspace through navigation state', async () => {
+  it('routes a Manager dispatch action to the workspace through navigation state (schedule first even when declined)', async () => {
     signInAs(['MANAGER']);
     mocks.listQuery = {
       data: {
-        items: [{ ...listedInspection(), status: 'SCHEDULED' }],
+        items: [
+          {
+            ...listedInspection(),
+            status: 'SCHEDULED',
+            assignmentStatus: 'DECLINED',
+            reassignmentRequired: true,
+          },
+        ],
         page: 1,
         pageSize: 10,
         totalCount: 1,
@@ -651,12 +658,27 @@ describe('InspectionsPage', () => {
 
     renderPage('/manager/inspections');
     expect(await screen.findByText('Thu Thiem Overdue')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Overdue (1)' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reassignment required (1)' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Session aborted (1)' })).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Overdue (1)' }));
+    fireEvent.mouseDown(screen.getByLabelText('Filter by status'));
+    fireEvent.click(screen.getByRole('option', { name: 'Overdue' }));
     expect(screen.getByText('Thu Thiem Overdue')).toBeTruthy();
     expect(screen.queryByText('Declined Substation')).toBeNull();
     expect(screen.queryByText('Aborted Windmill')).toBeNull();
     expect(mocks.useInspectionsArgs?.[0]).toEqual({ page: 1, pageSize: 10, status: 'OVERDUE' });
+
+    fireEvent.mouseDown(screen.getByLabelText('Filter by status'));
+    fireEvent.click(screen.getByRole('option', { name: 'Reassignment required' }));
+    expect(screen.getByText('Declined Substation')).toBeTruthy();
+    expect(screen.queryByText('Thu Thiem Overdue')).toBeNull();
+    expect(screen.queryByText('Aborted Windmill')).toBeNull();
+    expect(mocks.useInspectionsArgs?.[0]).toEqual({
+      page: 1,
+      pageSize: 10,
+      status: 'REASSIGNMENT_REQUIRED',
+    });
 
     fireEvent.mouseDown(screen.getByLabelText('Filter by status'));
     fireEvent.click(screen.getByRole('option', { name: 'Session aborted' }));

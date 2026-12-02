@@ -4,7 +4,6 @@ import {
   Alert,
   Box,
   Button,
-  Chip,
   Dialog,
   DialogActions,
   DialogContent,
@@ -259,14 +258,6 @@ export default function InspectionsPage() {
       ),
     [items],
   );
-  const declinedReassignCount = items.filter(isDeclinedRow).length;
-  const overdueCount = items.filter(isOverdueRow).length;
-  const abortedCount = items.filter(isAbortedRow).length;
-
-  const toggleQuickStatusFilter = (targetStatus: string) => {
-    setStatusFilter((current) => (current === targetStatus ? 'ALL' : targetStatus));
-    setPage(1);
-  };
 
   const newInspectionButton = isOrgAdmin ? (
     <Button
@@ -423,42 +414,6 @@ export default function InspectionsPage() {
               </Stack>
             </Alert>
           )}
-          {isPlatformManager &&
-            view === 'all' &&
-            (overdueCount > 0 || declinedReassignCount > 0 || abortedCount > 0) && (
-              <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', rowGap: 1 }}>
-                {overdueCount > 0 && (
-                  <Chip
-                    size="small"
-                    color="warning"
-                    variant={statusFilter === 'OVERDUE' ? 'filled' : 'outlined'}
-                    label={`${t('Overdue')} (${overdueCount})`}
-                    onClick={() => toggleQuickStatusFilter('OVERDUE')}
-                    sx={{ fontWeight: 600, borderRadius: '8px' }}
-                  />
-                )}
-                {declinedReassignCount > 0 && (
-                  <Chip
-                    size="small"
-                    color="error"
-                    variant={statusFilter === 'REASSIGNMENT_REQUIRED' ? 'filled' : 'outlined'}
-                    label={`${t('Reassignment required')} (${declinedReassignCount})`}
-                    onClick={() => toggleQuickStatusFilter('REASSIGNMENT_REQUIRED')}
-                    sx={{ fontWeight: 600, borderRadius: '8px' }}
-                  />
-                )}
-                {abortedCount > 0 && (
-                  <Chip
-                    size="small"
-                    color="error"
-                    variant={statusFilter === 'SESSION_ABORTED' ? 'filled' : 'outlined'}
-                    label={`${t('Session aborted')} (${abortedCount})`}
-                    onClick={() => toggleQuickStatusFilter('SESSION_ABORTED')}
-                    sx={{ fontWeight: 600, borderRadius: '8px' }}
-                  />
-                )}
-              </Stack>
-            )}
           {isOrganizationAdmin && view !== 'calendar' && view !== 'assignments' && (
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
               <Paper variant="outlined" role="group" aria-label={`Report reviews due on this page: ${reportDueCount}`} sx={{ flex: 1, p: 1.75, display: 'flex', gap: 1.25, alignItems: 'center' }}>
@@ -559,10 +514,7 @@ export default function InspectionsPage() {
                   setDeclineTargetId(id);
                 }}
                 canDispatch={portal === 'manager' && roles.includes('MANAGER')}
-                onReschedule={(id) => {
-                  const row = visibleItems.find((item) => item.id === id);
-                  openInspection(id, row?.reassignmentRequired ? 'reassign' : 'reschedule');
-                }}
+                onReschedule={(id) => openInspection(id, 'reschedule')}
                 onCancelInspection={(id) => openInspection(id, 'cancel')}
                 onForceAbort={(id) => openInspection(id, 'forceAbort')}
                 acceptingId={acceptInspection.isPending ? (acceptInspection.variables ?? null) : null}

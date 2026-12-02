@@ -415,4 +415,25 @@ describe('RescheduleFlightWindowDialog', () => {
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Change crew' })).toBeTruthy();
   });
+
+  it('opens in schedule view first when reassignmentRequired is true and shows the decline reason before Change crew', () => {
+    render(
+      <RescheduleFlightWindowDialog
+        open
+        inspection={{
+          ...baseInspection,
+          reassignmentRequired: true,
+          declineReason: 'Battery under maintenance',
+        }}
+        onClose={vi.fn()}
+      />,
+      { wrapper },
+    );
+
+    expect(screen.getByRole('button', { name: 'Change crew' })).toBeTruthy();
+    expect(screen.getByText(/Assigned inspector declined: Battery under maintenance/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Change crew' }));
+    expect(screen.getByRole('button', { name: 'Edit schedule' })).toBeTruthy();
+  });
 });

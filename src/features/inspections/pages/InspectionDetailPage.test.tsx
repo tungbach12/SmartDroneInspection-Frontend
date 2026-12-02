@@ -842,7 +842,7 @@ describe('InspectionDetailPage', () => {
     expect(screen.getByRole('dialog', { name: 'Reschedule & Reassign' })).toBeTruthy();
   });
 
-  it('offers Manager recovery buttons in declined and overdue alerts while keeping Admin read-only', () => {
+  it('offers Manager recovery buttons in declined and overdue alerts while keeping Admin read-only', async () => {
     signInAs('MANAGER');
     mocks.inspectionQuery = {
       data: {
@@ -871,8 +871,23 @@ describe('InspectionDetailPage', () => {
 
     expect(screen.getByText('Reassignment required — assigned inspector declined')).toBeTruthy();
     expect(screen.getByText('Scheduled window passed without starting')).toBeTruthy();
-    expect(screen.getAllByRole('button', { name: 'Reschedule & Reassign' }).length).toBe(2);
+    const recoverBtns = screen.getAllByRole('button', { name: 'Reschedule & Reassign' });
+    expect(recoverBtns.length).toBe(2);
     expect(screen.getAllByRole('button', { name: 'Cancel inspection' }).length).toBe(2);
+
+    // Even when declined with a future schedule, clicking Reschedule & Reassign opens schedule view first.
+    fireEvent.click(recoverBtns[0]!);
+    expect(screen.getByRole('dialog', { name: 'Reschedule & Reassign' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Change crew' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Reschedule & Reassign' })).toBeNull();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Inspection actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Reschedule & Reassign' }));
+    expect(screen.getByRole('dialog', { name: 'Reschedule & Reassign' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Change crew' })).toBeTruthy();
 
     cleanup();
     signInAs('ADMIN');
