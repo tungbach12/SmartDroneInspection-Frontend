@@ -18,7 +18,6 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import CropFreeRounded from '@mui/icons-material/CropFreeRounded';
 import ExpandMore from '@mui/icons-material/ExpandMore';
 import FactCheckOutlined from '@mui/icons-material/FactCheckOutlined';
 import ImageOutlined from '@mui/icons-material/ImageOutlined';
@@ -35,7 +34,6 @@ import {
   type EvidenceItem,
   type Finding,
   type FindingSeverity,
-  type ManualFindingInput,
 } from '../api/inspectionApi';
 import { AiMotionFigure } from '../components/AiMotionFigure';
 import { BoundingBoxEditorDialog } from '../components/BoundingBoxEditorDialog';
@@ -144,6 +142,7 @@ export default function InspectionFindingsPage() {
   const [locationDrafts, setLocationDrafts] = useState<Record<string, string>>({});
   const [locationErrors, setLocationErrors] = useState<Record<string, string>>({});
   const [editingCandidateId, setEditingCandidateId] = useState<string | null>(null);
+  const [revisedEvidenceId, setRevisedEvidenceId] = useState<string | null>(null);
   const [revisedDefectLabels, setRevisedDefectLabels] = useState<Record<string, string>>({});
   const [revisedTechnicalNotes, setRevisedTechnicalNotes] = useState<Record<string, string>>({});
   const [revisedBoundingBoxes, setRevisedBoundingBoxes] = useState<Record<string, string | null>>({});
@@ -156,8 +155,7 @@ export default function InspectionFindingsPage() {
     defectLabel?: string | undefined;
     target:
       | { kind: 'candidate'; findingId: string }
-      | { kind: 'manual-group'; evidenceId: string }
-      | { kind: 'manual-register'; findingId: string };
+      | { kind: 'manual-group'; evidenceId: string };
   } | null>(null);
   const [findingToDeleteId, setFindingToDeleteId] = useState<string | null>(null);
   const [noFindingsConfirmOpen, setNoFindingsConfirmOpen] = useState(false);
@@ -370,6 +368,7 @@ export default function InspectionFindingsPage() {
 
   const startEditingCandidate = (finding: Finding) => {
     setEditingCandidateId(finding.id);
+    setRevisedEvidenceId(finding.evidenceId ?? null);
     setRevisedDefectLabels((prev) => ({ ...prev, [finding.id]: finding.defectLabel }));
     setSeverities((prev) => ({ ...prev, [finding.id]: finding.severity }));
     setRevisedTechnicalNotes((prev) => ({
@@ -444,6 +443,7 @@ export default function InspectionFindingsPage() {
 
   const cancelCandidateEdit = (findingId?: string | null) => {
     setEditingCandidateId(null);
+    setRevisedEvidenceId(null);
     if (!findingId) return;
     setRevisedTechnicalNotes((prev) => {
       const next = { ...prev };
@@ -463,11 +463,13 @@ export default function InspectionFindingsPage() {
   };
 
   const saveCandidateCorrection = (finding: Finding) => {
+    const evidenceId = revisedEvidenceId ?? finding.evidenceId ?? '';
     const defectLabel = (revisedDefectLabels[finding.id] ?? finding.defectLabel).trim();
     const technicalNotes = (revisedTechnicalNotes[finding.id] ?? finding.technicalNotes ?? '').trim();
     const hasEditedBox =
-      finding.id in revisedBoundingBoxes &&
-      revisedBoundingBoxes[finding.id] !== (finding.boundingBox ?? null);
+      evidenceId !== finding.evidenceId ||
+      (finding.id in revisedBoundingBoxes &&
+        revisedBoundingBoxes[finding.id] !== (finding.boundingBox ?? null));
     const boundingBoxPatch = hasEditedBox
       ? { boundingBox: revisedBoundingBoxes[finding.id] ?? '' }
       : {};
@@ -476,7 +478,7 @@ export default function InspectionFindingsPage() {
       {
         findingId: finding.id,
         input: {
-          evidenceId: finding.evidenceId ?? '',
+          evidenceId,
           defectLabel,
           severity: severityFor(finding),
           technicalNotes: technicalNotes || 'Corrected by assigned Inspector',
@@ -939,6 +941,15 @@ export default function InspectionFindingsPage() {
                 onStartEdit={startEditingCandidate}
                 onCancelEdit={() => cancelCandidateEdit(editingCandidateId)}
                 onSaveCorrection={saveCandidateCorrection}
+                activeEvidence={activeEvidenceItems}
+                revisedEvidenceId={revisedEvidenceId}
+                onEvidenceChange={(finding, evidenceId) => {
+                  setRevisedEvidenceId(evidenceId);
+                  setRevisedBoundingBoxes((prev) => ({
+                    ...prev,
+                    [finding.id]: evidenceId === finding.evidenceId ? finding.boundingBox ?? null : null,
+                  }));
+                }}
                 draftingNoteId={draftingNoteId}
                 draftingNoteIds={draftingNoteIds}
                 draftedNotes={noteDraftResults}
@@ -953,14 +964,15 @@ export default function InspectionFindingsPage() {
                 }
                 revisedBoundingBoxes={revisedBoundingBoxes}
                 onEditBoundingBox={(finding) => {
-                  if (!finding.evidenceId) return;
+                  const evidenceId = revisedEvidenceId ?? finding.evidenceId;
+                  if (!evidenceId) return;
                   const currentRaw =
                     finding.id in revisedBoundingBoxes
                       ? revisedBoundingBoxes[finding.id]
                       : finding.boundingBox;
                   setBoxEditorState({
                     open: true,
-                    evidenceId: finding.evidenceId,
+                    evidenceId,
                     initialBox: parseBoundingBox(currentRaw),
                     defectLabel: revisedDefectLabels[finding.id] ?? finding.defectLabel,
                     target: { kind: 'candidate', findingId: finding.id },
@@ -1050,35 +1062,6 @@ export default function InspectionFindingsPage() {
           )}
         </Stack>
       )}
-
-      {/* 6. Manual Inspector Findings Register */}
-      <InspectorFindingRegister
-        findings={(findings.data ?? []).filter((finding) => finding.modelName == null && !finding.isDeleted)}
-        evidence={evidence.data ?? []}
-        isEditable={isInspector && !isFindingsLocked}
-        isPending={updateFinding.isPending || deleteFinding.isPending}
-        error={updateFinding.error ?? deleteFinding.error}
-        editedBoxes={revisedBoundingBoxes}
-        onOpenBoxEditor={(finding) => {
-          if (!finding.evidenceId) return;
-          const currentRaw =
-            finding.id in revisedBoundingBoxes
-              ? revisedBoundingBoxes[finding.id]
-              : finding.boundingBox;
-          setBoxEditorState({
-            open: true,
-            evidenceId: finding.evidenceId,
-            initialBox: parseBoundingBox(currentRaw),
-            defectLabel: finding.defectLabel,
-            target: { kind: 'manual-register', findingId: finding.id },
-          });
-        }}
-        onClearBox={(findingId) =>
-          setRevisedBoundingBoxes((prev) => ({ ...prev, [findingId]: null }))
-        }
-        onUpdate={(findingId, input) => updateFinding.mutate({ findingId, input })}
-        onDelete={(findingId) => setFindingToDeleteId(findingId)}
-      />
     </Stack>
   );
 
@@ -1177,10 +1160,7 @@ export default function InspectionFindingsPage() {
           defectLabel={boxEditorState.defectLabel}
           onClose={() => setBoxEditorState(null)}
           onApply={(boxJson) => {
-            if (
-              boxEditorState.target.kind === 'candidate' ||
-              boxEditorState.target.kind === 'manual-register'
-            ) {
+            if (boxEditorState.target.kind === 'candidate') {
               const targetId = boxEditorState.target.findingId;
               setRevisedBoundingBoxes((prev) => ({ ...prev, [targetId]: boxJson }));
             } else {
@@ -1241,187 +1221,6 @@ export default function InspectionFindingsPage() {
         )}
       </ConfirmDialog>
     </Stack>
-  );
-}
-
-function InspectorFindingRegister({
-  findings,
-  evidence,
-  isEditable,
-  isPending,
-  error,
-  editedBoxes,
-  onOpenBoxEditor,
-  onClearBox,
-  onUpdate,
-  onDelete,
-}: {
-  findings: Finding[];
-  evidence: EvidenceItem[];
-  isEditable: boolean;
-  isPending: boolean;
-  error: unknown;
-  editedBoxes: Record<string, string | null>;
-  onOpenBoxEditor: (finding: Finding) => void;
-  onClearBox: (findingId: string) => void;
-  onUpdate: (findingId: string, input: ManualFindingInput) => void;
-  onDelete: (findingId: string) => void;
-}) {
-  const { t } = useLocale();
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [mapEvidence, setMapEvidence] = useState<EvidenceItem | null>(null);
-
-  if (!isEditable || findings.length === 0) return null;
-  const activeEvidence = evidence.filter((item) => !item.isDeleted);
-
-  const submitEdit = (event: FormEvent<HTMLFormElement>, finding: Finding) => {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const hasEditedBox =
-      finding.id in editedBoxes && editedBoxes[finding.id] !== (finding.boundingBox ?? null);
-    onUpdate(finding.id, {
-      evidenceId: String(data.get('evidenceId') ?? finding.evidenceId ?? ''),
-      defectLabel: String(data.get('defectLabel') ?? '').trim(),
-      severity: String(data.get('severity') ?? finding.severity) as FindingSeverity,
-      technicalNotes: String(data.get('technicalNotes') ?? '').trim(),
-      ...(hasEditedBox ? { boundingBox: editedBoxes[finding.id] ?? '' } : {}),
-    });
-    setEditingId(null);
-  };
-
-  return (
-    <Paper variant="outlined" sx={{ p: { xs: 2, sm: 2.5 }, borderRadius: '10px' }}>
-      <Stack spacing={1.5}>
-        <Typography variant="h6" component="h2" sx={{ fontWeight: 800 }}>{t('Inspector findings')}</Typography>
-        <Typography variant="body2" color="text.secondary">
-          {t('While the report is not submitted, correct or remove a finding. Removing it keeps an audit record; retired evidence remains preserved.')}
-        </Typography>
-        {findings.map((finding) => (
-          <Box key={finding.id} sx={{ pt: 1.75, borderTop: '1px solid', borderColor: 'divider' }}>
-            {editingId === finding.id ? (
-              <Box component="form" onSubmit={(event) => submitEdit(event, finding)} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.25 }}>
-                <TextField select name="evidenceId" label={t('Evidence')} size="small" defaultValue={finding.evidenceId ?? ''} required>
-                  {activeEvidence.map((item) => <MenuItem key={item.id} value={item.id}>{item.fileName}</MenuItem>)}
-                </TextField>
-                <TextField name="defectLabel" label={t('Defect label')} size="small" defaultValue={finding.defectLabel} required />
-                <TextField select name="severity" label={t('Severity')} size="small" defaultValue={finding.severity}>
-                  {SEVERITIES.map((level) => <MenuItem key={level} value={level}>{level}</MenuItem>)}
-                </TextField>
-                <TextField name="technicalNotes" label={t('Note')} size="small" multiline minRows={2} defaultValue={finding.technicalNotes} required sx={{ gridColumn: '1 / -1' }} />
-                {evidence.find((item) => item.id === finding.evidenceId)?.contentType.startsWith('image/') && (
-                  <Stack
-                    direction="row"
-                    spacing={1}
-                    sx={{ gridColumn: '1 / -1', alignItems: 'center', flexWrap: 'wrap', gap: 0.75 }}
-                  >
-                    {(() => {
-                      const raw =
-                        finding.id in editedBoxes ? editedBoxes[finding.id] : finding.boundingBox;
-                      const parsed = parseBoundingBox(raw);
-                      return parsed ? (
-                        <>
-                          <Chip
-                            size="small"
-                            color="primary"
-                            variant="outlined"
-                            label={`${t('Region:')} ${Math.round((parsed.xMax - parsed.xMin) * 100)}% × ${Math.round((parsed.yMax - parsed.yMin) * 100)}%`}
-                          />
-                          <Button
-                            size="small"
-                            variant="outlined"
-                            startIcon={<CropFreeRounded fontSize="small" />}
-                            onClick={() => onOpenBoxEditor(finding)}
-                            sx={{ borderRadius: '8px', textTransform: 'none' }}
-                          >
-                            {t('Adjust box on photo')}
-                          </Button>
-                          <Button
-                            size="small"
-                            color="error"
-                            variant="text"
-                            onClick={() => onClearBox(finding.id)}
-                            sx={{ borderRadius: '8px', textTransform: 'none' }}
-                          >
-                            {t('Clear region')}
-                          </Button>
-                        </>
-                      ) : (
-                        <>
-                          <Chip size="small" variant="outlined" label={t('No region box')} />
-                          <Button
-                            size="small"
-                            variant="outlined"
-                            startIcon={<CropFreeRounded fontSize="small" />}
-                            onClick={() => onOpenBoxEditor(finding)}
-                            sx={{ borderRadius: '8px', textTransform: 'none' }}
-                          >
-                            {t('Mark region on photo')}
-                          </Button>
-                        </>
-                      );
-                    })()}
-                  </Stack>
-                )}
-                <Stack direction="row" spacing={1} sx={{ gridColumn: '1 / -1' }}>
-                  <Button type="submit" variant="contained" size="small" disabled={isPending || activeEvidence.length === 0}>{t('Save finding')}</Button>
-                  <Button size="small" onClick={() => setEditingId(null)}>{t('Cancel')}</Button>
-                </Stack>
-              </Box>
-            ) : (
-              (() => {
-                const linkedEvidence = evidence.find((item) => item.id === finding.evidenceId);
-                const hasGps =
-                  linkedEvidence?.latitude != null &&
-                  linkedEvidence?.longitude != null &&
-                  Number.isFinite(Number(linkedEvidence.latitude)) &&
-                  Number.isFinite(Number(linkedEvidence.longitude));
-                return (
-                  <Stack spacing={1}>
-                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-                      <Typography sx={{ fontWeight: 700 }}>{finding.defectLabel}</Typography>
-                      <Chip size="small" label={finding.severity} />
-                      {finding.status === 'CONFIRMED' && <Chip size="small" color="success" label={t('Included in report')} />}
-                      {hasGps && linkedEvidence && (
-                        <Chip
-                          size="small"
-                          variant="outlined"
-                          color="primary"
-                          icon={<PlaceOutlined sx={{ fontSize: 14 }} />}
-                          label={t('View on map')}
-                          onClick={() => setMapEvidence(linkedEvidence)}
-                          sx={{ fontWeight: 600, fontSize: '0.72rem', cursor: 'pointer' }}
-                        />
-                      )}
-                    </Stack>
-                    <Typography variant="body2" color="text.secondary">
-                      {linkedEvidence?.locationDescription || 'Location not supplied'}
-                    </Typography>
-                    <Stack direction="row" spacing={1}>
-                      <Button size="small" onClick={() => setEditingId(finding.id)}>{t('Edit')}</Button>
-                      <Button size="small" color="error" disabled={isPending} onClick={() => onDelete(finding.id)}>
-                        {t('Remove')}
-                      </Button>
-                    </Stack>
-                  </Stack>
-                );
-              })()
-            )}
-          </Box>
-        ))}
-        {error != null && <Alert severity="error">{getErrorMessage(error, 'The finding change was not saved.')}</Alert>}
-      </Stack>
-      {mapEvidence && mapEvidence.latitude != null && mapEvidence.longitude != null && (
-        <EvidenceGpsMapDialog
-          open
-          onClose={() => setMapEvidence(null)}
-          fileName={mapEvidence.fileName}
-          latitude={Number(mapEvidence.latitude)}
-          longitude={Number(mapEvidence.longitude)}
-          captureTime={mapEvidence.captureTime}
-          locationDescription={mapEvidence.locationDescription}
-        />
-      )}
-    </Paper>
   );
 }
 

@@ -52,6 +52,9 @@ export interface EvidenceCaptureGroupProps {
   onStartEdit: (finding: Finding) => void;
   onCancelEdit: () => void;
   onSaveCorrection: (finding: Finding) => void;
+  activeEvidence: EvidenceItem[];
+  revisedEvidenceId: string | null;
+  onEvidenceChange: (finding: Finding, evidenceId: string) => void;
   revisedDefectLabels: Record<string, string>;
   onDefectLabelChange: (findingId: string, val: string) => void;
   revisedTechnicalNotes: Record<string, string>;
@@ -376,6 +379,11 @@ export function EvidenceCaptureGroup(props: EvidenceCaptureGroupProps) {
               props.findings.map((finding, fIdx) => {
                 const confirmed = finding.status === 'CONFIRMED';
                 const isEditing = props.editingCandidateId === finding.id;
+                const editedEvidenceIsImage =
+                  isEditing &&
+                  props.activeEvidence
+                    .find((item) => item.id === props.revisedEvidenceId)
+                    ?.contentType.startsWith('image/');
 
                 return (
                   <Box
@@ -418,6 +426,28 @@ export function EvidenceCaptureGroup(props: EvidenceCaptureGroupProps) {
                                 {t('Cancel')}
                               </Button>
                             </Stack>
+
+                            {finding.modelName == null && (
+                              <TextField
+                                select
+                                size="small"
+                                label={t('Evidence')}
+                                value={props.revisedEvidenceId ?? ''}
+                                onChange={(event) => props.onEvidenceChange(finding, event.target.value)}
+                                helperText={
+                                  finding.boundingBox && props.revisedEvidenceId !== finding.evidenceId
+                                    ? t('Changing evidence clears the marked region.')
+                                    : undefined
+                                }
+                                slotProps={{
+                                  input: { sx: { borderRadius: '8px', bgcolor: 'background.paper' } },
+                                }}
+                              >
+                                {props.activeEvidence.map((item) => (
+                                  <MenuItem key={item.id} value={item.id}>{item.fileName}</MenuItem>
+                                ))}
+                              </TextField>
+                            )}
 
                             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.25}>
                               <TextField
@@ -483,7 +513,7 @@ export function EvidenceCaptureGroup(props: EvidenceCaptureGroupProps) {
                               onDraft={props.onDraftNote}
                             />
 
-                            {isImage && props.onEditBoundingBox && (
+                            {editedEvidenceIsImage && props.onEditBoundingBox && (
                               <Stack
                                 direction="row"
                                 spacing={1}
@@ -733,7 +763,7 @@ export function EvidenceCaptureGroup(props: EvidenceCaptureGroupProps) {
                                         borderColor: 'divider',
                                       }}
                                     >
-                                      {t('Edit / Change defect')}
+                                      {t('Edit')}
                                     </Button>
                                     <Button
                                       size="small"
@@ -781,7 +811,7 @@ export function EvidenceCaptureGroup(props: EvidenceCaptureGroupProps) {
                                         onClick={() => props.onStartEdit(finding)}
                                         sx={{ textTransform: 'none', borderRadius: '8px' }}
                                       >
-                                        {t('Edit / Change defect')}
+                                        {t('Edit')}
                                       </Button>
                                       <Button
                                         size="small"

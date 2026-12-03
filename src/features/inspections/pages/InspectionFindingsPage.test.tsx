@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithRouter } from '@/test/renderWithRouter';
 import { useAuthStore } from '@/features/auth/store/authStore';
@@ -240,19 +240,41 @@ describe('InspectionFindingsPage', () => {
     expect(screen.getByRole('checkbox', { name: /Only photos with defects/i })).toBeTruthy();
   });
 
-  it('lets the Inspector edit a manual finding while the report is not submitted', async () => {
-    mocks.evidenceQuery = { data: [imageEvidence()], isLoading: false, error: null, refetch: vi.fn() };
-    mocks.findingsQuery = { data: [undecidedFinding()], isLoading: false, isError: false, error: null, refetch: vi.fn() };
+  it('lets the Inspector edit a manual finding on its capture and move it to another photo', async () => {
+    mocks.evidenceQuery = {
+      data: [imageEvidence(), { ...imageEvidence(), id: 'evidence-2', fileName: 'detail.png' }],
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+    mocks.findingsQuery = {
+      data: [{ ...undecidedFinding(), boundingBox: '{"x":0.1,"y":0.2,"width":0.3,"height":0.4}' }],
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
 
     renderWithRouter(<InspectionFindingsPage />);
 
-    expect(screen.getByText('Inspector findings')).toBeTruthy();
+    expect(screen.queryByText('Inspector findings')).toBeNull();
+    expect(screen.getByText('Coating blistering')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.change(await screen.findByLabelText(/Defect label/), { target: { value: 'Corrected coating blister' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save finding' }));
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Evidence' }));
+    fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'detail.png' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save correction' }));
 
     await waitFor(() => expect(mocks.updateFinding.mutate).toHaveBeenCalledWith(
-      expect.objectContaining({ findingId: 'finding-1', input: expect.objectContaining({ defectLabel: 'Corrected coating blister', evidenceId: 'evidence-1' }) }),
+      expect.objectContaining({
+        findingId: 'finding-1',
+        input: expect.objectContaining({
+          defectLabel: 'Corrected coating blister',
+          evidenceId: 'evidence-2',
+          boundingBox: '',
+        }),
+      }),
+      expect.any(Object),
     ));
   });
 
@@ -861,7 +883,7 @@ describe('InspectionFindingsPage', () => {
     renderWithRouter(<InspectionFindingsPage />);
 
     expect(screen.getByText('Confirmed')).toBeTruthy();
-    const editBtn = screen.getByRole('button', { name: 'Edit / Change defect' });
+    const editBtn = screen.getByRole('button', { name: 'Edit' });
     fireEvent.click(editBtn);
 
     expect(screen.queryByText('Correct Inspector finding details:')).toBeNull();
@@ -941,7 +963,7 @@ describe('InspectionFindingsPage', () => {
     expect(document.querySelector('[aria-label*=", 0 percent confidence"]')).toBeNull();
 
     // Edit AI finding's bounding box via dialog without any confidence input.
-    const editButtons = screen.getAllByRole('button', { name: 'Edit / Change defect' });
+    const editButtons = screen.getAllByRole('button', { name: 'Edit' });
     fireEvent.click(editButtons[0]!);
     expect(screen.queryByRole('textbox', { name: /Confidence/i })).toBeNull();
     expect(screen.queryByRole('spinbutton', { name: /Confidence/i })).toBeNull();
