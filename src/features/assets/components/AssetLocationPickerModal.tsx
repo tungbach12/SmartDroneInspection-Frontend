@@ -179,13 +179,7 @@ export function GoogleMapsLocationCard({
               borderRadius: '8px',
             }}
           >
-            {gpsLoading
-              ? locale === 'vi'
-                ? 'Đang định vị…'
-                : 'Locating…'
-              : locale === 'vi'
-                ? 'Lấy GPS của tôi'
-                : 'Use my GPS'}
+            {gpsLoading ? t('Locating…') : t('Use my GPS')}
           </Button>
           <Button
             size="small"
@@ -202,7 +196,7 @@ export function GoogleMapsLocationCard({
               '&:hover': { bgcolor: 'primary.dark' },
             }}
           >
-            {locale === 'vi' ? 'Chọn trên Google Maps' : 'Pick on Google Maps'}
+            {t('Pick on Google Maps')}
           </Button>
         </Stack>
       </Stack>
@@ -254,9 +248,7 @@ export function GoogleMapsLocationCard({
             <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
               {placeLabel
                 ? `📍 ${placeLabel}`
-                : locale === 'vi'
-                  ? '✓ Đã ghim vị trí trên Google Maps'
-                  : '✓ Location pinned on Google Maps'}
+                : t('✓ Location pinned on Google Maps')}
             </Typography>
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
               <Button
@@ -269,7 +261,7 @@ export function GoogleMapsLocationCard({
                 endIcon={<OpenInNewRounded sx={{ fontSize: 14 }} />}
                 sx={{ textTransform: 'none', fontWeight: 600, fontSize: '0.75rem', py: 0 }}
               >
-                {locale === 'vi' ? 'Mở Google Maps' : 'Open Google Maps'}
+                {t('Open Google Maps')}
               </Button>
               {onClearLocation && (
                 <Button
@@ -279,7 +271,7 @@ export function GoogleMapsLocationCard({
                   onClick={onClearLocation}
                   sx={{ textTransform: 'none', fontSize: '0.75rem', py: 0 }}
                 >
-                  {locale === 'vi' ? 'Bỏ ghim' : 'Clear'}
+                  {t('Clear')}
                 </Button>
               )}
             </Stack>
@@ -300,9 +292,7 @@ export function GoogleMapsLocationCard({
           }}
         >
           <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 500 }}>
-            {locale === 'vi'
-              ? 'Chưa chọn vị trí trên Google Maps. Bấm "Chọn trên Google Maps" để ghim vị trí công trình.'
-              : 'No Google Maps pin selected yet. Click "Pick on Google Maps" to set the asset location.'}
+            {t('No Google Maps pin selected yet. Click "Pick on Google Maps" to set the asset location.')}
           </Typography>
         </Box>
       )}
@@ -343,7 +333,8 @@ export function AssetLocationPickerModal({
   initialLongitude,
   onApplyCoordinates,
 }: AssetLocationPickerModalProps) {
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
+  const mapLang = locale === 'vi' ? 'vi' : 'en';
 
   const [pinLat, setPinLat] = useState<number>(() => {
     return typeof initialLatitude === 'number' && !Number.isNaN(initialLatitude)
@@ -789,11 +780,11 @@ export function AssetLocationPickerModal({
           <PlaceRounded sx={{ color: 'error.main', fontSize: 24 }} />
           <Box>
             <Typography variant="h6" component="h2" sx={{ fontWeight: 700, fontSize: '1rem', lineHeight: 1.2 }}>
-              {t('Chọn vị trí trên Google Maps')}
+              {t('Pick location on Google Maps')}
             </Typography>
           </Box>
         </Box>
-        <IconButton size="small" onClick={onClose} aria-label={t('Đóng')}>
+        <IconButton size="small" onClick={onClose} aria-label={t('Close')}>
           <CloseRounded />
         </IconButton>
       </DialogTitle>
@@ -806,7 +797,7 @@ export function AssetLocationPickerModal({
               <TextField
                 size="small"
                 fullWidth
-                placeholder={t('Tìm địa chỉ, tên công trình hoặc dán link Google Maps...')}
+                placeholder={t('Search address, building name, or paste a Google Maps link...')}
                 value={searchQuery}
                 onChange={(e) => {
                   const next = e.target.value;
@@ -842,7 +833,7 @@ export function AssetLocationPickerModal({
                         ) : searchQuery ? (
                           <IconButton
                             size="small"
-                            aria-label={t('Xóa tìm kiếm')}
+                            aria-label={t('Clear search')}
                             onClick={() => {
                               setSearchQuery('');
                               setSuggestions([]);
@@ -878,7 +869,7 @@ export function AssetLocationPickerModal({
                   {suggestions.length === 0 ? (
                     <Box sx={{ px: 2, py: 1.5 }}>
                       <Typography variant="body2" color="text.secondary">
-                        {t('Không tìm thấy địa điểm phù hợp gần bạn. Thử từ khóa khác hoặc dán link Google Maps.')}
+                        {t('No matching locations found nearby. Try another search term or paste a Google Maps link.')}
                       </Typography>
                     </Box>
                   ) : (
@@ -928,7 +919,7 @@ export function AssetLocationPickerModal({
                                   <Chip
                                     size="small"
                                     color="error"
-                                    label={t('Vùng cấm bay')}
+                                    label={t('No-Fly Zone')}
                                     sx={{ height: 20, fontSize: '0.7rem', fontWeight: 600 }}
                                   />
                                 )}
@@ -936,7 +927,7 @@ export function AssetLocationPickerModal({
                                   <Chip
                                     size="small"
                                     color="warning"
-                                    label={t('Vùng hạn chế')}
+                                    label={t('Restricted Zone')}
                                     sx={{ height: 20, fontSize: '0.7rem', fontWeight: 600 }}
                                   />
                                 )}
@@ -974,7 +965,7 @@ export function AssetLocationPickerModal({
                 disabled={searchLoading || !searchQuery.trim()}
                 sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '8px' }}
               >
-                {t('Tìm')}
+                {t('Search')}
               </Button>
               <Button
                 variant="contained"
@@ -991,7 +982,7 @@ export function AssetLocationPickerModal({
                   whiteSpace: 'nowrap',
                 }}
               >
-                {t('Vị trí GPS của tôi')}
+                {t('My GPS location')}
               </Button>
             </Stack>
           </Stack>
@@ -1020,7 +1011,7 @@ export function AssetLocationPickerModal({
             {tiles.map((tile) => (
               <img
                 key={`${mapLayer}-${zoom}-${tile.x}-${tile.y}`}
-                src={`https://mt1.google.com/vt/lyrs=${mapLayer}&hl=vi&x=${tile.x}&y=${tile.y}&z=${zoom}`}
+                src={`https://mt1.google.com/vt/lyrs=${mapLayer}&hl=${mapLang}&x=${tile.x}&y=${tile.y}&z=${zoom}`}
                 alt=""
                 draggable={false}
                 style={{
@@ -1132,7 +1123,7 @@ export function AssetLocationPickerModal({
                 zIndex: 30,
               }}
             >
-              <Tooltip title={mapLayer === 'm' ? t('Chế độ Vệ tinh') : t('Chế độ Bản đồ')}>
+              <Tooltip title={mapLayer === 'm' ? t('Satellite view') : t('Map view')}>
                 <IconButton
                   size="small"
                   onClick={() => setMapLayer((prev) => (prev === 'm' ? 'y' : 'm'))}
@@ -1141,7 +1132,7 @@ export function AssetLocationPickerModal({
                   {mapLayer === 'm' ? <SatelliteAltOutlined fontSize="small" /> : <MapOutlined fontSize="small" />}
                 </IconButton>
               </Tooltip>
-              <Tooltip title={t('Phóng to')}>
+              <Tooltip title={t('Zoom in')}>
                 <IconButton
                   size="small"
                   onClick={() => setZoom((z) => Math.min(19, z + 1))}
@@ -1150,7 +1141,7 @@ export function AssetLocationPickerModal({
                   <AddRounded fontSize="small" />
                 </IconButton>
               </Tooltip>
-              <Tooltip title={t('Thu nhỏ')}>
+              <Tooltip title={t('Zoom out')}>
                 <IconButton
                   size="small"
                   onClick={() => setZoom((z) => Math.max(10, z - 1))}
@@ -1159,7 +1150,7 @@ export function AssetLocationPickerModal({
                   <RemoveRounded fontSize="small" />
                 </IconButton>
               </Tooltip>
-              <Tooltip title={t('Đưa kim ghim về tâm bản đồ')}>
+              <Tooltip title={t('Center map on pin')}>
                 <IconButton
                   size="small"
                   onClick={() => {
@@ -1208,7 +1199,7 @@ export function AssetLocationPickerModal({
           >
             <Box>
               <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
-                {t('Vị trí đã ghim trên Google Maps:')}
+                {t('Pinned location on Google Maps:')}
               </Typography>
               <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                 <Typography
@@ -1219,8 +1210,8 @@ export function AssetLocationPickerModal({
                   }}
                 >
                   {isPinNoFlyZone
-                    ? t('Không hợp lệ (Trong vùng cấm bay)')
-                    : placeLabel || t('Đã chọn điểm trên bản đồ')}
+                    ? t('Invalid (Inside no-fly zone)')
+                    : placeLabel || t('Point selected on map')}
                 </Typography>
                 <Button
                   size="small"
@@ -1252,7 +1243,7 @@ export function AssetLocationPickerModal({
                 '&:hover': { bgcolor: 'primary.dark' },
               }}
             >
-              {t('Xác nhận vị trí này')}
+              {t('Confirm this location')}
             </Button>
           </Paper>
         </Stack>
@@ -1260,7 +1251,7 @@ export function AssetLocationPickerModal({
 
       <DialogActions sx={{ px: 3, py: 1.5 }}>
         <Button onClick={onClose} color="inherit" sx={{ textTransform: 'none', fontWeight: 600 }}>
-          {t('Đóng')}
+          {t('Close')}
         </Button>
       </DialogActions>
     </Dialog>
