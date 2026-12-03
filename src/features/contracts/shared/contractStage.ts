@@ -234,16 +234,16 @@ export function computeContractDepositPreview(
     request.depositRate != null && !Number.isNaN(Number(request.depositRate))
       ? Number(request.depositRate)
       : fallbackDepositRate;
-  const activeOccurrences = (request.occurrences ?? []).filter((occ) => occ.status !== 'CANCELLED');
-  const occurrenceTotal = activeOccurrences.reduce(
+  const allOccurrences = request.occurrences ?? [];
+  const occurrenceTotal = allOccurrences.reduce(
     (sum, occ) => sum + Number(occ.totalPrice ?? 0),
     0,
   );
   const quote = resolveCurrentQuote(request);
   const unitPrice = Number(quote?.pricePerOccurrenceVnd ?? quote?.pricePerOccurrenceUsd ?? 0);
   const count =
-    activeOccurrences.length > 0
-      ? activeOccurrences.length
+    allOccurrences.length > 0
+      ? allOccurrences.length
       : request.requestType === 'RECURRING'
         ? Math.max(1, request.occurrenceCount ?? 1)
         : 1;

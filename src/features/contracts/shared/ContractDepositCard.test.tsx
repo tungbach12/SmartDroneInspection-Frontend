@@ -263,4 +263,76 @@ describe('ContractDepositCard', () => {
       screen.getByText(/Crew assigned for your inspection schedule/i),
     ).toBeTruthy();
   });
+
+  it('keeps the full signed contract total when some recurring occurrences are later cancelled', () => {
+    renderWithClient(
+      <ContractDepositCard
+        request={baseRequest({
+          requestType: 'RECURRING',
+          occurrenceCount: 4,
+          depositRate: 25,
+          depositStatus: 'PAID',
+          depositAmount: 5000000,
+          depositMethod: 'SEPAY',
+          occurrences: [
+            {
+              id: 'occ-1',
+              occurrenceIndex: 1,
+              plannedStartAt: '2026-12-01T01:00:00Z',
+              plannedEndAt: '2026-12-01T03:00:00Z',
+              status: 'ASSIGNED',
+              inspectorId: 'insp-1',
+              droneId: 'drone-1',
+              inspectionId: 'insp-job-1',
+              assignedAt: '2026-11-29T05:00:00Z',
+              totalPrice: 5000000,
+            },
+            {
+              id: 'occ-2',
+              occurrenceIndex: 2,
+              plannedStartAt: '2027-01-01T01:00:00Z',
+              plannedEndAt: '2027-01-01T03:00:00Z',
+              status: 'ASSIGNED',
+              inspectorId: 'insp-1',
+              droneId: 'drone-1',
+              inspectionId: 'insp-job-2',
+              assignedAt: '2026-11-29T05:00:00Z',
+              totalPrice: 5000000,
+            },
+            {
+              id: 'occ-3',
+              occurrenceIndex: 3,
+              plannedStartAt: '2027-02-01T01:00:00Z',
+              plannedEndAt: '2027-02-01T03:00:00Z',
+              status: 'CANCELLED',
+              inspectorId: null,
+              droneId: null,
+              inspectionId: null,
+              assignedAt: null,
+              totalPrice: 5000000,
+            },
+            {
+              id: 'occ-4',
+              occurrenceIndex: 4,
+              plannedStartAt: '2027-03-01T01:00:00Z',
+              plannedEndAt: '2027-03-01T03:00:00Z',
+              status: 'CANCELLED',
+              inspectorId: null,
+              droneId: null,
+              inspectionId: null,
+              assignedAt: null,
+              totalPrice: 5000000,
+            },
+          ],
+        })}
+        role="MANAGER"
+        onChanged={vi.fn()}
+        onError={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(/Contract deposit \(25%\)/i)).toBeTruthy();
+    expect(screen.getByText('20,000,000 ₫')).toBeTruthy();
+    expect(screen.getByText('5,000,000 ₫')).toBeTruthy();
+  });
 });

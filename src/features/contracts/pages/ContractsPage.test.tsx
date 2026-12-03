@@ -2012,7 +2012,9 @@ describe('ContractsPage', () => {
       within(dialog).getByRole('button', { name: 'Submit service request' }).hasAttribute('disabled'),
     ).toBe(false);
 
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    const closeButtons = within(dialog).getAllByRole('button', { name: 'Close' });
+    expect(closeButtons.length).toBeGreaterThan(0);
+    fireEvent.click(closeButtons[closeButtons.length - 1]!);
     await waitFor(() =>
       expect(screen.queryByRole('dialog', { name: 'Create inspection request' })).toBeNull(),
     );
@@ -2067,5 +2069,114 @@ describe('ContractsPage', () => {
     expect(
       (within(freshDialog).getByLabelText('Total planned inspections') as HTMLInputElement).value,
     ).toBe('4');
+  });
+
+  it('auto-opens the unclaimed request overview modal from a manager notification deep link and closes or claims cleanly', async () => {
+    useAuthStore.setState({
+      status: 'authenticated',
+      roles: ['MANAGER'],
+      userId: 'manager-1',
+      userName: 'Platform Manager',
+      email: 'manager@test.local',
+    });
+    let claimed = false;
+    const claimMutate = vi.fn().mockImplementation(async (requestId: string) => {
+      claimed = true;
+      return { id: requestId };
+    });
+    vi.spyOn(contractsHook, 'useClaimServiceRequest').mockReturnValue({
+      mutateAsync: claimMutate,
+      isPending: false,
+    } as any);
+
+    const buildOpenRequest = () => ({
+      id: 'req-open-deep',
+      ownerCustomerId: 'customer-1',
+      ownerCustomerName: 'Skyview Corp',
+      assetId: 'asset-1',
+      assetName: 'FE12 Notif Building',
+      assetCode: 'FE12-BLD-1',
+      assetLocationText: 'District 2, HCMC',
+      description: 'New rooftop inspection request',
+      requestedFrom: '2027-03-10',
+      requestedUntil: '2027-03-10',
+      timezone: 'Asia/Ho_Chi_Minh',
+      windowStart: '08:00',
+      windowEnd: '17:00',
+      requestType: 'ONE_TIME' as const,
+      recurrenceUnit: null,
+      recurrenceInterval: null,
+      occurrenceCount: null,
+      recurrenceEndDate: null,
+      status: 'OPEN',
+      assignedManagerId: claimed ? 'manager-1' : null,
+      canClaim: !claimed,
+      acceptedQuoteId: null,
+      acceptedAt: null,
+      acceptedByUserId: null,
+      acceptedTermsSnapshot: null,
+      contractFileName: null,
+      contractContentType: null,
+      contractSizeBytes: null,
+      contractUploadedAt: null,
+      createdAt: '2026-12-03T00:00:00Z',
+      currentQuote: null,
+      occurrences: [],
+      messages: [],
+    });
+
+    vi.spyOn(contractsHook, 'useServiceRequests').mockImplementation(
+      () =>
+        ({
+          data: [buildOpenRequest()],
+          isPending: false,
+          isError: false,
+          error: null,
+          refetch: vi.fn(),
+        }) as any,
+    );
+    vi.spyOn(contractsHook, 'useServiceRequest').mockImplementation(
+      (requestId?: string) =>
+        ({
+          data: requestId === 'req-open-deep' ? buildOpenRequest() : undefined,
+          isFetching: false,
+        }) as any,
+    );
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const firstRender = render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/manager/contracts?requestId=req-open-deep']}>
+          <ContractsPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.textContent).toContain('New rooftop inspection request');
+    expect(dialog.textContent).toContain('FE12 Notif Building · FE12-BLD-1');
+    expect(dialog.textContent).toContain('Skyview Corp');
+    expect(dialog.textContent).toContain('Unclaimed');
+    expect(within(dialog).getByRole('button', { name: 'Claim request' })).toBeTruthy();
+
+    const closeButtons = within(dialog).getAllByRole('button', { name: 'Close' });
+    expect(closeButtons.length).toBeGreaterThan(0);
+    fireEvent.click(closeButtons[closeButtons.length - 1]!);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    firstRender.unmount();
+
+    const secondClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={secondClient}>
+        <MemoryRouter initialEntries={['/manager/contracts?requestId=req-open-deep']}>
+          <ContractsPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const secondDialog = await screen.findByRole('dialog');
+    fireEvent.click(within(secondDialog).getByRole('button', { name: 'Claim request' }));
+    await waitFor(() => expect(claimMutate).toHaveBeenCalledWith('req-open-deep'));
+    expect(await screen.findByText('Request review')).toBeTruthy();
   });
 });

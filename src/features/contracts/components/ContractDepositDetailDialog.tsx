@@ -80,22 +80,25 @@ export function ContractDepositDetailDialog({
   if (!deposit) return null;
 
   const request = requestQuery.data;
-  const activeOccurrences = (request?.occurrences ?? []).filter(
+  const allOccurrences = request?.occurrences ?? [];
+  const activeOccurrences = allOccurrences.filter(
     (occ) => occ.status !== 'CANCELLED',
   );
   const occurrenceCount =
-    activeOccurrences.length > 0
-      ? activeOccurrences.length
+    allOccurrences.length > 0
+      ? allOccurrences.length
       : Math.max(1, deposit.occurrenceCount ?? 1);
 
-  const occurrenceTotalSum = activeOccurrences.reduce(
+  const occurrenceTotalSum = allOccurrences.reduce(
     (sum, occ) => sum + (occ.totalPrice ?? 0),
     0,
   );
   const depositAmount = deposit.amount ?? 0;
   const contractTotal =
+    (deposit.contractTotalAmount != null && deposit.contractTotalAmount > 0
+      ? deposit.contractTotalAmount
+      : null) ??
     (occurrenceTotalSum > 0 ? occurrenceTotalSum : null) ??
-    deposit.contractTotalAmount ??
     (deposit.depositRate != null && deposit.depositRate > 0
       ? Math.round(depositAmount / (deposit.depositRate / 100))
       : null);

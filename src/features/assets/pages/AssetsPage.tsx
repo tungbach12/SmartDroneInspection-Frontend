@@ -1169,7 +1169,7 @@ function CreateAssetDialogForm({
           variant="contained"
           disabled={pending || dimensionsInvalid || isNoFlyZone || locationMissing}
         >
-          {pending ? 'Creating…' : 'Create Asset'}
+          {pending ? t('Creating…') : t('Create Asset')}
         </Button>
       </DialogActions>
 

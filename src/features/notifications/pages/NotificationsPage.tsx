@@ -220,7 +220,7 @@ export default function NotificationsPage() {
               '& .MuiTab-root': {
                 minHeight: 40,
                 py: 0.75,
-                px: 1.75,
+                px: 1.5,
                 fontSize: '0.875rem',
                 fontWeight: 600,
                 textTransform: 'none',
@@ -241,10 +241,13 @@ export default function NotificationsPage() {
           <Stack
             direction={{ xs: 'column', sm: 'row' }}
             spacing={1.25}
+            useFlexGap
             sx={{
               alignItems: { sm: 'center' },
               flexWrap: { sm: 'wrap', lg: 'nowrap' },
+              minWidth: 0,
               width: { xs: '100%', lg: 'auto' },
+              flex: { lg: '0 1 auto' },
             }}
           >
             <TextField
@@ -266,7 +269,8 @@ export default function NotificationsPage() {
                 },
               }}
               sx={{
-                minWidth: 155,
+                minWidth: { xs: '100%', sm: 145 },
+                flexShrink: 0,
                 '& .MuiOutlinedInput-root': {
                   height: 40,
                   borderRadius: '8px',
@@ -297,7 +301,9 @@ export default function NotificationsPage() {
                 },
               }}
               sx={{
-                width: { xs: '100%', sm: 250 },
+                width: { xs: '100%', sm: 'auto' },
+                minWidth: { sm: 130 },
+                flex: { sm: '1 1 150px', lg: '1 1 190px', xl: '0 0 250px' },
                 '& .MuiOutlinedInput-root': {
                   height: 40,
                   borderRadius: '8px',
@@ -319,7 +325,7 @@ export default function NotificationsPage() {
                 borderRadius: '8px',
                 borderColor: 'divider',
                 minHeight: 40,
-                px: 1.75,
+                px: 1.5,
                 whiteSpace: 'nowrap',
                 flexShrink: 0,
               }}

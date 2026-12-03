@@ -61,6 +61,7 @@ import {
 } from '../shared/contractStage';
 import {
   getHelpUrgencyOption,
+  localizeHelpReasonLabel,
   parseNeedHelpMessage,
   type ParsedNeedHelpMessage,
 } from '../shared/needHelpMessage';
@@ -420,7 +421,6 @@ function NeedHelpMessageCard({
   locale: string;
   entryContextLabel?: string | null;
 }) {
-  const { t } = useLocale();
   const palette = getHelpUrgencyOption(parsed.urgency);
   const badgeLabel = locale === 'vi' ? palette.chatLabelVi : palette.chatLabelEn;
   const showCardContext =
@@ -481,7 +481,7 @@ function NeedHelpMessageCard({
                 color="text.secondary"
                 sx={{ fontSize: '0.75rem', fontWeight: 500 }}
               >
-                {t(parsed.reasonLabel)}
+                {localizeHelpReasonLabel(parsed.reasonLabel, locale)}
               </Typography>
             </Stack>
           )}
@@ -535,7 +535,8 @@ function getDateGroupKey(isoDate: string): string {
 function formatMessengerTimestamp(isoDate: string, locale: string, includeDate: boolean): string {
   const date = new Date(isoDate);
   if (Number.isNaN(date.getTime())) return '';
-  const timeText = date.toLocaleTimeString([], {
+  const intlLocale = locale === 'vi' ? 'vi-VN' : 'en-US';
+  const timeText = date.toLocaleTimeString(intlLocale, {
     hour: '2-digit',
     minute: '2-digit',
   });
@@ -1018,10 +1019,13 @@ function ChatConversationPanel({
             const isGroupEnd = !sameGroupAsNext;
             const isActiveContext = entry.contextId === threadId;
 
-            const messageTimeTitle = new Date(message.createdAt).toLocaleTimeString([], {
-              hour: '2-digit',
-              minute: '2-digit',
-            });
+            const messageTimeTitle = new Date(message.createdAt).toLocaleTimeString(
+              locale === 'vi' ? 'vi-VN' : 'en-US',
+              {
+                hour: '2-digit',
+                minute: '2-digit',
+              },
+            );
             const incomingBorderRadius = `${isGroupStart ? 18 : 4}px 18px 18px ${isGroupEnd ? 18 : 4}px`;
             const outgoingBorderRadius = `18px ${isGroupStart ? 18 : 4}px ${isGroupEnd ? 18 : 4}px 18px`;
             const hasDistinctSenderLabel =
@@ -1214,7 +1218,7 @@ function ChatConversationPanel({
                           <Tooltip
                             title={`${locale === 'vi' ? 'Đã xem' : 'Seen'} ${new Date(
                               message.readAt,
-                            ).toLocaleTimeString([], {
+                            ).toLocaleTimeString(locale === 'vi' ? 'vi-VN' : 'en-US', {
                               hour: '2-digit',
                               minute: '2-digit',
                             })}`}
@@ -1652,20 +1656,29 @@ export function InspectionChatPanel({
             color="text.secondary"
             sx={{ fontVariantNumeric: 'tabular-nums', fontSize: '0.75rem' }}
           >
-            {new Date(thread.plannedStartAt).toLocaleDateString([], {
-              month: 'short',
-              day: 'numeric',
-            })}{' '}
+            {new Date(thread.plannedStartAt).toLocaleDateString(
+              locale === 'vi' ? 'vi-VN' : 'en-US',
+              {
+                month: 'short',
+                day: 'numeric',
+              },
+            )}{' '}
             ·{' '}
-            {new Date(thread.plannedStartAt).toLocaleTimeString([], {
-              hour: '2-digit',
-              minute: '2-digit',
-            })}
+            {new Date(thread.plannedStartAt).toLocaleTimeString(
+              locale === 'vi' ? 'vi-VN' : 'en-US',
+              {
+                hour: '2-digit',
+                minute: '2-digit',
+              },
+            )}
             –
-            {new Date(thread.plannedEndAt).toLocaleTimeString([], {
-              hour: '2-digit',
-              minute: '2-digit',
-            })}
+            {new Date(thread.plannedEndAt).toLocaleTimeString(
+              locale === 'vi' ? 'vi-VN' : 'en-US',
+              {
+                hour: '2-digit',
+                minute: '2-digit',
+              },
+            )}
           </Typography>
         ) : undefined
       }
@@ -1749,10 +1762,13 @@ export function PartnerChatPanel({
                 color="text.secondary"
                 sx={{ fontVariantNumeric: 'tabular-nums', fontSize: '0.75rem' }}
               >
-                {new Date(thread.nextPlannedStartAt).toLocaleDateString([], {
-                  month: 'short',
-                  day: 'numeric',
-                })}
+                {new Date(thread.nextPlannedStartAt).toLocaleDateString(
+                  locale === 'vi' ? 'vi-VN' : 'en-US',
+                  {
+                    month: 'short',
+                    day: 'numeric',
+                  },
+                )}
               </Typography>
             </>
           )}

@@ -436,4 +436,28 @@ describe('RescheduleFlightWindowDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Change crew' }));
     expect(screen.getByRole('button', { name: 'Edit schedule' })).toBeTruthy();
   });
+
+  it('requires changing the window or choosing a crew before saving a declined inspection', () => {
+    render(
+      <RescheduleFlightWindowDialog
+        open
+        inspection={{
+          ...baseInspection,
+          reassignmentRequired: true,
+          declineReason: 'Battery under maintenance',
+        }}
+        onClose={vi.fn()}
+      />,
+      { wrapper },
+    );
+
+    const saveScheduleBtn = screen.getByRole('button', { name: 'Save schedule' }) as HTMLButtonElement;
+    expect(saveScheduleBtn.disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Change crew' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Select' }));
+
+    const saveChangesBtn = screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement;
+    expect(saveChangesBtn.disabled).toBe(false);
+  });
 });

@@ -41,6 +41,16 @@ export function getHelpReasonOption(reason: HelpReasonId): HelpReasonOption {
   return HELP_REASON_OPTIONS.find((item) => item.id === reason) ?? HELP_REASON_OPTIONS[5]!;
 }
 
+export function localizeHelpReasonLabel(label: string, locale: string): string {
+  const normalized = label.trim().toLowerCase();
+  const matched = HELP_REASON_OPTIONS.find(
+    (item) =>
+      item.labelEn.toLowerCase() === normalized || item.labelVi.toLowerCase() === normalized,
+  );
+  if (!matched) return label;
+  return locale === 'vi' ? matched.labelVi : matched.labelEn;
+}
+
 export interface HelpUrgencyOption {
   id: HelpUrgency;
   label: string;

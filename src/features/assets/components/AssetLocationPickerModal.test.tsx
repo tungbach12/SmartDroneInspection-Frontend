@@ -41,6 +41,8 @@ describe('AssetLocationPickerModal localization', () => {
     expect(screen.getByRole('button', { name: 'My GPS location' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Confirm this location' })).toBeTruthy();
     expect(screen.getAllByRole('button', { name: 'Close' })).toHaveLength(2);
+    const firstTile = document.querySelector('img[src*="mt1.google.com"]') as HTMLImageElement | null;
+    expect(firstTile?.getAttribute('src')).toContain('&hl=en&');
   });
 
   it('renders Vietnamese labels when locale is set to vi', () => {
@@ -51,5 +53,7 @@ describe('AssetLocationPickerModal localization', () => {
     expect(screen.getByRole('button', { name: 'Vị trí GPS của tôi' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Xác nhận vị trí này' })).toBeTruthy();
     expect(screen.getAllByRole('button', { name: 'Đóng' })).toHaveLength(2);
+    const firstTile = document.querySelector('img[src*="mt1.google.com"]') as HTMLImageElement | null;
+    expect(firstTile?.getAttribute('src')).toContain('&hl=vi&');
   });
 });

@@ -117,5 +117,35 @@ describe('notificationFeed', () => {
         'en',
       ),
     ).toBe('This inspection has been reassigned.');
+    expect(
+      sanitizeNotificationDisplayText(
+        'Assignment for inspection fd8039ee-9901-4e08-9e27-3052b4e27230 was automatically cancelled because it was not accepted within 1 hour.',
+        'vi',
+      ),
+    ).toBe('Phân công cho đợt kiểm tra này đã tự động hủy do không xác nhận trong vòng 1 giờ.');
+    expect(
+      sanitizeNotificationDisplayText('Inspection Assigned', 'vi'),
+    ).toBe('Đã phân công kiểm tra');
+    expect(
+      sanitizeNotificationDisplayText(
+        'You have been assigned to inspect Building Alpha.',
+        'vi',
+      ),
+    ).toBe('Bạn vừa được phân công kiểm tra Building Alpha.');
+    expect(
+      sanitizeNotificationDisplayText(
+        'You have been assigned to inspection Building Beta.',
+        'vi',
+      ),
+    ).toBe('Bạn vừa được phân công kiểm tra Building Beta.');
+    expect(
+      sanitizeNotificationDisplayText('Inspector đã xác nhận nhiệm vụ bay', 'vi'),
+    ).toBe('Kiểm định viên đã xác nhận nhiệm vụ bay');
+    expect(
+      sanitizeNotificationDisplayText(
+        'Inspector Alpha · Tower (Flight permit / airspace): Delayed',
+        'vi',
+      ),
+    ).toBe('Inspector Alpha · Tower (Giấy phép bay / vùng trời): Delayed');
   });
 });

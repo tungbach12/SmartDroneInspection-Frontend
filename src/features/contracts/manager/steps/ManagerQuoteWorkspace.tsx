@@ -171,6 +171,7 @@ export function ManagerQuoteWorkspace({
           return;
         }
       }
+      onError('');
       await save.mutateAsync({
         scopeSnapshot: scope.trim(),
         firstOccurrenceStartAt: startAt,
@@ -455,6 +456,7 @@ export function ManagerQuoteWorkspace({
             event.preventDefault();
             if (!cancelReason.trim()) return;
             try {
+              onError('');
               await cancelRequest.mutateAsync({ reason: cancelReason.trim() });
               setCancelOpen(false);
               onChanged();
