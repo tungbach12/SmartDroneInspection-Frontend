@@ -93,6 +93,19 @@ vi.mock('../api/smartDroneHubApi', async (importOriginal) => {
   };
 });
 
+const pad2 = (value: number) => String(value).padStart(2, '0');
+
+function futureLocalDateTime(daysAhead: number, hours: number, minutes = 0): string {
+  const date = new Date(Date.now() + daysAhead * 86_400_000);
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}T${pad2(hours)}:${pad2(minutes)}`;
+}
+
+function futureUtcIso(daysAhead: number, hours = 1, minutes = 0): string {
+  const date = new Date(Date.now() + daysAhead * 86_400_000);
+  date.setUTCHours(hours, minutes, 0, 0);
+  return date.toISOString();
+}
+
 const SESSION = {
   id: 'session-1',
   inspectionId: 'inspection-1',
@@ -690,8 +703,8 @@ describe('FieldSessionPage', () => {
       flightPermitVerificationStatus: 'APPROVED',
       flightPermitNumber: '184/GP-TC',
       flightPermitAuthority: 'Cục Tác chiến',
-      flightPermitValidFrom: '2026-12-20T01:00:00Z',
-      flightPermitValidTo: '2026-12-20T05:00:00Z',
+      flightPermitValidFrom: futureUtcIso(10, 1, 0),
+      flightPermitValidTo: futureUtcIso(10, 5, 0),
     });
     mocks.list.mockResolvedValue([]);
     mocks.uploadFlightPermit.mockResolvedValue({
@@ -916,10 +929,10 @@ describe('FieldSessionPage', () => {
     expect(diffDays).toBeGreaterThanOrEqual(29.9);
 
     fireEvent.change(validFromInput, {
-      target: { value: '2026-12-01T08:00' },
+      target: { value: futureLocalDateTime(1, 8, 0) },
     });
     fireEvent.change(validToInput, {
-      target: { value: '2026-12-02T17:00' },
+      target: { value: futureLocalDateTime(2, 17, 0) },
     });
 
     expect(screen.queryByLabelText(/Max altitude \(m\)/)).toBeNull();
@@ -1317,8 +1330,8 @@ describe('FieldSessionPage', () => {
       flightPermitNumber: '245/GP-TC-2026',
       flightPermitAuthority: 'Cục Tác chiến - Bộ Tổng Tham mưu',
       flightPermitFileName: 'old-inspector-permit.pdf',
-      flightPermitValidFrom: '2026-12-30T04:20:00Z',
-      flightPermitValidTo: '2027-03-03T04:17:00Z',
+      flightPermitValidFrom: futureUtcIso(20, 4, 20),
+      flightPermitValidTo: futureUtcIso(80, 4, 17),
     });
     mocks.list.mockResolvedValue([]);
 

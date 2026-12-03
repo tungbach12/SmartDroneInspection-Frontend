@@ -341,9 +341,9 @@ export function ManagerScheduleAndWorkloadCard({
             </Typography>
           ) : (
             <Stack spacing={1}>
-              {workloads.slice(0, 4).map((w) => (
+              {workloads.slice(0, 4).map((w, idx) => (
                 <Stack
-                  key={w.inspectorName}
+                  key={`${w.inspectorName}-${w.licenseClass}-${idx}`}
                   direction="row"
                   sx={{ justifyContent: 'space-between', alignItems: 'center' }}
                 >

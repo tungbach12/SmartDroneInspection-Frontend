@@ -806,8 +806,27 @@ function ManagerOccurrenceRow({
             {occurrence.reassignmentRequired && (
               <Alert
                 severity="error"
-                sx={{ borderRadius: '8px', alignItems: 'flex-start' }}
-                action={
+                sx={{
+                  borderRadius: '8px',
+                  alignItems: 'flex-start',
+                  '& .MuiAlert-message': { width: '100%', minWidth: 0 },
+                }}
+              >
+                <Stack
+                  direction={{ xs: 'column', sm: 'row' }}
+                  spacing={1.25}
+                  sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between', width: '100%' }}
+                >
+                  <Box sx={{ minWidth: 0, flex: 1 }}>
+                    <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                      {t('Inspector declined this schedule')}
+                    </Typography>
+                    <Typography variant="body2" sx={{ mt: 0.25, wordBreak: 'break-word' }}>
+                      {occurrence.declineReason
+                        ? `${t('Decline reason')}: ${occurrence.declineReason}`
+                        : t('Reassign this flight to another Inspector or cancel it.')}
+                    </Typography>
+                  </Box>
                   <Stack direction="row" spacing={1} sx={{ flexShrink: 0, flexWrap: 'wrap' }}>
                     {occurrence.inspectionId && (
                       <Button
@@ -846,16 +865,7 @@ function ManagerOccurrenceRow({
                       {t('Cancel flight')}
                     </Button>
                   </Stack>
-                }
-              >
-                <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-                  {t('Inspector declined this schedule')}
-                </Typography>
-                <Typography variant="body2" sx={{ mt: 0.25 }}>
-                  {occurrence.declineReason
-                    ? `${t('Decline reason')}: ${occurrence.declineReason}`
-                    : t('Reassign this flight to another Inspector or cancel it.')}
-                </Typography>
+                </Stack>
               </Alert>
             )}
 

@@ -50,9 +50,7 @@ import type {
 } from '../api/platformUserApi';
 import { inspectorProfileApi } from '../api/inspectorProfileApi';
 
-type PlatformUserRow = PlatformUser & {
-  status?: PlatformUserStatus;
-};
+type PlatformUserRow = PlatformUser;
 
 const ROLE_LABELS: Record<PlatformUserRole, string> = {
   ADMIN: 'Admin',

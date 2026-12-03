@@ -21,6 +21,7 @@ export interface PlatformUser {
   email: string;
   fullName: string;
   roles: string[];
+  status?: PlatformUserStatus | undefined;
 }
 
 /**

@@ -41,19 +41,20 @@ import {
 type InboxFilter = 'ALL' | 'UNREAD';
 type InboxChannel = 'requests' | 'inspections' | 'partners';
 
-function formatShortTime(isoDate: string): string {
+function formatShortTime(isoDate: string, locale: string): string {
   const date = new Date(isoDate);
   if (Number.isNaN(date.getTime())) return '';
+  const vi = locale === 'vi';
   const diffMs = Date.now() - date.getTime();
   const diffMin = Math.floor(diffMs / 60000);
-  if (diffMin < 1) return 'now';
-  if (diffMin < 60) return `${diffMin}m`;
+  if (diffMin < 1) return vi ? 'Vừa xong' : 'now';
+  if (diffMin < 60) return vi ? `${diffMin} phút` : `${diffMin}m`;
   const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h`;
+  if (diffHr < 24) return vi ? `${diffHr} giờ` : `${diffHr}h`;
   const diffDay = Math.floor(diffHr / 24);
-  if (diffDay === 1) return '1d';
-  if (diffDay < 7) return `${diffDay}d`;
-  return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  if (diffDay === 1) return vi ? '1 ngày' : '1d';
+  if (diffDay < 7) return vi ? `${diffDay} ngày` : `${diffDay}d`;
+  return date.toLocaleDateString(vi ? 'vi-VN' : 'en-US', { month: 'short', day: 'numeric' });
 }
 
 function getInitialsFromText(source: string, fallback = 'SR'): string {
@@ -322,7 +323,9 @@ export default function ContractInboxPage() {
             title: thread.assetName,
             subtitle: statusLabel,
             meta: thread.plannedStartAt
-              ? new Date(thread.plannedStartAt).toLocaleDateString()
+              ? new Date(thread.plannedStartAt).toLocaleDateString(
+                  locale === 'vi' ? 'vi-VN' : 'en-US',
+                )
               : undefined,
             actionTo: `/${isInspector ? 'operations' : 'client'}/inspections/${thread.inspectionId}`,
             unreadCount: 0,
@@ -824,7 +827,7 @@ export default function ContractInboxPage() {
               ) : (
                 filteredGroups.map((group) => {
                   const isSelected = selectedGroup?.personKey === group.personKey;
-                  const latestTime = formatShortTime(group.latestActivityIso);
+                  const latestTime = formatShortTime(group.latestActivityIso, locale);
                   const isMulti = group.contextItems.length > 1;
                   const showTitleSpan =
                     !isMulti &&

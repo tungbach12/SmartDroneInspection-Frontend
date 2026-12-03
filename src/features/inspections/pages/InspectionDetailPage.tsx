@@ -1126,12 +1126,14 @@ export default function InspectionDetailPage() {
               avatarUrl: customerAvatarUrl,
             });
           }
-          if ((isReviewerAdmin || isCustomer) && inspectorLabel) {
+          if ((isReviewerAdmin || isCustomer) && (inspectorLabel || isDeclinedAwaitingReassign)) {
             contextSummaryColumns.push({
               label: t('Inspector'),
-              value: inspectorLabel,
-              modalKey: 'inspector',
-              avatarUrl: inspectorAvatarUrl,
+              value: isDeclinedAwaitingReassign
+                ? t('Pending reassignment')
+                : inspectorLabel!,
+              modalKey: isDeclinedAwaitingReassign ? undefined : 'inspector',
+              avatarUrl: isDeclinedAwaitingReassign ? null : inspectorAvatarUrl,
             });
           }
           if (!isReviewerAdmin && managerLabel) {

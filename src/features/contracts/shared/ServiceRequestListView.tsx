@@ -68,6 +68,9 @@ interface ServiceRequestListViewProps {
   emptyQueueMessage: string;
   toolbarAction?: ReactNode;
   onSelectRequest: (requestId: string) => void;
+  highlightedRequestId?: string | undefined;
+  deepLinkedRequest?: ServiceRequest | undefined;
+  onClearDeepLink?: (() => void) | undefined;
   canOpenDetails?: boolean | ((request: ServiceRequest) => boolean);
   canOpenSummary?: boolean | ((request: ServiceRequest) => boolean);
   onClaimRequest?: (requestId: string) => void;
@@ -87,6 +90,9 @@ export function ServiceRequestListView({
   emptyQueueMessage,
   toolbarAction,
   onSelectRequest,
+  highlightedRequestId,
+  deepLinkedRequest,
+  onClearDeepLink,
   canOpenDetails = true,
   canOpenSummary,
   onClaimRequest,
@@ -106,22 +112,6 @@ export function ServiceRequestListView({
   const [selectedManagerId, setSelectedManagerId] = useState('');
   const [actionMenu, setActionMenu] = useState<{ element: HTMLElement; request: ServiceRequest } | null>(null);
 
-  const managerContact = overviewRequest?.serviceManager;
-  const managerEmail = managerContact?.email?.trim();
-  const managerPhone = managerContact?.phoneNumber?.trim();
-  const profileContact = managerProfileRequest?.serviceManager;
-  const profileEmail = profileContact?.email?.trim();
-  const profilePhone = profileContact?.phoneNumber?.trim();
-  const requestStatus = overviewRequest
-    ? getStatusLabel(getEffectiveRequestStatus(overviewRequest), t)
-    : '';
-  const requestDate = (date: string) =>
-    new Date(`${date}T00:00:00`).toLocaleDateString(locale === 'vi' ? 'vi-VN' : 'en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    });
-  const closeActionMenu = () => setActionMenu(null);
   const requestCanOpenDetails = (request: ServiceRequest) =>
     typeof canOpenDetails === 'function' ? canOpenDetails(request) : canOpenDetails;
   const requestCanOpenSummary = (request: ServiceRequest) =>
@@ -130,6 +120,40 @@ export function ServiceRequestListView({
       : typeof canOpenSummary === 'function'
         ? canOpenSummary(request)
         : canOpenSummary;
+  const activeOverviewRequest =
+    overviewRequest ??
+    (deepLinkedRequest &&
+    requestCanOpenSummary(deepLinkedRequest) &&
+    !requestCanOpenDetails(deepLinkedRequest)
+      ? deepLinkedRequest
+      : null);
+  const closeOverviewDialog = () => {
+    const closingDeepLink =
+      !overviewRequest &&
+      Boolean(deepLinkedRequest) &&
+      activeOverviewRequest?.id === deepLinkedRequest?.id;
+    setOverviewRequest(null);
+    if (closingDeepLink) {
+      onClearDeepLink?.();
+    }
+  };
+
+  const managerContact = activeOverviewRequest?.serviceManager;
+  const managerEmail = managerContact?.email?.trim();
+  const managerPhone = managerContact?.phoneNumber?.trim();
+  const profileContact = managerProfileRequest?.serviceManager;
+  const profileEmail = profileContact?.email?.trim();
+  const profilePhone = profileContact?.phoneNumber?.trim();
+  const requestStatus = activeOverviewRequest
+    ? getStatusLabel(getEffectiveRequestStatus(activeOverviewRequest), t)
+    : '';
+  const requestDate = (date: string) =>
+    new Date(`${date}T00:00:00`).toLocaleDateString(locale === 'vi' ? 'vi-VN' : 'en-US', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    });
+  const closeActionMenu = () => setActionMenu(null);
   const handleRequestRowClick = (event: MouseEvent<HTMLTableRowElement>, request: ServiceRequest) => {
     if ((event.target as HTMLElement).closest('button, a, input, [role="menuitem"]')) return;
     if (requestCanOpenDetails(request)) onSelectRequest(request.id);
@@ -385,6 +409,7 @@ export function ServiceRequestListView({
                       p: 2,
                       borderTop: index > 0 ? '1px solid' : 'none',
                       borderColor: 'divider',
+                      bgcolor: highlightedRequestId === req.id ? 'action.selected' : undefined,
                       cursor: canOpen || canSummary ? 'pointer' : 'default',
                       '&:hover': canOpen || canSummary ? { bgcolor: 'action.hover' } : undefined,
                     }}
@@ -508,6 +533,7 @@ export function ServiceRequestListView({
                       <TableRow
                         key={req.id}
                         hover
+                        selected={highlightedRequestId === req.id}
                         onClick={(event) => handleRequestRowClick(event, req)}
                         sx={{
                           cursor:
@@ -710,8 +736,8 @@ export function ServiceRequestListView({
       </Menu>
 
       <Dialog
-        open={Boolean(overviewRequest)}
-        onClose={() => setOverviewRequest(null)}
+        open={Boolean(activeOverviewRequest)}
+        onClose={closeOverviewDialog}
         fullWidth
         maxWidth="sm"
         aria-labelledby="service-request-overview-title"
@@ -726,7 +752,7 @@ export function ServiceRequestListView({
           },
         }}
       >
-        {overviewRequest && (
+        {activeOverviewRequest && (
           <>
             <DialogTitle
               id="service-request-overview-title"
@@ -740,32 +766,32 @@ export function ServiceRequestListView({
               <Stack direction="row" sx={{ alignItems: 'center', gap: 1.25 }}>
                 <Box sx={{ minWidth: 0, flex: 1 }}>
                   <Typography variant="subtitle1" sx={{ fontWeight: 700, lineHeight: 1.3 }}>
-                    {overviewRequest.description}
+                    {activeOverviewRequest.description}
                   </Typography>
                   <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'monospace' }}>
-                    #{overviewRequest.id.slice(0, 8)}
+                    #{activeOverviewRequest.id.slice(0, 8)}
                   </Typography>
                 </Box>
                 <Chip
                   size="small"
                   label={requestStatus}
-                  color={statusTone(getEffectiveRequestStatus(overviewRequest)) === 'default'
+                  color={statusTone(getEffectiveRequestStatus(activeOverviewRequest)) === 'default'
                     ? 'default'
-                    : statusTone(getEffectiveRequestStatus(overviewRequest))}
+                    : statusTone(getEffectiveRequestStatus(activeOverviewRequest))}
                   variant="outlined"
                   sx={{ borderRadius: '6px', flexShrink: 0 }}
                 />
                 <Chip
                   size="small"
                   label={
-                    overviewRequest.requestType === 'ONE_TIME' ? t('One-time') : t('Recurring')
+                    activeOverviewRequest.requestType === 'ONE_TIME' ? t('One-time') : t('Recurring')
                   }
                   variant="outlined"
                   sx={{ borderRadius: '6px', fontWeight: 600, flexShrink: 0 }}
                 />
                 <IconButton
                   aria-label={t('Close')}
-                  onClick={() => setOverviewRequest(null)}
+                  onClick={closeOverviewDialog}
                   size="small"
                 >
                   <CloseRoundedIcon fontSize="small" />
@@ -774,19 +800,19 @@ export function ServiceRequestListView({
             </DialogTitle>
             <DialogContent dividers sx={{ px: { xs: 2, sm: 3 }, py: 2, bgcolor: 'background.paper' }}>
               {(() => {
-                const effectiveStatus = getEffectiveRequestStatus(overviewRequest);
-                const assetDisplay = resolveAssetDisplay(overviewRequest);
-                const quotedPriceSummary = formatQuotedPriceSummary(overviewRequest, locale);
+                const effectiveStatus = getEffectiveRequestStatus(activeOverviewRequest);
+                const assetDisplay = resolveAssetDisplay(activeOverviewRequest);
+                const quotedPriceSummary = formatQuotedPriceSummary(activeOverviewRequest, locale);
                 const scheduleSummary = formatRequestScheduleSummary(
-                  overviewRequest,
+                  activeOverviewRequest,
                   formatDate,
                   locale,
                   t,
                 );
                 const hasDispatchInfo =
-                  overviewRequest.occurrences.length > 0 || effectiveStatus === 'ASSIGNED';
+                  activeOverviewRequest.occurrences.length > 0 || effectiveStatus === 'ASSIGNED';
                 const dispatchSummary = hasDispatchInfo
-                  ? summarizeDispatchProgress(overviewRequest, locale, t)
+                  ? summarizeDispatchProgress(activeOverviewRequest, locale, t)
                   : null;
                 const overviewRows: Array<{ label: string; value: ReactNode }> = [
                   {
@@ -797,8 +823,8 @@ export function ServiceRequestListView({
                           effectiveStatus,
                           role,
                           t,
-                          overviewRequest.occurrences.length > 0,
-                          isContractDepositSatisfied(overviewRequest),
+                          activeOverviewRequest.occurrences.length > 0,
+                          isContractDepositSatisfied(activeOverviewRequest),
                         ) || requestStatus}
                       </Typography>
                     ),
@@ -824,7 +850,7 @@ export function ServiceRequestListView({
                           label: t('Customer'),
                           value: (
                             <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                              {overviewRequest.ownerCustomerName || '—'}
+                              {activeOverviewRequest.ownerCustomerName || '—'}
                             </Typography>
                           ),
                         },
@@ -832,9 +858,9 @@ export function ServiceRequestListView({
                           label: t('Service manager'),
                           value: (
                             <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                              {overviewRequest.assignedManagerId
-                                ? overviewRequest.serviceManager?.fullName ||
-                                  (overviewRequest.assignedManagerId === signedInUserId
+                              {activeOverviewRequest.assignedManagerId
+                                ? activeOverviewRequest.serviceManager?.fullName ||
+                                  (activeOverviewRequest.assignedManagerId === signedInUserId
                                     ? signedInUserName || t('Assigned to you')
                                     : t('Assigned'))
                                 : t('Unclaimed')}
@@ -973,15 +999,15 @@ export function ServiceRequestListView({
               })()}
             </DialogContent>
             <DialogActions sx={{ px: { xs: 2, sm: 3 }, py: 1.5, borderTop: '1px solid', borderColor: 'divider' }}>
-              <Button onClick={() => setOverviewRequest(null)} sx={{ textTransform: 'none' }}>
+              <Button onClick={closeOverviewDialog} sx={{ textTransform: 'none' }}>
                 {t('Close')}
               </Button>
-              {role === 'MANAGER' && overviewRequest.canClaim && onClaimRequest && (
+              {role === 'MANAGER' && activeOverviewRequest.canClaim && onClaimRequest && (
                 <Button
-                  variant={requestCanOpenDetails(overviewRequest) ? 'outlined' : 'contained'}
+                  variant={requestCanOpenDetails(activeOverviewRequest) ? 'outlined' : 'contained'}
                   disabled={claimPending}
                   onClick={() => {
-                    const requestId = overviewRequest.id;
+                    const requestId = activeOverviewRequest.id;
                     setOverviewRequest(null);
                     onClaimRequest(requestId);
                   }}
@@ -990,12 +1016,12 @@ export function ServiceRequestListView({
                   {t('Claim request')}
                 </Button>
               )}
-              {requestCanOpenDetails(overviewRequest) && (
+              {requestCanOpenDetails(activeOverviewRequest) && (
                 <Button
                   variant="contained"
                   endIcon={<AssignmentOutlinedIcon />}
                   onClick={() => {
-                    const requestId = overviewRequest.id;
+                    const requestId = activeOverviewRequest.id;
                     setOverviewRequest(null);
                     onSelectRequest(requestId);
                   }}

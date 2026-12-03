@@ -1051,26 +1051,26 @@ export default function FinanceHistoryPage({
                     />
                   </Box>
                 ) : (
-                  <TableContainer>
+                  <TableContainer sx={{ overflowX: 'auto' }}>
                     <Table
                       size="small"
                       sx={{
                         tableLayout: 'fixed',
-                        minWidth: 820,
-                        '& th, & td': { px: 1, py: 1.25 },
+                        minWidth: 980,
+                        '& th, & td': { px: 1.25, py: 1.25 },
                         '& th:first-of-type, & td:first-of-type': { pl: 2 },
                         '& th:last-of-type, & td:last-of-type': { pr: 1.75 },
                       }}
                     >
                       <colgroup>
-                        <col style={{ width: 96 }} />
-                        <col />
-                        <col />
+                        <col style={{ width: 100 }} />
+                        <col style={{ width: '21%' }} />
+                        <col style={{ width: '16%' }} />
+                        <col style={{ width: 132 }} />
+                        <col style={{ width: '21%' }} />
                         <col style={{ width: 124 }} />
-                        <col />
-                        <col style={{ width: 102 }} />
-                        <col style={{ width: 104 }} />
-                        <col style={{ width: 68 }} />
+                        <col style={{ width: 136 }} />
+                        <col style={{ width: 88 }} />
                       </colgroup>
                       <TableHead>
                         <TableRow sx={{ bgcolor: 'background.default' }}>

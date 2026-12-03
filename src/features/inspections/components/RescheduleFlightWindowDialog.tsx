@@ -335,8 +335,22 @@ function RescheduleFlightWindowContent({
     );
   }, [assignedEffectiveSlots, startDate, endDate]);
 
+  const hasWindowChanged = useMemo(() => {
+    if (!inspection?.plannedStartAt || !inspection?.plannedEndAt || !startDate || !endDate) {
+      return false;
+    }
+    return (
+      startDate.getTime() !== new Date(inspection.plannedStartAt).getTime() ||
+      endDate.getTime() !== new Date(inspection.plannedEndAt).getTime()
+    );
+  }, [inspection?.plannedStartAt, inspection?.plannedEndAt, startDate, endDate]);
+
   const canBypassConflict = Boolean(inspection?.reassignmentRequired) && !selectedPair;
   const saveBlockedByConflict = !canBypassConflict && assignedConflicts.length > 0;
+  const saveBlockedForDecline =
+    Boolean(inspection?.reassignmentRequired) &&
+    !selectedPair &&
+    (!hasWindowChanged || assignedConflicts.length > 0);
   const calendarDays = useMemo(() => buildCalendarDays(visibleMonth), [visibleMonth]);
 
   const isMultiDay = Boolean(startDateKey && endDateKey && endDateKey > startDateKey);
@@ -622,7 +636,9 @@ function RescheduleFlightWindowContent({
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (!startDate || !endDate || isInvalidWindow || saveBlockedByConflict) return;
+        if (!startDate || !endDate || isInvalidWindow || saveBlockedByConflict || saveBlockedForDecline) {
+          return;
+        }
         updateDispatchMutation.mutate(
           {
             plannedStartAt: startDate.toISOString(),
@@ -1341,7 +1357,7 @@ function RescheduleFlightWindowContent({
           type="submit"
           variant="contained"
           loading={updateDispatchMutation.isPending}
-          disabled={isInvalidWindow || saveBlockedByConflict}
+          disabled={isInvalidWindow || saveBlockedByConflict || saveBlockedForDecline}
         >
           {selectedPair ? t('Save changes') : t('Save schedule')}
         </LoadingButton>

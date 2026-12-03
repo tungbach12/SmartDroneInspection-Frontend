@@ -24,6 +24,7 @@ export default function ContractsPage() {
 
   const selectRequest = useCallback(
     (requestId: string) => {
+      setError('');
       setSearchParams(
         (current) => {
           const next = new URLSearchParams(current);
@@ -45,6 +46,7 @@ export default function ContractsPage() {
   );
 
   const refreshSelectedRequest = () => {
+    setError('');
     void requests.refetch();
     if (selectedRequestId) void selectedRequest.refetch();
   };

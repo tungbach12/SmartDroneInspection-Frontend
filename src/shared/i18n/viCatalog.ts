@@ -3696,4 +3696,7 @@
   "Verify & submit for review": "Xác thực & Nộp hồ sơ xét duyệt",
   "Document & Evidence Preparation Guide": "Hướng dẫn chuẩn bị Hồ sơ & Bằng chứng giấy tờ",
   "Got it": "Đã hiểu",
+  "Creating…": "Đang tạo…",
+  "Create Asset": "Tạo tài sản",
+  "Pending reassignment": "Chờ phân công lại",
 };

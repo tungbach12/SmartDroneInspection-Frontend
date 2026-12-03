@@ -613,7 +613,7 @@ export function AssetLocationPickerModal({
           viewbox,
         )}&bounded=0&q=${encodeURIComponent(trimmed)}`;
         const res = await fetch(url, {
-          headers: { 'Accept-Language': 'vi,en' },
+          headers: { 'Accept-Language': locale === 'vi' ? 'vi,en' : 'en,vi' },
           ...(signal ? { signal } : {}),
         });
         const data: Array<{
@@ -662,7 +662,7 @@ export function AssetLocationPickerModal({
       candidates.sort((a, b) => a.distanceMeters - b.distanceMeters);
       return candidates.slice(0, 8);
     },
-    [userGpsCoords],
+    [locale, userGpsCoords],
   );
 
   // Live debounced autocomplete as user types

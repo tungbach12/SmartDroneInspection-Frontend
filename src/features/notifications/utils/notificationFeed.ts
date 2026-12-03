@@ -40,6 +40,53 @@ const UUID_PATTERN =
  * Normalizes legacy persisted notification prose at display time so previously stored rows
  * never expose raw UUIDs, short hash tags (`#9F568646`), or ungrouped `1500000 VND` numbers.
  */
+const VIETNAMESE_CHAR_PATTERN =
+  /[àáảãạăằắẳẵặâầấẩẫậđèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵ]/i;
+
+const NEED_HELP_REASON_PAIRS: ReadonlyArray<readonly [string, string]> = [
+  ['Flight permit / airspace', 'Giấy phép bay / vùng trời'],
+  ['Drone / equipment issue', 'Sự cố Drone / thiết bị'],
+  ['Weather / site access', 'Thời tiết / tiếp cận hiện trường'],
+  ['Schedule / personal issue', 'Lịch trình / cá nhân'],
+  ['Evidence / report issue', 'Tư liệu / báo cáo'],
+  ['Other', 'Khác'],
+];
+
+function translateLegacyEnglishNotificationToVi(text: string): string {
+  let translated = text
+    .replace(/^Inspection Assigned$/i, 'Đã phân công kiểm tra')
+    .replace(/^Inspection Reassigned$/i, 'Đợt kiểm tra đã được điều phối lại')
+    .replace(/^Assignment expired$/i, 'Phân công đã hết hạn')
+    .replace(/^Inspector accepted mission assignment$/i, 'Kiểm định viên đã xác nhận nhiệm vụ bay')
+    .replace(
+      /^You have been assigned to inspect(?:ion)? (.+?)\.$/i,
+      'Bạn vừa được phân công kiểm tra $1.',
+    )
+    .replace(
+      /^(.+?) has been reassigned to another inspector\.$/i,
+      '$1 đã được điều phối cho kiểm định viên khác.',
+    )
+    .replace(
+      /^Assignment for (.+?) was automatically cancelled because it was not accepted within (.+?)\.$/i,
+      (_m, target: string, windowText: string) => {
+        const cleanTarget = /^this inspection$/i.test(target.trim())
+          ? 'đợt kiểm tra này'
+          : target.trim();
+        const viWindow = windowText
+          .trim()
+          .replace(/\bhours?\b/gi, 'giờ')
+          .replace(/\bminutes?\b/gi, 'phút')
+          .replace(/\bdays?\b/gi, 'ngày');
+        return `Phân công cho ${cleanTarget} đã tự động hủy do không xác nhận trong vòng ${viWindow}.`;
+      },
+    );
+
+  for (const [enReason, viReason] of NEED_HELP_REASON_PAIRS) {
+    translated = translated.replace(`(${enReason})`, `(${viReason})`);
+  }
+  return translated;
+}
+
 export function sanitizeNotificationDisplayText(text: string, locale: Locale): string {
   if (!text) return '';
   const vi = locale === 'vi';
@@ -48,19 +95,47 @@ export function sanitizeNotificationDisplayText(text: string, locale: Locale): s
     .replace(
       new RegExp(`\\s*\\((?:inspection|đợt kiểm tra)\\s+${UUID_PATTERN.source}\\)`, 'gi'),
       '',
-    )
-    .replace(/Nhiệm vụ kiểm định\s+#?[0-9a-f]{6,12}\b/gi, vi ? 'đợt kiểm tra này' : 'this inspection')
-    .replace(
-      new RegExp(`\\bđợt kiểm tra\\s+(?:${UUID_PATTERN.source}|#[0-9a-f]{6,12})`, 'gi'),
-      'đợt kiểm tra này',
-    )
-    .replace(
-      new RegExp(`\\b(?:inspection|occurrence)\\s+(?:${UUID_PATTERN.source}|#[0-9a-f]{6,12})`, 'gi'),
-      vi ? 'đợt kiểm tra này' : 'this inspection',
-    )
-    .replace(/^#[0-9a-f]{6,12}\b/i, vi ? 'Đợt kiểm tra này' : 'This inspection')
-    .replace(/\s+#[0-9a-f]{6,12}\b/gi, vi ? ' đợt kiểm tra này' : ' this inspection')
-    .replace(UUID_PATTERN, '')
+    );
+
+  if (vi) {
+    result = result
+      .replace(/^Inspector đã xác nhận nhiệm vụ bay$/i, 'Kiểm định viên đã xác nhận nhiệm vụ bay');
+    // Normalize inspection tokens to Vietnamese only in Vietnamese strings or before legacy English translation.
+    const normalizedEnTokens = result
+      .replace(/Nhiệm vụ kiểm định\s+#?[0-9a-f]{6,12}\b/gi, 'đợt kiểm tra này')
+      .replace(
+        new RegExp(`\\bđợt kiểm tra\\s+(?:${UUID_PATTERN.source}|#[0-9a-f]{6,12})`, 'gi'),
+        'đợt kiểm tra này',
+      )
+      .replace(
+        new RegExp(`\\b(?:inspection|occurrence)\\s+(?:${UUID_PATTERN.source}|#[0-9a-f]{6,12})`, 'gi'),
+        VIETNAMESE_CHAR_PATTERN.test(result) ? 'đợt kiểm tra này' : 'this inspection',
+      )
+      .replace(/^#[0-9a-f]{6,12}\b/i, VIETNAMESE_CHAR_PATTERN.test(result) ? 'Đợt kiểm tra này' : 'This inspection')
+      .replace(/\s+#[0-9a-f]{6,12}\b/gi, VIETNAMESE_CHAR_PATTERN.test(result) ? ' đợt kiểm tra này' : ' this inspection')
+      .replace(UUID_PATTERN, '');
+
+    result = translateLegacyEnglishNotificationToVi(normalizedEnTokens);
+  } else {
+    result = result
+      .replace(/Nhiệm vụ kiểm định\s+#?[0-9a-f]{6,12}\b/gi, 'this inspection')
+      .replace(
+        new RegExp(`\\bđợt kiểm tra\\s+(?:${UUID_PATTERN.source}|#[0-9a-f]{6,12})`, 'gi'),
+        'đợt kiểm tra này',
+      )
+      .replace(
+        new RegExp(`\\b(?:inspection|occurrence)\\s+(?:${UUID_PATTERN.source}|#[0-9a-f]{6,12})`, 'gi'),
+        'this inspection',
+      )
+      .replace(/^#[0-9a-f]{6,12}\b/i, 'This inspection')
+      .replace(/\s+#[0-9a-f]{6,12}\b/gi, ' this inspection')
+      .replace(UUID_PATTERN, '');
+    for (const [enReason, viReason] of NEED_HELP_REASON_PAIRS) {
+      result = result.replace(`(${viReason})`, `(${enReason})`);
+    }
+  }
+
+  result = result
     .replace(/\b(\d{4,})(?:\.00)?\s+VND\b/g, (_m, digits: string) => {
       const num = Number(digits);
       return Number.isFinite(num) ? `${num.toLocaleString('en-US')} VND` : `${digits} VND`;
