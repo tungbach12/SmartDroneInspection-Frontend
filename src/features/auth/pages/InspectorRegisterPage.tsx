@@ -48,6 +48,7 @@ import { getAuthRedirectTarget } from '../utils/authRedirect';
 import { useAuthStore } from '../store/authStore';
 import { useQuery } from '@tanstack/react-query';
 import { pilotLicenseClassApi } from '../api/pilotLicenseClassApi';
+import { useLocale } from '@/shared/i18n/LocaleProvider';
 
 const authInputSx = {
   '& .MuiOutlinedInput-root': {
@@ -86,6 +87,7 @@ const authInputSx = {
 };
 
 export default function InspectorRegisterPage() {
+  const { locale, t } = useLocale();
   const status = useAuthStore((state) => state.status);
   const roles = useAuthStore((state) => state.roles);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -167,16 +169,16 @@ export default function InspectorRegisterPage() {
   const validateStep0 = (): boolean => {
     setErrorMessage(null);
     if (!fullName.trim()) {
-      setErrorMessage('Vui lòng nhập họ và tên đầy đủ của bạn.');
+      setErrorMessage(t('Please enter your full name.'));
       return false;
     }
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email.trim())) {
-      setErrorMessage('Vui lòng nhập địa chỉ email hợp lệ.');
+      setErrorMessage(t('Please enter a valid email address.'));
       return false;
     }
     if (password.length < 8) {
-      setErrorMessage('Mật khẩu phải có ít nhất 8 ký tự.');
+      setErrorMessage(t('Password must be at least 8 characters long.'));
       return false;
     }
     if (
@@ -185,12 +187,12 @@ export default function InspectorRegisterPage() {
       !/[^A-Za-z0-9]/.test(password)
     ) {
       setErrorMessage(
-        'Mật khẩu cần có ít nhất 1 chữ hoa, 1 chữ số và 1 ký tự đặc biệt.',
+        t('Password must include at least 1 uppercase letter, 1 number, and 1 special character.'),
       );
       return false;
     }
     if (password !== confirmPassword) {
-      setErrorMessage('Mật khẩu xác nhận không khớp.');
+      setErrorMessage(t('Password confirmation does not match.'));
       return false;
     }
     return true;
@@ -202,7 +204,7 @@ export default function InspectorRegisterPage() {
 
     // Check size limit: 50MB
     if (file.size > 50 * 1024 * 1024) {
-      setErrorMessage('Kích thước tệp không được vượt quá 50MB.');
+      setErrorMessage(t('File size must not exceed 50 MB.'));
       return;
     }
 
@@ -238,11 +240,11 @@ export default function InspectorRegisterPage() {
     event.target.value = '';
     if (!file) return;
     if (!file.type.startsWith('image/')) {
-      setErrorMessage('Vui lòng chọn tệp hình ảnh (JPG, PNG, WEBP) để chụp / tải CCCD.');
+      setErrorMessage(t('Please choose an image file (JPG, PNG, WEBP) to upload your citizen ID.'));
       return;
     }
     if (file.size > 10 * 1024 * 1024) {
-      setErrorMessage('Kích thước ảnh CCCD không được vượt quá 10MB.');
+      setErrorMessage(t('Citizen ID image size must not exceed 10 MB.'));
       return;
     }
 
@@ -290,26 +292,40 @@ export default function InspectorRegisterPage() {
       const filledLabels: string[] = [];
       if (parsed.citizenId) {
         setCitizenId(parsed.citizenId);
-        filledLabels.push('Số CCCD');
+        filledLabels.push(t('Citizen ID number'));
       }
       if (parsed.address) {
         setAddress(parsed.address);
-        filledLabels.push('Địa chỉ thường trú');
+        filledLabels.push(t('Residential address'));
       }
       if (!fullName.trim() && parsed.fullName) {
         setFullName(parsed.fullName);
-        filledLabels.push('Họ tên');
+        filledLabels.push(t('Full name'));
       }
 
       if (filledLabels.length > 0) {
         setCccdScanNotice({
           severity: 'success',
-          text: `Đã lưu ảnh CCCD lên hệ thống và tự động điền: ${filledLabels.join(', ')}. Vui lòng kiểm tra lại thông tin trước khi tiếp tục.`,
+          text:
+            locale === 'vi'
+              ? `Đã lưu ảnh CCCD lên hệ thống và tự động điền: ${filledLabels.join(', ')}. Vui lòng kiểm tra lại thông tin trước khi tiếp tục.`
+              : `Citizen ID photo saved and auto-filled: ${filledLabels.join(', ')}. Please review your details before continuing.`,
         });
       } else {
+        const sideLabel =
+          locale === 'vi'
+            ? side === 'front'
+              ? 'mặt trước'
+              : 'mặt sau'
+            : side === 'front'
+              ? 'front'
+              : 'back';
         setCccdScanNotice({
           severity: 'info',
-          text: `Đã lưu ảnh CCCD ${side === 'front' ? 'mặt trước' : 'mặt sau'} lên hệ thống. Chưa nhận diện được chữ rõ nét — bạn có thể nhập hoặc chỉnh sửa thủ công bên dưới.`,
+          text:
+            locale === 'vi'
+              ? `Đã lưu ảnh CCCD ${sideLabel} lên hệ thống. Chưa nhận diện được chữ rõ nét — bạn có thể nhập hoặc chỉnh sửa thủ công bên dưới.`
+              : `Saved the ${sideLabel} citizen ID photo. Text could not be recognized clearly — please enter or edit the details manually below.`,
         });
       }
     } catch (err) {
@@ -354,27 +370,27 @@ export default function InspectorRegisterPage() {
   const validateStep1 = (): boolean => {
     setErrorMessage(null);
     if (!cccdFrontFileKey) {
-      setErrorMessage('Vui lòng chụp hoặc tải lên ảnh CCCD mặt trước.');
+      setErrorMessage(t('Please capture or upload the front citizen ID photo.'));
       return false;
     }
     if (!cccdBackFileKey) {
-      setErrorMessage('Vui lòng chụp hoặc tải lên ảnh CCCD mặt sau.');
+      setErrorMessage(t('Please capture or upload the back citizen ID photo.'));
       return false;
     }
     if (!citizenId.trim() || citizenId.trim().length < 9) {
-      setErrorMessage('Vui lòng nhập số CCCD / Hộ chiếu hợp lệ (tối thiểu 9 ký tự).');
+      setErrorMessage(t('Please enter a valid citizen ID or passport number (minimum 9 characters).'));
       return false;
     }
     if (!pilotLicenseNumber.trim()) {
-      setErrorMessage('Vui lòng nhập Số hiệu Bằng lái / Chứng chỉ điều khiển UAV.');
+      setErrorMessage(t('Please enter your UAV pilot licence number.'));
       return false;
     }
     if (!pilotLicenseClass) {
-      setErrorMessage('Vui lòng chọn hạng bằng lái UAV.');
+      setErrorMessage(t('Please select a UAV licence class.'));
       return false;
     }
     if (!licenseScanFileKey) {
-      setErrorMessage('Vui lòng tải lên tài liệu / ảnh chụp bằng chứng bằng lái UAV.');
+      setErrorMessage(t('Please upload your UAV pilot licence scan or supporting document.'));
       return false;
     }
     return true;
@@ -438,7 +454,7 @@ export default function InspectorRegisterPage() {
         phoneNumber: phoneNumber.trim() || undefined,
         password,
         citizenId: citizenId.trim(),
-        address: address.trim() || 'Chưa cung cấp',
+        address: address.trim() || 'Not provided',
         pilotLicenseNumber: pilotLicenseNumber.trim(),
         pilotLicenseClass: pilotLicenseClass.trim(),
         pilotLicenseExpiresAt: pilotLicenseExpiresAt
@@ -461,9 +477,9 @@ export default function InspectorRegisterPage() {
   if (submittedSuccess) {
     return (
       <AuthPageLayout
-        title="Nộp Hồ sơ Thành công"
+        title={t('Application Submitted')}
         subtitleText="SmartDroneInspection Partner Network"
-        backLabel="Quay lại trang chủ"
+        backLabel={t('Back to home')}
         backTo="/inspector"
         heroTagline={{
           line1: 'Partner UAV Network,',
@@ -489,11 +505,20 @@ export default function InspectorRegisterPage() {
 
           <Stack spacing={1}>
             <Typography variant="h6" sx={{ fontWeight: 700, color: '#173B36' }}>
-              Hồ sơ của bạn đã được gửi tới Manager xét duyệt!
+              {t('Your application has been submitted for Manager review!')}
             </Typography>
             <Typography variant="body2" sx={{ color: '#4B6B64', lineHeight: 1.6 }}>
-              Chúng tôi đã gửi email xác nhận đã nhận hồ sơ tới <strong>{email}</strong>.
-              Người quản lý (Manager) sẽ xem xét thông tin bằng lái và chứng chỉ của bạn.
+              {locale === 'vi' ? (
+                <>
+                  Chúng tôi đã gửi email xác nhận đã nhận hồ sơ tới <strong>{email}</strong>.
+                  Người quản lý (Manager) sẽ xem xét thông tin bằng lái và chứng chỉ của bạn.
+                </>
+              ) : (
+                <>
+                  We sent a confirmation email to <strong>{email}</strong>. A Manager will review
+                  your pilot licence and supporting documents.
+                </>
+              )}
             </Typography>
           </Stack>
 
@@ -508,17 +533,33 @@ export default function InspectorRegisterPage() {
             }}
           >
             <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#173B36', mb: 1 }}>
-              Quy trình tiếp theo:
+              {t('Next steps:')}
             </Typography>
-            <Typography variant="body2" sx={{ color: '#4B6B64', fontSize: '13px', mb: 0.75 }}>
-              1. <strong>Xét duyệt hồ sơ:</strong> Manager xem xét thông tin và bằng chứng bằng lái bạn đã nộp.
-            </Typography>
-            <Typography variant="body2" sx={{ color: '#4B6B64', fontSize: '13px', mb: 0.75 }}>
-              2. <strong>Thông báo qua Email:</strong> Kết quả (Đồng ý hoặc Từ chối kèm lý do) sẽ được gửi qua email.
-            </Typography>
-            <Typography variant="body2" sx={{ color: '#4B6B64', fontSize: '13px' }}>
-              3. <strong>Ký hợp đồng trực tiếp:</strong> Sau khi được chấp thuận, bạn và Manager sẽ gặp mặt trực tiếp để ký hợp đồng hợp tác và kích hoạt tài khoản.
-            </Typography>
+            {locale === 'vi' ? (
+              <>
+                <Typography variant="body2" sx={{ color: '#4B6B64', fontSize: '13px', mb: 0.75 }}>
+                  1. <strong>Xét duyệt hồ sơ:</strong> Manager xem xét thông tin và bằng chứng bằng lái bạn đã nộp.
+                </Typography>
+                <Typography variant="body2" sx={{ color: '#4B6B64', fontSize: '13px', mb: 0.75 }}>
+                  2. <strong>Thông báo qua Email:</strong> Kết quả (Đồng ý hoặc Từ chối kèm lý do) sẽ được gửi qua email.
+                </Typography>
+                <Typography variant="body2" sx={{ color: '#4B6B64', fontSize: '13px' }}>
+                  3. <strong>Ký hợp đồng trực tiếp:</strong> Sau khi được chấp thuận, bạn và Manager sẽ gặp mặt trực tiếp để ký hợp đồng hợp tác và kích hoạt tài khoản.
+                </Typography>
+              </>
+            ) : (
+              <>
+                <Typography variant="body2" sx={{ color: '#4B6B64', fontSize: '13px', mb: 0.75 }}>
+                  1. <strong>Application review:</strong> A Manager reviews your identity details and pilot licence evidence.
+                </Typography>
+                <Typography variant="body2" sx={{ color: '#4B6B64', fontSize: '13px', mb: 0.75 }}>
+                  2. <strong>Email notification:</strong> The decision (approval or rejection with reason) will be sent by email.
+                </Typography>
+                <Typography variant="body2" sx={{ color: '#4B6B64', fontSize: '13px' }}>
+                  3. <strong>Partner contract signing:</strong> Once approved, you and the Manager complete and record the signed partner contract to activate your account.
+                </Typography>
+              </>
+            )}
           </Paper>
 
           <Stack direction="row" spacing={1.5} sx={{ justifyContent: 'center' }}>
@@ -535,7 +576,7 @@ export default function InspectorRegisterPage() {
                 fontWeight: 600,
               }}
             >
-              Về trang chủ
+              {t('Back to home')}
             </Button>
             <Button
               component={RouterLink}
@@ -550,7 +591,7 @@ export default function InspectorRegisterPage() {
                 '&:hover': { bgcolor: '#066B70' },
               }}
             >
-              Đến trang Đăng nhập
+              {t('Go to Sign in')}
             </Button>
           </Stack>
         </Stack>
@@ -560,13 +601,13 @@ export default function InspectorRegisterPage() {
 
   return (
     <AuthPageLayout
-      eyebrow="Đối tác Phi công · Inspector Portal"
-      title="Đăng ký Đối tác Phi công"
-      description="Tạo tài khoản và nộp hồ sơ năng lực để tham gia mạng lưới kiểm định UAV."
-      subtitleText="Đã có tài khoản đối tác?"
-      subtitleLinkText="Đăng nhập Inspector"
+      eyebrow={t('Partner Pilot · Inspector Portal')}
+      title={t('Partner Inspector Registration')}
+      description={t('Create an account and submit your qualifications to join the UAV inspection network.')}
+      subtitleText={t('Already have a partner account?')}
+      subtitleLinkText={t('Inspector sign-in')}
       subtitleLinkTo="/inspector/login"
-      backLabel="Quay lại trang chủ"
+      backLabel={t('Back to home')}
       backTo="/inspector"
       formMaxWidth="430px"
       heroTagline={{
@@ -579,8 +620,8 @@ export default function InspectorRegisterPage() {
         {activeStep === 0 && (
           <Stack spacing={1.75}>
             <TextField
-              label="Họ và tên đầy đủ *"
-              placeholder="Nguyễn Văn Bay"
+              label={t('Full name *')}
+              placeholder={locale === 'vi' ? 'Nguyễn Văn Bay' : 'Nguyen Van Bay'}
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               fullWidth
@@ -589,7 +630,7 @@ export default function InspectorRegisterPage() {
 
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.5 }}>
               <TextField
-                label="Email đăng ký *"
+                label={t('Registration email *')}
                 placeholder="pilot@gmail.com"
                 type="email"
                 value={email}
@@ -598,7 +639,7 @@ export default function InspectorRegisterPage() {
                 sx={authInputSx}
               />
               <TextField
-                label="Số điện thoại"
+                label={t('Phone number')}
                 placeholder="0912345678"
                 value={phoneNumber}
                 onChange={(e) => setPhoneNumber(e.target.value)}
@@ -609,7 +650,7 @@ export default function InspectorRegisterPage() {
 
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.5 }}>
               <TextField
-                label="Mật khẩu *"
+                label={t('Password *')}
                 placeholder="••••••••••••"
                 type={showPassword ? 'text' : 'password'}
                 value={password}
@@ -634,7 +675,7 @@ export default function InspectorRegisterPage() {
                 }}
               />
               <TextField
-                label="Xác nhận mật khẩu *"
+                label={t('Confirm password *')}
                 placeholder="••••••••••••"
                 type={showPassword ? 'text' : 'password'}
                 value={confirmPassword}
@@ -668,7 +709,7 @@ export default function InspectorRegisterPage() {
                 '&:hover': { bgcolor: '#066B70' },
               }}
             >
-              Tiếp tục
+              {t('Continue')}
             </Button>
           </Stack>
         )}
@@ -691,14 +732,14 @@ export default function InspectorRegisterPage() {
                   <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
                     <DocumentScannerOutlined sx={{ color: '#087E8B', fontSize: 19 }} />
                     <Typography sx={{ fontWeight: 700, fontSize: '13.5px', color: '#173B36' }}>
-                      Ảnh CCCD mặt trước &amp; mặt sau *
+                      {t('Citizen ID front & back photos *')}
                     </Typography>
                   </Stack>
                   {scanningCccd && (
                     <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
                       <CircularProgress size={14} sx={{ color: '#087E8B' }} />
                       <Typography sx={{ fontSize: '11.5px', color: '#087E8B', fontWeight: 600 }}>
-                        {scanningCccd === 'front' ? 'Đang tải & quét mặt trước…' : 'Đang tải & quét mặt sau…'}
+                        {scanningCccd === 'front' ? t('Uploading & scanning front…') : t('Uploading & scanning back…')}
                       </Typography>
                     </Stack>
                   )}
@@ -715,16 +756,16 @@ export default function InspectorRegisterPage() {
                     [
                       {
                         side: 'front' as const,
-                        label: 'CCCD mặt trước',
-                        shortLabel: 'Mặt trước',
+                        label: t('Front citizen ID'),
+                        shortLabel: t('Front side'),
                         inputId: 'cccd-front-scan-input',
                         preview: cccdFrontPreview,
                         fileKey: cccdFrontFileKey,
                       },
                       {
                         side: 'back' as const,
-                        label: 'CCCD mặt sau',
-                        shortLabel: 'Mặt sau',
+                        label: t('Back citizen ID'),
+                        shortLabel: t('Back side'),
                         inputId: 'cccd-back-scan-input',
                         preview: cccdBackPreview,
                         fileKey: cccdBackFileKey,
@@ -764,14 +805,14 @@ export default function InspectorRegisterPage() {
                                 {shortLabel}
                               </Typography>
                               <Typography sx={{ fontSize: '11px', color: fileKey ? '#15803D' : '#64748B', lineHeight: 1.2 }}>
-                                {fileKey ? 'Đã lưu hệ thống' : 'Đang tải lên…'}
+                                {fileKey ? t('Saved to system') : t('Uploading…')}
                               </Typography>
                             </Box>
                           </Stack>
                           <IconButton
                             size="small"
                             color="error"
-                            aria-label={`Xóa ${label}`}
+                            aria-label={locale === 'vi' ? `Xóa ${label}` : `Remove ${label}`}
                             onClick={() => handleRemoveCccdSide(side)}
                             disabled={scanningCccd !== null}
                           >
@@ -825,7 +866,7 @@ export default function InspectorRegisterPage() {
 
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.5 }}>
               <TextField
-                label="Số CCCD / Hộ chiếu *"
+                label={t('Citizen ID / Passport number *')}
                 placeholder="001098012345"
                 value={citizenId}
                 onChange={(e) => setCitizenId(e.target.value)}
@@ -833,8 +874,8 @@ export default function InspectorRegisterPage() {
                 sx={authInputSx}
               />
               <TextField
-                label="Số Giấy phép / Bằng lái UAV *"
-                placeholder="VD: DC-2026-0012845"
+                label={t('UAV licence / certificate number *')}
+                placeholder={t('e.g. DC-2026-0012845')}
                 value={pilotLicenseNumber}
                 onChange={(e) => setPilotLicenseNumber(e.target.value)}
                 fullWidth
@@ -844,15 +885,15 @@ export default function InspectorRegisterPage() {
 
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.5 }}>
               <FormControl fullWidth sx={authInputSx}>
-                <InputLabel id="pilot-license-class-label">Hạng bằng lái UAV *</InputLabel>
+                <InputLabel id="pilot-license-class-label">{t('UAV licence class *')}</InputLabel>
                 <Select
                   labelId="pilot-license-class-label"
-                  label="Hạng bằng lái UAV *"
+                  label={t('UAV licence class *')}
                   value={pilotLicenseClass}
                   onChange={(event) => setPilotLicenseClass(event.target.value)}
                   disabled={licenseClassesQuery.isLoading || licenseClassesQuery.isError}
                 >
-                  <MenuItem value=""><em>Chọn hạng bằng lái</em></MenuItem>
+                  <MenuItem value=""><em>{t('Select licence class')}</em></MenuItem>
                   {licenseClassesQuery.data?.map((licenseClass) => (
                     <MenuItem key={licenseClass.id} value={licenseClass.name}>
                       {licenseClass.name}
@@ -863,7 +904,7 @@ export default function InspectorRegisterPage() {
               </FormControl>
               <TextField
                 type="date"
-                label="Ngày hết hạn bằng lái"
+                label={t('Licence expiry date')}
                 slotProps={{ inputLabel: { shrink: true } }}
                 value={pilotLicenseExpiresAt}
                 onChange={(e) => setPilotLicenseExpiresAt(e.target.value)}
@@ -873,8 +914,8 @@ export default function InspectorRegisterPage() {
             </Box>
 
             <TextField
-              label="Địa chỉ thường trú / Khu vực hoạt động"
-              placeholder="Quận Cầu Giấy, Hà Nội"
+              label={t('Residential address / Operating area')}
+              placeholder={t('Cau Giay District, Hanoi')}
               value={address}
               onChange={(e) => setAddress(e.target.value)}
               fullWidth
@@ -896,10 +937,10 @@ export default function InspectorRegisterPage() {
                 <Stack spacing={1.5} sx={{ py: 0.5 }}>
                   <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
                     <Typography sx={{ fontWeight: 700, fontSize: '14px', color: '#173B36' }}>
-                      Tải lên Hồ sơ &amp; Bằng chứng giấy tờ *
+                      {t('Upload supporting licence & documents *')}
                     </Typography>
 
-                    <Tooltip title="Xem hướng dẫn chi tiết về hồ sơ cần nộp" arrow>
+                    <Tooltip title={t('View detailed document preparation guide')} arrow>
                       <IconButton
                         size="small"
                         onClick={() => setHelpGuideOpen(true)}
@@ -908,7 +949,7 @@ export default function InspectorRegisterPage() {
                           p: 0.5,
                           '&:hover': { bgcolor: 'rgba(8, 126, 139, 0.08)' },
                         }}
-                        aria-label="Hướng dẫn chuẩn bị hồ sơ"
+                        aria-label={t('Document preparation guide')}
                       >
                         <HelpOutlineRounded sx={{ fontSize: 20 }} />
                       </IconButton>
@@ -939,7 +980,7 @@ export default function InspectorRegisterPage() {
                         },
                       }}
                     >
-                      {uploadingScan ? 'Đang tải lên MinIO…' : 'Chọn tệp tải lên'}
+                      {uploadingScan ? t('Uploading to MinIO…') : t('Choose file to upload')}
                       <input
                         id="pilot-license-file-input"
                         type="file"
@@ -954,13 +995,13 @@ export default function InspectorRegisterPage() {
                       <CircularProgress size={20} sx={{ color: '#087E8B' }} />
                     ) : (
                       <Typography sx={{ fontSize: '12.5px', color: '#64748B' }}>
-                        Chưa có tệp nào được chọn
+                        {t('No file selected')}
                       </Typography>
                     )}
                   </Stack>
 
                   <Typography sx={{ fontSize: '11.5px', color: '#64748B' }}>
-                    Hỗ trợ định dạng PDF, JPG, PNG hoặc WEBP (tối đa 50MB). Bấm vào dấu chấm hỏi (?) ở góc phải để xem tài liệu cần nộp.
+                    {t('Supports PDF, JPG, PNG, or WEBP (max 50 MB). Click the question mark (?) on the right to see required documents.')}
                   </Typography>
                 </Stack>
               ) : (
@@ -981,7 +1022,7 @@ export default function InspectorRegisterPage() {
                         {selectedFile.name}
                       </Typography>
                       <Typography sx={{ fontSize: '11px', color: '#65A30D' }}>
-                        {(selectedFile.size / 1024 / 1024).toFixed(2)} MB • Đã tải lên MinIO an toàn
+                        {(selectedFile.size / 1024 / 1024).toFixed(2)} MB • {t('Securely uploaded to MinIO')}
                       </Typography>
                     </Box>
                   </Stack>
@@ -989,7 +1030,7 @@ export default function InspectorRegisterPage() {
                     size="small"
                     color="error"
                     onClick={handleRemoveFile}
-                    title="Xóa tệp và chọn lại"
+                    title={t('Remove file and choose another')}
                   >
                     <DeleteOutlined fontSize="small" />
                   </IconButton>
@@ -999,7 +1040,7 @@ export default function InspectorRegisterPage() {
 
             {licenseClassesQuery.isError && (
               <Alert severity="error" sx={{ borderRadius: 2, py: 0.5 }}>
-                Không thể tải danh mục hạng bằng lái. Vui lòng tải lại trang.
+                {t('Unable to load pilot licence classes. Please reload the page.')}
               </Alert>
             )}
             {errorMessage && (
@@ -1026,7 +1067,7 @@ export default function InspectorRegisterPage() {
                   fontWeight: 600,
                 }}
               >
-                Quay lại
+                {t('Back')}
               </Button>
               <Button
                 type="button"
@@ -1051,7 +1092,7 @@ export default function InspectorRegisterPage() {
                   '&:hover': { bgcolor: '#066B70' },
                 }}
               >
-                {sendingOtp ? 'Đang gửi mã OTP…' : 'Tiếp tục'}
+                {sendingOtp ? t('Sending OTP…') : t('Continue')}
               </Button>
             </Stack>
           </Stack>
@@ -1072,17 +1113,25 @@ export default function InspectorRegisterPage() {
               <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1 }}>
                 <EmailOutlined sx={{ color: '#087E8B', fontSize: 20 }} />
                 <Typography sx={{ fontWeight: 700, fontSize: '14px', color: '#173B36' }}>
-                  Xác thực danh tính &amp; Nộp hồ sơ chờ Manager duyệt
+                  {t('Verify identity & submit application for Manager review')}
                 </Typography>
               </Stack>
               <Typography sx={{ fontSize: '12.5px', color: '#4B6B64', mb: 1 }}>
-                Mã OTP đã được gửi đến địa chỉ <strong>{email}</strong>. Vui lòng nhập mã để hoàn tất gửi đơn đăng ký đối tác phi công.
+                {locale === 'vi' ? (
+                  <>
+                    Mã OTP đã được gửi đến địa chỉ <strong>{email}</strong>. Vui lòng nhập mã để hoàn tất gửi đơn đăng ký đối tác phi công.
+                  </>
+                ) : (
+                  <>
+                    An OTP code was sent to <strong>{email}</strong>. Enter the code below to submit your partner Inspector application.
+                  </>
+                )}
               </Typography>
             </Paper>
 
             <TextField
               autoFocus
-              label="Nhập mã OTP (6 chữ số)"
+              label={t('Enter OTP code (6 digits)')}
               value={otpCode}
               onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
               slotProps={{
@@ -1103,7 +1152,11 @@ export default function InspectorRegisterPage() {
 
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <Typography variant="caption" color="text.secondary">
-                {countdown > 0 ? `Gửi lại mã sau ${countdown}s` : 'Bạn chưa nhận được mã?'}
+                {countdown > 0
+                  ? locale === 'vi'
+                    ? `Gửi lại mã sau ${countdown}s`
+                    : `Resend code in ${countdown}s`
+                  : t('Did not receive the code?')}
               </Typography>
               <Button
                 size="small"
@@ -1111,7 +1164,7 @@ export default function InspectorRegisterPage() {
                 onClick={() => void handleResendOtp()}
                 sx={{ textTransform: 'none', fontWeight: 600, color: '#087E8B' }}
               >
-                Gửi lại mã OTP
+                {t('Resend OTP code')}
               </Button>
             </Box>
 
@@ -1140,7 +1193,7 @@ export default function InspectorRegisterPage() {
                   fontWeight: 600,
                 }}
               >
-                Quay lại
+                {t('Back')}
               </Button>
               <Button
                 type="button"
@@ -1159,7 +1212,7 @@ export default function InspectorRegisterPage() {
                   '&:hover': { bgcolor: '#066B70' },
                 }}
               >
-                {submittingApplication ? 'Đang gửi hồ sơ…' : 'Xác thực & Nộp hồ sơ xét duyệt'}
+                {submittingApplication ? t('Submitting application…') : t('Verify & submit for review')}
               </Button>
             </Stack>
           </Stack>
@@ -1183,10 +1236,10 @@ export default function InspectorRegisterPage() {
       >
         <DialogTitle sx={{ m: 0, p: 2, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <Typography variant="h6" sx={{ fontWeight: 700, color: '#173B36', fontSize: '16px' }}>
-            Hướng dẫn chuẩn bị Hồ sơ &amp; Bằng chứng giấy tờ
+            {t('Document & Evidence Preparation Guide')}
           </Typography>
           <IconButton
-            aria-label="Đóng"
+            aria-label={t('Close')}
             onClick={() => setHelpGuideOpen(false)}
             sx={{ color: '#64748B' }}
             size="small"
@@ -1196,38 +1249,73 @@ export default function InspectorRegisterPage() {
         </DialogTitle>
 
         <DialogContent dividers sx={{ p: 2.5 }}>
-          <Stack spacing={2}>
-            <Box>
-              <Typography sx={{ fontWeight: 700, fontSize: '13.5px', color: '#0F766E', mb: 0.75 }}>
-                1. Giấy phép điều khiển UAV (Bắt buộc)
-              </Typography>
-              <Typography sx={{ fontSize: '13px', color: '#334155', lineHeight: 1.6 }}>
-                • Chụp rõ nét cả <strong>mặt trước</strong> và <strong>mặt sau</strong> của Giấy phép điều khiển phương tiện bay do cơ quan có thẩm quyền của Nhà nước Việt Nam cấp.<br />
-                • Đảm bảo thấy rõ: Số giấy phép (VD: <em>DC-YYYY-XXXXXXX</em>), Hạng bằng (Hạng A hoặc Hạng B), ngày cấp và ngày hết hạn.<br />
-                • Ảnh chụp không bị lóa sáng, mất góc hoặc nhòe mờ thông tin.
-              </Typography>
-            </Box>
+          {locale === 'vi' ? (
+            <Stack spacing={2}>
+              <Box>
+                <Typography sx={{ fontWeight: 700, fontSize: '13.5px', color: '#0F766E', mb: 0.75 }}>
+                  1. Giấy phép điều khiển UAV (Bắt buộc)
+                </Typography>
+                <Typography sx={{ fontSize: '13px', color: '#334155', lineHeight: 1.6 }}>
+                  • Chụp rõ nét cả <strong>mặt trước</strong> và <strong>mặt sau</strong> của Giấy phép điều khiển phương tiện bay do cơ quan có thẩm quyền của Nhà nước Việt Nam cấp.<br />
+                  • Đảm bảo thấy rõ: Số giấy phép (VD: <em>DC-YYYY-XXXXXXX</em>), Hạng bằng (Hạng A hoặc Hạng B), ngày cấp và ngày hết hạn.<br />
+                  • Ảnh chụp không bị lóa sáng, mất góc hoặc nhòe mờ thông tin.
+                </Typography>
+              </Box>
 
-            <Box>
-              <Typography sx={{ fontWeight: 700, fontSize: '13.5px', color: '#0F766E', mb: 0.75 }}>
-                2. Căn cước công dân / Hộ chiếu (Bắt buộc)
-              </Typography>
-              <Typography sx={{ fontSize: '13px', color: '#334155', lineHeight: 1.6 }}>
-                • Chụp ảnh CCCD 2 mặt hoặc trang thông tin Hộ chiếu còn hiệu lực để Manager đối chiếu trùng khớp họ tên, ngày sinh và số định danh cá nhân với giấy phép bay.
-              </Typography>
-            </Box>
+              <Box>
+                <Typography sx={{ fontWeight: 700, fontSize: '13.5px', color: '#0F766E', mb: 0.75 }}>
+                  2. Căn cước công dân / Hộ chiếu (Bắt buộc)
+                </Typography>
+                <Typography sx={{ fontSize: '13px', color: '#334155', lineHeight: 1.6 }}>
+                  • Chụp ảnh CCCD 2 mặt hoặc trang thông tin Hộ chiếu còn hiệu lực để Manager đối chiếu trùng khớp họ tên, ngày sinh và số định danh cá nhân với giấy phép bay.
+                </Typography>
+              </Box>
 
-            <Box>
-              <Typography sx={{ fontWeight: 700, fontSize: '13.5px', color: '#0F766E', mb: 0.75 }}>
-                3. Định dạng và Dung lượng tệp
-              </Typography>
-              <Typography sx={{ fontSize: '13px', color: '#334155', lineHeight: 1.6 }}>
-                • Hỗ trợ định dạng: <strong>PDF, JPG, PNG, WEBP</strong>.<br />
-                • Dung lượng tối đa: <strong>50MB</strong>.<br />
-                • <strong>Khuyên dùng:</strong> Quét (scan) hoặc gộp toàn bộ ảnh CCCD và Giấy phép bay thành <strong>1 file PDF</strong> nhiều trang để nộp nhanh chóng và lưu trữ đẹp nhất.
-              </Typography>
-            </Box>
-          </Stack>
+              <Box>
+                <Typography sx={{ fontWeight: 700, fontSize: '13.5px', color: '#0F766E', mb: 0.75 }}>
+                  3. Định dạng và Dung lượng tệp
+                </Typography>
+                <Typography sx={{ fontSize: '13px', color: '#334155', lineHeight: 1.6 }}>
+                  • Hỗ trợ định dạng: <strong>PDF, JPG, PNG, WEBP</strong>.<br />
+                  • Dung lượng tối đa: <strong>50MB</strong>.<br />
+                  • <strong>Khuyên dùng:</strong> Quét (scan) hoặc gộp toàn bộ ảnh CCCD và Giấy phép bay thành <strong>1 file PDF</strong> nhiều trang để nộp nhanh chóng và lưu trữ đẹp nhất.
+                </Typography>
+              </Box>
+            </Stack>
+          ) : (
+            <Stack spacing={2}>
+              <Box>
+                <Typography sx={{ fontWeight: 700, fontSize: '13.5px', color: '#0F766E', mb: 0.75 }}>
+                  1. UAV Pilot Licence (Required)
+                </Typography>
+                <Typography sx={{ fontSize: '13px', color: '#334155', lineHeight: 1.6 }}>
+                  • Capture clear photos of both the <strong>front</strong> and <strong>back</strong> of the UAV pilot licence issued by the competent authority.<br />
+                  • Make sure the licence number (e.g. <em>DC-YYYY-XXXXXXX</em>), licence class (Class A or Class B), issue date, and expiry date are legible.<br />
+                  • Avoid glare, cropped edges, or blurred details.
+                </Typography>
+              </Box>
+
+              <Box>
+                <Typography sx={{ fontWeight: 700, fontSize: '13.5px', color: '#0F766E', mb: 0.75 }}>
+                  2. Citizen ID / Passport (Required)
+                </Typography>
+                <Typography sx={{ fontSize: '13px', color: '#334155', lineHeight: 1.6 }}>
+                  • Upload both sides of a valid Citizen ID or passport bio page so the Manager can verify your full name, birth date, and identity number against your pilot licence.
+                </Typography>
+              </Box>
+
+              <Box>
+                <Typography sx={{ fontWeight: 700, fontSize: '13.5px', color: '#0F766E', mb: 0.75 }}>
+                  3. Supported Formats and File Size
+                </Typography>
+                <Typography sx={{ fontSize: '13px', color: '#334155', lineHeight: 1.6 }}>
+                  • Supported formats: <strong>PDF, JPG, PNG, WEBP</strong>.<br />
+                  • Maximum size: <strong>50 MB</strong>.<br />
+                  • <strong>Recommended:</strong> Scan or combine your ID and pilot licence pages into a single multi-page <strong>PDF</strong> for faster review.
+                </Typography>
+              </Box>
+            </Stack>
+          )}
         </DialogContent>
 
         <DialogActions sx={{ p: 2 }}>
@@ -1243,7 +1331,7 @@ export default function InspectorRegisterPage() {
               '&:hover': { bgcolor: '#066B70' },
             }}
           >
-            Đã hiểu
+            {t('Got it')}
           </Button>
         </DialogActions>
       </Dialog>

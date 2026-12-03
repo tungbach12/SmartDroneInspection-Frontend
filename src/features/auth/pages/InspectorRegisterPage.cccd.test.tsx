@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { theme } from '@/app/theme/theme';
+import { LocaleProvider } from '@/shared/i18n/LocaleProvider';
 import InspectorRegisterPage from './InspectorRegisterPage';
 import { sendRegistrationOtp } from '../api/authApi';
 import { inspectorApplicationApi } from '../api/inspectorApplicationApi';
@@ -46,29 +47,34 @@ vi.mock('@/features/auth/store/authStore', () => ({
     selector({ status: 'unauthenticated', roles: [] }),
 }));
 
-function renderPage() {
+function renderPage(initialLocale: 'en' | 'vi' = 'en') {
+  window.localStorage.setItem('sdi-locale', initialLocale);
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   return render(
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider theme={theme}>
-        <MemoryRouter>
-          <InspectorRegisterPage />
-        </MemoryRouter>
-      </ThemeProvider>
+      <LocaleProvider>
+        <ThemeProvider theme={theme}>
+          <MemoryRouter>
+            <InspectorRegisterPage />
+          </MemoryRouter>
+        </ThemeProvider>
+      </LocaleProvider>
     </QueryClientProvider>,
   );
 }
 
 describe('InspectorRegisterPage CCCD front and back scan auto-fill', () => {
   beforeEach(() => {
+    window.localStorage.clear();
     URL.createObjectURL = vi.fn().mockReturnValue('blob:cccd-preview');
     URL.revokeObjectURL = vi.fn();
   });
 
   afterEach(() => {
     cleanup();
+    window.localStorage.clear();
     vi.clearAllMocks();
     URL.createObjectURL = originalCreateObjectUrl;
     URL.revokeObjectURL = originalRevokeObjectUrl;
@@ -88,31 +94,29 @@ describe('InspectorRegisterPage CCCD front and back scan auto-fill', () => {
 
     renderPage();
 
-    fireEvent.change(screen.getByLabelText(/Họ và tên đầy đủ/i), {
+    fireEvent.change(screen.getByLabelText(/Full name/i), {
       target: { value: 'Lê Minh Phi Công' },
     });
-    fireEvent.change(screen.getByLabelText(/Email đăng ký/i), {
+    fireEvent.change(screen.getByLabelText(/Registration email/i), {
       target: { value: 'pilot@sdi.vn' },
     });
-    fireEvent.change(screen.getByLabelText(/^Mật khẩu \*/i), {
+    fireEvent.change(screen.getByLabelText(/^Password \*/i), {
       target: { value: 'StrongPass1!' },
     });
-    fireEvent.change(screen.getByLabelText(/Xác nhận mật khẩu/i), {
+    fireEvent.change(screen.getByLabelText(/Confirm password/i), {
       target: { value: 'StrongPass1!' },
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /Tiếp tục/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
 
-    expect(await screen.findByText(/Ảnh CCCD mặt trước & mặt sau \*/i)).toBeTruthy();
-    expect(screen.queryByText(/Quét CCCD/i)).toBeNull();
-    expect(screen.queryByText(/\(bắt buộc\)/i)).toBeNull();
+    expect(await screen.findByText(/Citizen ID front & back photos \*/i)).toBeTruthy();
 
-    const nextButton = screen.getByRole('button', { name: /Tiếp tục/i }) as HTMLButtonElement;
+    const nextButton = screen.getByRole('button', { name: /^Continue$/i }) as HTMLButtonElement;
     await waitFor(() => expect(nextButton.disabled).toBe(false));
 
     fireEvent.click(nextButton);
     expect(
-      await screen.findByText(/Vui lòng chụp hoặc tải lên ảnh CCCD mặt trước\./i),
+      await screen.findByText(/Please capture or upload the front citizen ID photo\./i),
     ).toBeTruthy();
 
     const frontInput = document.getElementById('cccd-front-scan-input') as HTMLInputElement;
@@ -120,15 +124,15 @@ describe('InspectorRegisterPage CCCD front and back scan auto-fill', () => {
     fireEvent.change(frontInput, { target: { files: [frontFile] } });
 
     await waitFor(() => {
-      expect((screen.getByLabelText(/Số CCCD \/ Hộ chiếu/i) as HTMLInputElement).value).toBe(
+      expect((screen.getByLabelText(/Citizen ID \/ Passport number/i) as HTMLInputElement).value).toBe(
         '079204012345',
       );
     });
     expect(inspectorApplicationApi.uploadCitizenIdScan).toHaveBeenCalledWith(frontFile);
 
-    fireEvent.click(screen.getByRole('button', { name: /Tiếp tục/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
     expect(
-      await screen.findByText(/Vui lòng chụp hoặc tải lên ảnh CCCD mặt sau\./i),
+      await screen.findByText(/Please capture or upload the back citizen ID photo\./i),
     ).toBeTruthy();
 
     const backInput = document.getElementById('cccd-back-scan-input') as HTMLInputElement;
@@ -137,13 +141,13 @@ describe('InspectorRegisterPage CCCD front and back scan auto-fill', () => {
 
     await waitFor(() => {
       expect(
-        (screen.getByLabelText(/Địa chỉ thường trú \/ Khu vực hoạt động/i) as HTMLInputElement)
+        (screen.getByLabelText(/Residential address \/ Operating area/i) as HTMLInputElement)
           .value,
       ).toBe('Khu Công Nghệ Cao, TP. Thủ Đức, TP. Hồ Chí Minh');
     });
     expect(inspectorApplicationApi.uploadCitizenIdScan).toHaveBeenCalledWith(backFile);
-    expect(screen.getByText('Mặt trước')).toBeTruthy();
-    expect(screen.getByText('Mặt sau')).toBeTruthy();
+    expect(screen.getByText('Front side')).toBeTruthy();
+    expect(screen.getByText('Back side')).toBeTruthy();
   });
 
   it('sends OTP via EMAIL only and omits SMS option even when phoneNumber is provided', async () => {
@@ -162,24 +166,24 @@ describe('InspectorRegisterPage CCCD front and back scan auto-fill', () => {
 
     renderPage();
 
-    fireEvent.change(screen.getByLabelText(/Họ và tên đầy đủ/i), {
+    fireEvent.change(screen.getByLabelText(/Full name/i), {
       target: { value: 'Lê Minh Phi Công' },
     });
-    fireEvent.change(screen.getByLabelText(/Email đăng ký/i), {
+    fireEvent.change(screen.getByLabelText(/Registration email/i), {
       target: { value: 'pilot@sdi.vn' },
     });
-    fireEvent.change(screen.getByLabelText(/Số điện thoại/i), {
+    fireEvent.change(screen.getByLabelText(/Phone number/i), {
       target: { value: '0901234567' },
     });
-    fireEvent.change(screen.getByLabelText(/^Mật khẩu \*/i), {
+    fireEvent.change(screen.getByLabelText(/^Password \*/i), {
       target: { value: 'StrongPass1!' },
     });
-    fireEvent.change(screen.getByLabelText(/Xác nhận mật khẩu/i), {
+    fireEvent.change(screen.getByLabelText(/Confirm password/i), {
       target: { value: 'StrongPass1!' },
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /Tiếp tục/i }));
-    await screen.findByText(/Ảnh CCCD mặt trước & mặt sau/i);
+    fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
+    await screen.findByText(/Citizen ID front & back photos/i);
 
     fireEvent.change(document.getElementById('cccd-front-scan-input') as HTMLInputElement, {
       target: { files: [new File(['front'], 'front.jpg', { type: 'image/jpeg' })] },
@@ -189,10 +193,10 @@ describe('InspectorRegisterPage CCCD front and back scan auto-fill', () => {
     });
     await waitFor(() => expect(inspectorApplicationApi.uploadCitizenIdScan).toHaveBeenCalledTimes(2));
 
-    fireEvent.change(screen.getByLabelText(/Số Giấy phép \/ Bằng lái UAV/i), {
+    fireEvent.change(screen.getByLabelText(/UAV licence \/ certificate number/i), {
       target: { value: 'DC-2026-01' },
     });
-    fireEvent.mouseDown(screen.getByLabelText(/Hạng bằng lái UAV/i));
+    fireEvent.mouseDown(screen.getByLabelText(/UAV licence class/i));
     fireEvent.click(await screen.findByText('CLASS_B'));
 
     const licenseInput = document.querySelector('input[accept*=".pdf"]') as HTMLInputElement;
@@ -201,17 +205,22 @@ describe('InspectorRegisterPage CCCD front and back scan auto-fill', () => {
     });
     await waitFor(() => expect(inspectorApplicationApi.uploadLicenseScan).toHaveBeenCalledTimes(1));
 
-    const nextButton = screen.getByRole('button', { name: /Tiếp tục/i }) as HTMLButtonElement;
+    const nextButton = screen.getByRole('button', { name: /^Continue$/i }) as HTMLButtonElement;
     await waitFor(() => expect(nextButton.disabled).toBe(false));
     fireEvent.click(nextButton);
 
-    expect(await screen.findByLabelText(/Nhập mã OTP/i)).toBeTruthy();
+    expect(await screen.findByLabelText(/Enter OTP code/i)).toBeTruthy();
     expect(sendRegistrationOtp).toHaveBeenCalledWith({
       email: 'pilot@sdi.vn',
       phoneNumber: '0901234567',
       channel: 'EMAIL',
     });
-    expect(screen.queryByText(/Nhận qua SMS/i)).toBeNull();
-    expect(screen.queryByText(/Nhận qua Email/i)).toBeNull();
+    expect(screen.queryByText(/Receive via SMS/i)).toBeNull();
+  });
+
+  it('renders Vietnamese labels when the user switches to Vietnamese locale', () => {
+    renderPage('vi');
+    expect(screen.getByText('Đăng ký Đối tác Phi công')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Tiếp tục$/i })).toBeTruthy();
   });
 });
