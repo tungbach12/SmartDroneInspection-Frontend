@@ -297,6 +297,7 @@
   "Certified Compliance Reports": "Báo cáo tuân thủ được chứng nhận",
   "Change password": "Đổi mật khẩu",
   "Change the search text or filters to see other captures. Retired captures are available under Evidence status.": "Thay đổi từ khóa tìm kiếm hoặc bộ lọc để xem các ảnh chụp khác. Có thể xem ảnh đã ngừng sử dụng trong mục Trạng thái bằng chứng.",
+  "Changing evidence clears the marked region.": "Đổi bằng chứng sẽ xóa vùng đã đánh dấu.",
   "Checking your session": "Đang kiểm tra phiên đăng nhập",
   "Choose 15–128 characters. Common passwords and account details are rejected.": "Chọn từ 15–128 ký tự. Mật khẩu phổ biến và thông tin tài khoản sẽ bị từ chối.",
   "Choose a workspace": "Chọn không gian làm việc",
