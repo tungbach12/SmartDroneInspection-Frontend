@@ -202,7 +202,7 @@ export function EvidenceCaptureGroup(props: EvidenceCaptureGroupProps) {
               size="small"
               fullWidth
               disabled={props.isReportLocked}
-              label={t('Capture location / zone for this photo')}
+              label={t('Location description (optional)')}
               placeholder={t('e.g., Main span Pier T1, downstream face, 12m elevation')}
               value={props.locationDraft}
               onChange={(e) => props.onLocationChange(e.target.value)}

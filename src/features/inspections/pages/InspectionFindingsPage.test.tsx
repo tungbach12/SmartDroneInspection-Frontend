@@ -611,7 +611,7 @@ describe('InspectionFindingsPage', () => {
 
     const { rerender } = renderWithRouter(<InspectionFindingsPage />);
     expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy();
-    expect(screen.getByLabelText('Capture location / zone for this photo').hasAttribute('disabled')).toBe(false);
+    expect(screen.getByLabelText('Location description (optional)').hasAttribute('disabled')).toBe(false);
 
     mocks.reportVersionsQuery = {
       data: [reportVersion('SUBMITTED')],
@@ -621,7 +621,7 @@ describe('InspectionFindingsPage', () => {
     };
     rerender(<InspectionFindingsPage />);
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
-    expect(screen.getByLabelText('Capture location / zone for this photo').hasAttribute('disabled')).toBe(true);
+    expect(screen.getByLabelText('Location description (optional)').hasAttribute('disabled')).toBe(true);
     expect(screen.getByText(/Withdraw the submission on the Report tab/i)).toBeTruthy();
 
     mocks.reportVersionsQuery = {
@@ -661,7 +661,7 @@ describe('InspectionFindingsPage', () => {
       refetch: vi.fn(),
     };
     renderWithRouter(<InspectionFindingsPage />);
-    const sharedLocation = screen.getByLabelText('Capture location / zone for this photo');
+    const sharedLocation = screen.getByLabelText('Location description (optional)');
     fireEvent.change(sharedLocation, { target: { value: 'Girder G4, east face' } });
     fireEvent.blur(sharedLocation);
     fireEvent.mouseDown(screen.getAllByLabelText('Severity')[0]!);

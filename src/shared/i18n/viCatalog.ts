@@ -2778,7 +2778,7 @@
   "Mission Stage": "Giai đoạn thực hiện",
   "Field Survey Completed — Preparing Report": "Đã hoàn tất bay thực địa — Đang lập báo cáo",
   "Field operations and evidence collection are complete. Findings are being finalized and compiled into the technical report.": "Hoạt động bay và thu thập bằng chứng đã hoàn tất. Kiểm định viên đang hoàn thiện các phát hiện và tổng hợp báo cáo kỹ thuật.",
-  "Capture location / zone for this photo": "Vị trí / khu vực chụp của ảnh này",
+  "Location description (optional)": "Mô tả vị trí (không bắt buộc)",
   "Waiting for": "Đang chờ",
   "to finalize findings and submit the technical report.": "hoàn tất các phát hiện và nộp báo cáo kỹ thuật.",
   "Post-flight checklist": "Danh mục kiểm tra sau bay",
