@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   Accordion,
   AccordionDetails,
@@ -8,7 +8,6 @@ import {
   Button,
   Checkbox,
   Chip,
-  CircularProgress,
   FormControlLabel,
   InputAdornment,
   MenuItem,
@@ -35,7 +34,7 @@ import {
   type Finding,
   type FindingSeverity,
 } from '../api/inspectionApi';
-import { AiMotionFigure } from '../components/AiMotionFigure';
+import { BatchProgressButton } from '../components/BatchProgressButton';
 import { BoundingBoxEditorDialog } from '../components/BoundingBoxEditorDialog';
 import { EvidenceCaptureGroup } from '../components/EvidenceCaptureGroup';
 import { EvidenceGpsMapDialog } from '../components/EvidenceGpsMapDialog';
@@ -168,6 +167,12 @@ export default function InspectionFindingsPage() {
   }, [batchDraftNotes?.draftingIds, draftingNoteId]);
   const isBatchDrafting = Boolean(batchDraftNotes?.isPending);
   const isAnyDrafting = draftingNoteIds.size > 0;
+  const [analyzeBatchIds, setAnalyzeBatchIds] = useState<string[] | null>(null);
+  const [draftBatchTotal, setDraftBatchTotal] = useState(0);
+  const [analyzeDoneCount, setAnalyzeDoneCount] = useState<number | null>(null);
+  const [draftDoneCount, setDraftDoneCount] = useState<number | null>(null);
+  const wasAnalyzingRef = useRef(false);
+  const wasDraftingRef = useRef(false);
 
   // Combine active findings + soft-deleted findings when filter warrants it
   const allFindingsRaw = useMemo(() => {
@@ -239,6 +244,64 @@ export default function InspectionFindingsPage() {
     [activeEvidenceItems],
   );
   const analysingEvidenceIds = useMemo(() => new Set(analysingIds), [analysingIds]);
+  const analyzingBatchTotal = analyzeBatchIds ? analyzeBatchIds.length : analysableImageIds.length;
+  const analyzingBatchRemaining = analyzeBatchIds
+    ? analyzeBatchIds.filter((id) => analysingEvidenceIds.has(id)).length
+    : analysingIds.length;
+  const analyzingBatchCompleted =
+    isAnalysisPending && analyzeBatchIds
+      ? Math.max(0, analyzingBatchTotal - analyzingBatchRemaining)
+      : 0;
+  const draftTotal =
+    draftBatchTotal > 0 ? draftBatchTotal : (batchDraftNotes?.draftingIds.length ?? 0);
+  const draftRemaining = batchDraftNotes?.draftingIds.length ?? 0;
+  const draftCompleted = isBatchDrafting ? Math.max(0, draftTotal - draftRemaining) : 0;
+
+  useEffect(() => {
+    if (isAnalysisPending) {
+      wasAnalyzingRef.current = true;
+      return undefined;
+    }
+    if (wasAnalyzingRef.current) {
+      wasAnalyzingRef.current = false;
+      const finishedTotal = !isAnalysisError && analyzeBatchIds ? analyzeBatchIds.length : 0;
+      const timer = window.setTimeout(() => {
+        if (finishedTotal > 0) setAnalyzeDoneCount(finishedTotal);
+        setAnalyzeBatchIds(null);
+      }, 0);
+      return () => window.clearTimeout(timer);
+    }
+    return undefined;
+  }, [analyzeBatchIds, isAnalysisError, isAnalysisPending]);
+
+  useEffect(() => {
+    if (analyzeDoneCount === null) return undefined;
+    const timer = window.setTimeout(() => setAnalyzeDoneCount(null), 1500);
+    return () => window.clearTimeout(timer);
+  }, [analyzeDoneCount]);
+
+  useEffect(() => {
+    if (isBatchDrafting) {
+      wasDraftingRef.current = true;
+      return undefined;
+    }
+    if (wasDraftingRef.current) {
+      wasDraftingRef.current = false;
+      const finishedTotal = !batchDraftNotes?.isError ? draftBatchTotal : 0;
+      const timer = window.setTimeout(() => {
+        if (finishedTotal > 0) setDraftDoneCount(finishedTotal);
+        setDraftBatchTotal(0);
+      }, 0);
+      return () => window.clearTimeout(timer);
+    }
+    return undefined;
+  }, [batchDraftNotes?.isError, draftBatchTotal, isBatchDrafting]);
+
+  useEffect(() => {
+    if (draftDoneCount === null) return undefined;
+    const timer = window.setTimeout(() => setDraftDoneCount(null), 1500);
+    return () => window.clearTimeout(timer);
+  }, [draftDoneCount]);
 
   const severityFor = (finding: Finding): FindingSeverity =>
     severities[finding.id] ?? finding.severity;
@@ -420,6 +483,8 @@ export default function InspectionFindingsPage() {
     ) {
       return;
     }
+    setDraftDoneCount(null);
+    setDraftBatchTotal(activeFindings.length);
     const outcome = await batchDraftNotes.draftMany(
       activeFindings.map((finding) => ({
         finding,
@@ -510,6 +575,30 @@ export default function InspectionFindingsPage() {
     event.currentTarget.reset();
   };
 
+  const analyzeAllImages = () => {
+    setAnalyzeDoneCount(null);
+    setAnalyzeBatchIds(analysableImageIds);
+    void analyzeMany(analysableImageIds);
+  };
+
+  const draftButtonLabel =
+    draftDoneCount !== null
+      ? `${t('Drafted')} ${draftDoneCount}/${draftDoneCount}`
+      : isBatchDrafting
+        ? draftTotal > 1
+          ? `${t('Drafting notes')} (${draftCompleted}/${draftTotal})…`
+          : t('Drafting notes…')
+        : `${t('Draft all notes')} (${activeFindings.length})`;
+
+  const analyzeButtonLabel =
+    analyzeDoneCount !== null
+      ? `${t('Analyzed')} ${analyzeDoneCount}/${analyzeDoneCount}`
+      : isAnalysisPending
+        ? analyzeBatchIds && analyzingBatchTotal > 1
+          ? `${t('Analyzing')} (${analyzingBatchCompleted}/${analyzingBatchTotal})…`
+          : t('Analyzing…')
+        : `${t('Analyze all images')} (${analysableImageIds.length})`;
+
   if (!isInspector && !isReviewer) {
     return (
       <Alert severity="info" sx={{ borderRadius: '10px' }}>
@@ -555,11 +644,6 @@ export default function InspectionFindingsPage() {
         </Alert>
       )}
 
-      {isInspector && isAnalysisPending && (
-        <Alert severity="info" sx={{ borderRadius: '10px' }}>
-          {t('Advisory detection is running. Each image card shows real-time analysis status.')}
-        </Alert>
-      )}
       {isInspector && isAnalysisError && (
         <Alert severity="warning" sx={{ borderRadius: '10px' }}>
           {getErrorMessage(
@@ -702,48 +786,38 @@ export default function InspectionFindingsPage() {
                 spacing={1}
                 sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1 }}
               >
-                <Button
+                <BatchProgressButton
+                  kind="draft"
                   variant="outlined"
-                  startIcon={isBatchDrafting ? <CircularProgress size={16} /> : undefined}
-                  disabled={isAnalysisPending || isAnyDrafting || activeFindings.length === 0}
-                  onClick={() => void draftAllNotes()}
-                  sx={{
-                    textTransform: 'none',
-                    fontWeight: 600,
-                    borderRadius: '10px',
-                    px: 2,
-                    py: 0.875,
-                    whiteSpace: 'nowrap',
-                    flexShrink: 0,
-                  }}
-                >
-                  {isBatchDrafting
-                    ? t('Drafting notes…')
-                    : `${t('Draft all notes')} (${activeFindings.length})`}
-                </Button>
-                <Button
-                  variant="contained"
-                  startIcon={
-                    isAnalysisPending ? <AiMotionFigure name="advisoryLens" size={18} /> : undefined
+                  busy={isBatchDrafting}
+                  done={draftDoneCount !== null}
+                  completed={draftCompleted}
+                  total={draftTotal}
+                  disabled={
+                    isAnalysisPending ||
+                    isAnyDrafting ||
+                    draftDoneCount !== null ||
+                    activeFindings.length === 0
                   }
-                  disabled={isAnalysisPending || isAnyDrafting || analysableImageIds.length === 0}
-                  onClick={() => void analyzeMany(analysableImageIds)}
-                  sx={{
-                    textTransform: 'none',
-                    fontWeight: 600,
-                    borderRadius: '10px',
-                    boxShadow: 'none',
-                    px: 2.25,
-                    py: 0.875,
-                    whiteSpace: 'nowrap',
-                    flexShrink: 0,
-                    '&:hover': { boxShadow: 'none' },
-                  }}
-                >
-                  {isAnalysisPending
-                    ? t('Analyzing…')
-                    : `${t('Analyze all images')} (${analysableImageIds.length})`}
-                </Button>
+                  label={draftButtonLabel}
+                  onClick={() => void draftAllNotes()}
+                />
+                <BatchProgressButton
+                  kind="analyze"
+                  variant="contained"
+                  busy={isAnalysisPending}
+                  done={analyzeDoneCount !== null}
+                  completed={analyzeBatchIds ? analyzingBatchCompleted : 0}
+                  total={analyzeBatchIds ? analyzingBatchTotal : 1}
+                  disabled={
+                    isAnalysisPending ||
+                    isAnyDrafting ||
+                    analyzeDoneCount !== null ||
+                    analysableImageIds.length === 0
+                  }
+                  label={analyzeButtonLabel}
+                  onClick={analyzeAllImages}
+                />
               </Stack>
             )}
           </Stack>

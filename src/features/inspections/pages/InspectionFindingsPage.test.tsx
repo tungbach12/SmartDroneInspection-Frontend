@@ -460,7 +460,8 @@ describe('InspectionFindingsPage', () => {
     renderWithRouter(<InspectionFindingsPage />);
 
     expect(await screen.findByRole('img', { name: 'Analysing span.png' })).toBeTruthy();
-    expect(screen.getByText(/Advisory detection is running/)).toBeTruthy();
+    expect(screen.queryByText(/Advisory detection is running/)).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Analyzing…' }).length).toBeGreaterThan(0);
     expect(
       screen.getByRole('img', { name: 'Analysing span.png' }).getAttribute('src'),
     ).toContain('/images/ai-motion/');
@@ -1249,5 +1250,85 @@ describe('InspectionFindingsPage', () => {
     expect(screen.getByText('Confirmed spalling')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Draft note with AI' })).toBeNull();
     expect(screen.queryByRole('button', { name: /References/ })).toBeNull();
+  });
+
+  it('shows live inline batch progress counters and done state on Analyze all images and Draft all notes', async () => {
+    mocks.evidenceQuery = {
+      data: [imageEvidence(), { ...imageEvidence(), id: 'evidence-2', fileName: 'shot-02.png' }],
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+    mocks.findingsQuery = {
+      data: [undecidedFinding(), pendingFinding()],
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    const view = renderWithRouter(<InspectionFindingsPage />);
+
+    // 1. Trigger Analyze all images (2) and simulate live completion ticks (0/2 -> 1/2 -> 2/2).
+    fireEvent.click(screen.getByRole('button', { name: 'Analyze all images (2)' }));
+
+    mocks.analyze = {
+      ...mocks.analyze,
+      isPending: true,
+      analysingIds: ['evidence-1', 'evidence-2'],
+    };
+    view.rerender(<InspectionFindingsPage />);
+    expect(screen.getByRole('button', { name: 'Analyzing (0/2)…' })).toBeTruthy();
+    expect(screen.getByTestId('batch-progress-fill-analyze').style.width).toBe('12%');
+
+    mocks.analyze = {
+      ...mocks.analyze,
+      isPending: true,
+      analysingIds: ['evidence-2'],
+      completedIds: ['evidence-1'],
+    };
+    view.rerender(<InspectionFindingsPage />);
+    expect(screen.getByRole('button', { name: 'Analyzing (1/2)…' })).toBeTruthy();
+    expect(screen.getByTestId('batch-progress-fill-analyze').style.width).toBe('50%');
+
+    mocks.analyze = {
+      ...mocks.analyze,
+      isPending: false,
+      analysingIds: [],
+      completedIds: ['evidence-1', 'evidence-2'],
+    };
+    view.rerender(<InspectionFindingsPage />);
+    expect(await screen.findByRole('button', { name: 'Analyzed 2/2' })).toBeTruthy();
+    expect(screen.getByTestId('batch-progress-fill-analyze').style.width).toBe('100%');
+
+    // 2. Trigger Draft all notes (2) and simulate live completion ticks (0/2 -> 1/2 -> 2/2).
+    fireEvent.click(screen.getByRole('button', { name: 'Draft all notes (2)' }));
+
+    mocks.draftAllNotes = {
+      ...mocks.draftAllNotes,
+      isPending: true,
+      draftingIds: ['finding-1', 'finding-detected-1'],
+    };
+    view.rerender(<InspectionFindingsPage />);
+    expect(screen.getByRole('button', { name: 'Drafting notes (0/2)…' })).toBeTruthy();
+    expect(screen.getByTestId('batch-progress-fill-draft').style.width).toBe('12%');
+
+    mocks.draftAllNotes = {
+      ...mocks.draftAllNotes,
+      isPending: true,
+      draftingIds: ['finding-detected-1'],
+    };
+    view.rerender(<InspectionFindingsPage />);
+    expect(screen.getByRole('button', { name: 'Drafting notes (1/2)…' })).toBeTruthy();
+    expect(screen.getByTestId('batch-progress-fill-draft').style.width).toBe('50%');
+
+    mocks.draftAllNotes = {
+      ...mocks.draftAllNotes,
+      isPending: false,
+      draftingIds: [],
+    };
+    view.rerender(<InspectionFindingsPage />);
+    expect(await screen.findByRole('button', { name: 'Drafted 2/2' })).toBeTruthy();
+    expect(screen.getByTestId('batch-progress-fill-draft').style.width).toBe('100%');
   });
 });
