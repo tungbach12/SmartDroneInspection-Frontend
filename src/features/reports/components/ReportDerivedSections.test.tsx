@@ -640,13 +640,13 @@ describe('ReportDerivedSections confirmed findings', () => {
     expect(screen.getByText('AI Executive Summary')).toBeTruthy();
     expect(screen.queryByText('Auto-generated')).toBeNull();
     expect(screen.queryByText('North span covered; east face not observed.')).toBeNull();
-    expect(screen.queryByText('Key Highlights')).toBeNull();
+    expect(screen.queryByText('Recommended Actions')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: /Show details/i }));
 
     expect(screen.getByText('North span covered; east face not observed.')).toBeTruthy();
-    expect(screen.getByText('Key Highlights')).toBeTruthy();
     expect(screen.getByText('Recommended Actions')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Concrete spalling' })).toBeTruthy();
   });
 
   it('auto-generates and persists grouped AI Executive Summary without duplicate note echo', () => {
