@@ -3,6 +3,8 @@ import {
   Suspense,
   useState,
   useEffect,
+  useLayoutEffect,
+  useRef,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
 import {
@@ -179,7 +181,34 @@ export function AppShell({ portal }: AppShellProps) {
   const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const mainScrollRef = useRef<HTMLElement | null>(null);
   useNotificationSessionSync();
+
+  useLayoutEffect(() => {
+    if (location.hash) {
+      return;
+    }
+    const scrollToTop = () => {
+      if (mainScrollRef.current) {
+        mainScrollRef.current.scrollTop = 0;
+        mainScrollRef.current.scrollTo?.({ top: 0, left: 0, behavior: 'auto' });
+      }
+      if (typeof document !== 'undefined') {
+        document.documentElement.scrollTop = 0;
+      }
+      window.scrollTo?.({ top: 0, left: 0, behavior: 'auto' });
+    };
+    scrollToTop();
+    const frameId =
+      typeof window.requestAnimationFrame === 'function'
+        ? window.requestAnimationFrame(scrollToTop)
+        : undefined;
+    return () => {
+      if (frameId !== undefined && typeof window.cancelAnimationFrame === 'function') {
+        window.cancelAnimationFrame(frameId);
+      }
+    };
+  }, [location.pathname, location.hash]);
   const isDesktop = useMediaQuery(theme.breakpoints.up('md'));
 
   // Synchronized sidebar state across windows and tabs
@@ -1000,6 +1029,7 @@ export function AppShell({ portal }: AppShellProps) {
 
           <Box
             component="main"
+            ref={mainScrollRef}
             sx={{
               flex: 1,
               minHeight: 0,

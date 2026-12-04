@@ -38,12 +38,13 @@ vi.mock('@/features/contracts/hooks/useContracts', async (importOriginal) => {
 });
 
 const mockNavigate = vi.fn();
+const mockLocation = { pathname: '/operations/dashboard', search: '', hash: '' };
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom');
   return {
     ...actual,
     useNavigate: () => mockNavigate,
-    useLocation: () => ({ pathname: '/operations/dashboard', search: '', hash: '' }),
+    useLocation: () => mockLocation,
   };
 });
 
@@ -66,6 +67,9 @@ describe('AppShell with NotificationBell integration', () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
+    mockLocation.pathname = '/operations/dashboard';
+    mockLocation.search = '';
+    mockLocation.hash = '';
     queryClient = new QueryClient({
       defaultOptions: {
         queries: { retry: false },
@@ -171,6 +175,24 @@ describe('AppShell with NotificationBell integration', () => {
     await waitFor(() => {
       const root = screen.getByTestId('appshell-root');
       expect(window.getComputedStyle(root).backgroundImage).not.toContain('teal-soft-dark-v1.png');
+    });
+  });
+
+  it('scrolls the main workspace container back to the top on route navigation', async () => {
+    mockLocation.pathname = '/operations/inspections/insp-1/findings';
+    const { rerender } = render(<AppShell portal="operations" />, {
+      wrapper: createWrapper(queryClient),
+    });
+
+    const main = screen.getByRole('main');
+    main.scrollTop = 640;
+    expect(main.scrollTop).toBe(640);
+
+    mockLocation.pathname = '/operations/inspections/insp-1/report';
+    rerender(<AppShell portal="operations" />);
+
+    await waitFor(() => {
+      expect(main.scrollTop).toBe(0);
     });
   });
 });

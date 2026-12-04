@@ -1,28 +1,16 @@
-import { useEffect, useMemo, useState } from 'react';
-import { alpha, type Theme } from '@mui/material/styles';
+import { useEffect, useId, useMemo, useState } from 'react';
+import type { Theme } from '@mui/material/styles';
 import {
   Alert,
   Box,
   Button,
-  ButtonBase,
   Card,
-  CardContent,
-  Chip,
   CircularProgress,
   Collapse,
-  Divider,
   LinearProgress,
   Stack,
-  Tooltip,
   Typography,
 } from '@mui/material';
-import CheckCircleOutlineRounded from '@mui/icons-material/CheckCircleOutlineRounded';
-import ErrorOutlineRounded from '@mui/icons-material/ErrorOutlineRounded';
-import ExpandLessRounded from '@mui/icons-material/ExpandLessRounded';
-import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded';
-import InfoOutlined from '@mui/icons-material/InfoOutlined';
-import RefreshRounded from '@mui/icons-material/RefreshRounded';
-import WarningAmberRounded from '@mui/icons-material/WarningAmberRounded';
 import {
   inspectionApi,
   type EvidenceItem,
@@ -30,8 +18,6 @@ import {
   type ReportAiSummary,
 } from '@/features/inspections/api/inspectionApi';
 import { useAuthStore } from '@/features/auth/store/authStore';
-import { KnowledgeRecommendationPanel } from '@/features/inspections/components/KnowledgeRecommendationPanel';
-import { useInspectionKnowledgeRecommendations } from '@/features/inspections/hooks/useInspections';
 import { useLocale, type Locale } from '@/shared/i18n/LocaleProvider';
 
 export interface ReportAiSummaryCardProps {
@@ -487,70 +473,98 @@ export function getOrGeneratePersistedAiSummary({
   };
 }
 
-function getRiskChipSx(risk: ReportAiSummary['overallRisk']) {
+function getRiskTextSx(risk: ReportAiSummary['overallRisk']) {
   const key =
     risk === 'CRITICAL' || risk === 'HIGH'
       ? 'error'
       : risk === 'MEDIUM'
         ? 'warning'
         : 'success';
-  return (theme: Theme) => {
-    const color =
-      theme.palette.mode === 'dark' ? theme.palette[key].light : theme.palette[key].dark;
-    return {
-      height: 24,
-      fontWeight: 600,
-      fontSize: '0.75rem',
-      border: 'none',
-      bgcolor: alpha(theme.palette[key].main, theme.palette.mode === 'dark' ? 0.16 : 0.1),
-      color,
-      '& .MuiChip-icon': { color, ml: 0.75 },
-    };
-  };
+  return (theme: Theme) => ({
+    fontWeight: 700,
+    color: `${key}.dark`,
+    ...theme.applyStyles('dark', { color: `${key}.light` }),
+  });
 }
 
-function getSeverityTextColor(severity: string): string {
-  const upper = severity.toUpperCase();
-  if (upper === 'CRITICAL' || upper === 'HIGH') return 'error.dark';
-  if (upper === 'MEDIUM') return 'warning.dark';
-  return 'success.dark';
-}
+const PLAIN_DEFECT_LABELS = new Map([
+  ['abscission', 'Concrete spalling'],
+  ['spalling', 'Concrete spalling'],
+  ['leakage', 'Water seepage'],
+  ['crack', 'Cracking'],
+  ['corrosion', 'Corrosion'],
+]);
 
-interface ParsedHighlight {
+interface SummaryLine {
   title: string;
-  meta: string | null;
-  severity: string | null;
   body: string;
+  codes: string[];
+  count: number | null;
+  status: string | null;
 }
 
-function parseHighlight(raw: string): ParsedHighlight {
-  const trimmed = raw.trim();
-  const match = trimmed.match(
-    /^([^([]+?)(?:\s*\(([^)]+)\))?(?:\s*\[(CRITICAL|HIGH|MEDIUM|LOW|RESOLVED|UNRESOLVED|INCONCLUSIVE)\])?\s*[:—-]\s*(.+)$/i,
+function parseSummaryLine(line: string): SummaryLine {
+  const clean = line.trim().replace(/^(?:[-*•]+|\d+[.)])\s+/, '');
+  const match = clean.match(
+    /^(.+?)(?:\s+\(([^()]*)\))?(?:\s*\[(CRITICAL|HIGH|MEDIUM|LOW|RESOLVED|UNRESOLVED|INCONCLUSIVE)\])?(?:\s*(?::|\s+[—–-]\s+)\s*(.+))?$/i,
   );
-  const rawTitle = match?.[1]?.trim() ?? '';
-  const rawBody = match?.[4]?.trim() ?? '';
-  if (!rawTitle || !rawBody) {
-    return { title: '', meta: null, severity: null, body: trimmed };
-  }
+  const meta = match?.[2] ?? '';
+  const status = match?.[3]?.toUpperCase() ?? null;
+  const body = match?.[4]?.trim();
+  const codes = meta.toUpperCase().match(/\bF-\d+\b/g) ?? [];
+  const count = meta.match(/\bx\s*(\d+)\b/i)?.[1];
+  const hasTitle = Boolean(body || status || count || codes.length);
   return {
-    title: rawTitle,
-    meta: match?.[2]?.trim() || null,
-    severity: match?.[3]?.toUpperCase() || null,
-    body: rawBody,
+    title: hasTitle ? match?.[1]?.trim() ?? '' : '',
+    body: hasTitle ? body ?? '' : clean,
+    codes,
+    count: count ? Number(count) : null,
+    status,
   };
 }
 
-function splitActionLine(line: string): { lead: string | null; body: string } {
-  const clean = line.replace(/^(?:[-*•]+|\d+[.)])\s+/, '').trim();
-  const colonIdx = clean.indexOf(':');
-  if (colonIdx > 0 && colonIdx <= 64) {
+function getSummaryItems(summary: ReportAiSummary, confirmedFindings: Finding[], isVi: boolean) {
+  const highlights = summary.keyHighlights
+    .map(parseSummaryLine)
+    .filter((line) => line.title || line.body);
+  const actions = summary.recommendedActions
+    .split(/\r?\n/)
+    .map(parseSummaryLine)
+    .filter((line) => line.title || line.body);
+  const findingCounts = new Map<string, number>();
+  for (const finding of confirmedFindings) {
+    const label = displayDefectLabel(finding.defectLabel, isVi).toLowerCase();
+    findingCounts.set(label, (findingCounts.get(label) ?? 0) + 1);
+  }
+  const matched = new Set<SummaryLine>();
+
+  function toItem(highlight?: SummaryLine, action?: SummaryLine) {
+    const title = highlight?.title || action?.title || '';
+    const codes = highlight?.codes.length ? highlight.codes : action?.codes ?? [];
     return {
-      lead: clean.slice(0, colonIdx).trim(),
-      body: clean.slice(colonIdx + 1).trim(),
+      title,
+      count: highlight?.count ?? action?.count ?? (codes.length || findingCounts.get(title.toLowerCase())),
+      status: highlight?.status,
+      observation: highlight?.body,
+      action: action?.body,
     };
   }
-  return { lead: null, body: clean };
+
+  const items = actions.map((action) => {
+    const matches = highlights.filter((highlight) => {
+      if (matched.has(highlight)) return false;
+      if (action.codes.length && highlight.codes.length) {
+        return action.codes.some((code) => highlight.codes.includes(code));
+      }
+      return action.title && action.title.toLowerCase() === highlight.title.toLowerCase();
+    });
+    const highlight = matches.length === 1 ? matches[0] : undefined;
+    if (highlight) matched.add(highlight);
+    return toItem(highlight, action);
+  });
+  return items.concat(
+    highlights.filter((highlight) => !matched.has(highlight)).map((highlight) => toItem(highlight)),
+  );
 }
 
 export function readStoredRemoteAiSummary(
@@ -568,12 +582,6 @@ export function readStoredRemoteAiSummary(
   return null;
 }
 
-/** Mounted only on user expand, so a missing QueryClient in incidental tests is never touched. */
-function MatchedKnowledgeBody({ inspectionId }: { inspectionId: string }) {
-  const query = useInspectionKnowledgeRecommendations(inspectionId, true);
-  return <KnowledgeRecommendationPanel data={query.data} isLoading={query.isLoading} />;
-}
-
 export function ReportAiSummaryCard({
   inspectionId,
   versionId,
@@ -589,8 +597,8 @@ export function ReportAiSummaryCard({
   const { t, locale } = useLocale();
   const roles = useAuthStore((state) => state.roles);
   const isVi = locale.toLowerCase().startsWith('vi');
+  const detailsId = useId();
   const [expanded, setExpanded] = useState(defaultExpanded);
-  const [knowledgeOpen, setKnowledgeOpen] = useState(false);
   const [regenerateNonce, setRegenerateNonce] = useState(0);
   const [regenerateError, setRegenerateError] = useState(false);
   const [remoteState, setRemoteState] = useState<{
@@ -610,10 +618,6 @@ export function ReportAiSummaryCard({
     normalizedStatus !== 'APPROVED';
   const canFetchRemoteAi =
     Boolean(inspectionId) && typeof inspectionApi?.getAiSummary === 'function';
-  const canQueryKnowledge =
-    Boolean(inspectionId) &&
-    !isPreviewVersion &&
-    typeof inspectionApi?.getInspectionKnowledgeRecommendations === 'function';
 
   const confirmedFindings = useMemo(
     () => findings.filter((f) => f.status === 'CONFIRMED' && !f.isDeleted),
@@ -750,34 +754,9 @@ export function ReportAiSummaryCard({
     return localResult?.summaryData ?? null;
   }, [activeRemote, localResult]);
 
-  const knowledgeRefs = aiSummary?.knowledgeReferences ?? [];
-
-  const categoryBadges = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const f of confirmedFindings) {
-      const label = displayDefectLabel(f.defectLabel, isVi);
-      counts.set(label, (counts.get(label) ?? 0) + 1);
-    }
-    return Array.from(counts.entries());
-  }, [confirmedFindings, isVi]);
-
-  const highlightItems = useMemo(
-    () =>
-      (aiSummary?.keyHighlights ?? [])
-        .map((item) => item.trim())
-        .filter(Boolean)
-        .map(parseHighlight),
-    [aiSummary],
-  );
-
-  const actionItems = useMemo(
-    () =>
-      (aiSummary?.recommendedActions ?? '')
-        .split(/\r?\n/)
-        .map((line) => line.trim())
-        .filter(Boolean)
-        .map(splitActionLine),
-    [aiSummary],
+  const summaryItems = useMemo(
+    () => (aiSummary ? getSummaryItems(aiSummary, confirmedFindings, isVi) : []),
+    [aiSummary, confirmedFindings, isVi],
   );
 
   const handleRegenerate = () => {
@@ -838,423 +817,353 @@ export function ReportAiSummaryCard({
     );
   }
 
-  const riskIcon =
-    aiSummary.overallRisk === 'CRITICAL' || aiSummary.overallRisk === 'HIGH' ? (
-      <ErrorOutlineRounded sx={{ fontSize: 15 }} />
-    ) : aiSummary.overallRisk === 'MEDIUM' ? (
-      <WarningAmberRounded sx={{ fontSize: 15 }} />
-    ) : (
-      <CheckCircleOutlineRounded sx={{ fontSize: 15 }} />
-    );
+  const numberFormat = new Intl.NumberFormat(locale);
+  const totalEvidence = evidenceCount ?? evidenceList.length;
+  const counts = [
+    {
+      value: confirmedFindings.length,
+      label: confirmedFindings.length === 1 ? 'confirmed finding' : 'confirmed findings',
+    },
+    {
+      value: totalEvidence,
+      label: totalEvidence === 1 ? 'captured evidence item' : 'captured evidence items',
+    },
+  ];
+  const hasActions = summaryItems.some((item) => Boolean(item.action));
+  const risk = aiSummary.overallRisk;
+  const riskLabel = risk.charAt(0) + risk.slice(1).toLowerCase();
+  const riskText = (
+    <Typography component="span" variant="body2" sx={{ color: 'text.secondary', fontWeight: 500 }}>
+      {t('Overall Risk')}: <Box component="strong" sx={getRiskTextSx(risk)}>{t(riskLabel)}</Box>
+    </Typography>
+  );
 
   return (
     <Card
       variant="outlined"
       data-testid="ai-executive-summary-card"
-      sx={{
-        borderRadius: '10px',
+      sx={(theme) => ({
+        borderRadius: '12px',
         borderColor: 'divider',
         bgcolor: 'background.paper',
-        boxShadow: 'none',
+        boxShadow: '0 4px 14px -6px rgba(15, 23, 42, 0.1), 0 1px 3px 0 rgba(15, 23, 42, 0.05)',
         overflow: 'hidden',
-      }}
+        ...theme.applyStyles('dark', {
+          boxShadow: '0 8px 22px -10px rgba(0, 0, 0, 0.5)',
+        }),
+      })}
     >
-      {isFetching && (
-        <LinearProgress
-          sx={{
-            height: 2,
-            bgcolor: 'transparent',
-          }}
-        />
-      )}
+      {isFetching && <LinearProgress sx={{ height: 2 }} />}
 
-      <CardContent sx={{ p: { xs: 1.75, sm: 2.25 }, '&:last-child': { pb: { xs: 1.75, sm: 2.25 } } }}>
-        {/* Header: Title + single semantic Risk pill + clean Regenerate & Collapse actions */}
-        <Box
-          sx={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 1.25,
-          }}
-        >
-          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.75 }}>
-            <Typography component="h2" variant="subtitle2" sx={{ fontWeight: 700, color: 'text.primary' }}>
-              {t('AI Executive Summary')}
-            </Typography>
-            <Chip
-              size="small"
-              icon={riskIcon}
-              label={`${t('Overall Risk')}: ${t(aiSummary.overallRisk)}`}
-              sx={getRiskChipSx(aiSummary.overallRisk)}
-            />
-            <Tooltip title={t('Advisory — not an approval')}>
-              <Box
-                component="span"
-                tabIndex={0}
-                aria-label={t('Advisory — not an approval')}
-                sx={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  color: 'text.secondary',
-                  cursor: 'help',
-                }}
-              >
-                <InfoOutlined sx={{ fontSize: 16 }} />
-              </Box>
-            </Tooltip>
-          </Stack>
+      <Stack
+        direction="row"
+        useFlexGap
+        sx={{
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 1,
+          px: { xs: 2, sm: 2.5, lg: 3 },
+          py: 1.5,
+          bgcolor: 'background.default',
+        }}
+      >
+        <Stack direction="row" useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1.25 }}>
+          <Typography component="h2" variant="subtitle1" sx={{ fontWeight: 700 }}>
+            {t('AI Executive Summary')}
+          </Typography>
+          {!expanded && riskText}
+        </Stack>
 
-          <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-            {canFetchRemoteAi && effectiveCanRegenerate && (
-              <Button
-                size="small"
-                variant="text"
-                disabled={isFetching}
-                startIcon={
-                  isRegenerating ? (
-                    <CircularProgress size={14} color="inherit" />
-                  ) : (
-                    <RefreshRounded sx={{ fontSize: 16 }} />
-                  )
-                }
-                onClick={handleRegenerate}
-                sx={{
-                  textTransform: 'none',
-                  fontWeight: 600,
-                  fontSize: '0.8rem',
-                  color: 'text.secondary',
-                  minHeight: 30,
-                  px: 1,
-                  borderRadius: '8px',
-                  '&:hover': {
-                    color: 'text.primary',
-                    bgcolor: 'action.hover',
-                  },
-                }}
-              >
-                {isRegenerating ? t('Regenerating…') : t('Regenerate')}
-              </Button>
-            )}
-
+        <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', gap: 1 }}>
+          {canFetchRemoteAi && effectiveCanRegenerate && (
             <Button
               size="small"
-              variant="text"
-              aria-expanded={expanded}
-              endIcon={expanded ? <ExpandLessRounded /> : <ExpandMoreRounded />}
-              onClick={() => setExpanded((prev) => !prev)}
+              variant="outlined"
+              disabled={isFetching}
+              onClick={handleRegenerate}
               sx={{
                 textTransform: 'none',
                 fontWeight: 600,
-                fontSize: '0.8rem',
-                minHeight: 30,
-                px: 1,
+                color: 'text.primary',
+                borderColor: 'divider',
+                bgcolor: 'background.paper',
                 borderRadius: '8px',
+                px: 1.5,
+                minHeight: 34,
+                '&:hover': { borderColor: 'text.secondary', bgcolor: 'background.paper' },
               }}
             >
-              {expanded ? t('Hide details') : t('Show details')}
+              {isRegenerating ? t('Regenerating…') : t('Regenerate')}
             </Button>
-          </Stack>
-        </Box>
-
-        {/* Detailed narrative, grouped highlights & prioritized actions */}
-        <Collapse in={expanded} timeout="auto" unmountOnExit>
-          <Stack
-            spacing={2}
+          )}
+          <Button
+            size="small"
+            variant="outlined"
+            aria-expanded={expanded}
+            aria-controls={expanded ? detailsId : undefined}
+            onClick={() => setExpanded((prev) => !prev)}
             sx={{
-              mt: 1.5,
-              pt: 1.75,
-              borderTop: '1px solid',
-              borderColor: 'divider',
-              opacity: isRegenerating ? 0.65 : 1,
-              transition: 'opacity 150ms ease',
+              textTransform: 'none',
+              fontWeight: 600,
+              borderRadius: '8px',
+              bgcolor: 'background.paper',
+              px: 1.5,
+              minHeight: 34,
             }}
           >
-            {regenerateError && (
-              <Alert severity="warning" sx={{ py: 0.25, borderRadius: '8px' }}>
-                {t('Could not refresh AI summary. Showing current version.')}
-              </Alert>
-            )}
+            {expanded ? t('Hide details') : t('Show details')}
+          </Button>
+        </Stack>
+      </Stack>
 
-            {/* Overview prose + subtle neutral defect counts */}
+      <Collapse id={detailsId} in={expanded} timeout="auto" unmountOnExit>
+        {regenerateError && (
+          <Alert severity="warning" sx={{ mx: { xs: 2, sm: 2.5 }, mt: 1.5 }}>
+            {t('Could not refresh AI summary. Showing current version.')}
+          </Alert>
+        )}
+
+        <Box
+          aria-busy={isFetching}
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: {
+              xs: 'minmax(0, 1fr)',
+              md: summaryItems.length ? 'minmax(0, 1.05fr) minmax(0, 1.95fr)' : 'minmax(0, 1fr)',
+            },
+            alignItems: 'start',
+            gap: { xs: 2.5, md: 3, lg: 3.5 },
+            p: { xs: 2, sm: 2.5, lg: 3 },
+            borderTop: '1px solid',
+            borderColor: 'divider',
+          }}
+        >
+          <Stack
+            component="section"
+            spacing={1.5}
+            sx={(theme) => ({
+              minWidth: 0,
+              p: { xs: 2, sm: 2.5 },
+              bgcolor: 'background.default',
+              border: '1px solid',
+              borderColor: 'divider',
+              borderRadius: '10px',
+              boxShadow: '0 2px 8px -4px rgba(15, 23, 42, 0.08)',
+              ...theme.applyStyles('dark', {
+                boxShadow: '0 4px 12px rgba(0, 0, 0, 0.35)',
+              }),
+            })}
+          >
+            <Stack spacing={0.5}>
+              <Typography
+                component="h3"
+                variant="h6"
+                sx={{ fontWeight: 700, lineHeight: 1.3, overflowWrap: 'anywhere' }}
+              >
+                {assetName?.trim() || t('Inspection overview')}
+              </Typography>
+              {riskText}
+            </Stack>
+
             <Box>
               <Typography
-                variant="body2"
+                variant="caption"
                 sx={{
-                  color: 'text.primary',
-                  lineHeight: 1.65,
-                  maxWidth: '78ch',
+                  display: 'block',
+                  fontWeight: 700,
+                  color: 'text.secondary',
+                  mb: 0.4,
                 }}
+              >
+                {t('Summary')}
+              </Typography>
+              <Typography
+                variant="body2"
+                sx={{ color: 'text.primary', lineHeight: 1.65, maxWidth: '68ch', overflowWrap: 'anywhere' }}
               >
                 {aiSummary.summary}
               </Typography>
-
-              {categoryBadges.length > 0 && (
-                <Stack
-                  direction="row"
-                  spacing={0.75}
-                  sx={{ mt: 1.25, alignItems: 'center', flexWrap: 'wrap', gap: 0.75 }}
-                >
-                  <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>
-                    {t('Defect breakdown')}:
-                  </Typography>
-                  {categoryBadges.map(([label, count]) => (
-                    <Box
-                      key={label}
-                      component="span"
-                      sx={{
-                        px: 1,
-                        py: 0.25,
-                        borderRadius: '6px',
-                        fontSize: '0.75rem',
-                        fontWeight: 600,
-                        bgcolor: 'action.hover',
-                        color: 'text.primary',
-                      }}
-                    >
-                      {label} ×{count}
-                    </Box>
-                  ))}
-                </Stack>
-              )}
             </Box>
 
-            <Divider />
-
-            {/* Two-column flat digest: no nested boxes or sub-cards */}
             <Box
+              component="dl"
               sx={{
+                m: 0,
+                pt: 0.25,
                 display: 'grid',
-                gridTemplateColumns: { xs: '1fr', md: '1.15fr 0.85fr' },
-                gap: { xs: 2, md: 3 },
-                alignItems: 'start',
+                gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                gap: 1.25,
               }}
             >
-              {/* Key Highlights */}
-              {highlightItems.length > 0 && (
-                <Box>
-                  <Typography
-                    variant="caption"
-                    sx={{
-                      color: 'text.secondary',
-                      fontWeight: 700,
-                      textTransform: 'uppercase',
-                      letterSpacing: 0.5,
-                      display: 'block',
-                      mb: 1,
-                    }}
-                  >
-                    {t('Key Highlights')}
-                  </Typography>
-
-                  <Stack divider={<Divider flexItem />} spacing={1.1}>
-                    {highlightItems.map((item, index) => (
-                      <Box key={index} sx={{ pt: index === 0 ? 0 : 0.1 }}>
-                        {item.title ? (
-                          <>
-                            <Stack
-                              direction="row"
-                              spacing={0.75}
-                              sx={{ alignItems: 'baseline', flexWrap: 'wrap', gap: 0.5, mb: 0.25 }}
-                            >
-                              <Typography
-                                variant="body2"
-                                sx={{ fontWeight: 700, fontSize: '0.8125rem', color: 'text.primary' }}
-                              >
-                                {item.title}
-                              </Typography>
-                              {item.meta && (
-                                <Typography
-                                  component="span"
-                                  variant="caption"
-                                  sx={{ color: 'text.secondary', fontWeight: 500 }}
-                                >
-                                  ({item.meta})
-                                </Typography>
-                              )}
-                              {item.severity && (
-                                <Typography
-                                  component="span"
-                                  variant="caption"
-                                  sx={{
-                                    fontWeight: 700,
-                                    letterSpacing: 0.25,
-                                    color: getSeverityTextColor(item.severity),
-                                  }}
-                                >
-                                  · {item.severity}
-                                </Typography>
-                              )}
-                            </Stack>
-                            <Typography
-                              variant="body2"
-                              sx={{ color: 'text.secondary', fontSize: '0.8125rem', lineHeight: 1.5 }}
-                            >
-                              {item.body}
-                            </Typography>
-                          </>
-                        ) : (
-                          <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start' }}>
-                            <Box
-                              sx={{
-                                width: 5,
-                                height: 5,
-                                borderRadius: '50%',
-                                bgcolor: 'text.secondary',
-                                mt: '8px',
-                                flexShrink: 0,
-                              }}
-                            />
-                            <Typography
-                              variant="body2"
-                              sx={{ color: 'text.secondary', fontSize: '0.8125rem', lineHeight: 1.55 }}
-                            >
-                              {item.body}
-                            </Typography>
-                          </Stack>
-                        )}
-                      </Box>
-                    ))}
-                  </Stack>
-                </Box>
-              )}
-
-              {/* Recommended Actions */}
-              {actionItems.length > 0 && (
-                <Box
+              {counts.map(({ value, label }) => (
+                <Stack
+                  key={label}
+                  spacing={0.25}
                   sx={{
-                    pl: { md: 3 },
-                    borderLeft: { md: '1px solid' },
-                    borderTop: { xs: '1px solid', md: 'none' },
-                    pt: { xs: 2, md: 0 },
-                    borderColor: { xs: 'divider', md: 'divider' },
+                    p: 1.35,
+                    borderRadius: '8px',
+                    bgcolor: 'background.paper',
+                    border: '1px solid',
+                    borderColor: 'divider',
+                    boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
                   }}
                 >
                   <Typography
+                    component="dt"
                     variant="caption"
+                    sx={{ color: 'text.secondary', fontWeight: 500, overflowWrap: 'anywhere' }}
+                  >
+                    {t(label)}
+                  </Typography>
+                  <Typography
+                    component="dd"
+                    variant="h5"
                     sx={{
+                      m: 0,
+                      order: -1,
                       fontWeight: 700,
-                      color: 'text.secondary',
-                      textTransform: 'uppercase',
-                      letterSpacing: 0.5,
-                      display: 'block',
-                      mb: 1,
+                      lineHeight: 1.1,
+                      fontVariantNumeric: 'tabular-nums',
                     }}
                   >
-                    {t('Recommended Actions')}
+                    {numberFormat.format(value)}
                   </Typography>
+                </Stack>
+              ))}
+            </Box>
+            <Typography variant="caption" color="text.secondary">
+              {t('AI suggestions for review')}
+            </Typography>
+          </Stack>
 
-                  <Stack spacing={1.1}>
-                    {actionItems.map((action, index) => (
+          {summaryItems.length > 0 && (
+            <Box component="section" sx={{ minWidth: 0 }}>
+              <Typography component="h3" variant="subtitle1" sx={{ mb: 1.25, fontWeight: 700 }}>
+                {hasActions ? t('Recommended Actions') : t('Key Highlights')}
+              </Typography>
+              <Stack component="ul" spacing={1.25} sx={{ listStyle: 'none', m: 0, p: 0 }}>
+                {summaryItems.map((item, index) => (
+                  <Stack
+                    component="li"
+                    key={index}
+                    spacing={1}
+                    sx={(theme) => ({
+                      p: { xs: 1.5, sm: 2 },
+                      borderRadius: '10px',
+                      bgcolor: 'background.paper',
+                      border: '1px solid',
+                      borderColor: 'divider',
+                      boxShadow:
+                        '0 2px 6px -2px rgba(15, 23, 42, 0.07), 0 1px 2px rgba(15, 23, 42, 0.04)',
+                      transition: 'border-color 150ms ease',
+                      '&:hover': {
+                        borderColor:
+                          'color-mix(in srgb, var(--mui-palette-primary-main) 34%, var(--mui-palette-divider))',
+                      },
+                      overflowWrap: 'anywhere',
+                      ...theme.applyStyles('dark', {
+                        bgcolor: 'background.default',
+                        boxShadow: '0 4px 12px rgba(0, 0, 0, 0.3)',
+                      }),
+                    })}
+                  >
+                    {(item.title ||
+                      item.count != null ||
+                      (item.status && item.status !== aiSummary.overallRisk)) && (
                       <Stack
-                        key={index}
                         direction="row"
-                        spacing={1}
-                        sx={{ alignItems: 'flex-start' }}
+                        useFlexGap
+                        sx={{
+                          alignItems: 'baseline',
+                          justifyContent: 'space-between',
+                          flexWrap: 'wrap',
+                          gap: 1,
+                        }}
+                      >
+                        {item.title && (
+                          <Typography
+                            component="h4"
+                            variant="subtitle2"
+                            sx={{ fontWeight: 700, fontSize: '0.96rem', lineHeight: 1.35 }}
+                          >
+                            {t(PLAIN_DEFECT_LABELS.get(item.title.toLowerCase()) ?? item.title)}
+                          </Typography>
+                        )}
+                        <Stack direction="row" spacing={1.25} sx={{ alignItems: 'baseline', flexWrap: 'wrap' }}>
+                          {item.count != null && (
+                            <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>
+                              {numberFormat.format(item.count)} {t(item.count === 1 ? 'finding' : 'findings')}
+                            </Typography>
+                          )}
+                          {item.status && item.status !== aiSummary.overallRisk && (
+                            <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>
+                              {t(item.status)}
+                            </Typography>
+                          )}
+                        </Stack>
+                      </Stack>
+                    )}
+                    {item.action && (
+                      <Box
+                        sx={{
+                          px: 1.5,
+                          py: 1.1,
+                          borderRadius: '8px',
+                          bgcolor:
+                            'color-mix(in srgb, var(--mui-palette-primary-main) 5%, var(--mui-palette-background-default))',
+                          border: '1px solid',
+                          borderColor:
+                            'color-mix(in srgb, var(--mui-palette-primary-main) 16%, var(--mui-palette-divider))',
+                        }}
                       >
                         <Typography
-                          component="span"
                           variant="caption"
                           sx={{
-                            minWidth: 20,
-                            height: 20,
-                            borderRadius: '50%',
-                            bgcolor: 'action.hover',
-                            color: 'text.secondary',
+                            display: 'block',
                             fontWeight: 700,
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            fontVariantNumeric: 'tabular-nums',
-                            mt: '1px',
-                            flexShrink: 0,
+                            color: 'primary.main',
+                            mb: 0.35,
                           }}
                         >
-                          {index + 1}
+                          {t('Recommended action')}
                         </Typography>
                         <Typography
                           variant="body2"
-                          sx={{ color: 'text.secondary', fontSize: '0.8125rem', lineHeight: 1.5 }}
+                          sx={{ fontWeight: 600, color: 'text.primary', lineHeight: 1.55, maxWidth: '76ch' }}
                         >
-                          {action.lead ? (
-                            <>
-                              <Box component="span" sx={{ fontWeight: 700, color: 'text.primary' }}>
-                                {action.lead}:
-                              </Box>{' '}
-                              {action.body}
-                            </>
-                          ) : (
-                            action.body
-                          )}
+                          {item.action}
                         </Typography>
-                      </Stack>
-                    ))}
-                  </Stack>
-                </Box>
-              )}
-            </Box>
-
-            {canQueryKnowledge && (
-              <Box sx={{ pt: 0.75, borderTop: '1px solid', borderColor: 'divider' }}>
-                <ButtonBase
-                  data-testid="matched-knowledge-bar"
-                  onClick={() => setKnowledgeOpen((value) => !value)}
-                  aria-expanded={knowledgeOpen}
-                  sx={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 1,
-                    width: '100%',
-                    minHeight: 44,
-                    textAlign: 'left',
-                  }}
-                >
-                  <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.5 }}>
-                    <Typography
-                      variant="caption"
-                      sx={{
-                        fontWeight: 700,
-                        fontSize: '0.75rem',
-                        textTransform: 'uppercase',
-                        letterSpacing: 0.5,
-                        color: 'text.secondary',
-                      }}
-                    >
-                      {t('Matched Cases & Standards')}
-                    </Typography>
-                    {knowledgeRefs.slice(0, 4).map((ref, index) => (
-                      <Chip
-                        key={`${ref.codeOrLabel}-${index}`}
-                        size="small"
-                        variant="outlined"
-                        label={ref.codeOrLabel}
-                        sx={{ height: 20, fontSize: '0.75rem', fontWeight: 600, '& .MuiChip-label': { px: 0.75 } }}
-                      />
-                    ))}
-                    {knowledgeRefs.length > 0 && (
-                      <Chip
-                        size="small"
-                        label={`${knowledgeRefs.length} ${knowledgeRefs.length === 1 ? t('similar case') : t('similar cases')}`}
-                        sx={{ height: 20, fontSize: '0.75rem', fontWeight: 700, '& .MuiChip-label': { px: 0.75 } }}
-                      />
+                      </Box>
+                    )}
+                    {item.observation && item.observation !== item.action && (
+                      <Box sx={{ px: 0.25 }}>
+                        <Typography
+                          variant="caption"
+                          sx={{
+                            display: 'block',
+                            fontWeight: 700,
+                            color: 'text.secondary',
+                            mb: 0.25,
+                          }}
+                        >
+                          {t('Observed condition')}
+                        </Typography>
+                        <Typography
+                          variant="body2"
+                          sx={{ color: 'text.secondary', lineHeight: 1.6, maxWidth: '76ch' }}
+                        >
+                          {item.observation}
+                        </Typography>
+                      </Box>
                     )}
                   </Stack>
-                  {knowledgeOpen ? (
-                    <ExpandLessRounded sx={{ fontSize: 18, color: 'text.secondary' }} />
-                  ) : (
-                    <ExpandMoreRounded sx={{ fontSize: 18, color: 'text.secondary' }} />
-                  )}
-                </ButtonBase>
-                <Collapse in={knowledgeOpen} unmountOnExit>
-                  <MatchedKnowledgeBody inspectionId={inspectionId} />
-                </Collapse>
-              </Box>
-            )}
-          </Stack>
-        </Collapse>
-      </CardContent>
+                ))}
+              </Stack>
+            </Box>
+          )}
+        </Box>
+      </Collapse>
     </Card>
   );
 }

@@ -160,12 +160,12 @@ export function EvidenceCaptureGroup(props: EvidenceCaptureGroupProps) {
               alt={`Analysing ${props.evidence?.fileName}`}
             />
           )}
-          {props.isAnalysed && !props.isAnalysing && (
+          {props.isAnalysed && props.isNoDetection && !props.isAnalysing && (
             <Chip
               size="small"
               variant="outlined"
               color="success"
-              label={props.isNoDetection ? t('No defects detected') : t('Detection complete')}
+              label={t('No defects detected')}
               sx={{ fontWeight: 600, fontSize: '0.75rem' }}
             />
           )}
@@ -202,16 +202,12 @@ export function EvidenceCaptureGroup(props: EvidenceCaptureGroupProps) {
               size="small"
               fullWidth
               disabled={props.isReportLocked}
-              label={t('Capture location / zone for this photo')}
+              label={t('Location description (optional)')}
               placeholder={t('e.g., Main span Pier T1, downstream face, 12m elevation')}
               value={props.locationDraft}
               onChange={(e) => props.onLocationChange(e.target.value)}
               onBlur={props.onLocationBlur}
-              helperText={
-                props.isReportLocked
-                  ? t('Location description is locked while the report is submitted or after publication.')
-                  : props.locationError
-              }
+              helperText={props.isReportLocked ? undefined : props.locationError}
               error={Boolean(props.locationError)}
               slotProps={{
                 htmlInput: { maxLength: 1000 },
