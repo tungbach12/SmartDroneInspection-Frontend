@@ -396,6 +396,55 @@ describe('FieldSessionPage', () => {
     expect(within(abortDialog).queryByText(/Flight data recorded/i)).toBeNull();
   });
 
+  it('shows empty-flight guidance without stale NOT CONNECTED telemetry after deleting the last flight', async () => {
+    useAuthStore.setState({ roles: ['INSPECTOR'] });
+    const onlyFlight = {
+      id: 'flight-1',
+      fieldSessionId: SESSION.id,
+      flightNumber: 1,
+      flightDate: '2026-10-20',
+      flightLabel: 'Flight #1',
+      startedAt: null,
+      hasFlightReport: false,
+    };
+    mocks.list.mockResolvedValue([{ ...SESSION, flights: [onlyFlight] }]);
+    mocks.listAllFlights.mockResolvedValue([onlyFlight]);
+    mocks.telemetry.mockResolvedValue({
+      inspectionId: 'inspection-1',
+      fieldSessionId: SESSION.id,
+      missionState: 'READY',
+      telemetrySource: 'MISSION_PLANNER_MAVLINK',
+      connected: false,
+      lastUpdateAt: null,
+      latitude: null,
+      longitude: null,
+      altitudeMeters: null,
+      groundSpeedMps: null,
+      headingDeg: null,
+      batteryPercent: null,
+      flightMode: null,
+      armed: null,
+      currentWaypoint: null,
+      distanceFlownMeters: 0,
+    });
+    mocks.deleteFlight.mockImplementationOnce(async () => {
+      mocks.list.mockResolvedValue([{ ...SESSION, flights: [] }]);
+      mocks.listAllFlights.mockResolvedValue([]);
+    });
+
+    renderWithClient('flight');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Flight 1' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete flight' }));
+
+    await waitFor(() =>
+      expect(screen.getByText(/No flights exist in this session yet/)).toBeTruthy(),
+    );
+    expect(screen.queryByRole('button', { name: 'Complete flight' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Connect Flight Operations' })).toBeNull();
+    expect(screen.queryByText(/NOT CONNECTED/)).toBeNull();
+  });
+
   it('shows the permit upload action when inspection status is SCHEDULED', async () => {
     mocks.getById.mockResolvedValue({
       ...INSPECTION,

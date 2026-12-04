@@ -88,6 +88,7 @@ function renderPanel({
   sessionActive = true,
   allowFlightLogImport = false,
   hasFlightReport = false,
+  hasFlightTarget = true,
   telemetrySource = null,
   onFlightCompleted,
   queryClient = new QueryClient({
@@ -97,6 +98,7 @@ function renderPanel({
   sessionActive?: boolean;
   allowFlightLogImport?: boolean;
   hasFlightReport?: boolean;
+  hasFlightTarget?: boolean;
   telemetrySource?: string | null;
   onFlightCompleted?: (report: SmartDroneHubFlightReport) => void;
   queryClient?: QueryClient;
@@ -106,6 +108,7 @@ function renderPanel({
       <SmartDroneHubTelemetryPanel
         inspectionId="inspection-1"
         fieldSessionId="session-1"
+        hasFlightTarget={hasFlightTarget}
         sessionActive={sessionActive}
         allowFlightLogImport={allowFlightLogImport}
         hasFlightReport={hasFlightReport}
@@ -449,5 +452,43 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
       expect(mocks.start).toHaveBeenCalledWith('inspection-1', 'session-1', 'AUTO'),
     );
     expect(await screen.findByRole('button', { name: 'Complete flight' })).toBeTruthy();
+  });
+
+  it('shows safe animated connecting progress while waiting for initial MAVLink packets', async () => {
+    mocks.start.mockResolvedValue({
+      inspectionId: 'inspection-1',
+      fieldSessionId: 'session-1',
+      missionState: 'READY',
+      telemetrySource: 'MISSION_PLANNER_MAVLINK',
+      connected: false,
+      lastUpdateAt: null,
+      latitude: null,
+      longitude: null,
+      altitudeMeters: null,
+      groundSpeedMps: null,
+      headingDeg: null,
+      batteryPercent: null,
+      flightMode: null,
+      armed: null,
+      currentWaypoint: null,
+      distanceFlownMeters: 0,
+    });
+
+    renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'Connect Flight Operations' }));
+
+    expect(await screen.findByText(/Connecting to live MAVLink telemetry/)).toBeTruthy();
+    expect(screen.getAllByRole('progressbar').length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByText(/State: NOT CONNECTED/)).toBeNull();
+    expect(screen.queryByText(/No MAVLink connection detected/)).toBeNull();
+  });
+
+  it('suppresses telemetry polling and Connect action when no flight exists yet', () => {
+    renderPanel({ hasFlightTarget: false });
+
+    expect(screen.getByText(/No flights exist in this session yet/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Connect Flight Operations' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Complete flight' })).toBeNull();
+    expect(mocks.telemetry).not.toHaveBeenCalled();
   });
 });
