@@ -68,7 +68,7 @@ export interface BackgroundPresetDefinition {
   labelEn: string;
   labelVi: string;
   imageUrl: string;
-  category: 'abstract' | 'aerial';
+  category: 'eastern-art' | 'scenic-art';
 }
 
 export interface UserThemePreferences {
@@ -174,48 +174,57 @@ export const THEME_PRESETS: readonly ThemePresetDefinition[] = [
 
 export const BACKGROUND_PRESETS: readonly BackgroundPresetDefinition[] = [
   {
-    id: 'teal-mesh',
-    labelEn: 'Aero Teal Mesh',
-    labelVi: 'Nền Aero Teal',
-    imageUrl: '/images/landing/teal-soft-dark-v1.png',
-    category: 'abstract',
+    id: 'shuimo-mist',
+    labelEn: 'Shan Shui Ink Wash',
+    labelVi: 'Thủy mặc Giang Nam',
+    imageUrl: '/images/wallpapers/shuimo-mist.jpg',
+    category: 'eastern-art',
   },
   {
-    id: 'blueprint-pattern',
-    labelEn: 'Technical Grid',
-    labelVi: 'Họa tiết kỹ thuật',
-    imageUrl: '/images/auth/auth-bg-pattern.jpg',
-    category: 'abstract',
+    id: 'ukiyo-indigo',
+    labelEn: 'Ukiyo-e Indigo Dawn',
+    labelVi: 'Bình minh Ukiyo-e',
+    imageUrl: '/images/wallpapers/ukiyo-indigo.jpg',
+    category: 'eastern-art',
   },
   {
-    id: 'carbon-surface',
-    labelEn: 'Carbon Texture',
-    labelVi: 'Bề mặt Carbon',
-    imageUrl: '/images/landing/panel-texture.jpg',
-    category: 'abstract',
+    id: 'kyoto-twilight',
+    labelEn: 'Kyoto Anime Twilight',
+    labelVi: 'Hoàng hôn Kyoto',
+    imageUrl: '/images/wallpapers/kyoto-twilight.jpg',
+    category: 'scenic-art',
   },
   {
-    id: 'flight-mission',
-    labelEn: 'Flight Mission',
-    labelVi: 'Nhiệm vụ bay',
-    imageUrl: '/images/landing/flight-mission-plan.jpg',
-    category: 'aerial',
+    id: 'dunhuang-fresco',
+    labelEn: 'Dunhuang Mineral Mural',
+    labelVi: 'Bích họa Đôn Hoàng',
+    imageUrl: '/images/wallpapers/dunhuang-fresco.jpg',
+    category: 'eastern-art',
   },
   {
-    id: 'hero-asset',
-    labelEn: 'Aerial Infrastructure',
-    labelVi: 'Hạ tầng trên cao',
-    imageUrl: '/images/landing/hero-asset.jpg',
-    category: 'aerial',
+    id: 'lacquer-lotus',
+    labelEn: 'Gold-Leaf Lacquer Lotus',
+    labelVi: 'Sơn mài Đầm Sen',
+    imageUrl: '/images/wallpapers/lacquer-lotus.jpg',
+    category: 'eastern-art',
   },
   {
-    id: 'drone-sunset',
-    labelEn: 'Golden Hour Flight',
-    labelVi: 'Hoàng hôn bay',
-    imageUrl: '/images/auth/real-drone-sunset.jpg',
-    category: 'aerial',
+    id: 'nordic-aurora',
+    labelEn: 'Nordic Gouache Aurora',
+    labelVi: 'Sơn bột Bắc Âu',
+    imageUrl: '/images/wallpapers/nordic-aurora.jpg',
+    category: 'scenic-art',
   },
 ] as const;
+
+const LEGACY_BACKGROUND_PRESET_MAP: Readonly<Record<string, string>> = {
+  'teal-mesh': 'shuimo-mist',
+  'blueprint-pattern': 'ukiyo-indigo',
+  'carbon-surface': 'lacquer-lotus',
+  'flight-mission': 'kyoto-twilight',
+  'hero-asset': 'dunhuang-fresco',
+  'drone-sunset': 'nordic-aurora',
+};
 
 export const DEFAULT_USER_THEME_PREFERENCES: UserThemePreferences = {
   presetId: 'default',
@@ -249,7 +258,8 @@ export function getBackgroundPreset(
   backgroundPresetId: string | null,
 ): BackgroundPresetDefinition | null {
   if (!backgroundPresetId) return null;
-  return BACKGROUND_PRESETS.find((preset) => preset.id === backgroundPresetId) ?? null;
+  const resolvedId = LEGACY_BACKGROUND_PRESET_MAP[backgroundPresetId] ?? backgroundPresetId;
+  return BACKGROUND_PRESETS.find((preset) => preset.id === resolvedId) ?? null;
 }
 
 export function resolveActiveBackgroundUrl(prefs: UserThemePreferences): string | null {
@@ -319,10 +329,11 @@ export function sanitizeThemePreferences(raw: unknown): UserThemePreferences {
   const backgroundSource = isValidBackgroundSource(obj.backgroundSource)
     ? obj.backgroundSource
     : DEFAULT_USER_THEME_PREFERENCES.backgroundSource;
-  const backgroundPresetId =
-    typeof obj.backgroundPresetId === 'string' && getBackgroundPreset(obj.backgroundPresetId)
-      ? obj.backgroundPresetId
+  const resolvedBackgroundPreset =
+    typeof obj.backgroundPresetId === 'string'
+      ? getBackgroundPreset(obj.backgroundPresetId)
       : null;
+  const backgroundPresetId = resolvedBackgroundPreset?.id ?? null;
   const customBackgroundDataUrl =
     typeof obj.customBackgroundDataUrl === 'string' &&
     obj.customBackgroundDataUrl.startsWith('data:image/')

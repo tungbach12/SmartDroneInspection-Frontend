@@ -159,4 +159,26 @@ describe('CustomThemeProvider', () => {
     expect(screen.getByTestId('bg-source').textContent).toBe('default');
     expect(screen.getByTestId('bg-url').textContent).toBe('none');
   });
+
+  it('migrates legacy saved background preset ids to the current artistic wallpapers', async () => {
+    window.localStorage.setItem(
+      getUserThemeStorageKey('user-a'),
+      JSON.stringify({
+        presetId: 'default',
+        backgroundSource: 'preset',
+        backgroundPresetId: 'teal-mesh',
+      }),
+    );
+
+    render(
+      <CustomThemeProvider>
+        <ThemeProbe />
+      </CustomThemeProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('bg-source').textContent).toBe('preset');
+      expect(screen.getByTestId('bg-url').textContent).toBe('/images/wallpapers/shuimo-mist.jpg');
+    });
+  });
 });
