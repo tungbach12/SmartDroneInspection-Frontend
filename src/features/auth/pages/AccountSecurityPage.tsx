@@ -6,6 +6,7 @@ import InspectorOnboardingPage from '@/features/admin/pages/InspectorOnboardingP
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import {
   GlassBellIcon,
+  GlassDroneIcon,
   GlassIconBadge,
   GlassPermitIcon,
   GlassSecurityIcon,
@@ -17,11 +18,18 @@ import { useAuthStore } from '../store/authStore';
 import { ProfileAccountTab } from '../components/profile/ProfileAccountTab';
 import { ProfileNotificationTab } from '../components/profile/ProfileNotificationTab';
 import { ProfileSecurityTab } from '../components/profile/ProfileSecurityTab';
+import { ProfileTelemetryBridgeTab } from '../components/profile/ProfileTelemetryBridgeTab';
 
-type ProfileTab = 'account' | 'security' | 'notification' | 'pilot-profile';
+type ProfileTab =
+  | 'account'
+  | 'security'
+  | 'notification'
+  | 'pilot-profile'
+  | 'telemetry-bridge';
 
 function resolveTab(raw: string | null, isInspector: boolean): ProfileTab {
   if (raw === 'pilot-profile' && isInspector) return 'pilot-profile';
+  if (raw === 'telemetry-bridge' && isInspector) return 'telemetry-bridge';
   if (raw === 'security' || raw === 'notification') return raw;
   return 'account';
 }
@@ -86,17 +94,29 @@ export default function AccountSecurityPage() {
   ];
 
   if (isInspector) {
-    navItems.push({
-      key: 'pilot-profile',
-      title:
-        locale === 'vi' ? 'Hồ sơ Phi công & Hợp đồng' : 'Pilot Profile & Contract',
-      subtitle:
-        locale === 'vi'
-          ? 'Giấy phép bay và hợp đồng đối tác'
-          : 'Pilot license and partner contract',
-      tone: 'blue',
-      icon: <GlassPermitIcon size={18} />,
-    });
+    navItems.push(
+      {
+        key: 'pilot-profile',
+        title:
+          locale === 'vi' ? 'Hồ sơ Phi công & Hợp đồng' : 'Pilot Profile & Contract',
+        subtitle:
+          locale === 'vi'
+            ? 'Giấy phép bay và hợp đồng đối tác'
+            : 'Pilot license and partner contract',
+        tone: 'blue',
+        icon: <GlassPermitIcon size={18} />,
+      },
+      {
+        key: 'telemetry-bridge',
+        title: locale === 'vi' ? 'Cầu nối Telemetry' : 'Flight Telemetry Bridge',
+        subtitle:
+          locale === 'vi'
+            ? 'Tải Windows Tray Bridge & kiểm tra MAVLink'
+            : 'Windows Tray Bridge & MAVLink status',
+        tone: 'emerald',
+        icon: <GlassDroneIcon size={18} />,
+      },
+    );
   }
 
   return (
@@ -199,6 +219,9 @@ export default function AccountSecurityPage() {
           {activeTab === 'notification' && <ProfileNotificationTab />}
           {activeTab === 'pilot-profile' && isInspector && (
             <InspectorOnboardingPage embedded />
+          )}
+          {activeTab === 'telemetry-bridge' && isInspector && (
+            <ProfileTelemetryBridgeTab />
           )}
         </Box>
       </Box>

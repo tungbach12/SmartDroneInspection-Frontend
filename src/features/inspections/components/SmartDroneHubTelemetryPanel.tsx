@@ -16,8 +16,6 @@ import {
   Typography,
 } from '@mui/material';
 import FlightTakeoffRounded from '@mui/icons-material/FlightTakeoffRounded';
-import DownloadRounded from '@mui/icons-material/DownloadRounded';
-import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { MutationProblemAlert } from '@/shared/ui/MutationProblemAlert';
@@ -27,7 +25,6 @@ import {
   type FieldSessionFlight,
 } from '../api/fieldSessionApi';
 import {
-  buildLocalBridgeDeepLink,
   buildTelemetryWsUrl,
   smartDroneHubApi,
   type SmartDroneHubFlightReport,
@@ -191,10 +188,7 @@ export function SmartDroneHubTelemetryPanel({
       flightId ?? undefined,
     );
     const wsUrl = buildTelemetryWsUrl(ticketRes.wsPath);
-    const paired = await smartDroneHubApi.pairLocalBridge(wsUrl, ticketRes.ticket);
-    if (!paired) {
-      smartDroneHubApi.launchBridgeDeepLink(buildLocalBridgeDeepLink(wsUrl, ticketRes.ticket));
-    }
+    await smartDroneHubApi.pairLocalBridge(wsUrl, ticketRes.ticket);
     return smartDroneHubApi.telemetry(inspectionId, fieldSessionId, flightId ?? undefined);
   };
 
@@ -219,18 +213,6 @@ export function SmartDroneHubTelemetryPanel({
       );
     },
     onSettled: () => setConfirmRestartOpen(false),
-  });
-
-  const openLocalBridge = useMutation({
-    mutationFn: connectViaLocalBridge,
-    onSuccess: (res) => {
-      setFlightCompleted(false);
-      setStarted(true);
-      queryClient.setQueryData(
-        ['smartdronehub', 'telemetry', inspectionId, fieldSessionId, activeFlightKey],
-        res,
-      );
-    },
   });
 
   const completeFlight = useMutation({
@@ -292,8 +274,7 @@ export function SmartDroneHubTelemetryPanel({
     retry: false,
   });
 
-  const data: SmartDroneHubTelemetry | undefined =
-    telemetry.data ?? startMission.data ?? openLocalBridge.data;
+  const data: SmartDroneHubTelemetry | undefined = telemetry.data ?? startMission.data;
   const isMissionStarted = !isLiveTelemetryCompleted && (started || Boolean(data));
   const isConnected = Boolean(data?.connected);
   const sourceLabel = flightLogSourceLabel(reportSource, t);
@@ -424,7 +405,7 @@ export function SmartDroneHubTelemetryPanel({
                     ? setConfirmRestartOpen(true)
                     : startMission.mutate('AUTO')
                 }
-                disabled={startMission.isPending || openLocalBridge.isPending}
+                disabled={startMission.isPending}
                 sx={{
                   borderRadius: '8px',
                   px: 2.5,
@@ -434,58 +415,13 @@ export function SmartDroneHubTelemetryPanel({
                   flexShrink: 0,
                 }}
               >
-                {startMission.isPending || openLocalBridge.isPending
+                {startMission.isPending
                   ? t('Connecting…')
                   : isLiveTelemetryCompleted
                     ? t('Reconnect flight telemetry')
                     : t('Connect Flight Operations')}
               </Button>
             </Box>
-
-            {!localBridge?.installed && !isLiveTelemetryCompleted && (
-              <Box
-                sx={{
-                  px: 2,
-                  py: 1.25,
-                  borderRadius: '10px',
-                  bgcolor: 'background.paper',
-                  border: '1px solid',
-                  borderColor: 'divider',
-                  display: 'flex',
-                  flexDirection: { xs: 'column', sm: 'row' },
-                  alignItems: { xs: 'flex-start', sm: 'center' },
-                  justifyContent: 'space-between',
-                  gap: 1.5,
-                }}
-              >
-                <Typography variant="caption" color="text.secondary">
-                  {t('Flying concurrently with other inspectors? Install and run the Windows Tray Bridge once — zero IP/port setup.')}
-                </Typography>
-                <Stack direction="row" spacing={1} sx={{ flexShrink: 0, flexWrap: 'wrap' }}>
-                  <Button
-                    component="a"
-                    href="/downloads/SmartDroneHubBridge.exe"
-                    download="SmartDroneHubBridge.exe"
-                    size="small"
-                    variant="outlined"
-                    startIcon={<DownloadRounded />}
-                    sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}
-                  >
-                    {t('Download Bridge (.exe)')}
-                  </Button>
-                  <Button
-                    size="small"
-                    variant="text"
-                    startIcon={<OpenInNewRounded />}
-                    disabled={openLocalBridge.isPending || startMission.isPending}
-                    onClick={() => openLocalBridge.mutate()}
-                    sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}
-                  >
-                    {t('Open Local Bridge')}
-                  </Button>
-                </Stack>
-              </Box>
-            )}
           </Stack>
         ) : isMissionStarted && sessionActive ? (
           <>
@@ -602,7 +538,6 @@ export function SmartDroneHubTelemetryPanel({
         )}
 
         <MutationProblemAlert error={startMission.error} isError={startMission.isError} fallbackMessage={t('Could not connect to SmartDroneHub.')} />
-        <MutationProblemAlert error={openLocalBridge.error} isError={openLocalBridge.isError} fallbackMessage={t('Could not connect to SmartDroneHub.')} />
         <MutationProblemAlert error={completeFlight.error} isError={completeFlight.isError} fallbackMessage={t('Could not complete flight telemetry.')} />
       </Stack>
 
