@@ -207,11 +207,7 @@ export function EvidenceCaptureGroup(props: EvidenceCaptureGroupProps) {
               value={props.locationDraft}
               onChange={(e) => props.onLocationChange(e.target.value)}
               onBlur={props.onLocationBlur}
-              helperText={
-                props.isReportLocked
-                  ? t('Location description is locked while the report is submitted or after publication.')
-                  : props.locationError
-              }
+              helperText={props.isReportLocked ? undefined : props.locationError}
               error={Boolean(props.locationError)}
               slotProps={{
                 htmlInput: { maxLength: 1000 },
