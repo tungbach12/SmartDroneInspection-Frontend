@@ -5,7 +5,6 @@ import {
   Box,
   Button,
   Card,
-  Chip,
   CircularProgress,
   Collapse,
   LinearProgress,
@@ -474,7 +473,7 @@ export function getOrGeneratePersistedAiSummary({
   };
 }
 
-function getRiskChipSx(risk: ReportAiSummary['overallRisk']) {
+function getRiskTextSx(risk: ReportAiSummary['overallRisk']) {
   const key =
     risk === 'CRITICAL' || risk === 'HIGH'
       ? 'error'
@@ -483,8 +482,6 @@ function getRiskChipSx(risk: ReportAiSummary['overallRisk']) {
         : 'success';
   return (theme: Theme) => ({
     fontWeight: 700,
-    borderRadius: 1,
-    bgcolor: theme.alpha((theme.vars ?? theme).palette[key].main, 0.12),
     color: `${key}.dark`,
     ...theme.applyStyles('dark', { color: `${key}.light` }),
   });
@@ -833,12 +830,12 @@ export function ReportAiSummaryCard({
     },
   ];
   const hasActions = summaryItems.some((item) => Boolean(item.action));
-  const riskChip = (
-    <Chip
-      size="small"
-      label={`${t('Overall Risk')}: ${t(aiSummary.overallRisk)}`}
-      sx={getRiskChipSx(aiSummary.overallRisk)}
-    />
+  const risk = aiSummary.overallRisk;
+  const riskLabel = risk.charAt(0) + risk.slice(1).toLowerCase();
+  const riskText = (
+    <Typography component="span" variant="body2" color="text.secondary">
+      {t('Overall Risk')}: <Box component="strong" sx={getRiskTextSx(risk)}>{t(riskLabel)}</Box>
+    </Typography>
   );
 
   return (
@@ -871,7 +868,7 @@ export function ReportAiSummaryCard({
           <Typography component="h2" variant="subtitle2" sx={{ fontWeight: 700 }}>
             {t('AI Executive Summary')}
           </Typography>
-          {!expanded && riskChip}
+          {!expanded && riskText}
         </Stack>
 
         <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', gap: 0.5 }}>
@@ -936,7 +933,7 @@ export function ReportAiSummaryCard({
             >
               {assetName?.trim() || t('Inspection overview')}
             </Typography>
-            <Box>{riskChip}</Box>
+            {riskText}
             <Typography
               variant="body2"
               sx={{ color: 'text.secondary', lineHeight: 1.65, maxWidth: '68ch', overflowWrap: 'anywhere' }}
