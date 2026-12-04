@@ -7,7 +7,20 @@ import { theme } from '@/app/theme/theme';
 import { ThemeProvider } from '@mui/material';
 import AccountSecurityPage from './AccountSecurityPage';
 import * as authApi from '../api/authApi';
+import { smartDroneHubApi } from '@/features/inspections/api/smartDroneHubApi';
 import { useAuthStore } from '../store/authStore';
+
+vi.mock('@/features/inspections/api/smartDroneHubApi', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/features/inspections/api/smartDroneHubApi')>();
+  return {
+    ...actual,
+    smartDroneHubApi: {
+      ...actual.smartDroneHubApi,
+      probeLocalBridge: vi.fn().mockResolvedValue(null),
+      launchBridgeDeepLink: vi.fn(),
+    },
+  };
+});
 
 vi.mock('@/features/admin/pages/InspectorOnboardingPage', () => ({
   default: ({ embedded }: { embedded?: boolean }) => (
@@ -172,6 +185,40 @@ describe('AccountSecurityPage', () => {
     renderSettings('/client/settings?tab=pilot-profile');
 
     expect(screen.queryByTestId('inspector-onboarding')).toBeNull();
+    expect(screen.getByText('Account Details')).toBeTruthy();
+  });
+
+  it('exposes Flight Telemetry Bridge download and wake actions to Inspectors in Settings', async () => {
+    vi.mocked(smartDroneHubApi.probeLocalBridge).mockResolvedValue({
+      installed: true,
+      version: '1.0.0',
+      mavlinkConnected: true,
+      mavlinkSource: 'UDP:14551',
+      streaming: false,
+      flightMode: 'GUIDED',
+      armed: true,
+      batteryPercent: 92,
+    });
+    useAuthStore.setState((state) => ({
+      ...state,
+      roles: ['INSPECTOR'],
+      user: state.user ? { ...state.user, roles: ['INSPECTOR'] } : state.user,
+    }));
+
+    renderSettings('/operations/settings?tab=telemetry-bridge');
+
+    const downloadLink = screen.getByRole('link', { name: 'Download Bridge (.exe)' });
+    expect(downloadLink.getAttribute('href')).toBe('/downloads/SmartDroneHubBridge.exe');
+    expect(await screen.findByText(/Local Bridge ready · UDP:14551/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open Local Bridge' }));
+    expect(smartDroneHubApi.launchBridgeDeepLink).toHaveBeenCalledWith('smartdronehub://ping');
+  });
+
+  it('falls back to the account tab when telemetry-bridge is requested by a non-Inspector', () => {
+    renderSettings('/client/settings?tab=telemetry-bridge');
+
+    expect(screen.queryByRole('link', { name: 'Download Bridge (.exe)' })).toBeNull();
     expect(screen.getByText('Account Details')).toBeTruthy();
   });
 });

@@ -417,44 +417,36 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
     expect(await screen.findByRole('button', { name: 'Complete flight' })).toBeTruthy();
   });
 
-  it('exposes bridge download link and launches deep-link when local tray bridge is not running', async () => {
-    mocks.issueBridgeTicket.mockResolvedValue({
-      ticket: 'tk-deeplink-1',
-      expiresInSeconds: 120,
-      wsPath: '/api/v1/ws/telemetry',
+  it('keeps Field Operation focused on Connect Flight Operations without a bridge download banner', async () => {
+    mocks.start.mockResolvedValue({
+      inspectionId: 'inspection-1',
+      fieldSessionId: 'session-1',
+      missionState: 'READY',
+      telemetrySource: 'SIMULATION',
+      connected: true,
+      lastUpdateAt: '2026-12-04T12:00:00Z',
+      latitude: 10.76,
+      longitude: 106.66,
+      altitudeMeters: 20,
+      groundSpeedMps: 4,
+      headingDeg: 90,
+      batteryPercent: 90,
+      flightMode: 'GUIDED',
+      armed: true,
+      currentWaypoint: 1,
+      distanceFlownMeters: 0,
     });
-    mocks.telemetry
-      .mockRejectedValueOnce(new Error('Mission not found'))
-      .mockResolvedValue({
-        inspectionId: 'inspection-1',
-        fieldSessionId: 'session-1',
-        missionState: 'READY',
-        telemetrySource: 'MISSION_PLANNER_MAVLINK',
-        connected: false,
-        lastUpdateAt: null,
-        latitude: null,
-        longitude: null,
-        altitudeMeters: null,
-        groundSpeedMps: null,
-        headingDeg: null,
-        batteryPercent: null,
-        flightMode: null,
-        armed: null,
-        currentWaypoint: null,
-        distanceFlownMeters: 0,
-      });
 
     renderPanel();
 
-    const downloadLink = screen.getByRole('link', { name: 'Download Bridge (.exe)' });
-    expect(downloadLink.getAttribute('href')).toBe('/downloads/SmartDroneHubBridge.exe');
+    expect(screen.queryByRole('link', { name: 'Download Bridge (.exe)' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open Local Bridge' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Connect Flight Operations' })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Open Local Bridge' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Connect Flight Operations' }));
 
     await waitFor(() =>
-      expect(mocks.launchBridgeDeepLink).toHaveBeenCalledWith(
-        expect.stringMatching(/^smartdronehub:\/\/connect\?ticket=tk-deeplink-1&wsUrl=/),
-      ),
+      expect(mocks.start).toHaveBeenCalledWith('inspection-1', 'session-1', 'AUTO'),
     );
     expect(await screen.findByRole('button', { name: 'Complete flight' })).toBeTruthy();
   });
