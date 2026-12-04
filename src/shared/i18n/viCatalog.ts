@@ -3713,4 +3713,9 @@
   "Creating…": "Đang tạo…",
   "Create Asset": "Tạo tài sản",
   "Pending reassignment": "Chờ phân công lại",
+  "Local Bridge ready": "Cầu nối cục bộ sẵn sàng",
+  "Local Bridge running · Waiting for Mission Planner / SITL": "Cầu nối cục bộ đang chạy · Đang chờ Mission Planner / SITL",
+  "Flying concurrently with other inspectors? Install and run the Windows Tray Bridge once — zero IP/port setup.": "Nhiều Inspector bay cùng lúc? Cài và chạy Windows Tray Bridge 1 lần — không cần cấu hình IP/port.",
+  "Download Bridge (.exe)": "Tải Bridge (.exe)",
+  "Open Local Bridge": "Mở cầu nối cục bộ",
 };
