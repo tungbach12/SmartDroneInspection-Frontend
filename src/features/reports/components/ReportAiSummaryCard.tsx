@@ -833,7 +833,7 @@ export function ReportAiSummaryCard({
   const risk = aiSummary.overallRisk;
   const riskLabel = risk.charAt(0) + risk.slice(1).toLowerCase();
   const riskText = (
-    <Typography component="span" variant="body2" color="text.secondary">
+    <Typography component="span" variant="body2" sx={{ color: 'text.secondary', fontWeight: 500 }}>
       {t('Overall Risk')}: <Box component="strong" sx={getRiskTextSx(risk)}>{t(riskLabel)}</Box>
     </Typography>
   );
@@ -842,13 +842,16 @@ export function ReportAiSummaryCard({
     <Card
       variant="outlined"
       data-testid="ai-executive-summary-card"
-      sx={{
+      sx={(theme) => ({
         borderRadius: '12px',
         borderColor: 'divider',
         bgcolor: 'background.paper',
-        boxShadow: 'none',
+        boxShadow: '0 4px 14px -6px rgba(15, 23, 42, 0.1), 0 1px 3px 0 rgba(15, 23, 42, 0.05)',
         overflow: 'hidden',
-      }}
+        ...theme.applyStyles('dark', {
+          boxShadow: '0 8px 22px -10px rgba(0, 0, 0, 0.5)',
+        }),
+      })}
     >
       {isFetching && <LinearProgress sx={{ height: 2 }} />}
 
@@ -860,34 +863,54 @@ export function ReportAiSummaryCard({
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: 1,
-          px: { xs: 2, sm: 2.5 },
-          py: 1.25,
+          px: { xs: 2, sm: 2.5, lg: 3 },
+          py: 1.5,
+          bgcolor: 'background.default',
         }}
       >
-        <Stack direction="row" useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
-          <Typography component="h2" variant="subtitle2" sx={{ fontWeight: 700 }}>
+        <Stack direction="row" useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1.25 }}>
+          <Typography component="h2" variant="subtitle1" sx={{ fontWeight: 700 }}>
             {t('AI Executive Summary')}
           </Typography>
           {!expanded && riskText}
         </Stack>
 
-        <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', gap: 0.5 }}>
+        <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', gap: 1 }}>
           {canFetchRemoteAi && effectiveCanRegenerate && (
             <Button
               size="small"
+              variant="outlined"
               disabled={isFetching}
               onClick={handleRegenerate}
-              sx={{ textTransform: 'none', color: 'text.secondary', minHeight: 36 }}
+              sx={{
+                textTransform: 'none',
+                fontWeight: 600,
+                color: 'text.primary',
+                borderColor: 'divider',
+                bgcolor: 'background.paper',
+                borderRadius: '8px',
+                px: 1.5,
+                minHeight: 34,
+                '&:hover': { borderColor: 'text.secondary', bgcolor: 'background.paper' },
+              }}
             >
               {isRegenerating ? t('Regenerating…') : t('Regenerate')}
             </Button>
           )}
           <Button
             size="small"
+            variant="outlined"
             aria-expanded={expanded}
             aria-controls={expanded ? detailsId : undefined}
             onClick={() => setExpanded((prev) => !prev)}
-            sx={{ textTransform: 'none', fontWeight: 600, minHeight: 36 }}
+            sx={{
+              textTransform: 'none',
+              fontWeight: 600,
+              borderRadius: '8px',
+              bgcolor: 'background.paper',
+              px: 1.5,
+              minHeight: 34,
+            }}
           >
             {expanded ? t('Hide details') : t('Show details')}
           </Button>
@@ -896,7 +919,7 @@ export function ReportAiSummaryCard({
 
       <Collapse id={detailsId} in={expanded} timeout="auto" unmountOnExit>
         {regenerateError && (
-          <Alert severity="warning" sx={{ mx: { xs: 2, sm: 2.5 }, mb: 1.5 }}>
+          <Alert severity="warning" sx={{ mx: { xs: 2, sm: 2.5 }, mt: 1.5 }}>
             {t('Could not refresh AI summary. Showing current version.')}
           </Alert>
         )}
@@ -907,10 +930,10 @@ export function ReportAiSummaryCard({
             display: 'grid',
             gridTemplateColumns: {
               xs: 'minmax(0, 1fr)',
-              md: summaryItems.length ? 'minmax(0, 1fr) minmax(0, 2fr)' : 'minmax(0, 1fr)',
+              md: summaryItems.length ? 'minmax(0, 1.05fr) minmax(0, 1.95fr)' : 'minmax(0, 1fr)',
             },
             alignItems: 'start',
-            gap: { xs: 2.5, md: 3, lg: 4 },
+            gap: { xs: 2.5, md: 3, lg: 3.5 },
             p: { xs: 2, sm: 2.5, lg: 3 },
             borderTop: '1px solid',
             borderColor: 'divider',
@@ -918,50 +941,91 @@ export function ReportAiSummaryCard({
         >
           <Stack
             component="section"
-            spacing={1.25}
-            sx={{
+            spacing={1.5}
+            sx={(theme) => ({
               minWidth: 0,
-              p: { xs: 1.75, sm: 2, lg: 2.5 },
-              bgcolor: 'action.hover',
+              p: { xs: 2, sm: 2.5 },
+              bgcolor: 'background.default',
+              border: '1px solid',
+              borderColor: 'divider',
               borderRadius: '10px',
-            }}
+              boxShadow: '0 2px 8px -4px rgba(15, 23, 42, 0.08)',
+              ...theme.applyStyles('dark', {
+                boxShadow: '0 4px 12px rgba(0, 0, 0, 0.35)',
+              }),
+            })}
           >
-            <Typography
-              component="h3"
-              variant="h6"
-              sx={{ fontWeight: 700, lineHeight: 1.3, overflowWrap: 'anywhere' }}
-            >
-              {assetName?.trim() || t('Inspection overview')}
-            </Typography>
-            {riskText}
-            <Typography
-              variant="body2"
-              sx={{ color: 'text.secondary', lineHeight: 1.65, maxWidth: '68ch', overflowWrap: 'anywhere' }}
-            >
-              {aiSummary.summary}
-            </Typography>
+            <Stack spacing={0.5}>
+              <Typography
+                component="h3"
+                variant="h6"
+                sx={{ fontWeight: 700, lineHeight: 1.3, overflowWrap: 'anywhere' }}
+              >
+                {assetName?.trim() || t('Inspection overview')}
+              </Typography>
+              {riskText}
+            </Stack>
+
+            <Box>
+              <Typography
+                variant="caption"
+                sx={{
+                  display: 'block',
+                  fontWeight: 700,
+                  color: 'text.secondary',
+                  mb: 0.4,
+                }}
+              >
+                {t('Summary')}
+              </Typography>
+              <Typography
+                variant="body2"
+                sx={{ color: 'text.primary', lineHeight: 1.65, maxWidth: '68ch', overflowWrap: 'anywhere' }}
+              >
+                {aiSummary.summary}
+              </Typography>
+            </Box>
 
             <Box
               component="dl"
               sx={{
                 m: 0,
-                pt: 1.25,
-                borderTop: '1px solid',
-                borderColor: 'divider',
+                pt: 0.25,
                 display: 'grid',
                 gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-                gap: 1.5,
+                gap: 1.25,
               }}
             >
               {counts.map(({ value, label }) => (
-                <Stack key={label} spacing={0.25}>
-                  <Typography component="dt" variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
+                <Stack
+                  key={label}
+                  spacing={0.25}
+                  sx={{
+                    p: 1.35,
+                    borderRadius: '8px',
+                    bgcolor: 'background.paper',
+                    border: '1px solid',
+                    borderColor: 'divider',
+                    boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
+                  }}
+                >
+                  <Typography
+                    component="dt"
+                    variant="caption"
+                    sx={{ color: 'text.secondary', fontWeight: 500, overflowWrap: 'anywhere' }}
+                  >
                     {t(label)}
                   </Typography>
                   <Typography
                     component="dd"
                     variant="h5"
-                    sx={{ m: 0, order: -1, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}
+                    sx={{
+                      m: 0,
+                      order: -1,
+                      fontWeight: 700,
+                      lineHeight: 1.1,
+                      fontVariantNumeric: 'tabular-nums',
+                    }}
                   >
                     {numberFormat.format(value)}
                   </Typography>
@@ -974,58 +1038,128 @@ export function ReportAiSummaryCard({
           </Stack>
 
           {summaryItems.length > 0 && (
-            <Box component="section" sx={{ minWidth: 0, pt: { md: 0.5 } }}>
-              <Typography component="h3" variant="subtitle1" sx={{ mb: 0.5, fontWeight: 700 }}>
+            <Box component="section" sx={{ minWidth: 0 }}>
+              <Typography component="h3" variant="subtitle1" sx={{ mb: 1.25, fontWeight: 700 }}>
                 {hasActions ? t('Recommended Actions') : t('Key Highlights')}
               </Typography>
-              <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
+              <Stack component="ul" spacing={1.25} sx={{ listStyle: 'none', m: 0, p: 0 }}>
                 {summaryItems.map((item, index) => (
                   <Stack
                     component="li"
                     key={index}
-                    spacing={0.5}
-                    sx={{
-                      py: 1.5,
-                      '& + li': { borderTop: '1px solid', borderColor: 'divider' },
-                      '&:last-child': { pb: 0 },
+                    spacing={1}
+                    sx={(theme) => ({
+                      p: { xs: 1.5, sm: 2 },
+                      borderRadius: '10px',
+                      bgcolor: 'background.paper',
+                      border: '1px solid',
+                      borderColor: 'divider',
+                      boxShadow:
+                        '0 2px 6px -2px rgba(15, 23, 42, 0.07), 0 1px 2px rgba(15, 23, 42, 0.04)',
+                      transition: 'border-color 150ms ease',
+                      '&:hover': {
+                        borderColor:
+                          'color-mix(in srgb, var(--mui-palette-primary-main) 34%, var(--mui-palette-divider))',
+                      },
                       overflowWrap: 'anywhere',
-                    }}
+                      ...theme.applyStyles('dark', {
+                        bgcolor: 'background.default',
+                        boxShadow: '0 4px 12px rgba(0, 0, 0, 0.3)',
+                      }),
+                    })}
                   >
-                    {(item.title || item.count != null || (item.status && item.status !== aiSummary.overallRisk)) && (
-                      <Stack direction="row" useFlexGap sx={{ alignItems: 'baseline', flexWrap: 'wrap', columnGap: 1.25, rowGap: 0.25 }}>
+                    {(item.title ||
+                      item.count != null ||
+                      (item.status && item.status !== aiSummary.overallRisk)) && (
+                      <Stack
+                        direction="row"
+                        useFlexGap
+                        sx={{
+                          alignItems: 'baseline',
+                          justifyContent: 'space-between',
+                          flexWrap: 'wrap',
+                          gap: 1,
+                        }}
+                      >
                         {item.title && (
-                          <Typography component="h4" variant="subtitle2" sx={{ fontWeight: 700, lineHeight: 1.35 }}>
+                          <Typography
+                            component="h4"
+                            variant="subtitle2"
+                            sx={{ fontWeight: 700, fontSize: '0.96rem', lineHeight: 1.35 }}
+                          >
                             {t(PLAIN_DEFECT_LABELS.get(item.title.toLowerCase()) ?? item.title)}
                           </Typography>
                         )}
-                        {item.count != null && (
-                          <Typography variant="caption" color="text.secondary">
-                            {numberFormat.format(item.count)} {t(item.count === 1 ? 'finding' : 'findings')}
-                          </Typography>
-                        )}
-                        {item.status && item.status !== aiSummary.overallRisk && (
-                          <Typography variant="caption" color="text.secondary">
-                            {t(item.status)}
-                          </Typography>
-                        )}
+                        <Stack direction="row" spacing={1.25} sx={{ alignItems: 'baseline', flexWrap: 'wrap' }}>
+                          {item.count != null && (
+                            <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>
+                              {numberFormat.format(item.count)} {t(item.count === 1 ? 'finding' : 'findings')}
+                            </Typography>
+                          )}
+                          {item.status && item.status !== aiSummary.overallRisk && (
+                            <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>
+                              {t(item.status)}
+                            </Typography>
+                          )}
+                        </Stack>
                       </Stack>
                     )}
                     {item.action && (
-                      <Typography variant="body2" sx={{ fontWeight: 500, lineHeight: 1.55, maxWidth: '76ch' }}>
-                        {item.action}
-                      </Typography>
+                      <Box
+                        sx={{
+                          px: 1.5,
+                          py: 1.1,
+                          borderRadius: '8px',
+                          bgcolor:
+                            'color-mix(in srgb, var(--mui-palette-primary-main) 5%, var(--mui-palette-background-default))',
+                          border: '1px solid',
+                          borderColor:
+                            'color-mix(in srgb, var(--mui-palette-primary-main) 16%, var(--mui-palette-divider))',
+                        }}
+                      >
+                        <Typography
+                          variant="caption"
+                          sx={{
+                            display: 'block',
+                            fontWeight: 700,
+                            color: 'primary.main',
+                            mb: 0.35,
+                          }}
+                        >
+                          {t('Recommended action')}
+                        </Typography>
+                        <Typography
+                          variant="body2"
+                          sx={{ fontWeight: 600, color: 'text.primary', lineHeight: 1.55, maxWidth: '76ch' }}
+                        >
+                          {item.action}
+                        </Typography>
+                      </Box>
                     )}
                     {item.observation && item.observation !== item.action && (
-                      <Typography
-                        variant="body2"
-                        sx={{ color: 'text.secondary', lineHeight: 1.55, maxWidth: '76ch' }}
-                      >
-                        {item.observation}
-                      </Typography>
+                      <Box sx={{ px: 0.25 }}>
+                        <Typography
+                          variant="caption"
+                          sx={{
+                            display: 'block',
+                            fontWeight: 700,
+                            color: 'text.secondary',
+                            mb: 0.25,
+                          }}
+                        >
+                          {t('Observed condition')}
+                        </Typography>
+                        <Typography
+                          variant="body2"
+                          sx={{ color: 'text.secondary', lineHeight: 1.6, maxWidth: '76ch' }}
+                        >
+                          {item.observation}
+                        </Typography>
+                      </Box>
                     )}
                   </Stack>
                 ))}
-              </Box>
+              </Stack>
             </Box>
           )}
         </Box>
