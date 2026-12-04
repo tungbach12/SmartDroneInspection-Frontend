@@ -67,6 +67,35 @@ export interface SmartDroneHubFlightReport {
   flightVideoEvidenceId?: string | null;
 }
 
+export interface SmartDroneHubBridgeTicket {
+  ticket: string;
+  expiresInSeconds: number;
+  wsPath: string;
+}
+
+export interface LocalDroneHubBridgeStatus {
+  installed: boolean;
+  version?: string;
+  mavlinkConnected: boolean;
+  mavlinkSource?: string | null;
+  streaming: boolean;
+  flightMode?: string | null;
+  armed?: boolean | null;
+  batteryPercent?: number | null;
+}
+
+const LOCAL_BRIDGE_BASE_URL = 'http://127.0.0.1:18551';
+
+export function buildTelemetryWsUrl(wsPath: string): string {
+  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const normalized = wsPath.startsWith('/') ? wsPath : `/${wsPath}`;
+  return `${protocol}//${window.location.host}${normalized}`;
+}
+
+export function buildLocalBridgeDeepLink(wsUrl: string, ticket: string): string {
+  return `smartdronehub://connect?ticket=${encodeURIComponent(ticket)}&wsUrl=${encodeURIComponent(wsUrl)}`;
+}
+
 export const smartDroneHubApi = {
   start: (
     inspectionId: string,
@@ -81,6 +110,62 @@ export const smartDroneHubApi = {
         { params: { telemetrySource, ...(flightId ? { flightId } : {}) } },
       )
       .then((response) => response.data),
+  issueBridgeTicket: (inspectionId: string, sessionId: string, flightId?: string) =>
+    api
+      .post<SmartDroneHubBridgeTicket>(
+        `/inspections/${inspectionId}/field-sessions/${sessionId}/drone-hub/bridge-ticket`,
+        undefined,
+        flightId ? { params: { flightId } } : undefined,
+      )
+      .then((response) => response.data),
+  probeLocalBridge: async (): Promise<LocalDroneHubBridgeStatus | null> => {
+    if (import.meta.env.MODE === 'test' || typeof fetch !== 'function') {
+      return null;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 450);
+    try {
+      const response = await fetch(`${LOCAL_BRIDGE_BASE_URL}/status`, {
+        method: 'GET',
+        signal: controller.signal,
+      });
+      if (!response.ok) return null;
+      const data = (await response.json()) as Partial<LocalDroneHubBridgeStatus>;
+      return data.installed ? (data as LocalDroneHubBridgeStatus) : null;
+    } catch {
+      return null;
+    } finally {
+      window.clearTimeout(timer);
+    }
+  },
+  pairLocalBridge: async (wsUrl: string, ticket: string): Promise<boolean> => {
+    if (import.meta.env.MODE === 'test' || typeof fetch !== 'function') {
+      return false;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 1200);
+    try {
+      const response = await fetch(`${LOCAL_BRIDGE_BASE_URL}/connect`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ wsUrl, ticket }),
+        signal: controller.signal,
+      });
+      return response.ok;
+    } catch {
+      return false;
+    } finally {
+      window.clearTimeout(timer);
+    }
+  },
+  launchBridgeDeepLink: (deepLinkUrl: string): void => {
+    const link = document.createElement('a');
+    link.href = deepLinkUrl;
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  },
   complete: (inspectionId: string, sessionId: string, flightId?: string) =>
     api
       .post<SmartDroneHubFlightReport>(
