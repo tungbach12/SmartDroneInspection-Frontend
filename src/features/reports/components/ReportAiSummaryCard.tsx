@@ -910,26 +910,30 @@ export function ReportAiSummaryCard({
             display: 'grid',
             gridTemplateColumns: {
               xs: 'minmax(0, 1fr)',
-              md: summaryItems.length ? 'minmax(0, 1fr) minmax(0, 1.85fr)' : 'minmax(0, 1fr)',
+              md: summaryItems.length ? 'minmax(0, 1fr) minmax(0, 2fr)' : 'minmax(0, 1fr)',
             },
+            alignItems: 'start',
+            gap: { xs: 2.5, md: 3, lg: 4 },
+            p: { xs: 2, sm: 2.5, lg: 3 },
             borderTop: '1px solid',
             borderColor: 'divider',
           }}
         >
           <Stack
             component="section"
-            spacing={1.5}
-            sx={(theme) => ({
+            spacing={1.25}
+            sx={{
               minWidth: 0,
-              p: { xs: 2, sm: 2.5, lg: 3 },
-              bgcolor: 'background.default',
-              ...(summaryItems.length > 0 && {
-                borderBlockEnd: { xs: `1px solid ${(theme.vars ?? theme).palette.divider}`, md: 0 },
-                borderInlineEnd: { xs: 0, md: `1px solid ${(theme.vars ?? theme).palette.divider}` },
-              }),
-            })}
+              p: { xs: 1.75, sm: 2, lg: 2.5 },
+              bgcolor: 'action.hover',
+              borderRadius: '10px',
+            }}
           >
-            <Typography component="h3" variant="h5" sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>
+            <Typography
+              component="h3"
+              variant="h6"
+              sx={{ fontWeight: 700, lineHeight: 1.3, overflowWrap: 'anywhere' }}
+            >
               {assetName?.trim() || t('Inspection overview')}
             </Typography>
             <Box>{riskChip}</Box>
@@ -940,58 +944,63 @@ export function ReportAiSummaryCard({
               {aiSummary.summary}
             </Typography>
 
-            <Stack component="dl" spacing={0.75} sx={{ m: 0 }}>
+            <Box
+              component="dl"
+              sx={{
+                m: 0,
+                pt: 1.25,
+                borderTop: '1px solid',
+                borderColor: 'divider',
+                display: 'grid',
+                gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                gap: 1.5,
+              }}
+            >
               {counts.map(({ value, label }) => (
-                <Stack
-                  key={label}
-                  direction="row"
-                  useFlexGap
-                  sx={{ alignItems: 'baseline', flexWrap: 'wrap', gap: 0.75 }}
-                >
-                  <Typography component="dt" variant="body2" color="text.secondary">
+                <Stack key={label} spacing={0.25}>
+                  <Typography component="dt" variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
                     {t(label)}
                   </Typography>
                   <Typography
                     component="dd"
-                    variant="h6"
+                    variant="h5"
                     sx={{ m: 0, order: -1, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}
                   >
                     {numberFormat.format(value)}
                   </Typography>
                 </Stack>
               ))}
-            </Stack>
+            </Box>
             <Typography variant="caption" color="text.secondary">
               {t('AI suggestions for review')}
             </Typography>
           </Stack>
 
           {summaryItems.length > 0 && (
-            <Box component="section" sx={{ minWidth: 0, p: { xs: 2, sm: 2.5, lg: 3 } }}>
-              <Typography component="h3" variant="subtitle1" sx={{ mb: 1.25, fontWeight: 700 }}>
+            <Box component="section" sx={{ minWidth: 0, pt: { md: 0.5 } }}>
+              <Typography component="h3" variant="subtitle1" sx={{ mb: 0.5, fontWeight: 700 }}>
                 {hasActions ? t('Recommended Actions') : t('Key Highlights')}
               </Typography>
-              <Stack component="ul" spacing={1.25} sx={{ listStyle: 'none', m: 0, p: 0 }}>
+              <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
                 {summaryItems.map((item, index) => (
                   <Stack
                     component="li"
                     key={index}
-                    spacing={0.65}
+                    spacing={0.5}
                     sx={{
-                      border: '1px solid',
-                      borderColor: 'divider',
-                      borderRadius: '10px',
-                      p: { xs: 1.5, sm: 1.75 },
+                      py: 1.5,
+                      '& + li': { borderTop: '1px solid', borderColor: 'divider' },
+                      '&:last-child': { pb: 0 },
                       overflowWrap: 'anywhere',
                     }}
                   >
-                    {item.title && (
-                      <Typography component="h4" variant="subtitle2" sx={{ fontWeight: 700 }}>
-                        {t(PLAIN_DEFECT_LABELS.get(item.title.toLowerCase()) ?? item.title)}
-                      </Typography>
-                    )}
-                    {(item.count != null || (item.status && item.status !== aiSummary.overallRisk)) && (
-                      <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', gap: 1 }}>
+                    {(item.title || item.count != null || (item.status && item.status !== aiSummary.overallRisk)) && (
+                      <Stack direction="row" useFlexGap sx={{ alignItems: 'baseline', flexWrap: 'wrap', columnGap: 1.25, rowGap: 0.25 }}>
+                        {item.title && (
+                          <Typography component="h4" variant="subtitle2" sx={{ fontWeight: 700, lineHeight: 1.35 }}>
+                            {t(PLAIN_DEFECT_LABELS.get(item.title.toLowerCase()) ?? item.title)}
+                          </Typography>
+                        )}
                         {item.count != null && (
                           <Typography variant="caption" color="text.secondary">
                             {numberFormat.format(item.count)} {t(item.count === 1 ? 'finding' : 'findings')}
@@ -1005,18 +1014,21 @@ export function ReportAiSummaryCard({
                       </Stack>
                     )}
                     {item.action && (
-                      <Typography variant="body2" sx={{ fontWeight: 600, lineHeight: 1.55 }}>
+                      <Typography variant="body2" sx={{ fontWeight: 500, lineHeight: 1.55, maxWidth: '76ch' }}>
                         {item.action}
                       </Typography>
                     )}
                     {item.observation && item.observation !== item.action && (
-                      <Typography variant="body2" sx={{ color: 'text.secondary', lineHeight: 1.55 }}>
+                      <Typography
+                        variant="body2"
+                        sx={{ color: 'text.secondary', lineHeight: 1.55, maxWidth: '76ch' }}
+                      >
                         {item.observation}
                       </Typography>
                     )}
                   </Stack>
                 ))}
-              </Stack>
+              </Box>
             </Box>
           )}
         </Box>
