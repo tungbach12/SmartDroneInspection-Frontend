@@ -45,8 +45,8 @@ describe('ThemeCustomizationPanel', () => {
     fireEvent.click(screen.getByTestId('theme-preset-emerald-field'));
     expect(screen.getByTestId('theme-preset-emerald-field').getAttribute('aria-pressed')).toBe('true');
 
-    fireEvent.click(screen.getByTestId('bg-preset-teal-mesh'));
-    expect(screen.getByTestId('bg-preset-teal-mesh').getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByTestId('bg-preset-shuimo-mist'));
+    expect(screen.getByTestId('bg-preset-shuimo-mist').getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByTestId('bg-target-both')).toBeTruthy();
 
     fireEvent.click(screen.getByTestId('bg-target-sidebar'));

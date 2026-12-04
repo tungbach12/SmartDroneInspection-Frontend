@@ -159,22 +159,22 @@ describe('AppShell with NotificationBell integration', () => {
     expect(await screen.findByRole('dialog')).toBeTruthy();
     expect(await screen.findByTestId('theme-customization-panel')).toBeTruthy();
 
-    fireEvent.click(screen.getByTestId('bg-preset-teal-mesh'));
+    fireEvent.click(screen.getByTestId('bg-preset-shuimo-mist'));
     await waitFor(() => {
       const root = screen.getByTestId('appshell-root');
-      expect(window.getComputedStyle(root).backgroundImage).toContain('teal-soft-dark-v1.png');
+      expect(window.getComputedStyle(root).backgroundImage).toContain('shuimo-mist.jpg');
     });
 
     fireEvent.click(screen.getByTestId('bg-target-workspace'));
     await waitFor(() => {
       const outer = screen.getByTestId('appshell-workspace-outer');
-      expect(window.getComputedStyle(outer).backgroundImage).toContain('teal-soft-dark-v1.png');
+      expect(window.getComputedStyle(outer).backgroundImage).toContain('shuimo-mist.jpg');
     });
 
     fireEvent.click(screen.getByTestId('theme-reset-default-button'));
     await waitFor(() => {
       const root = screen.getByTestId('appshell-root');
-      expect(window.getComputedStyle(root).backgroundImage).not.toContain('teal-soft-dark-v1.png');
+      expect(window.getComputedStyle(root).backgroundImage).not.toContain('shuimo-mist.jpg');
     });
   });
 
