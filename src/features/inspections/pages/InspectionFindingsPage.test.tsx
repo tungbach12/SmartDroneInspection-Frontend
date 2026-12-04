@@ -433,7 +433,7 @@ describe('InspectionFindingsPage', () => {
 
     // MF3-05: the Inspector re-detects after a detector or threshold change. The request carries
     // replace so the server swaps the unreviewed suggestions instead of returning the old ones.
-    expect(screen.getByText('Detection complete')).toBeTruthy();
+    expect(screen.queryByText('Detection complete')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Analyze again' }));
 
     await waitFor(() =>

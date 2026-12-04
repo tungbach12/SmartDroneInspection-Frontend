@@ -160,12 +160,12 @@ export function EvidenceCaptureGroup(props: EvidenceCaptureGroupProps) {
               alt={`Analysing ${props.evidence?.fileName}`}
             />
           )}
-          {props.isAnalysed && !props.isAnalysing && (
+          {props.isAnalysed && props.isNoDetection && !props.isAnalysing && (
             <Chip
               size="small"
               variant="outlined"
               color="success"
-              label={props.isNoDetection ? t('No defects detected') : t('Detection complete')}
+              label={t('No defects detected')}
               sx={{ fontWeight: 600, fontSize: '0.75rem' }}
             />
           )}
