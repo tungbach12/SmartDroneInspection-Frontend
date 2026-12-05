@@ -176,4 +176,11 @@ describe('resolveSafeNotificationRoute', () => {
       ),
     ).toBe('/manager/messages?partnerRequestId=req-1&inspectorId=insp-9');
   });
+
+  it('rejects conversation links to a forbidden channel or ambiguous target', () => {
+    expect(resolveSafeNotificationRoute('/client/messages?partnerRequestId=req-1', 'client', ['CUSTOMER', 'MANAGER'])).toBeNull();
+    expect(resolveSafeNotificationRoute('/manager/messages?inspectionId=insp-1', 'manager', ['MANAGER'])).toBeNull();
+    expect(resolveSafeNotificationRoute('/operations/messages?requestId=req-1', 'operations', ['INSPECTOR'])).toBeNull();
+    expect(resolveSafeNotificationRoute('/client/messages?requestId=req-1&inspectionId=insp-1', 'client', ['CUSTOMER'])).toBeNull();
+  });
 });

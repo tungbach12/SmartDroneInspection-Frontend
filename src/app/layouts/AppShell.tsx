@@ -266,7 +266,7 @@ export function AppShell({ portal }: AppShellProps) {
   const isInspectorOps = portal === 'operations' && roles.includes('INSPECTOR');
   const inspectorAssignmentsQuery = useInspections({ page: 1, pageSize: 100 }, isInspectorOps);
   const { data: unreadNotifData } = useNotificationUnreadCount();
-  const { totalUnread: unreadChatCount } = useUnreadChatSummary();
+  const { totalUnread: unreadChatCount } = useUnreadChatSummary(portal);
   const totalUnreadNotifications = (unreadNotifData?.unreadCount ?? 0) + unreadChatCount;
   const pendingAssignmentCount = isInspectorOps
     ? (inspectorAssignmentsQuery.data?.items ?? []).filter(

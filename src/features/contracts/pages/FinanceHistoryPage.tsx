@@ -91,6 +91,15 @@ function money(value: number | null | undefined, locale: string, currency = 'VND
   }).format(value);
 }
 
+function summaryMoney(value: number, locale: string, currency: string) {
+  if (currency !== 'VND') return money(value, locale, currency);
+
+  const amount = new Intl.NumberFormat(locale === 'vi' ? 'vi-VN' : 'en-US', {
+    maximumFractionDigits: 0,
+  }).format(value);
+  return `${amount}\u00A0₫`;
+}
+
 type PayoutFilter = 'ALL' | 'ELIGIBLE' | 'PENDING' | 'PAID';
 type RevenueFilter = RevenueStatusFilter;
 type FinanceSort = 'DATE_DESC' | 'DATE_ASC' | 'AMOUNT_DESC' | 'SECONDARY_DESC';
@@ -594,7 +603,7 @@ export default function FinanceHistoryPage({
           <Box
             sx={{
               display: 'grid',
-              gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' },
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))',
               gap: 2,
             }}
           >
@@ -609,30 +618,26 @@ export default function FinanceHistoryPage({
                   <>
                     <MetricCard
                       label={t('Eligible for payout')}
-                      value={money(eligibleTotalInPage, locale, managerSummary.currency)}
+                      value={summaryMoney(eligibleTotalInPage, locale, managerSummary.currency)}
                       change={eligibleCountInPage > 0 ? `${eligibleCountInPage} ${t('ready')}` : t('Up to date')}
                       showTrend={false}
-                      subtext={t('cleared for VietQR disbursement')}
                       iconType="shield"
                     />
                     <MetricCard
                       label={t('Settled payouts')}
-                      value={money(managerSummary.paidInspectorPayout, locale, managerSummary.currency)}
+                      value={summaryMoney(managerSummary.paidInspectorPayout, locale, managerSummary.currency)}
                       change={t('Disbursed')}
                       showTrend={false}
-                      subtext={t('completed bank transfers')}
                       iconType="wallet"
                     />
                     <MetricCard
                       label={t('Total net payout')}
-                      value={money(managerSummary.totalInspectorNetPayout, locale, managerSummary.currency)}
+                      value={summaryMoney(managerSummary.totalInspectorNetPayout, locale, managerSummary.currency)}
                       change={`${settledRatio}% ${t('settled')}`}
                       showTrend={false}
-                      subtext={
-                        onHoldAmount > 0
-                          ? `${t('On hold')}: ${money(onHoldAmount, locale, managerSummary.currency)}`
-                          : t('total inspector net obligation')
-                      }
+                      {...(onHoldAmount > 0
+                        ? { subtext: `${t('On hold')}: ${summaryMoney(onHoldAmount, locale, managerSummary.currency)}` }
+                        : {})}
                       iconType="building"
                     />
                   </>
@@ -664,19 +669,19 @@ export default function FinanceHistoryPage({
                 <>
                   <MetricCard
                     label={t('Collected (Net cash)')}
-                    value={money(cashInflow, locale, managerSummary.currency)}
+                    value={summaryMoney(cashInflow, locale, managerSummary.currency)}
                     change={`${txCount} ${t('transactions')}`}
                     showTrend={false}
                     {...(managerSummary.totalRefunded > 0
                       ? {
-                          subtext: `${t('Refunded')}: -${money(managerSummary.totalRefunded, locale, managerSummary.currency)}`,
+                          subtext: `${t('Refunded')}: -${summaryMoney(managerSummary.totalRefunded, locale, managerSummary.currency)}`,
                         }
                       : {})}
                     iconType="building"
                   />
                   <MetricCard
                     label={t('Commission earned')}
-                    value={money(managerSummary.totalCommissionEarned, locale, managerSummary.currency)}
+                    value={summaryMoney(managerSummary.totalCommissionEarned, locale, managerSummary.currency)}
                     change={commissionRatio ? `${commissionRatio}% ${t('of settled')}` : undefined}
                     showTrend={managerSummary.totalCommissionEarned > 0}
                     positive
@@ -684,7 +689,7 @@ export default function FinanceHistoryPage({
                   />
                   <MetricCard
                     label={t('Total net payout')}
-                    value={money(managerSummary.totalInspectorNetPayout, locale, managerSummary.currency)}
+                    value={summaryMoney(managerSummary.totalInspectorNetPayout, locale, managerSummary.currency)}
                     change={
                       payoutSettledPct != null
                         ? `${payoutSettledPct}% ${t('settled')}`

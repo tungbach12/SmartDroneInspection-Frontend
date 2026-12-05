@@ -26,7 +26,13 @@ describe('notificationFeed', () => {
     expect(resolveNotificationCategory('CONTRACT_DEPOSIT_SETTLED')).toBe('payment');
   });
 
-  it('builds channel-specific safeRoutes for request, inspection, and partner chat notifications', () => {
+  it.each([
+    ['client', 'CUSTOMER', ['/client/messages?inspectionId=insp-1', '/client/messages?requestId=req-1']],
+    ['manager', 'MANAGER', ['/manager/messages?partnerRequestId=req-2&inspectorId=user-9', '/manager/messages?requestId=req-1']],
+    ['operations', 'INSPECTOR', ['/operations/messages?partnerRequestId=req-2&inspectorId=user-9', '/operations/messages?inspectionId=insp-1']],
+    ['admin', 'ADMIN', []],
+    ['client', 'MANAGER', []],
+  ] as const)('shows only chat notifications permitted in the %s portal for %s', (portal, role, routes) => {
     const entries = buildUnifiedNotificationEntries(
       [],
       [
@@ -60,21 +66,13 @@ describe('notificationFeed', () => {
           latestMessageTime: '2026-11-25T08:10:00Z',
         },
       ],
-      'operations',
-      ['INSPECTOR'],
+      portal,
+      [role],
       false,
       'vi',
     );
 
-    expect(entries.find((e) => e.chatChannel === 'requests')?.safeRoute).toBe(
-      '/operations/messages?requestId=req-1',
-    );
-    expect(entries.find((e) => e.chatChannel === 'inspections')?.safeRoute).toBe(
-      '/operations/messages?inspectionId=insp-1',
-    );
-    expect(entries.find((e) => e.chatChannel === 'partners')?.safeRoute).toBe(
-      '/operations/messages?partnerRequestId=req-2&inspectorId=user-9',
-    );
+    expect(entries.map((entry) => entry.safeRoute)).toEqual(routes);
   });
 
   it('strips raw UUIDs, short inspection hashes, and formats raw VND amounts on persisted notifications', () => {

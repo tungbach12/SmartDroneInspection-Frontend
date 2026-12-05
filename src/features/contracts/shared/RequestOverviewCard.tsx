@@ -19,6 +19,7 @@ import { AuthenticatedImage } from '@/shared/ui/AuthenticatedImage';
 import { StatusChip } from '@/shared/ui/StatusChip';
 import { RestrictedAirspaceChip } from '@/shared/airspace/RestrictedAirspaceNotice';
 import type { ServiceRequest } from '../api/contractApi';
+import { usePartnerInspectors } from '../hooks/useContracts';
 import { AssetOverviewDialog } from './AssetOverviewDialog';
 import { CheckpointsOverviewDialog } from './CheckpointsOverviewDialog';
 import { CustomerOverviewDialog } from './CustomerOverviewDialog';
@@ -305,6 +306,10 @@ export function RequestOverviewCard({
       });
     }
   }
+  const primaryInspector = assignedInspectors[0];
+  const { data: partnerInspectors } = usePartnerInspectors(role === 'MANAGER' && Boolean(primaryInspector));
+  const primaryInspectorAvatarUrl = partnerInspectors?.find((inspector) => inspector.id === primaryInspector?.id)
+    ?.avatarUrl;
 
   const customerDisplayName =
     request.ownerCustomerName?.trim() ||
@@ -319,7 +324,7 @@ export function RequestOverviewCard({
     : '—';
 
   const inspectorValue: ReactNode =
-    assignedInspectors.length === 0 ? (
+    !primaryInspector ? (
       <Typography
         component="span"
         variant="body2"
@@ -329,19 +334,19 @@ export function RequestOverviewCard({
       </Typography>
     ) : assignedInspectors.length === 1 ? (
       renderClickableStakeholder(
-        assignedInspectors[0]!.name,
-        undefined,
-        `${t('View inspector profile')}: ${assignedInspectors[0]!.name}`,
+        primaryInspector.name,
+        primaryInspectorAvatarUrl,
+        `${t('View inspector profile')}: ${primaryInspector.name}`,
         () =>
           setSelectedInspector({
-            id: assignedInspectors[0]!.id,
-            name: assignedInspectors[0]!.name,
+            id: primaryInspector.id,
+            name: primaryInspector.name,
           }),
       )
     ) : (
       renderClickableStakeholder(
-        `${assignedInspectors[0]!.name} (+${assignedInspectors.length - 1})`,
-        undefined,
+        `${primaryInspector.name} (+${assignedInspectors.length - 1})`,
+        primaryInspectorAvatarUrl,
         t('View inspector profile'),
         (event) => setInspectorMenuAnchorEl(event.currentTarget),
       )

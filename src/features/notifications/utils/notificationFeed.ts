@@ -1,5 +1,5 @@
 import type { PortalId } from '@/app/permissions/accessPolicy';
-import { getSectionPath } from '@/app/permissions/accessPolicy';
+import { canAccessMessageChannel, getSectionPath } from '@/app/permissions/accessPolicy';
 import type { Role } from '@/features/auth/store/authStore';
 import type { UnreadChatNotification } from '@/features/contracts/hooks/useContracts';
 import type { Locale } from '@/shared/i18n/LocaleProvider';
@@ -244,8 +244,9 @@ export function buildUnifiedNotificationEntries(
   if (unreadChatItems && unreadChatItems.length > 0) {
     const messagesBase = getSectionPath(portal, 'messages');
     for (const chat of unreadChatItems) {
-      const channel = chat.channel ?? 'requests';
-      const safeRoute =
+      const { channel } = chat;
+      if (!canAccessMessageChannel(portal, channel, roles)) continue;
+      const targetPath =
         channel === 'inspections'
           ? `${messagesBase}?inspectionId=${chat.inspectionId ?? chat.requestId}`
           : channel === 'partners'
@@ -253,6 +254,8 @@ export function buildUnifiedNotificationEntries(
                 chat.inspectorId ? `&inspectorId=${chat.inspectorId}` : ''
               }`
             : `${messagesBase}?requestId=${chat.requestId}`;
+      const safeRoute = resolveSafeNotificationRoute(targetPath, portal, roles);
+      if (!safeRoute) continue;
       const chatKey =
         channel === 'inspections'
           ? `chat-insp-${chat.inspectionId ?? chat.requestId}`

@@ -2912,7 +2912,6 @@
   "Contract Order Value": "Giá trị hợp đồng",
   "Order Total": "Tổng giá trị đơn",
   "Total net payout": "Tổng chi trả ròng",
-  "completed bank transfers": "chuyển khoản đã hoàn tất",
   "Collected": "Tiền về nền tảng",
   "Payout": "Chi trả",
   "No platform revenue records yet": "Chưa có giao dịch tiền về nền tảng",

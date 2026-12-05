@@ -505,6 +505,7 @@ export interface ServiceRequestSchedulingPolicy {
 export const contractQueryKeys = {
   all: ['contracts'] as const,
   requests: () => [...contractQueryKeys.all, 'requests'] as const,
+  requestList: (userId: string | null) => [...contractQueryKeys.requests(), 'list', userId] as const,
   request: (id: string) => [...contractQueryKeys.requests(), id] as const,
   schedulingPolicy: () => [...contractQueryKeys.all, 'scheduling-policy'] as const,
   partners: () => [...contractQueryKeys.all, 'partners'] as const,

@@ -1,4 +1,5 @@
 import {
+  canAccessMessageChannel,
   canAccessSection,
   getAvailablePortals,
   PORTAL_IDS,
@@ -167,11 +168,25 @@ export function resolveSafeNotificationRoute(
     if (section === 'messages') {
       const params = new URLSearchParams(trimmed.split('#')[0]?.split('?')[1] ?? '');
       const nextParams = new URLSearchParams();
-      for (const key of ['requestId', 'inspectionId', 'partnerRequestId', 'inspectorId'] as const) {
-        const val = params.get(key);
-        if (val && /^[a-zA-Z0-9_-]+$/.test(val)) {
-          nextParams.set(key, val);
+      const channels = [
+        ['requestId', 'requests'],
+        ['inspectionId', 'inspections'],
+        ['partnerRequestId', 'partners'],
+      ] as const;
+      const targets = channels.filter(([key]) => params.has(key));
+      if (targets.length > 1) return null;
+      const [key, channel] = targets[0] ?? [];
+      if (key && channel) {
+        const id = params.get(key);
+        if (!id || !/^[a-zA-Z0-9_-]+$/.test(id) || !canAccessMessageChannel(targetPortal, channel, userRoles)) {
+          return null;
         }
+        nextParams.set(key, id);
+      }
+      if (params.has('inspectorId')) {
+        const inspectorId = params.get('inspectorId');
+        if (channel !== 'partners' || !inspectorId || !/^[a-zA-Z0-9_-]+$/.test(inspectorId)) return null;
+        nextParams.set('inspectorId', inspectorId);
       }
       const query = nextParams.toString();
       return query ? `/${targetPortal}/messages?${query}` : `/${targetPortal}/messages`;

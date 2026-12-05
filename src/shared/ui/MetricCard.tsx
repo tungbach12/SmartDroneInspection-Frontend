@@ -79,6 +79,7 @@ export const MetricCard: React.FC<MetricCardProps> = ({
       role="group"
       aria-label={`${t(label)}: ${value}`}
       sx={{
+        minWidth: 0,
         bgcolor: 'background.paper',
         border: '1px solid',
         borderColor: 'divider',
@@ -105,6 +106,7 @@ export const MetricCard: React.FC<MetricCardProps> = ({
           fontWeight: 600,
           color: 'text.primary',
           fontVariantNumeric: 'tabular-nums',
+          overflowWrap: 'anywhere',
         }}
       >
         {t(value)}
@@ -114,12 +116,15 @@ export const MetricCard: React.FC<MetricCardProps> = ({
       <Box
         sx={{
           display: 'flex',
+          flexWrap: 'wrap',
           alignItems: 'baseline',
           justifyContent: 'space-between',
-          gap: 1,
+          columnGap: 1,
+          rowGap: 0.5,
+          overflowWrap: 'anywhere',
         }}
       >
-        <Box sx={{ minWidth: 0, flex: '1 1 auto' }}>
+        <Box sx={{ minWidth: 0, maxWidth: '100%', flexGrow: 1 }}>
           <Typography
             variant="body2"
             sx={{
@@ -161,7 +166,8 @@ export const MetricCard: React.FC<MetricCardProps> = ({
               display: 'inline-flex',
               alignItems: 'center',
               gap: '4px',
-              flexShrink: 0,
+              minWidth: 0,
+              maxWidth: '100%',
             }}
           >
             <span>{t(change)}</span>
@@ -175,7 +181,8 @@ export const MetricCard: React.FC<MetricCardProps> = ({
               fontSize: '0.75rem',
               lineHeight: '1rem',
               color: 'text.secondary',
-              flexShrink: 0,
+              minWidth: 0,
+              maxWidth: '100%',
               opacity: 0.8,
             }}
           >

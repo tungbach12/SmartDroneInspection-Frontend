@@ -8,6 +8,7 @@ import { ManagerAssetOverview } from './ManagerAssetOverview';
 
 const useAssetMock = vi.fn();
 const usePartnerDronesMock = vi.fn();
+const usePartnerInspectorsMock = vi.fn();
 const useAssetDocumentsMock = vi.fn();
 const useCategoriesMock = vi.fn();
 
@@ -22,6 +23,7 @@ vi.mock('@/features/assets/hooks/useCatalog', () => ({
 }));
 vi.mock('../../hooks/useContracts', () => ({
   usePartnerDrones: (enabled?: boolean) => usePartnerDronesMock(enabled),
+  usePartnerInspectors: (enabled?: boolean) => usePartnerInspectorsMock(enabled),
 }));
 vi.mock('@/features/admin/api/inspectorProfileApi', () => ({
   inspectorProfileApi: {
@@ -118,6 +120,7 @@ describe('ManagerAssetOverview', () => {
       data: [{ id: 'drone-1', model: 'DJI M300', serialNumber: 'SN-001' }],
       isPending: false,
     });
+    usePartnerInspectorsMock.mockReturnValue({ data: [] });
     useAssetDocumentsMock.mockReturnValue({
       data: [],
       isPending: false,
@@ -146,6 +149,33 @@ describe('ManagerAssetOverview', () => {
     expect(screen.queryByText('Bridge survey')).toBeNull();
     expect(screen.queryByText('signed-contract.pdf')).toBeNull();
     expect(screen.queryByText('DJI M300 · SN-001')).toBeNull();
+  });
+
+  it.each([false, true])('shows the matching Inspector photo in the Manager summary (recurring: %s)', (recurring) => {
+    const request = assignedRequest();
+    const occurrence = request.occurrences[0]!;
+    occurrence.inspectorName = 'Partner Inspector Alpha';
+    if (recurring) {
+      request.requestType = 'RECURRING';
+      request.occurrenceCount = 2;
+      request.occurrences.push({
+        ...occurrence,
+        id: 'occ-2',
+        occurrenceIndex: 2,
+        inspectorId: 'inspector-2',
+        inspectorName: 'Partner Inspector Beta',
+      });
+    }
+    usePartnerInspectorsMock.mockReturnValue({ data: [
+      { id: 'inspector-2', avatarUrl: '/avatars/beta.png' },
+      { id: 'inspector-1', avatarUrl: '/avatars/alpha.png' },
+    ] });
+
+    render(<ManagerAssetOverview request={request} />);
+
+    const profileButton = screen.getByRole('button', { name: /^View inspector profile/ });
+    expect(within(profileButton).getByRole('img').getAttribute('src')).toBe('/avatars/alpha.png');
+    expect(usePartnerInspectorsMock).toHaveBeenLastCalledWith(true);
   });
 
   it('shows checkpoints directly on recurring requests without rendering a collapsible Overview button', () => {
@@ -387,6 +417,7 @@ describe('ManagerAssetOverview', () => {
     });
 
     const view = render(<RequestOverviewCard request={assignedRequest()} role="CUSTOMER" />);
+    expect(usePartnerInspectorsMock).toHaveBeenLastCalledWith(false);
     fireEvent.click(screen.getByRole('button', { name: /View full asset details/i }));
     let dialog = screen.getByRole('dialog');
     expect(dialog.textContent).toContain('Structure height');
@@ -494,6 +525,9 @@ describe('ManagerAssetOverview', () => {
 
     const view = render(<ManagerAssetOverview request={req} />);
     expect(screen.getByText('Confirmed Inspector')).toBeTruthy();
+    const profileButton = screen.getByRole('button', { name: 'View inspector profile: Confirmed Inspector' });
+    expect(within(profileButton).queryByRole('img')).toBeNull();
+    expect(within(profileButton).getByText('C')).toBeTruthy();
     expect(screen.queryByText('Pending Inspector')).toBeNull();
     expect(screen.queryByText('Cancelled Inspector')).toBeNull();
     view.unmount();
@@ -503,6 +537,7 @@ describe('ManagerAssetOverview', () => {
     pendingOnly.occurrences[0]!.assignmentStatus = 'PENDING_ACCEPTANCE';
     render(<ManagerAssetOverview request={pendingOnly} />);
     expect(screen.getByText('Pending acceptance')).toBeTruthy();
+    expect(usePartnerInspectorsMock).toHaveBeenLastCalledWith(false);
     expect(screen.queryByText('Pending Inspector')).toBeNull();
   });
 
