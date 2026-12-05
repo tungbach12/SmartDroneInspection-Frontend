@@ -807,8 +807,15 @@ describe('ContractsPage', () => {
     ).toBeTruthy();
   });
 
-  it('allows customer to accept the current quote when status is QUOTED', () => {
+  it.each([
+    [0, 'The current deposit rate is 0%. No deposit payment is required after signing the paper contract.'],
+    [25.5, 'After signing the paper contract, a 25.5% non-refundable upfront online deposit (3,825,000 ₫) via Sepay VietQR or VNPay is required to unlock dispatch.'],
+    [undefined, 'The deposit rate will be confirmed when you accept the quote.'],
+  ] as const)('shows the current deposit policy (%s) and accepts the current quote', (rate, description) => {
     const mutateAsync = vi.fn().mockResolvedValue({ id: 'req-1', status: 'ACCEPTED' });
+    vi.spyOn(contractsHook, 'useContractDepositPolicy').mockReturnValue({
+      data: rate === undefined ? undefined : { depositRate: rate },
+    } as ReturnType<typeof contractsHook.useContractDepositPolicy>);
     vi.spyOn(contractsHook, 'useServiceRequests').mockReturnValue({
       data: [
         {
@@ -827,6 +834,7 @@ describe('ContractsPage', () => {
           occurrenceCount: null,
           recurrenceEndDate: null,
           status: 'QUOTED',
+          depositRate: 30,
           acceptedQuoteId: null,
           acceptedAt: null,
           acceptedByUserId: null,
@@ -878,6 +886,8 @@ describe('ContractsPage', () => {
     expect(screen.queryByText('Customer creates inspection request')).toBeNull();
     expect(screen.getByText('Current quote')).toBeTruthy();
     expect(screen.getByText('Revised scope')).toBeTruthy();
+    expect(screen.getByText(description)).toBeTruthy();
+    expect(screen.queryByText(/a 30% non-refundable upfront online deposit/)).toBeNull();
     const acceptBtn = screen.getByRole('button', { name: 'Accept quote' });
     expect(acceptBtn).toBeTruthy();
     fireEvent.click(acceptBtn);

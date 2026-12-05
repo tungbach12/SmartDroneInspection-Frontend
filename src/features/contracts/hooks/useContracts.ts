@@ -227,7 +227,9 @@ export function useContractDepositPolicy() {
   return useQuery({
     queryKey: [...contractQueryKeys.all, 'deposit-policy'],
     queryFn: () => contractApi.getDepositPolicy(),
-    staleTime: 60_000,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    refetchInterval: 30_000,
   });
 }
 
