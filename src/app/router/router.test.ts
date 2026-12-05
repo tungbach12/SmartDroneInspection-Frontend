@@ -2,6 +2,7 @@ import { isValidElement } from 'react';
 import { describe, expect, it } from 'vitest';
 import { matchRoutes } from 'react-router-dom';
 import LandingPage from '@/features/landing/pages/LandingPage';
+import { RouteErrorFallback } from './RouteErrorFallback';
 import { router } from './router';
 
 describe('public role landing routes', () => {
@@ -175,5 +176,13 @@ describe('existing portal routes', () => {
   ])('exposes public auth route %s', (path, expected) => {
     const matches = matchRoutes(router.routes, path);
     expect(matches?.at(-1)?.route.path).toBe(expected);
+  });
+
+  it('mounts RouteErrorFallback as the root route errorElement', () => {
+    const rootErrorElement = router.routes[0]?.errorElement;
+    expect(isValidElement(rootErrorElement)).toBe(true);
+    if (isValidElement(rootErrorElement)) {
+      expect(rootErrorElement.type).toBe(RouteErrorFallback);
+    }
   });
 });

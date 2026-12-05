@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode } from 'react';
+import { Suspense, type ReactNode } from 'react';
 import {
   createBrowserRouter,
   Navigate,
@@ -6,6 +6,8 @@ import {
   redirect,
   RouterProvider,
 } from 'react-router-dom';
+import { lazyWithRetry } from './lazyWithRetry';
+import { AppErrorBoundary, RouteErrorFallback } from './RouteErrorFallback';
 import { BrandLoadingScreen } from '@/shared/components/BrandLoadingScreen';
 import { AppShell } from '@/app/layouts/AppShell';
 import {
@@ -36,92 +38,92 @@ import { useAuthStore } from '@/features/auth/store/authStore';
 import { ToastHost } from '@/shared/ui/Toast';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 
-const LoginPage = lazy(() => import('@/features/auth/pages/LoginPage'));
-const OAuthCallbackPage = lazy(() => import('@/features/auth/pages/OAuthCallbackPage'));
-const RegisterPage = lazy(() => import('@/features/auth/pages/RegisterPage'));
-const InspectorRegisterPage = lazy(
+const LoginPage = lazyWithRetry(() => import('@/features/auth/pages/LoginPage'));
+const OAuthCallbackPage = lazyWithRetry(() => import('@/features/auth/pages/OAuthCallbackPage'));
+const RegisterPage = lazyWithRetry(() => import('@/features/auth/pages/RegisterPage'));
+const InspectorRegisterPage = lazyWithRetry(
   () => import('@/features/auth/pages/InspectorRegisterPage'),
 );
-const AccountSecurityPage = lazy(
+const AccountSecurityPage = lazyWithRetry(
   () => import('@/features/auth/pages/AccountSecurityPage'),
 );
-const DashboardPage = lazy(
+const DashboardPage = lazyWithRetry(
   () => import('@/features/dashboard/pages/DashboardPage'),
 );
-const AssetsPage = lazy(() => import('@/features/assets/pages/AssetsPage'));
-const AssetCatalogPage = lazy(() => import('@/features/assets/pages/AssetCatalogPage'));
-const FlightDroneConfigPage = lazy(
+const AssetsPage = lazyWithRetry(() => import('@/features/assets/pages/AssetsPage'));
+const AssetCatalogPage = lazyWithRetry(() => import('@/features/assets/pages/AssetCatalogPage'));
+const FlightDroneConfigPage = lazyWithRetry(
   () => import('@/features/assets/pages/FlightDroneConfigPage'),
 );
-const InspectorDroneRegistrationPage = lazy(
+const InspectorDroneRegistrationPage = lazyWithRetry(
   () => import('@/features/assets/pages/InspectorDroneRegistrationPage'),
 );
-const FinanceHistoryPage = lazy(
+const FinanceHistoryPage = lazyWithRetry(
   () => import('@/features/contracts/pages/FinanceHistoryPage'),
 );
-const InspectorOnboardingPage = lazy(
+const InspectorOnboardingPage = lazyWithRetry(
   () => import('@/features/admin/pages/InspectorOnboardingPage'),
 );
-const InspectionsPage = lazy(
+const InspectionsPage = lazyWithRetry(
   () => import('@/features/inspections/pages/InspectionsPage'),
 );
-const ReportsPage = lazy(() => import('@/features/reports/pages/ReportsPage'));
-const ReportDetailPage = lazy(
+const ReportsPage = lazyWithRetry(() => import('@/features/reports/pages/ReportsPage'));
+const ReportDetailPage = lazyWithRetry(
   () => import('@/features/reports/pages/ReportDetailPage'),
 );
-const ManagerReportReviewPage = lazy(
+const ManagerReportReviewPage = lazyWithRetry(
   () => import('@/features/reports/pages/ManagerReportReviewPage'),
 );
-const CustomerReportDeliverablePage = lazy(
+const CustomerReportDeliverablePage = lazyWithRetry(
   () => import('@/features/reports/pages/CustomerReportDeliverablePage'),
 );
-const InspectionDetailPage = lazy(
+const InspectionDetailPage = lazyWithRetry(
   () => import('@/features/inspections/pages/InspectionDetailPage'),
 );
-const InspectionProgressPage = lazy(
+const InspectionProgressPage = lazyWithRetry(
   () => import('@/features/inspections/pages/InspectionProgressPage'),
 );
-const OrganizationReportReviewPage = lazy(
+const OrganizationReportReviewPage = lazyWithRetry(
   () => import('@/features/reports/pages/ReportDetailPage'),
 );
-const InspectionEvidencePage = lazy(
+const InspectionEvidencePage = lazyWithRetry(
   () => import('@/features/inspections/pages/InspectionEvidencePage'),
 );
-const InspectionFindingsPage = lazy(
+const InspectionFindingsPage = lazyWithRetry(
   () => import('@/features/inspections/pages/InspectionFindingsPage'),
 );
-const InspectionReportPage = lazy(
+const InspectionReportPage = lazyWithRetry(
   () => import('@/features/inspections/pages/InspectionReportPage'),
 );
 
-const FieldSessionPage = lazy(
+const FieldSessionPage = lazyWithRetry(
   () => import('@/features/inspections/pages/FieldSessionPage'),
 );
-const PlatformUsersPage = lazy(
+const PlatformUsersPage = lazyWithRetry(
   () => import('@/features/admin/pages/PlatformUsersPage'),
 );
-const ManagerPartnerInspectorsPage = lazy(
+const ManagerPartnerInspectorsPage = lazyWithRetry(
   () => import('@/features/admin/pages/ManagerPartnerInspectorsPage'),
 );
-const ContractsPage = lazy(
+const ContractsPage = lazyWithRetry(
   () => import('@/features/contracts/pages/ContractsPage'),
 );
-const ContractInboxPage = lazy(
+const ContractInboxPage = lazyWithRetry(
   () => import('@/features/contracts/pages/ContractInboxPage'),
 );
-const PlatformSettingsHubPage = lazy(
+const PlatformSettingsHubPage = lazyWithRetry(
   () => import('@/features/admin/pages/PlatformSettingsHubPage'),
 );
-const Mf1ReviewPage = lazy(
+const Mf1ReviewPage = lazyWithRetry(
   () => import('@/features/admin/pages/Mf1ReviewPage'),
 );
-const AdminAuditLogPage = lazy(
+const AdminAuditLogPage = lazyWithRetry(
   () => import('@/features/admin/pages/AdminAuditLogPage'),
 );
-const NotificationsPage = lazy(
+const NotificationsPage = lazyWithRetry(
   () => import('@/features/notifications/pages/NotificationsPage'),
 );
-const PetLabPreviewPage = lazy(
+const PetLabPreviewPage = lazyWithRetry(
   () => import('@/features/pets3d/PetLabPreviewPage'),
 );
 
@@ -389,6 +391,7 @@ export const router = createBrowserRouter([
   {
     path: '/',
     element: <Outlet />,
+    errorElement: <RouteErrorFallback />,
     children: [
       {
         index: true,
@@ -489,10 +492,12 @@ export function RouterWithToast() {
   const { t } = useLocale();
   return (
     <>
-      <Suspense fallback={<BrandLoadingScreen label={t('Loading page')} />}>
-        <AuthSessionBootstrapper />
-        <RouterProvider router={router} />
-      </Suspense>
+      <AppErrorBoundary>
+        <Suspense fallback={<BrandLoadingScreen label={t('Loading page')} />}>
+          <AuthSessionBootstrapper />
+          <RouterProvider router={router} />
+        </Suspense>
+      </AppErrorBoundary>
       <ToastHost />
     </>
   );

@@ -3741,4 +3741,17 @@
   "Upload the flight permit first.": "Hãy tải giấy phép bay trước.",
   "Complete the pre-flight check first.": "Hãy hoàn tất kiểm tra trước bay trước.",
   "Flight & Signal": "Bay & Tín hiệu",
+  "App update": "Cập nhật ứng dụng",
+  "404 · Not found": "404 · Không tìm thấy",
+  "Application error": "Lỗi ứng dụng",
+  "A new version is available": "Đã có phiên bản mới",
+  "SmartDroneInspection was updated while this tab was open. Reload the page to continue with the latest version.":
+    "SmartDroneInspection vừa được cập nhật trong lúc tab này đang mở. Hãy tải lại trang để tiếp tục với phiên bản mới nhất.",
+  "Page not found": "Không tìm thấy trang",
+  "The page you opened does not exist or may have moved.":
+    "Trang bạn vừa mở không tồn tại hoặc đã được chuyển đi.",
+  "We could not open this screen": "Không thể mở màn hình này",
+  "An unexpected error prevented this page from rendering. Reload the page or return to home.":
+    "Đã xảy ra lỗi ngoài dự kiến khiến màn hình này không thể hiển thị. Hãy tải lại trang hoặc quay về trang chủ.",
+  "Reload page": "Tải lại trang",
 };
