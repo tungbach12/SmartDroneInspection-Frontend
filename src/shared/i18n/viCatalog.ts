@@ -3723,6 +3723,7 @@
   "Drone signal ready": "Tín hiệu drone sẵn sàng",
   "Waiting for drone signal": "Đang chờ tín hiệu drone",
   "Field session closed.": "Phiên thực địa đã đóng.",
+  "No flights yet": "Chưa có chuyến bay nào",
   "No flights yet. Click \"+ Add flight\" above.": "Chưa có chuyến bay nào. Hãy bấm \"+ Thêm chuyến bay\" ở trên.",
   "Flight recorded.": "Đã ghi nhận chuyến bay.",
   "Connecting to drone… Keep your flight app open.": "Đang kết nối với drone… Hãy giữ ứng dụng bay đang mở.",

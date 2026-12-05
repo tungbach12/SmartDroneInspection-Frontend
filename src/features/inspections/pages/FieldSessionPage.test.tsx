@@ -438,8 +438,11 @@ describe('FieldSessionPage', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete flight' }));
 
     await waitFor(() =>
-      expect(screen.getByText(/No flights yet/)).toBeTruthy(),
+      expect(screen.getByText('No flights yet')).toBeTruthy(),
     );
+    expect(screen.getByRole('button', { name: 'Add flight' })).toBeTruthy();
+    expect(screen.queryByText('SmartDroneHub telemetry')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Unable to connect? Import a flight log' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Complete flight' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Connect Flight Operations' })).toBeNull();
     expect(screen.queryByText(/NOT CONNECTED/)).toBeNull();
