@@ -56,7 +56,7 @@ export const inspectorApplicationApi = {
     address: string;
     pilotLicenseNumber: string;
     pilotLicenseClass: string;
-    pilotLicenseExpiresAt?: string | undefined;
+    pilotLicenseExpiresAt: string;
     licenseScanFileKey: string;
     citizenIdFrontFileKey: string;
     citizenIdBackFileKey: string;

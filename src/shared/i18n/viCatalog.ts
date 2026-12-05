@@ -3690,6 +3690,7 @@
   "UAV licence class *": "Hạng bằng lái UAV *",
   "Select licence class": "Chọn hạng bằng lái",
   "Licence expiry date": "Ngày hết hạn bằng lái",
+  "Licence expiry date must be after today.": "Ngày hết hạn bằng lái phải sau ngày hôm nay.",
   "Residential address / Operating area": "Địa chỉ thường trú / Khu vực hoạt động",
   "Cau Giay District, Hanoi": "Quận Cầu Giấy, Hà Nội",
   "Upload supporting licence & documents *": "Tải lên Hồ sơ & Bằng chứng giấy tờ *",

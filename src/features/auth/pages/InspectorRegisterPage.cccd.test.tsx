@@ -183,7 +183,7 @@ describe('InspectorRegisterPage CCCD front and back scan auto-fill', () => {
     expect(screen.getByText('Saved to system')).toBeTruthy();
   });
 
-  it('sends OTP via EMAIL only and omits SMS option even when phoneNumber is provided', async () => {
+  it('requires a future licence expiry before sending the email OTP', async () => {
     vi.mocked(inspectorApplicationApi.uploadCitizenIdScan)
       .mockResolvedValueOnce('inspector-partner-applications/citizen-id/front-2.jpg')
       .mockResolvedValueOnce('inspector-partner-applications/citizen-id/back-2.jpg');
@@ -240,6 +240,18 @@ describe('InspectorRegisterPage CCCD front and back scan auto-fill', () => {
 
     const nextButton = screen.getByRole('button', { name: /^Continue$/i }) as HTMLButtonElement;
     await waitFor(() => expect(nextButton.disabled).toBe(false));
+    const expiry = screen.getByLabelText(/Licence expiry date/i) as HTMLInputElement;
+    expect(expiry.min).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+
+    const invalidDates = ['', '2020-01-01', new Date(Date.parse(expiry.min) - 86_400_000).toISOString().slice(0, 10)];
+    for (const value of invalidDates) {
+      fireEvent.change(expiry, { target: { value } });
+      fireEvent.click(nextButton);
+      expect(screen.getByText('Licence expiry date must be after today.')).toBeTruthy();
+      expect(sendRegistrationOtp).not.toHaveBeenCalled();
+    }
+
+    fireEvent.change(expiry, { target: { value: expiry.min } });
     fireEvent.click(nextButton);
 
     expect(await screen.findByLabelText(/Enter OTP code/i)).toBeTruthy();

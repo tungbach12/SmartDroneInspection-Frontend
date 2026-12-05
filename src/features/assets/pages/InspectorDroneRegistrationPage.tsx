@@ -53,6 +53,7 @@ import { paginateItems } from '@/shared/ui/pagination';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { MetricCard } from '@/shared/ui/MetricCard';
+import { firstFutureDateInputValue, isFutureDateInputValue } from '@/shared/validation/futureDateInput';
 
 const FLEET_PAGE_SIZE = 6;
 const APPLICATIONS_PAGE_SIZE = 6;
@@ -568,14 +569,19 @@ export default function InspectorDroneRegistrationPage() {
       !form.droneName.trim() ||
       !form.manufacturer.trim() ||
       !form.serialNumber.trim() ||
-      !form.registrationNumber.trim() ||
-      !form.registrationExpiresAt;
+      !form.registrationNumber.trim();
     const altitudeValue = form.maxAltitudeMeters.trim();
     const invalidAltitude =
       altitudeValue !== '' &&
       (!Number.isFinite(Number(altitudeValue)) || Number(altitudeValue) < 0);
 
-    if (missingFields || invalidAltitude || !hasAtLeastOneImage || !allDocumentsUploaded) {
+    if (
+      missingFields ||
+      !isFutureDateInputValue(form.registrationExpiresAt) ||
+      invalidAltitude ||
+      !hasAtLeastOneImage ||
+      !allDocumentsUploaded
+    ) {
       return;
     }
 
@@ -623,6 +629,9 @@ export default function InspectorDroneRegistrationPage() {
   };
 
   const hasAtLeastOneImage = imageFiles.length > 0 || existingImageKeys.length > 0;
+  const invalidRegistrationExpiry =
+    (submitAttempted || form.registrationExpiresAt !== '') &&
+    !isFutureDateInputValue(form.registrationExpiresAt);
   const requiredDocumentCodes = new Set(effectiveConfigs.filter((doc) => doc.isRequired).map((doc) => doc.code));
   const allDocumentsUploaded = [...requiredDocumentCodes].every((code) => {
     if (code === 'OWNERSHIP') return true;
@@ -1659,9 +1668,18 @@ export default function InspectorDroneRegistrationPage() {
                   label={tr('Ngày hết hạn đăng ký *', 'Registration Expiry *')}
                   value={form.registrationExpiresAt}
                   onChange={updateField('registrationExpiresAt')}
-                  slotProps={{ inputLabel: { shrink: true } }}
-                  error={submitAttempted && !form.registrationExpiresAt}
-                  helperText={autoFilledFields.registrationExpiresAt ? tr('Tự động điền — kiểm tra DD/MM/YYYY', 'Auto-filled — verify DD/MM/YYYY') : undefined}
+                  slotProps={{
+                    inputLabel: { shrink: true },
+                    htmlInput: { min: firstFutureDateInputValue() },
+                  }}
+                  error={invalidRegistrationExpiry}
+                  helperText={
+                    invalidRegistrationExpiry
+                      ? tr('Ngày hết hạn đăng ký phải sau ngày hôm nay.', 'Registration expiry date must be after today.')
+                      : autoFilledFields.registrationExpiresAt
+                        ? tr('Tự động điền — kiểm tra DD/MM/YYYY', 'Auto-filled — verify DD/MM/YYYY')
+                        : undefined
+                  }
                 />
                 {(() => {
                   const legalInfo = classifyDroneByMtow(form.mtowKg);

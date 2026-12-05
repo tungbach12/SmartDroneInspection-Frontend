@@ -49,6 +49,7 @@ import { useAuthStore } from '../store/authStore';
 import { useQuery } from '@tanstack/react-query';
 import { pilotLicenseClassApi } from '../api/pilotLicenseClassApi';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
+import { firstFutureDateInputValue, isFutureDateInputValue } from '@/shared/validation/futureDateInput';
 
 const authInputSx = {
   '& .MuiOutlinedInput-root': {
@@ -123,6 +124,10 @@ export default function InspectorRegisterPage() {
   const [pilotLicenseNumber, setPilotLicenseNumber] = useState('');
   const [pilotLicenseClass, setPilotLicenseClass] = useState('');
   const [pilotLicenseExpiresAt, setPilotLicenseExpiresAt] = useState('');
+  const licenceExpiryMessage = t('Licence expiry date must be after today.');
+  const licenceExpiryInvalid =
+    errorMessage === licenceExpiryMessage ||
+    (pilotLicenseExpiresAt !== '' && !isFutureDateInputValue(pilotLicenseExpiresAt));
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [licenseScanFileKey, setLicenseScanFileKey] = useState<string | null>(null);
   const [uploadingScan, setUploadingScan] = useState(false);
@@ -373,6 +378,10 @@ export default function InspectorRegisterPage() {
       setErrorMessage(t('Please select a UAV licence class.'));
       return false;
     }
+    if (!isFutureDateInputValue(pilotLicenseExpiresAt)) {
+      setErrorMessage(licenceExpiryMessage);
+      return false;
+    }
     if (!licenseScanFileKey) {
       setErrorMessage(t('Please upload your UAV pilot licence scan or supporting document.'));
       return false;
@@ -403,6 +412,10 @@ export default function InspectorRegisterPage() {
   };
 
   const handleResendOtp = async () => {
+    if (!isFutureDateInputValue(pilotLicenseExpiresAt)) {
+      setErrorMessage(licenceExpiryMessage);
+      return;
+    }
     setSendingOtp(true);
     setErrorMessage(null);
     try {
@@ -429,6 +442,10 @@ export default function InspectorRegisterPage() {
       !cccdBackFileKey
     )
       return;
+    if (!isFutureDateInputValue(pilotLicenseExpiresAt)) {
+      setErrorMessage(licenceExpiryMessage);
+      return;
+    }
     setSubmittingApplication(true);
     setErrorMessage(null);
     try {
@@ -441,9 +458,7 @@ export default function InspectorRegisterPage() {
         address: address.trim() || 'Not provided',
         pilotLicenseNumber: pilotLicenseNumber.trim(),
         pilotLicenseClass: pilotLicenseClass.trim(),
-        pilotLicenseExpiresAt: pilotLicenseExpiresAt
-          ? new Date(pilotLicenseExpiresAt).toISOString()
-          : undefined,
+        pilotLicenseExpiresAt: new Date(pilotLicenseExpiresAt).toISOString(),
         licenseScanFileKey,
         citizenIdFrontFileKey: cccdFrontFileKey,
         citizenIdBackFileKey: cccdBackFileKey,
@@ -885,11 +900,20 @@ export default function InspectorRegisterPage() {
                 {licenseClassesQuery.isLoading && <CircularProgress size={16} sx={{ position: 'absolute', right: 36, top: 18 }} />}
               </FormControl>
               <TextField
+                required
                 type="date"
                 label={t('Licence expiry date')}
-                slotProps={{ inputLabel: { shrink: true } }}
+                slotProps={{
+                  inputLabel: { shrink: true },
+                  htmlInput: { min: firstFutureDateInputValue() },
+                }}
                 value={pilotLicenseExpiresAt}
-                onChange={(e) => setPilotLicenseExpiresAt(e.target.value)}
+                onChange={(e) => {
+                  setPilotLicenseExpiresAt(e.target.value);
+                  if (errorMessage === licenceExpiryMessage) setErrorMessage(null);
+                }}
+                error={licenceExpiryInvalid}
+                helperText={licenceExpiryInvalid ? licenceExpiryMessage : undefined}
                 fullWidth
                 sx={authInputSx}
               />
@@ -1025,7 +1049,7 @@ export default function InspectorRegisterPage() {
                 {t('Unable to load pilot licence classes. Please reload the page.')}
               </Alert>
             )}
-            {errorMessage && (
+            {errorMessage && errorMessage !== licenceExpiryMessage && (
               <Alert severity="error" sx={{ borderRadius: 2, py: 0.5 }}>
                 {errorMessage}
               </Alert>
