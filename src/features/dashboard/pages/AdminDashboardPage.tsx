@@ -39,7 +39,7 @@ export function AdminDashboardPage({
     },
     {
       id: 'mf1_pending',
-      label: tr('Hồ sơ chờ thẩm định', 'MF1 pending reviews'),
+      label: tr('Hồ sơ chờ xét duyệt', 'Applications awaiting review'),
       value: '0',
       change: tr('Đã xử lý', 'Clear'),
       positive: true,
@@ -190,7 +190,7 @@ export function AdminDashboardPage({
         <AdminServiceHealthCard stages={adminMix} services={serviceHealth} />
       </Box>
 
-      {/* Row 3: 50/50 Split — Pending MF1 Reviews + Recent Audit Activities */}
+      {/* Pending applications and recent audit activity */}
       <Box
         sx={{
           display: 'grid',
@@ -200,10 +200,10 @@ export function AdminDashboardPage({
         }}
       >
         <AdminActionListCard
-          title={tr('Hàng đợi thẩm định MF1', 'Pending MF1 Reviews')}
-          emptyText={tr('Không còn hồ sơ chờ duyệt.', 'All MF1 applications reviewed.')}
+          title={tr('Hồ sơ chờ xét duyệt', 'Applications awaiting review')}
+          emptyText={tr('Không có hồ sơ chờ xét duyệt.', 'No applications awaiting review.')}
           viewAllLink="/admin/onboarding-reviews"
-          viewAllLabel={tr('Xem hàng đợi', 'View queue')}
+          viewAllLabel={tr('Xem hồ sơ kiểm định viên', 'View inspector applications')}
           items={mf1PendingItems}
         />
         <AdminActionListCard

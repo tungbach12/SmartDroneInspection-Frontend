@@ -157,16 +157,34 @@ describe('dashboard', () => {
     );
   });
 
-  it('shows dedicated AI, MF1 review queue, and Audit dashboard for ADMIN', () => {
+  it('shows pending applications and recent audit activity for Admin', () => {
     renderDashboard(['ADMIN'], '/admin/dashboard');
     expect(screen.getByRole('heading', { name: 'Platform overview' })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: /Hàng đợi thẩm định MF1|Pending MF1 Reviews/i })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Applications awaiting review' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: /Hoạt động gần đây|Recent Activities/i })).toBeTruthy();
-    expect(document.querySelector('a[href="/admin/onboarding-reviews"]')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'View inspector applications' }).getAttribute('href')).toBe('/admin/onboarding-reviews');
     expect(document.querySelector('a[href="/admin/audit-logs"]')).toBeTruthy();
     expect(document.querySelector('a[href="/client/assets"]')).toBeNull();
     expect(mocks.useAssets).toHaveBeenCalledWith({ page: 1, pageSize: 50 }, false);
     expect(mocks.useDashboardAnalytics).toHaveBeenCalledWith('ADMIN');
+  });
+
+  it.each([
+    ['en', 'Applications awaiting review', 'Pending review'],
+    ['vi', 'Hồ sơ chờ xét duyệt', 'Chờ xét duyệt'],
+  ])('labels both pending application types consistently in %s', (locale, heading, status) => {
+    localStorage.setItem('sdi-locale', locale);
+    mocks.useDashboardAnalytics.mockReturnValue({
+      data: { actionItems: [
+        { category: 'MF1', title: 'Inspector A', code: 'A', status: 'PENDING_REVIEW' },
+        { category: 'MF1', title: 'Drone B', code: 'B', status: 'PENDING' },
+      ] },
+    });
+
+    renderDashboard(['ADMIN'], '/admin/dashboard');
+
+    expect(screen.getByRole('heading', { name: heading })).toBeTruthy();
+    expect(screen.getAllByText(status)).toHaveLength(2);
   });
 
   it('shows dedicated commercial funnel, action queue, and schedule dashboard for MANAGER', () => {

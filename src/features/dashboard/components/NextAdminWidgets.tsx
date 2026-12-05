@@ -563,7 +563,10 @@ export function AdminActionListCard({
               </Box>
               <Chip
                 size="small"
-                label={formatDashboardStatus(item.status, locale)}
+                label={formatDashboardStatus(
+                  item.category === 'MF1' && item.status === 'PENDING' ? 'PENDING_REVIEW' : item.status,
+                  locale,
+                )}
                 sx={{
                   height: 22,
                   fontSize: '0.7rem',
