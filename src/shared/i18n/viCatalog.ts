@@ -2258,6 +2258,8 @@
   "First occurrence start": "Bắt đầu đợt bay đầu tiên",
   "First occurrence end": "Kết thúc đợt bay đầu tiên",
   "Partner Inspector": "Thanh tra viên đối tác",
+  "Become a Partner Inspector": "Trở thành đối tác kiểm định",
+  "Use your drone piloting skills to inspect buildings with SDI.": "Cùng SDI thực hiện kiểm định công trình bằng drone.",
   "Partner drone": "Drone đối tác",
   "License expires": "Bằng lái hết hạn",
   "not recorded": "chưa ghi nhận",

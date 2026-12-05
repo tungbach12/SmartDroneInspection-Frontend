@@ -864,26 +864,24 @@ export default function InspectorRegisterPage() {
               </Stack>
             </Paper>
 
-            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.5 }}>
-              <TextField
-                label={t('Citizen ID / Passport number *')}
-                placeholder="001098012345"
-                value={citizenId}
-                onChange={(e) => setCitizenId(e.target.value)}
-                fullWidth
-                sx={authInputSx}
-              />
-              <TextField
-                label={t('UAV licence / certificate number *')}
-                placeholder={t('e.g. DC-2026-0012845')}
-                value={pilotLicenseNumber}
-                onChange={(e) => setPilotLicenseNumber(e.target.value)}
-                fullWidth
-                sx={authInputSx}
-              />
-            </Box>
+            <TextField
+              label={t('Citizen ID / Passport number *')}
+              placeholder="001098012345"
+              value={citizenId}
+              onChange={(e) => setCitizenId(e.target.value)}
+              fullWidth
+              sx={authInputSx}
+            />
+            <TextField
+              label={t('UAV licence / certificate number *')}
+              placeholder={t('e.g. DC-2026-0012845')}
+              value={pilotLicenseNumber}
+              onChange={(e) => setPilotLicenseNumber(e.target.value)}
+              fullWidth
+              sx={authInputSx}
+            />
 
-            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.5 }}>
+            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 185px), 1fr))', gap: 1.5 }}>
               <FormControl fullWidth sx={authInputSx}>
                 <InputLabel id="pilot-license-class-label">{t('UAV licence class *')}</InputLabel>
                 <Select
@@ -957,7 +955,7 @@ export default function InspectorRegisterPage() {
                   </Stack>
 
                   {/* Clean, styled custom button using label wrapper */}
-                  <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', pt: 0.5 }}>
+                  <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', pt: 0.5 }}>
                     <Box
                       component="label"
                       htmlFor="pilot-license-file-input"

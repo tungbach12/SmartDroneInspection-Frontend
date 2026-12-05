@@ -48,6 +48,9 @@ const navLinks = [
   { label: 'How it works', href: '#how-it-works' },
 ];
 
+const customerRegistrationPath = '/register';
+const inspectorRegistrationPath = '/inspector/register';
+
 const actionSx = {
   display: 'inline-flex',
   alignItems: 'center',
@@ -74,7 +77,7 @@ export default function LandingPage({ audience }: { audience?: LandingAudience }
   const { locale, setLocale, t } = useLocale();
   const homePath = audience ? LANDING_PATHS[audience] : '/';
   const signInPath = audience ? LOGIN_PAGES[audience].path : LOGIN_PAGES.customer.path;
-  const signUpPath = audience === 'inspector' ? '/inspector/register' : '/register';
+  const signUpPath = audience === 'inspector' ? inspectorRegistrationPath : customerRegistrationPath;
   useEffect(() => {
     const previousTitle = document.title;
     document.title = 'SDI';
@@ -493,6 +496,76 @@ export default function LandingPage({ audience }: { audience?: LandingAudience }
                 {t('See how the platform works')} <NorthEastIcon sx={{ fontSize: 16 }} />
               </Box>
             </Box>
+          </Box>
+        </Box>
+      </Box>
+
+      <Box
+        component="section"
+        aria-labelledby="partner-inspector-heading"
+        sx={{
+          bgcolor: '#fff',
+          color: '#111310',
+          px: { xs: 3, md: 8 },
+          py: { xs: 6, md: 8 },
+        }}
+      >
+        <Box
+          sx={{
+            maxWidth: 1440,
+            mx: 'auto',
+            display: 'grid',
+            gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1.2fr) minmax(0, 1fr)' },
+            border: '1px solid #d9dbd6',
+          }}
+        >
+          <Box sx={{ alignSelf: 'center', p: { xs: 3, sm: 5, lg: 7 } }}>
+            <Typography
+              id="partner-inspector-heading"
+              component="h2"
+              sx={{
+                fontSize: 'clamp(28px, 4vw, 52px)',
+                fontWeight: 450,
+                lineHeight: 1.07,
+                letterSpacing: '-.055em',
+                textWrap: 'balance',
+              }}
+            >
+              {t('Become a Partner Inspector')}
+            </Typography>
+            <Typography sx={{ mt: 2, maxWidth: 510, color: '#555a53', fontSize: 14, lineHeight: 1.75 }}>
+              {t('Use your drone piloting skills to inspect buildings with SDI.')}
+            </Typography>
+            <Box
+              component="a"
+              href={customerRegistrationPath}
+              sx={{
+                ...actionSx,
+                mt: 3.5,
+                bgcolor: '#1f63b6',
+                '&:hover': { bgcolor: '#1a5297' },
+                '&:focus-visible': { outline: '2px solid #1f63b6', outlineOffset: 3 },
+              }}
+            >
+              {t('Create an account')}
+              <NorthEastIcon data-glass-icon="true" sx={{ fontSize: 16 }} />
+            </Box>
+          </Box>
+          <Box sx={{ position: 'relative', minHeight: { xs: 180, sm: 240, md: 320 } }}>
+            <Box
+              component="img"
+              src="/images/landing/inspection-context.jpg"
+              alt=""
+              loading="lazy"
+              sx={{
+                position: 'absolute',
+                inset: 0,
+                width: '100%',
+                height: '100%',
+                objectFit: 'cover',
+                objectPosition: '32% center',
+              }}
+            />
           </Box>
         </Box>
       </Box>

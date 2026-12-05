@@ -598,8 +598,10 @@ export function DroneScene3D({
       component="aside"
       sx={{
         display: { xs: 'none', md: 'flex' },
-        position: 'relative',
-        height: '100vh',
+        position: 'sticky',
+        top: 0,
+        alignSelf: 'start',
+        height: '100dvh',
         overflow: 'hidden',
         background: '#0B1930',
         flexDirection: 'column',
