@@ -17,6 +17,8 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
+import ExpandLessRounded from '@mui/icons-material/ExpandLessRounded';
+import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { MutationProblemAlert } from '@/shared/ui/MutationProblemAlert';
@@ -579,71 +581,103 @@ export function SmartDroneHubTelemetryPanel({
                 selectedFile={selectedFile}
               />
             )}
-            <Button
-              variant="text"
-              size="small"
-              aria-expanded={moreOptionsOpen}
-              onClick={() => setMoreOptionsOpen((value) => !value)}
+            <Box
               sx={{
-                alignSelf: 'flex-start',
-                px: 0.5,
-                minHeight: 32,
-                textTransform: 'none',
-                fontWeight: 500,
-                color: 'text.secondary',
+                border: '1px solid',
+                borderColor: 'divider',
+                borderRadius: '10px',
+                bgcolor: 'background.paper',
+                overflow: 'hidden',
               }}
             >
-              {moreOptionsOpen ? t('Show less') : t('Show more')}
-            </Button>
-            {moreOptionsOpen && (
-              <Box sx={{ p: 1.75, border: '1px solid', borderColor: 'divider', borderRadius: '10px', bgcolor: 'background.paper' }}>
-                <Stack spacing={1.25}>
-                  <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
-                    {t('Import flight log')}
-                  </Typography>
-                  <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 1.25, alignItems: { sm: 'center' }, flexWrap: 'wrap' }}>
-                    <Button component="label" variant="outlined" size="small" disabled={isSaving} sx={{ alignSelf: 'flex-start', borderRadius: '8px', textTransform: 'none' }}>
-                      {importFlightLog.isPending ? t('Parsing flight log…') : hasFallbackReport ? t('Upload another log') : t('Choose log')}
-                      <input hidden type="file" aria-label={t('Choose log')} accept=".srt,.csv,.kml,.gpx" onChange={handleFileChange} />
-                    </Button>
-                    <Typography variant="caption" color="text.secondary">
-                      {t('SRT, CSV, KML or GPX · Max 15 MB')}
-                    </Typography>
-                  </Stack>
-                  {uploadError && <Alert severity="error" icon={false} role="alert">{uploadError}</Alert>}
-                  <MutationProblemAlert error={importFlightLog.error} isError={importFlightLog.isError} fallbackMessage={t('The flight log could not be parsed. Check the format and GPS data, then try again.')} />
-                  <Button
-                    variant="text"
-                    size="small"
-                    onClick={() => setManualOpen((value) => !value)}
-                    sx={{ alignSelf: 'flex-start', px: 0.5, textTransform: 'none' }}
-                  >
-                    {manualOpen ? t('Hide manual declaration') : t('Declare flight manually')}
-                  </Button>
-                  {manualOpen && (
-                    <Stack spacing={1.5}>
-                      <Alert severity="info" icon={false}>{t('Saved as your estimate only (no flight trace).')}</Alert>
-                      <TextField select label={t('Reason for no live tracking')} value={reasonCode} onChange={(event) => setReasonCode(event.target.value)} slotProps={{ select: { native: true } }}>
-                        <option value="NO_MAVLINK_SUPPORT">{t('Drone does not support live tracking')}</option>
-                        <option value="PROPRIETARY_APP">{t('Manufacturer app does not export a supported log')}</option>
-                        <option value="TELEMETRY_FAILURE">{t('Live tracking failed at the site')}</option>
-                      </TextField>
-                      <TextField type="number" label={t('Estimated flight duration (minutes)')} slotProps={{ htmlInput: { min: 1, max: 720 } }} value={estimatedDurationMinutes} onChange={(event) => setEstimatedDurationMinutes(event.target.value)} />
-                      <TextField type="number" label={t('Estimated maximum altitude (meters, optional)')} slotProps={{ htmlInput: { min: 0, max: 10000 } }} value={maxAltitudeMeters} onChange={(event) => setMaxAltitudeMeters(event.target.value)} />
-                      <TextField multiline minRows={2} label={t('Field note')} slotProps={{ htmlInput: { maxLength: 900 } }} value={notes} onChange={(event) => setNotes(event.target.value)} helperText={`${notes.length}/900`} />
-                      <FormControlLabel
-                        control={<Checkbox checked={confirmedDeclaration} onChange={(event) => setConfirmedDeclaration(event.target.checked)} />}
-                        label={t('I confirm this is my field declaration, and any measurements above are estimates.')}
-                      />
-                      <Button variant="contained" onClick={() => declareManualFlight.mutate()} disabled={isSaving || !canDeclare} sx={{ alignSelf: 'flex-start', borderRadius: '8px', textTransform: 'none' }}>
-                        {declareManualFlight.isPending ? t('Saving declaration…') : t('Save manual declaration')}
-                      </Button>
-                      <MutationProblemAlert error={declareManualFlight.error} isError={declareManualFlight.isError} fallbackMessage={t('Could not save the manual flight declaration.')} />
-                    </Stack>
-                  )}
-                </Stack>
+              <Box
+                component="button"
+                type="button"
+                aria-expanded={moreOptionsOpen}
+                onClick={() => setMoreOptionsOpen((value) => !value)}
+                sx={{
+                  width: '100%',
+                  minHeight: 44,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 1.5,
+                  px: 2,
+                  py: 1.25,
+                  border: 0,
+                  bgcolor: 'transparent',
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                  '&:hover': { bgcolor: 'action.hover' },
+                  '&:focus-visible': {
+                    outline: '2px solid',
+                    outlineColor: 'primary.main',
+                    outlineOffset: -2,
+                  },
+                }}
+              >
+                <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary' }}>
+                  {t('Unable to connect? Import a flight log')}
+                </Typography>
+                <Box
+                  component="span"
+                  sx={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    color: 'text.secondary',
+                    flexShrink: 0,
+                  }}
+                >
+                  {moreOptionsOpen ? <ExpandLessRounded fontSize="small" /> : <ExpandMoreRounded fontSize="small" />}
+                </Box>
               </Box>
-            )}
+              {moreOptionsOpen && (
+                <Box sx={{ px: 2, pb: 1.75, pt: 1.5, borderTop: '1px solid', borderColor: 'divider' }}>
+                  <Stack spacing={1.25}>
+                    <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 1.25, alignItems: { sm: 'center' }, flexWrap: 'wrap' }}>
+                      <Button component="label" variant="outlined" size="small" disabled={isSaving} sx={{ alignSelf: 'flex-start', borderRadius: '8px', textTransform: 'none' }}>
+                        {importFlightLog.isPending ? t('Parsing flight log…') : hasFallbackReport ? t('Upload another log') : t('Choose log')}
+                        <input hidden type="file" aria-label={t('Choose log')} accept=".srt,.csv,.kml,.gpx" onChange={handleFileChange} />
+                      </Button>
+                      <Typography variant="caption" color="text.secondary">
+                        {t('SRT, CSV, KML or GPX · Max 15 MB')}
+                      </Typography>
+                    </Stack>
+                    {uploadError && <Alert severity="error" icon={false} role="alert">{uploadError}</Alert>}
+                    <MutationProblemAlert error={importFlightLog.error} isError={importFlightLog.isError} fallbackMessage={t('The flight log could not be parsed. Check the format and GPS data, then try again.')} />
+                    <Button
+                      variant="text"
+                      size="small"
+                      onClick={() => setManualOpen((value) => !value)}
+                      sx={{ alignSelf: 'flex-start', px: 0.5, textTransform: 'none' }}
+                    >
+                      {manualOpen ? t('Hide manual declaration') : t('Declare flight manually')}
+                    </Button>
+                    {manualOpen && (
+                      <Stack spacing={1.5}>
+                        <Alert severity="info" icon={false}>{t('Saved as your estimate only (no flight trace).')}</Alert>
+                        <TextField select label={t('Reason for no live tracking')} value={reasonCode} onChange={(event) => setReasonCode(event.target.value)} slotProps={{ select: { native: true } }}>
+                          <option value="NO_MAVLINK_SUPPORT">{t('Drone does not support live tracking')}</option>
+                          <option value="PROPRIETARY_APP">{t('Manufacturer app does not export a supported log')}</option>
+                          <option value="TELEMETRY_FAILURE">{t('Live tracking failed at the site')}</option>
+                        </TextField>
+                        <TextField type="number" label={t('Estimated flight duration (minutes)')} slotProps={{ htmlInput: { min: 1, max: 720 } }} value={estimatedDurationMinutes} onChange={(event) => setEstimatedDurationMinutes(event.target.value)} />
+                        <TextField type="number" label={t('Estimated maximum altitude (meters, optional)')} slotProps={{ htmlInput: { min: 0, max: 10000 } }} value={maxAltitudeMeters} onChange={(event) => setMaxAltitudeMeters(event.target.value)} />
+                        <TextField multiline minRows={2} label={t('Field note')} slotProps={{ htmlInput: { maxLength: 900 } }} value={notes} onChange={(event) => setNotes(event.target.value)} helperText={`${notes.length}/900`} />
+                        <FormControlLabel
+                          control={<Checkbox checked={confirmedDeclaration} onChange={(event) => setConfirmedDeclaration(event.target.checked)} />}
+                          label={t('I confirm this is my field declaration, and any measurements above are estimates.')}
+                        />
+                        <Button variant="contained" onClick={() => declareManualFlight.mutate()} disabled={isSaving || !canDeclare} sx={{ alignSelf: 'flex-start', borderRadius: '8px', textTransform: 'none' }}>
+                          {declareManualFlight.isPending ? t('Saving declaration…') : t('Save manual declaration')}
+                        </Button>
+                        <MutationProblemAlert error={declareManualFlight.error} isError={declareManualFlight.isError} fallbackMessage={t('Could not save the manual flight declaration.')} />
+                      </Stack>
+                    )}
+                  </Stack>
+                </Box>
+              )}
+            </Box>
           </Stack>
         )}
 

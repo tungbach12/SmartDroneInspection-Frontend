@@ -931,8 +931,7 @@ describe('FieldSessionPage', () => {
     expect(await screen.findByText('Field session complete')).toBeTruthy();
     expect(screen.queryByText('The latest field session is complete.')).toBeNull();
     expect(await screen.findByText('SRT subtitle log')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
-    expect(screen.getByText('Import flight log')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Unable to connect? Import a flight log' }));
     expect(await screen.findByRole('button', { name: 'Upload another log' })).toBeTruthy();
   });
 

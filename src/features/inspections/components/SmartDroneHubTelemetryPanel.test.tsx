@@ -142,21 +142,21 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
 
   afterEach(cleanup);
 
-  it('collapses fallback log import and manual declaration under Show more by default', () => {
+  it('shows the connection fallback line by default and expands log import controls on click', () => {
     renderPanel();
 
-    const toggle = screen.getByRole('button', { name: 'Show more' });
+    const toggle = screen.getByRole('button', { name: 'Unable to connect? Import a flight log' });
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByRole('button', { name: 'Choose log' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Declare flight manually' })).toBeNull();
 
     fireEvent.click(toggle);
-    expect(screen.getByRole('button', { name: 'Show less' }).getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getByText('Import flight log')).toBeTruthy();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByRole('button', { name: 'Choose log' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Declare flight manually' })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Show less' }));
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByRole('button', { name: 'Choose log' })).toBeNull();
   });
 
@@ -169,7 +169,7 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
     ]);
     const file = new File(['partial trace'], 'bridge-track.srt', { type: 'text/plain' });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Unable to connect? Import a flight log' }));
     fireEvent.change(fileInput(container), { target: { files: [file] } });
 
     const status = (await screen.findByText('Flight log saved')).closest('[role="status"]');
@@ -185,7 +185,7 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
     const upload = deferred<SmartDroneHubFlightReport>();
     mocks.importFlightLog.mockReturnValue(upload.promise);
     const { container } = renderPanel();
-    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Unable to connect? Import a flight log' }));
     const input = fileInput(container);
 
     fireEvent.change(input, {
@@ -202,7 +202,7 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
     mocks.importFlightLog.mockRejectedValueOnce(new Error('Unsupported GPS data'));
     mocks.importFlightLog.mockResolvedValueOnce(importedReport);
     const { container } = renderPanel();
-    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Unable to connect? Import a flight log' }));
     const input = fileInput(container);
 
     fireEvent.change(input, {
@@ -227,7 +227,7 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
       { id: 'session-1', hasFlightReport: false },
     ]);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Unable to connect? Import a flight log' }));
     fireEvent.click(screen.getByRole('button', { name: 'Declare flight manually' }));
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Estimated flight duration (minutes)' }), {
       target: { value: '20' },
@@ -264,7 +264,7 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
     mocks.declareManualFlight.mockRejectedValue(new Error('Declaration was refused'));
     const { container } = renderPanel();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Unable to connect? Import a flight log' }));
     fireEvent.click(screen.getByRole('button', { name: 'Declare flight manually' }));
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Estimated flight duration (minutes)' }), {
       target: { value: '20' },
@@ -286,7 +286,7 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
     useAuthStore.setState({ roles: ['MANAGER'] });
     renderPanel();
 
-    expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Unable to connect? Import a flight log' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Choose log' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Declare flight manually' })).toBeNull();
     expect(mocks.importFlightLog).not.toHaveBeenCalled();
@@ -315,7 +315,7 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
     });
 
     expect(await screen.findByText('SRT subtitle log')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Unable to connect? Import a flight log' }));
     expect(screen.getByRole('button', { name: 'Upload another log' })).toBeTruthy();
 
     fireEvent.change(fileInput(container), {
