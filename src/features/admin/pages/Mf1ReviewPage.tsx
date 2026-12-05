@@ -251,6 +251,7 @@ export default function Mf1ReviewPage({
   // Inspector application review dialog state
   const [selectedApplication, setSelectedApplication] = useState<InspectorApplication | null>(null);
   const [appPendingDecision, setAppPendingDecision] = useState<'approve' | 'reject' | null>(null);
+  const [showAppRejectionForm, setShowAppRejectionForm] = useState(false);
   const [appRejectReason, setAppRejectReason] = useState('');
   const [appScanUrl, setAppScanUrl] = useState<string | null>(null);
   const [appScanIsPdf, setAppScanIsPdf] = useState(false);
@@ -319,6 +320,10 @@ export default function Mf1ReviewPage({
     retry: false,
     refetchInterval: 8000,
   });
+
+  const appStillPending = selectedApplication?.status === 'PENDING_REVIEW'
+    && pendingInspectorApps.data?.some((application) => application.id === selectedApplication.id);
+  const canDecideApplication = canReview && appStillPending;
 
   const featureConfigsQuery = useQuery({
     queryKey: ['drone-feature-configs-active'],
@@ -656,6 +661,7 @@ export default function Mf1ReviewPage({
     if (appPending) return;
     setSelectedApplication(null);
     setAppPendingDecision(null);
+    setShowAppRejectionForm(false);
     setAppRejectReason('');
     if (appScanUrl) URL.revokeObjectURL(appScanUrl);
     if (appCccdFrontUrl) URL.revokeObjectURL(appCccdFrontUrl);
@@ -678,6 +684,7 @@ export default function Mf1ReviewPage({
     setAppScanIsPdf(false);
     setSelectedApplication(application);
     setAppPendingDecision(null);
+    setShowAppRejectionForm(false);
     setAppRejectReason('');
     setAppError(null);
     const shouldFetchAny =
@@ -716,17 +723,15 @@ export default function Mf1ReviewPage({
   };
 
   const submitInspectorAppReview = async (decision: 'approve' | 'reject') => {
-    if (!selectedApplication) return;
+    if (!selectedApplication || !canDecideApplication || appPending) return;
+    const reason = appRejectReason.trim();
+    if (decision === 'reject' && (!showAppRejectionForm || !reason)) return;
     setAppError(null);
-    if (decision === 'reject' && appRejectReason.trim().length === 0) {
-      setAppError(tr('Vui lòng nhập lý do từ chối để hệ thống gửi email thông báo cho ứng viên.', 'Please enter a rejection reason to notify the applicant by email.'));
-      return;
-    }
     setAppPending(true);
     setAppPendingDecision(decision);
     try {
       if (decision === 'approve') await inspectorApplicationApi.approve(selectedApplication.id);
-      else await inspectorApplicationApi.reject(selectedApplication.id, appRejectReason.trim());
+      else await inspectorApplicationApi.reject(selectedApplication.id, reason);
       await queryClient.invalidateQueries({ queryKey: ['mf1-reviews', 'inspector-applications'] });
       await queryClient.invalidateQueries({ queryKey: ['platform-users'] });
       showToast(
@@ -1712,6 +1717,16 @@ export default function Mf1ReviewPage({
             <DialogContent dividers>
               <Stack spacing={2}>
                 {appError && <Alert severity="error">{appError}</Alert>}
+                {selectedApplication.status === 'APPROVED' && (
+                  <Alert severity="success" variant="outlined">
+                    {tr('Hồ sơ Inspector đã được duyệt', 'Inspector application approved')}
+                  </Alert>
+                )}
+                {selectedApplication.status === 'PENDING_REVIEW' && !appStillPending && (
+                  <Alert severity="info" variant="outlined">
+                    {tr('Hồ sơ đã rời danh sách chờ duyệt.', 'This application has left the review queue.')}
+                  </Alert>
+                )}
                 <Box
                   sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.5 }}
                 >
@@ -1830,7 +1845,7 @@ export default function Mf1ReviewPage({
 
                 <Divider />
 
-                {canReview ? (
+                {canReview && (appStillPending || selectedApplication.status === 'APPROVED') ? (
                   <>
                     <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.25}>
                       <Button
@@ -1864,20 +1879,21 @@ export default function Mf1ReviewPage({
                       )}
                     </Stack>
 
-                    <Divider />
-
-                    <TextField
-                      multiline
-                      minRows={3}
-                      label={tr(
-                        'Lý do từ chối (bắt buộc nếu từ chối)',
-                        'Rejection reason (required when rejecting)',
-                      )}
-                      value={appRejectReason}
-                      onChange={(event) => setAppRejectReason(event.target.value)}
-                    />
+                    {canDecideApplication && showAppRejectionForm && (
+                      <TextField
+                        autoFocus
+                        required
+                        multiline
+                        minRows={3}
+                        label={tr('Lý do từ chối', 'Rejection reason')}
+                        value={appRejectReason}
+                        onChange={(event) => setAppRejectReason(event.target.value)}
+                        disabled={appPending}
+                        slotProps={{ htmlInput: { maxLength: 1000 } }}
+                      />
+                    )}
                   </>
-                ) : (
+                ) : !canReview && (
                   <Alert severity="info" variant="outlined">
                     {tr(
                       'Admin chỉ có quyền xem hồ sơ. Chỉ Manager mới có thể tải hợp đồng, phê duyệt hoặc từ chối đơn Inspector.',
@@ -1887,32 +1903,58 @@ export default function Mf1ReviewPage({
                 )}
               </Stack>
             </DialogContent>
-            {canReview && (
+            {canDecideApplication && (
               <DialogActions sx={{ px: 3, py: 2, gap: 1 }}>
-                <Button
-                  variant="outlined"
-                  color="error"
-                  startIcon={<HighlightOffRounded />}
-                  onClick={() => void submitInspectorAppReview('reject')}
-                  disabled={appPending}
-                  sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600, px: 2.5 }}
-                >
-                  {appPending && appPendingDecision === 'reject'
-                    ? tr('Đang lưu…', 'Saving…')
-                    : tr('Từ chối', 'Reject')}
-                </Button>
-                <Button
-                  variant="contained"
-                  color="success"
-                  startIcon={<CheckCircleOutlineRounded />}
-                  onClick={() => void submitInspectorAppReview('approve')}
-                  disabled={appPending}
-                  sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600, px: 2.5 }}
-                >
-                  {appPending && appPendingDecision === 'approve'
-                    ? tr('Đang lưu…', 'Saving…')
-                    : tr('Duyệt', 'Approve')}
-                </Button>
+                {showAppRejectionForm ? (
+                  <>
+                    <Button
+                      onClick={() => {
+                        setShowAppRejectionForm(false);
+                        setAppRejectReason('');
+                        setAppError(null);
+                      }}
+                      disabled={appPending}
+                    >
+                      {tr('Hủy', 'Cancel')}
+                    </Button>
+                    <Button
+                      variant="contained"
+                      color="error"
+                      onClick={() => void submitInspectorAppReview('reject')}
+                      disabled={appPending || !appRejectReason.trim()}
+                      sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600, px: 2.5 }}
+                    >
+                      {appPending && appPendingDecision === 'reject'
+                        ? tr('Đang lưu…', 'Saving…')
+                        : tr('Xác nhận từ chối', 'Confirm rejection')}
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <Button
+                      variant="outlined"
+                      color="error"
+                      startIcon={<HighlightOffRounded />}
+                      onClick={() => setShowAppRejectionForm(true)}
+                      disabled={appPending}
+                      sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600, px: 2.5 }}
+                    >
+                      {tr('Từ chối', 'Reject')}
+                    </Button>
+                    <Button
+                      variant="contained"
+                      color="success"
+                      startIcon={<CheckCircleOutlineRounded />}
+                      onClick={() => void submitInspectorAppReview('approve')}
+                      disabled={appPending}
+                      sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600, px: 2.5 }}
+                    >
+                      {appPending && appPendingDecision === 'approve'
+                        ? tr('Đang lưu…', 'Saving…')
+                        : tr('Duyệt', 'Approve')}
+                    </Button>
+                  </>
+                )}
               </DialogActions>
             )}
           </>
