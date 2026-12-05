@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Alert,
   Box,
   Button,
   Chip,
@@ -27,6 +26,10 @@ import { formatLocation } from '@/shared/airspace/airspaceZones';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { MetricCard } from '@/shared/ui/MetricCard';
 import { StatusChip } from '@/shared/ui/StatusChip';
+import {
+  CustomerActionNeededPanel,
+  type CustomerPaymentDueItem,
+} from '../components/CustomerActionNeededPanel';
 import { DashboardHeaderActions } from '../components/LyticHeaderActions';
 import { DefectSeverityDonutCard } from '../components/NextAdminWidgets';
 import { useDashboardAnalytics } from '../hooks/useDashboardAnalytics';
@@ -41,8 +44,7 @@ import { useDashboardAnalytics } from '../hooks/useDashboardAnalytics';
  *    - Right: Asset Overview register
  */
 export function CustomerDashboardPage() {
-  const { formatNumber, locale, t } = useLocale();
-  const tr = (vi: string, en: string) => (locale === 'vi' ? vi : en);
+  const { formatNumber, t } = useLocale();
   const navigate = useNavigate();
   const accessToken = useAuthStore((state) => state.accessToken);
 
@@ -87,6 +89,8 @@ export function CustomerDashboardPage() {
       {
         description: string;
         totalPrice: number | null;
+        payableAmount: number | null;
+        depositPaid: boolean;
         paymentStatus: string;
         reportAccepted: boolean;
       }
@@ -94,9 +98,25 @@ export function CustomerDashboardPage() {
     for (const req of serviceRequests) {
       for (const occ of req.occurrences ?? []) {
         if (!occ.inspectionId) continue;
+        const depositPaid =
+          occ.payment?.depositStatus === 'PAID' ||
+          (occ.depositAllocatedAmount != null && occ.depositAllocatedAmount > 0);
+        const grossAmount = occ.totalPrice ?? null;
+        const payableAmount =
+          occ.payment?.depositStatus === 'PAID' && occ.payment.balanceAmount != null
+            ? Math.round(occ.payment.balanceAmount)
+            : occ.depositAllocatedAmount != null &&
+                occ.depositAllocatedAmount > 0 &&
+                grossAmount != null
+              ? Math.max(0, Math.round(grossAmount - occ.depositAllocatedAmount))
+              : grossAmount != null
+                ? Math.round(grossAmount)
+                : null;
         map.set(occ.inspectionId, {
           description: req.description,
           totalPrice: occ.totalPrice ?? null,
+          payableAmount,
+          depositPaid,
           paymentStatus: occ.paymentStatus ?? 'PENDING',
           reportAccepted: Boolean(occ.reportAcceptedAt),
         });
@@ -110,6 +130,8 @@ export function CustomerDashboardPage() {
       const asset = assetMap.get(row.assetId);
       const occ = occurrenceByInspectionId.get(row.id);
       const amount = row.paymentAmount ?? occ?.totalPrice ?? null;
+      const payableAmount =
+        occ?.payableAmount ?? (row.paymentAmount != null ? Math.round(row.paymentAmount) : null);
       const paymentStatus = (
         row.paymentStatus ??
         occ?.paymentStatus ??
@@ -126,6 +148,8 @@ export function CustomerDashboardPage() {
         resolvedObjective:
           row.objective || occ?.description || `${t('Inspection')} #${row.id.slice(0, 8)}`,
         resolvedAmount: amount,
+        resolvedPayableAmount: payableAmount,
+        resolvedHasDepositPaid: Boolean(occ?.depositPaid),
         resolvedPaymentStatus: paymentStatus,
         resolvedReportAccepted: reportAccepted,
       };
@@ -146,11 +170,18 @@ export function CustomerDashboardPage() {
   const pendingAcceptReport = enrichedInspections.find(
     (item) => item.reportStatus === 'PUBLISHED' && !item.resolvedReportAccepted,
   );
-  const paymentDueCount = enrichedInspections.filter(
-    (item) => item.resolvedPaymentStatus === 'PAYMENT_DUE',
-  ).length;
-  const hasActionNeeded =
-    quotedRequestsCount > 0 || Boolean(pendingAcceptReport) || paymentDueCount > 0;
+  const paymentDueItems: CustomerPaymentDueItem[] = enrichedInspections
+    .filter((item) => item.resolvedPaymentStatus === 'PAYMENT_DUE')
+    .map((item) => ({
+      id: item.id,
+      assetId: item.assetId,
+      assetName: item.resolvedAssetName,
+      assetCode: item.resolvedAssetCode,
+      objective: item.resolvedObjective,
+      payableAmount: item.resolvedPayableAmount,
+      hasDepositPaid: item.resolvedHasDepositPaid,
+      overdue: Boolean(item.overdue),
+    }));
 
   const severityTotals = useMemo(() => {
     const channels = analytics.data?.stackedBarChart?.channels ?? [];
@@ -323,62 +354,12 @@ export function CustomerDashboardPage() {
         ))}
       </Box>
 
-      {/* Action Needed Strip (shown only when customer confirmation/payment is pending) */}
-      {hasActionNeeded && (
-        <Alert
-          severity="info"
-          sx={{
-            mb: 3,
-            borderRadius: '10px',
-            flexDirection: { xs: 'column', sm: 'row' },
-            alignItems: { xs: 'stretch', sm: 'center' },
-            '& .MuiAlert-action': {
-              ml: { xs: 0, sm: 'auto' },
-              pl: { xs: 0, sm: 2 },
-              pt: { xs: 1, sm: 0 },
-              justifyContent: { xs: 'flex-start', sm: 'flex-end' },
-            },
-          }}
-          action={
-            <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 0.75 }}>
-              {quotedRequestsCount > 0 && (
-                <Button
-                  size="small"
-                  variant="outlined"
-                  onClick={() => navigate('/client/contracts')}
-                  sx={{ textTransform: 'none', fontWeight: 600 }}
-                >
-                  {tr(`Duyệt báo giá (${quotedRequestsCount})`, `Review quotes (${quotedRequestsCount})`)}
-                </Button>
-              )}
-              {pendingAcceptReport && (
-                <Button
-                  size="small"
-                  variant="outlined"
-                  onClick={() => navigate(`/client/inspections/${pendingAcceptReport.id}/report`)}
-                  sx={{ textTransform: 'none', fontWeight: 600 }}
-                >
-                  {tr('Nghiệm thu báo cáo', 'Accept report')}
-                </Button>
-              )}
-              {paymentDueCount > 0 && (
-                <Button
-                  size="small"
-                  variant="contained"
-                  onClick={() => navigate('/client/contracts')}
-                  sx={{ textTransform: 'none', fontWeight: 600, boxShadow: 'none' }}
-                >
-                  {tr(`Thanh toán (${paymentDueCount})`, `Pay fees (${paymentDueCount})`)}
-                </Button>
-              )}
-            </Stack>
-          }
-        >
-          <Typography variant="body2" sx={{ fontWeight: 600 }}>
-            {tr('Cần bạn xác nhận:', 'Action needed:')}
-          </Typography>
-        </Alert>
-      )}
+      {/* Direct Payment-Due & Action Banner (minimal, icon-free) */}
+      <CustomerActionNeededPanel
+        paymentDueItems={paymentDueItems}
+        quotedRequestsCount={quotedRequestsCount}
+        pendingAcceptInspectionId={pendingAcceptReport?.id ?? null}
+      />
 
       {/* Row 2: 2-Column Responsive Split — Inspections & Deliverables (Left) + Asset Overview (Right) */}
       <Box
