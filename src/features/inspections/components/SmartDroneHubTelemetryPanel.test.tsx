@@ -142,6 +142,24 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
 
   afterEach(cleanup);
 
+  it('collapses fallback log import and manual declaration under Show more by default', () => {
+    renderPanel();
+
+    const toggle = screen.getByRole('button', { name: 'Show more' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('button', { name: 'Choose log' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Declare flight manually' })).toBeNull();
+
+    fireEvent.click(toggle);
+    expect(screen.getByRole('button', { name: 'Show less' }).getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByText('Import flight log')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Choose log' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Declare flight manually' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show less' }));
+    expect(screen.queryByRole('button', { name: 'Choose log' })).toBeNull();
+  });
+
   it('imports a partial SRT and summarizes only the available report metadata without starting live telemetry', async () => {
     mocks.importFlightLog.mockResolvedValue(importedReport);
     const { container, queryClient } = renderPanel();
@@ -151,6 +169,7 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
     ]);
     const file = new File(['partial trace'], 'bridge-track.srt', { type: 'text/plain' });
 
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
     fireEvent.change(fileInput(container), { target: { files: [file] } });
 
     const status = (await screen.findByText('Flight log saved')).closest('[role="status"]');
@@ -166,6 +185,7 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
     const upload = deferred<SmartDroneHubFlightReport>();
     mocks.importFlightLog.mockReturnValue(upload.promise);
     const { container } = renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
     const input = fileInput(container);
 
     fireEvent.change(input, {
@@ -182,6 +202,7 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
     mocks.importFlightLog.mockRejectedValueOnce(new Error('Unsupported GPS data'));
     mocks.importFlightLog.mockResolvedValueOnce(importedReport);
     const { container } = renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
     const input = fileInput(container);
 
     fireEvent.change(input, {
@@ -206,7 +227,8 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
       { id: 'session-1', hasFlightReport: false },
     ]);
 
-    fireEvent.click(screen.getByRole('button', { name: 'No supported log? Declare flight manually' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Declare flight manually' }));
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Estimated flight duration (minutes)' }), {
       target: { value: '20' },
     });
@@ -242,7 +264,8 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
     mocks.declareManualFlight.mockRejectedValue(new Error('Declaration was refused'));
     const { container } = renderPanel();
 
-    fireEvent.click(screen.getByRole('button', { name: 'No supported log? Declare flight manually' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Declare flight manually' }));
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Estimated flight duration (minutes)' }), {
       target: { value: '20' },
     });
@@ -260,10 +283,12 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
   });
 
   it('hides import and manual controls from non-inspector roles', () => {
+    useAuthStore.setState({ roles: ['MANAGER'] });
     renderPanel();
 
-    expect(screen.queryByRole('button', { name: 'Choose flight log' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'No exportable log? Record a manual declaration' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Choose log' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Declare flight manually' })).toBeNull();
     expect(mocks.importFlightLog).not.toHaveBeenCalled();
     expect(mocks.declareManualFlight).not.toHaveBeenCalled();
   });
@@ -290,6 +315,7 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
     });
 
     expect(await screen.findByText('SRT subtitle log')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
     expect(screen.getByRole('button', { name: 'Upload another log' })).toBeTruthy();
 
     fireEvent.change(fileInput(container), {
@@ -404,7 +430,8 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
 
     renderPanel();
 
-    expect(await screen.findByText(/Local Bridge ready · UDP:14551/)).toBeTruthy();
+    expect(await screen.findByText('Drone signal ready')).toBeTruthy();
+    expect(screen.queryByText(/Local Bridge|UDP:14551/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Connect Flight Operations' }));
 
     await waitFor(() =>
@@ -418,6 +445,21 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
     );
     expect(mocks.start).not.toHaveBeenCalled();
     expect(await screen.findByRole('button', { name: 'Complete flight' })).toBeTruthy();
+  });
+
+  it('shows non-technical waiting status when the bridge is running without a drone signal', async () => {
+    mocks.probeLocalBridge.mockResolvedValue({
+      installed: true,
+      version: '1.0.0',
+      mavlinkConnected: false,
+      mavlinkSource: null,
+      streaming: false,
+    });
+
+    renderPanel();
+
+    expect(await screen.findByText('Waiting for drone signal')).toBeTruthy();
+    expect(screen.queryByText(/Local Bridge|Mission Planner|SITL/)).toBeNull();
   });
 
   it('keeps Field Operation focused on Connect Flight Operations without a bridge download banner', async () => {
@@ -477,16 +519,16 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
     renderPanel();
     fireEvent.click(screen.getByRole('button', { name: 'Connect Flight Operations' }));
 
-    expect(await screen.findByText(/Connecting to live MAVLink telemetry/)).toBeTruthy();
+    expect(await screen.findByText(/Connecting to drone/)).toBeTruthy();
     expect(screen.getAllByRole('progressbar').length).toBeGreaterThanOrEqual(2);
     expect(screen.queryByText(/State: NOT CONNECTED/)).toBeNull();
-    expect(screen.queryByText(/No MAVLink connection detected/)).toBeNull();
+    expect(screen.queryByText(/No drone signal detected/)).toBeNull();
   });
 
   it('suppresses telemetry polling and Connect action when no flight exists yet', () => {
     renderPanel({ hasFlightTarget: false });
 
-    expect(screen.getByText(/No flights exist in this session yet/)).toBeTruthy();
+    expect(screen.getByText(/No flights yet/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Connect Flight Operations' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Complete flight' })).toBeNull();
     expect(mocks.telemetry).not.toHaveBeenCalled();

@@ -139,7 +139,7 @@ function InspectionStageTestOutlet() {
 
 function renderInspectionPage({ route = '/operations/inspections/inspection-1/field-session', initialEntries }: {
   route?: string;
-  initialEntries?: string[];
+  initialEntries?: Array<string | { pathname: string; state?: unknown }>;
 } = {}) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -1549,5 +1549,147 @@ describe('InspectionDetailPage', () => {
     expect(`${router.state.location.pathname}${router.state.location.search}`).toBe(
       '/operations/inspections?view=assignments',
     );
+  });
+
+  it('stays on Step 3 (field-session) when live flight starts after landing with autoResumeStep', async () => {
+    signInAs('INSPECTOR');
+    sessionStorage.removeItem('sdi_has_flown_session-1');
+    mocks.inspectionQuery = {
+      data: {
+        id: 'inspection-1',
+        assetId: 'asset-1',
+        status: 'IN_PROGRESS',
+        assignmentStatus: 'ACCEPTED',
+        flightPermitFileKey: 'permits/permit.pdf',
+        flightPermitVerificationStatus: 'APPROVED',
+      },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+    mocks.workflowQuery = {
+      data: {
+        status: 'IN_PROGRESS',
+        findingsConfirmedAt: null,
+        flightPermitVerificationStatus: 'APPROVED',
+      },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+    mocks.sessionsQuery = {
+      data: [
+        {
+          id: 'session-1',
+          inspectionId: 'inspection-1',
+          status: 'IN_PROGRESS',
+          startedAt: '2026-12-05T04:00:00Z',
+          hasFlightReport: false,
+        },
+      ],
+      isLoading: false,
+      isError: false,
+    };
+
+    const { router } = renderInspectionPage({
+      initialEntries: [
+        {
+          pathname: '/operations/inspections/inspection-1/field-session',
+          state: { autoResumeStep: true },
+        },
+      ],
+    });
+
+    await waitFor(() => {
+      expect(router.state.location.state).toBeNull();
+    });
+    expect(screen.getByTestId('current-path').textContent).toBe(
+      '/operations/inspections/inspection-1/field-session',
+    );
+
+    sessionStorage.setItem('sdi_has_flown_session-1', 'true');
+    window.dispatchEvent(new Event('sdi-flight-session-updated'));
+
+    await waitFor(() => {
+      const stageNav = screen.getByRole('navigation', { name: 'Inspection workflow stages' });
+      expect(stageNav.querySelector('a[aria-label="Post-flight & Items: Ready"]')).toBeTruthy();
+    });
+    expect(screen.getByTestId('current-path').textContent).toBe(
+      '/operations/inspections/inspection-1/field-session',
+    );
+    sessionStorage.removeItem('sdi_has_flown_session-1');
+  });
+
+  it('auto-resumes once from permit to field-session and stays on field-session when flight starts', async () => {
+    signInAs('INSPECTOR');
+    sessionStorage.removeItem('sdi_has_flown_session-1');
+    mocks.inspectionQuery = {
+      data: {
+        id: 'inspection-1',
+        assetId: 'asset-1',
+        status: 'IN_PROGRESS',
+        assignmentStatus: 'ACCEPTED',
+        flightPermitFileKey: 'permits/permit.pdf',
+        flightPermitVerificationStatus: 'APPROVED',
+      },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+    mocks.workflowQuery = {
+      data: {
+        status: 'IN_PROGRESS',
+        findingsConfirmedAt: null,
+        flightPermitVerificationStatus: 'APPROVED',
+      },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+    mocks.sessionsQuery = {
+      data: [
+        {
+          id: 'session-1',
+          inspectionId: 'inspection-1',
+          status: 'IN_PROGRESS',
+          startedAt: '2026-12-05T04:00:00Z',
+          hasFlightReport: false,
+        },
+      ],
+      isLoading: false,
+      isError: false,
+    };
+
+    const { router } = renderInspectionPage({
+      initialEntries: [
+        {
+          pathname: '/operations/inspections/inspection-1/permit',
+          state: { autoResumeStep: true },
+        },
+      ],
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('current-path').textContent).toBe(
+        '/operations/inspections/inspection-1/field-session',
+      );
+    });
+    expect(router.state.location.state).toBeNull();
+
+    sessionStorage.setItem('sdi_has_flown_session-1', 'true');
+    window.dispatchEvent(new Event('sdi-flight-session-updated'));
+
+    await waitFor(() => {
+      const stageNav = screen.getByRole('navigation', { name: 'Inspection workflow stages' });
+      expect(stageNav.querySelector('a[aria-label="Post-flight & Items: Ready"]')).toBeTruthy();
+    });
+    expect(screen.getByTestId('current-path').textContent).toBe(
+      '/operations/inspections/inspection-1/field-session',
+    );
+    sessionStorage.removeItem('sdi_has_flown_session-1');
   });
 });
