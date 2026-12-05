@@ -1737,4 +1737,48 @@ describe('InspectionDetailPage', () => {
     expect(permitStage?.getAttribute('aria-current')).toBe('step');
     expect(fieldStage?.getAttribute('aria-current')).toBeNull();
   });
+
+  it('opens the force-abort popup without the extra helper description', async () => {
+    signInAs('MANAGER');
+    mocks.inspectionQuery = {
+      data: {
+        id: 'inspection-1',
+        assetId: 'asset-1',
+        assetName: 'Saigon Riverside Tower',
+        status: 'IN_PROGRESS',
+      },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+    mocks.workflowQuery = {
+      data: {
+        status: 'IN_PROGRESS',
+        findingsConfirmedAt: null,
+      },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+    mocks.sessionsQuery = {
+      data: [{ id: 'session-1', status: 'IN_PROGRESS' }],
+      isLoading: false,
+      isError: false,
+    };
+
+    renderInspectionPage({ route: '/manager/inspections/inspection-1/audit' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Inspection actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Force-abort session' }));
+
+    expect(screen.getByRole('dialog', { name: 'Force-abort active session?' })).toBeTruthy();
+    expect(screen.getByLabelText(/Force-abort reason/i)).toBeTruthy();
+    expect(
+      screen.queryByText(
+        /This closes the hung IN_PROGRESS session and returns the inspection to SCHEDULED for recovery dispatch\./i,
+      ),
+    ).toBeNull();
+  });
 });
