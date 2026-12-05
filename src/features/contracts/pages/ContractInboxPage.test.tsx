@@ -1,20 +1,22 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router-dom';
+import { Link, MemoryRouter } from 'react-router-dom';
+import type { ReactNode } from 'react';
 import ContractInboxPage from './ContractInboxPage';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import * as contractsHook from '../hooks/useContracts';
 
 vi.mock('../hooks/useContracts');
 
-function renderInbox(initialEntries = ['/manager/messages']) {
+function renderInbox(initialEntries = ['/manager/messages'], navigation?: ReactNode) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={initialEntries}>
+        {navigation}
         <ContractInboxPage />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -656,10 +658,12 @@ describe('ContractInboxPage', () => {
       isPending: false,
     } as any);
 
-    renderInbox(['/manager/messages']);
-
-    expect(screen.getByRole('button', { name: /Inspector/ })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Inspector/ }));
+    renderInbox(['/manager/messages'], <>
+      <Link to="/manager/messages?partnerRequestId=req-help-1&inspectorId=insp-1">Open partner notification</Link>
+      <Link to="/manager/messages?partnerRequestId=req-help-1&inspectorId=other-inspector">Open unavailable notification</Link>
+    </>);
+    fireEvent.click(screen.getByRole('button', { name: 'Customer' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Open partner notification' }));
 
     expect(screen.getByText('Priority')).toBeTruthy();
     expect(screen.getByText('URGENT · Need help')).toBeTruthy();
@@ -668,5 +672,9 @@ describe('ContractInboxPage', () => {
     expect(screen.getByText('Binh Duong Solar Farm (Dec 21, 2026, 8:00 AM)')).toBeTruthy();
     expect(screen.getByText('Unable to obtain flight permit today.')).toBeTruthy();
     expect(screen.getAllByText('Gimbal calibration failed on site.').length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole('link', { name: 'Open unavailable notification' }));
+    expect(screen.queryByText('URGENT · Need help')).toBeNull();
+    expect(screen.getByText('Select a conversation to view messages.')).toBeTruthy();
   });
 });

@@ -77,7 +77,7 @@ export default function NotificationsPage() {
     ...(categoryFilter !== 'ALL' ? { category: categoryFilter } : {}),
   });
   const { data: unreadCountData } = useNotificationUnreadCount();
-  const { items: unreadChatItems, totalUnread: unreadChatCount } = useUnreadChatSummary();
+  const { items: unreadChatItems, totalUnread: unreadChatCount } = useUnreadChatSummary(portal);
   const markReadMutation = useMarkNotificationAsRead();
   const markAllReadMutation = useMarkAllNotificationsAsRead();
   const markChatReadMutation = useMarkMessagesRead();

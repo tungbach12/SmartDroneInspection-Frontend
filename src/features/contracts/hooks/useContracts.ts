@@ -5,6 +5,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { useAuthStore } from '@/features/auth/store/authStore';
+import { canAccessMessageChannel, type MessageChannel, type PortalId } from '@/app/permissions/accessPolicy';
 import { useToastStore } from '@/shared/ui/Toast';
 import {
   contractApi,
@@ -33,8 +34,9 @@ export function useServiceRequestSchedulingPolicy(enabled = true) {
 }
 
 export function useServiceRequests(enabled = true, realtime = true) {
+  const userId = useAuthStore((state) => state.userId);
   return useQuery({
-    queryKey: contractQueryKeys.requests(),
+    queryKey: contractQueryKeys.requestList(userId),
     queryFn: contractApi.listRequests,
     enabled,
     refetchInterval: realtime ? 3000 : false,
@@ -75,12 +77,13 @@ function useContractMutation<TInput, TOutput = ServiceRequest>(
 
 export function useClaimServiceRequest() {
   const queryClient = useQueryClient();
+  const userId = useAuthStore((state) => state.userId);
   const showToast = useToastStore((state) => state.showToast);
   return useMutation({
     mutationFn: (requestId: string) => contractApi.claimRequest(requestId),
     onSuccess: async (updatedRequest) => {
       queryClient.setQueryData(contractQueryKeys.request(updatedRequest.id), updatedRequest);
-      queryClient.setQueryData<ServiceRequest[]>(contractQueryKeys.requests(), (old) => {
+      queryClient.setQueryData<ServiceRequest[]>(contractQueryKeys.requestList(userId), (old) => {
         if (!old) return old;
         return old.map((request) =>
           request.id === updatedRequest.id ? updatedRequest : request,
@@ -137,17 +140,18 @@ export function usePostRequestMessage(requestId: string) {
   );
 }
 
-export function useMarkMessagesRead(requestId?: string) {
+export function useMarkMessagesRead() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (targetRequestId: string) => contractApi.markMessagesRead(targetRequestId),
-    onSuccess: async (updatedRequest, targetRequestId) => {
-      const id = requestId ?? targetRequestId;
-      if (id) {
-        queryClient.setQueryData(contractQueryKeys.request(id), updatedRequest);
-        await queryClient.invalidateQueries({ queryKey: contractQueryKeys.request(id) });
+    onMutate: () => useAuthStore.getState().userId,
+    onSuccess: async (updatedRequest, _targetRequestId, userId) => {
+      if (userId && useAuthStore.getState().userId === userId) {
+        const queryKey = contractQueryKeys.request(updatedRequest.id);
+        queryClient.setQueryData(queryKey, updatedRequest);
+        await queryClient.invalidateQueries({ queryKey });
       }
-      queryClient.setQueryData<ServiceRequest[]>(contractQueryKeys.requests(), (old) => {
+      queryClient.setQueryData<ServiceRequest[]>(contractQueryKeys.requestList(userId ?? null), (old) => {
         if (!old) return old;
         return old.map((r) => (r.id === updatedRequest.id ? updatedRequest : r));
       });
@@ -171,13 +175,14 @@ export function useEvaluatePartnerCandidates(requestId: string) {
 
 export function useUpdateServiceRequestInspectionItems(requestId: string) {
   const queryClient = useQueryClient();
+  const userId = useAuthStore((state) => state.userId);
   const showToast = useToastStore((state) => state.showToast);
   return useMutation({
     mutationFn: (inspectionItems: string[]) =>
       contractApi.updateInspectionItems(requestId, inspectionItems),
     onSuccess: async (updatedRequest) => {
       queryClient.setQueryData(contractQueryKeys.request(requestId), updatedRequest);
-      queryClient.setQueryData<ServiceRequest[]>(contractQueryKeys.requests(), (old) => {
+      queryClient.setQueryData<ServiceRequest[]>(contractQueryKeys.requestList(userId), (old) => {
         if (!old) return old;
         return old.map((item) => (item.id === updatedRequest.id ? updatedRequest : item));
       });
@@ -438,7 +443,7 @@ export function useRegisterPartnerDrone() {
 }
 
 export interface UnreadChatNotification {
-  channel: 'requests' | 'inspections' | 'partners';
+  channel: MessageChannel;
   requestId: string;
   inspectionId?: string;
   inspectorId?: string;
@@ -450,19 +455,21 @@ export interface UnreadChatNotification {
 }
 
 export const inspectionChatQueryKeys = {
-  threads: ['inspections', 'messages', 'threads'] as const,
-  thread: (inspectionId: string) => ['inspections', 'messages', 'thread', inspectionId] as const,
+  threads: (userId: string | null) => ['inspections', 'messages', userId, 'threads'] as const,
+  thread: (userId: string | null, inspectionId: string) =>
+    ['inspections', 'messages', userId, 'thread', inspectionId] as const,
 };
 
 export const partnerChatQueryKeys = {
-  threads: ['contracts', 'partner-messages', 'threads'] as const,
-  thread: (requestId: string, inspectorId: string) =>
-    ['contracts', 'partner-messages', 'thread', requestId, inspectorId] as const,
+  threads: (userId: string | null) => ['contracts', 'partner-messages', userId, 'threads'] as const,
+  thread: (userId: string | null, requestId: string, inspectorId: string) =>
+    ['contracts', 'partner-messages', userId, 'thread', requestId, inspectorId] as const,
 };
 
 export function useInspectionChatThreads(enabled = true, realtime = true) {
+  const userId = useAuthStore((state) => state.userId);
   return useQuery({
-    queryKey: inspectionChatQueryKeys.threads,
+    queryKey: inspectionChatQueryKeys.threads(userId),
     queryFn: inspectionChatApi.listThreads,
     enabled,
     refetchInterval: realtime ? 3000 : false,
@@ -475,9 +482,11 @@ export function usePostInspectionMessage(inspectionId: string) {
   return useMutation({
     mutationFn: (input: { body: string; files?: File[] }) =>
       inspectionChatApi.postMessage(inspectionId, input),
-    onSuccess: async (updatedThread: InspectionChatThread) => {
-      queryClient.setQueryData(inspectionChatQueryKeys.thread(inspectionId), updatedThread);
-      await queryClient.invalidateQueries({ queryKey: inspectionChatQueryKeys.threads });
+    onMutate: () => useAuthStore.getState().userId,
+    onSuccess: async (updatedThread: InspectionChatThread, _input, userId) => {
+      if (!userId) return;
+      queryClient.setQueryData(inspectionChatQueryKeys.thread(userId, updatedThread.inspectionId), updatedThread);
+      await queryClient.invalidateQueries({ queryKey: inspectionChatQueryKeys.threads(userId) });
     },
   });
 }
@@ -487,10 +496,12 @@ export function useMarkInspectionMessagesRead(inspectionId: string) {
   return useMutation({
     mutationFn: (targetId?: string) =>
       inspectionChatApi.markMessagesRead(targetId ?? inspectionId),
-    onSuccess: (updatedThread: InspectionChatThread) => {
-      queryClient.setQueryData(inspectionChatQueryKeys.thread(updatedThread.inspectionId), updatedThread);
+    onMutate: () => useAuthStore.getState().userId,
+    onSuccess: (updatedThread: InspectionChatThread, _target, userId) => {
+      if (!userId) return;
+      queryClient.setQueryData(inspectionChatQueryKeys.thread(userId, updatedThread.inspectionId), updatedThread);
       queryClient.setQueryData<InspectionChatThread[]>(
-        inspectionChatQueryKeys.threads,
+        inspectionChatQueryKeys.threads(userId),
         (prev) =>
           prev?.map((item) =>
             item.inspectionId === updatedThread.inspectionId ? updatedThread : item,
@@ -501,8 +512,9 @@ export function useMarkInspectionMessagesRead(inspectionId: string) {
 }
 
 export function usePartnerChatThreads(enabled = true, realtime = true) {
+  const userId = useAuthStore((state) => state.userId);
   return useQuery({
-    queryKey: partnerChatQueryKeys.threads,
+    queryKey: partnerChatQueryKeys.threads(userId),
     queryFn: partnerChatApi.listThreads,
     enabled,
     refetchInterval: realtime ? 3000 : false,
@@ -515,12 +527,14 @@ export function usePostPartnerMessage(requestId: string, inspectorId: string) {
   return useMutation({
     mutationFn: (input: { body: string; files?: File[] }) =>
       partnerChatApi.postMessage(requestId, inspectorId, input),
-    onSuccess: async (updatedThread: PartnerChatThread) => {
+    onMutate: () => useAuthStore.getState().userId,
+    onSuccess: async (updatedThread: PartnerChatThread, _input, userId) => {
+      if (!userId) return;
       queryClient.setQueryData(
-        partnerChatQueryKeys.thread(requestId, inspectorId),
+        partnerChatQueryKeys.thread(userId, updatedThread.requestId, updatedThread.inspectorId),
         updatedThread,
       );
-      await queryClient.invalidateQueries({ queryKey: partnerChatQueryKeys.threads });
+      await queryClient.invalidateQueries({ queryKey: partnerChatQueryKeys.threads(userId) });
     },
   });
 }
@@ -533,13 +547,15 @@ export function useMarkPartnerMessagesRead(requestId: string, inspectorId: strin
         target?.requestId ?? requestId,
         target?.inspectorId ?? inspectorId,
       ),
-    onSuccess: (updatedThread: PartnerChatThread) => {
+    onMutate: () => useAuthStore.getState().userId,
+    onSuccess: (updatedThread: PartnerChatThread, _target, userId) => {
+      if (!userId) return;
       queryClient.setQueryData(
-        partnerChatQueryKeys.thread(updatedThread.requestId, updatedThread.inspectorId),
+        partnerChatQueryKeys.thread(userId, updatedThread.requestId, updatedThread.inspectorId),
         updatedThread,
       );
       queryClient.setQueryData<PartnerChatThread[]>(
-        partnerChatQueryKeys.threads,
+        partnerChatQueryKeys.threads(userId),
         (prev) =>
           prev?.map((item) =>
             item.requestId === updatedThread.requestId &&
@@ -552,17 +568,14 @@ export function useMarkPartnerMessagesRead(requestId: string, inspectorId: strin
   });
 }
 
-export function useUnreadChatSummary() {
+export function useUnreadChatSummary(portal: PortalId) {
   const currentUser = useAuthStore((state) => state.user);
   const status = useAuthStore((state) => state.status);
   const roles = useAuthStore((state) => state.roles);
   const isAuth = status === 'authenticated' && Boolean(currentUser);
-  const canAccessContracts =
-    isAuth && (roles.includes('CUSTOMER') || roles.includes('MANAGER'));
-  const canAccessInspectionChat =
-    isAuth && (roles.includes('CUSTOMER') || roles.includes('INSPECTOR'));
-  const canAccessPartnerChat =
-    isAuth && (roles.includes('MANAGER') || roles.includes('INSPECTOR'));
+  const canAccessContracts = isAuth && canAccessMessageChannel(portal, 'requests', roles);
+  const canAccessInspectionChat = isAuth && canAccessMessageChannel(portal, 'inspections', roles);
+  const canAccessPartnerChat = isAuth && canAccessMessageChannel(portal, 'partners', roles);
   const { data: requests = [] } = useServiceRequests(canAccessContracts, canAccessContracts);
   const { data: inspectionThreads = [] } = useInspectionChatThreads(
     canAccessInspectionChat,
@@ -581,18 +594,19 @@ export function useUnreadChatSummary() {
       const items: UnreadChatNotification[] = [];
       let totalUnread = 0;
 
-      requests.forEach((req) => {
-        const incomingMessages = (req.messages || []).filter(
-          (m) => m.authorUserId !== currentUser.id,
+      (canAccessContracts ? requests : []).forEach((req) => {
+        const managerId = req.assignedManagerId ?? req.serviceManager?.id;
+        const isCustomer = portal === 'client';
+        if ((isCustomer ? req.ownerCustomerId : managerId) !== currentUser.id) return;
+        const counterpartId = isCustomer ? managerId : req.ownerCustomerId;
+        const unreadIncoming = (req.messages || []).filter(
+          (message) => message.authorUserId === counterpartId && !message.readAt,
         );
-        if (incomingMessages.length === 0) return;
-
-        const unreadIncoming = incomingMessages.filter((m) => !m.readAt);
         const unreadForThis = unreadIncoming.length;
 
         if (unreadForThis > 0) {
           totalUnread += unreadForThis;
-          const latestIncoming = incomingMessages[incomingMessages.length - 1];
+          const latestIncoming = unreadIncoming.at(-1);
           items.push({
             channel: 'requests',
             requestId: req.id,
@@ -605,18 +619,17 @@ export function useUnreadChatSummary() {
         }
       });
 
-      inspectionThreads.forEach((thread) => {
-        const incomingMessages = (thread.messages || []).filter(
-          (m) => m.authorUserId !== currentUser.id,
+      (canAccessInspectionChat ? inspectionThreads : []).forEach((thread) => {
+        const counterpartRole = portal === 'client' ? 'INSPECTOR' : 'CUSTOMER';
+        if (thread.counterpartRole !== counterpartRole) return;
+        const unreadIncoming = (thread.messages || []).filter(
+          (message) => message.authorUserId === thread.counterpartUserId && !message.readAt,
         );
-        if (incomingMessages.length === 0) return;
-
-        const unreadIncoming = incomingMessages.filter((m) => !m.readAt);
         const unreadForThis = unreadIncoming.length;
 
         if (unreadForThis > 0) {
           totalUnread += unreadForThis;
-          const latestIncoming = incomingMessages[incomingMessages.length - 1];
+          const latestIncoming = unreadIncoming.at(-1);
           items.push({
             channel: 'inspections',
             requestId: thread.inspectionId,
@@ -630,18 +643,18 @@ export function useUnreadChatSummary() {
         }
       });
 
-      partnerThreads.forEach((thread) => {
-        const incomingMessages = (thread.messages || []).filter(
-          (m) => m.authorUserId !== currentUser.id,
+      (canAccessPartnerChat ? partnerThreads : []).forEach((thread) => {
+        const isManager = portal === 'manager';
+        if ((isManager ? thread.managerId : thread.inspectorId) !== currentUser.id) return;
+        const counterpartId = isManager ? thread.inspectorId : thread.managerId;
+        const unreadIncoming = (thread.messages || []).filter(
+          (message) => message.authorUserId === counterpartId && !message.readAt,
         );
-        if (incomingMessages.length === 0) return;
-
-        const unreadIncoming = incomingMessages.filter((m) => !m.readAt);
         const unreadForThis = unreadIncoming.length;
 
         if (unreadForThis > 0) {
           totalUnread += unreadForThis;
-          const latestIncoming = incomingMessages[incomingMessages.length - 1];
+          const latestIncoming = unreadIncoming.at(-1);
           items.push({
             channel: 'partners',
             requestId: thread.requestId,
@@ -659,5 +672,6 @@ export function useUnreadChatSummary() {
     } catch {
       return { totalUnread: 0, items: [] as UnreadChatNotification[] };
     }
-  }, [requests, inspectionThreads, partnerThreads, currentUser, isAuth]);
+  }, [requests, inspectionThreads, partnerThreads, currentUser, isAuth, portal,
+    canAccessContracts, canAccessInspectionChat, canAccessPartnerChat]);
 }

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import {
   Alert,
   Avatar,
@@ -16,6 +16,7 @@ import {
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { useAuthStore } from '@/features/auth/store/authStore';
+import { canAccessMessageChannel, PORTAL_IDS, type MessageChannel, type PortalId } from '@/app/permissions/accessPolicy';
 import { type InspectionChatThread, type PartnerChatThread, type ServiceRequest } from '../api/contractApi';
 import {
   useInspectionChatThreads,
@@ -39,7 +40,6 @@ import {
 } from '../shared/contractStage';
 
 type InboxFilter = 'ALL' | 'UNREAD';
-type InboxChannel = 'requests' | 'inspections' | 'partners';
 
 function formatShortTime(isoDate: string, locale: string): string {
   const date = new Date(isoDate);
@@ -185,58 +185,54 @@ export default function ContractInboxPage() {
   const { locale, t } = useLocale();
   const currentUser = useAuthStore((state) => state.user);
   const roles = useAuthStore((state) => state.roles);
-  const isCustomer = roles.includes('CUSTOMER');
-  const isManager = roles.includes('MANAGER');
-  const isInspector = roles.includes('INSPECTOR');
-
-  const canUseRequests = isCustomer || isManager;
-  const canUseInspections = isCustomer || isInspector;
-  const canUsePartners = isManager || isInspector;
+  const { pathname } = useLocation();
+  const portal = pathname.split('/')[1] as PortalId;
+  const isManager = portal === 'manager';
+  const isInspector = portal === 'operations';
+  const canUseRequests = PORTAL_IDS.includes(portal) && canAccessMessageChannel(portal, 'requests', roles);
+  const canUseInspections = PORTAL_IDS.includes(portal) && canAccessMessageChannel(portal, 'inspections', roles);
+  const canUsePartners = PORTAL_IDS.includes(portal) && canAccessMessageChannel(portal, 'partners', roles);
 
   const requests = useServiceRequests(canUseRequests, canUseRequests);
   const inspectionThreads = useInspectionChatThreads(canUseInspections, canUseInspections);
   const partnerThreads = usePartnerChatThreads(canUsePartners, canUsePartners);
   const [searchParams, setSearchParams] = useSearchParams();
-  const requestedParam = searchParams.get('requestId') ?? '';
-  const inspectionParam = searchParams.get('inspectionId') ?? '';
-  const partnerRequestParam = searchParams.get('partnerRequestId') ?? '';
+  const requestedParam = canUseRequests ? searchParams.get('requestId') ?? '' : '';
+  const inspectionParam = canUseInspections ? searchParams.get('inspectionId') ?? '' : '';
+  const partnerRequestParam = canUsePartners ? searchParams.get('partnerRequestId') ?? '' : '';
   const partnerInspectorParam = searchParams.get('inspectorId') ?? '';
 
-  const [channelOverride, setChannelOverride] = useState<InboxChannel | null>(() => {
-    if (partnerRequestParam && canUsePartners) return 'partners';
-    if (inspectionParam && canUseInspections) return 'inspections';
-    if (isInspector && !isCustomer) return 'inspections';
-    return null;
-  });
-  const [selectedId, setSelectedId] = useState<string>('');
-  const [mobileShowChat, setMobileShowChat] = useState<boolean>(() =>
-    Boolean(requestedParam || inspectionParam || partnerRequestParam),
-  );
+  const [channelOverride, setChannelOverride] = useState<MessageChannel | null>(null);
+  const mobileShowChat = Boolean(requestedParam || inspectionParam || partnerRequestParam);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<InboxFilter>('ALL');
   const [error, setError] = useState('');
 
-  const activeChannel: InboxChannel = (() => {
+  const activeChannel: MessageChannel = (() => {
+    if (partnerRequestParam) return 'partners';
+    if (inspectionParam) return 'inspections';
+    if (requestedParam) return 'requests';
     if (channelOverride) {
       if (channelOverride === 'requests' && canUseRequests) return 'requests';
       if (channelOverride === 'inspections' && canUseInspections) return 'inspections';
       if (channelOverride === 'partners' && canUsePartners) return 'partners';
     }
-    if (partnerRequestParam && canUsePartners) return 'partners';
-    if (inspectionParam && canUseInspections) return 'inspections';
     if (canUseRequests) return 'requests';
     if (canUseInspections) return 'inspections';
     return 'partners';
   })();
 
-  const requestList = useMemo<ServiceRequest[]>(() => requests?.data ?? [], [requests?.data]);
+  const requestList = useMemo<ServiceRequest[]>(
+    () => (canUseRequests ? requests?.data ?? [] : []),
+    [canUseRequests, requests?.data],
+  );
   const threadList = useMemo<InspectionChatThread[]>(
-    () => inspectionThreads?.data ?? [],
-    [inspectionThreads?.data],
+    () => (canUseInspections ? inspectionThreads?.data ?? [] : []),
+    [canUseInspections, inspectionThreads?.data],
   );
   const partnerThreadList = useMemo<PartnerChatThread[]>(
-    () => partnerThreads?.data ?? [],
-    [partnerThreads?.data],
+    () => (canUsePartners ? partnerThreads?.data ?? [] : []),
+    [canUsePartners, partnerThreads?.data],
   );
 
   const partnerThreadKey = (thread: Pick<PartnerChatThread, 'requestId' | 'inspectorId'>) =>
@@ -402,41 +398,21 @@ export default function ContractInboxPage() {
     group?.contextItems[0]?.id ??
     '';
 
-  const activeRequestId =
-    (selectedId && requestList.some((item) => item.id === selectedId) ? selectedId : null) ??
-    (requestedParam && requestList.some((item) => item.id === requestedParam)
-      ? requestedParam
-      : null) ??
-    defaultGroupThreadId(requestGroups[0]);
+  const activeRequestId = requestedParam || defaultGroupThreadId(requestGroups[0]);
 
-  const activeInspectionId =
-    (selectedId && threadList.some((item) => item.inspectionId === selectedId)
-      ? selectedId
-      : null) ??
-    (inspectionParam && threadList.some((item) => item.inspectionId === inspectionParam)
-      ? inspectionParam
-      : null) ??
-    defaultGroupThreadId(inspectionGroups[0]);
+  const activeInspectionId = inspectionParam || defaultGroupThreadId(inspectionGroups[0]);
 
-  const matchedPartnerThread =
-    (selectedId
-      ? partnerThreadList.find((item) => partnerThreadKey(item) === selectedId)
-      : undefined) ??
-    (partnerRequestParam
-      ? partnerThreadList.find(
-          (item) =>
-            item.requestId === partnerRequestParam &&
-            (!partnerInspectorParam || item.inspectorId === partnerInspectorParam),
-        )
-      : undefined) ??
-    (() => {
-      const firstId = defaultGroupThreadId(partnerGroups[0]);
-      return partnerThreadList.find((item) => partnerThreadKey(item) === firstId);
-    })() ??
-    partnerThreadList[0];
+  const matchedPartnerThread = partnerRequestParam
+    ? partnerThreadList.find(
+        (item) =>
+          item.requestId === partnerRequestParam &&
+          (!partnerInspectorParam || item.inspectorId === partnerInspectorParam),
+      )
+    : partnerThreadList.find((item) => partnerThreadKey(item) === defaultGroupThreadId(partnerGroups[0])) ??
+      partnerThreadList[0];
   const activePartnerKey = matchedPartnerThread ? partnerThreadKey(matchedPartnerThread) : '';
 
-  const markRead = useMarkMessagesRead(activeRequestId);
+  const markRead = useMarkMessagesRead();
   const markInspectionRead = useMarkInspectionMessagesRead(activeInspectionId);
   const markPartnerRead = useMarkPartnerMessagesRead(
     matchedPartnerThread?.requestId ?? '',
@@ -470,7 +446,7 @@ export default function ContractInboxPage() {
         ? inspectionUnreadThreads
         : partnerUnreadThreads;
 
-  const availableChannels: Array<{ key: InboxChannel; label: string; unread: number }> = [
+  const availableChannels: Array<{ key: MessageChannel; label: string; unread: number }> = [
     ...(canUseRequests
       ? [
           {
@@ -519,34 +495,28 @@ export default function ContractInboxPage() {
   ];
 
   const handleSelectRequest = (id: string) => {
-    setSelectedId(id);
-    setMobileShowChat(true);
     setSearchParams({ requestId: id });
     markRead?.mutate(id);
   };
 
   const handleSelectInspection = (id: string) => {
-    setSelectedId(id);
-    setMobileShowChat(true);
     setSearchParams({ inspectionId: id });
     markInspectionRead?.mutate(id);
   };
 
   const handleSelectPartnerThread = (thread: PartnerChatThread) => {
-    setSelectedId(partnerThreadKey(thread));
-    setMobileShowChat(true);
     setSearchParams({ partnerRequestId: thread.requestId, inspectorId: thread.inspectorId });
     markPartnerRead?.mutate({ requestId: thread.requestId, inspectorId: thread.inspectorId });
   };
 
-  const handleSwitchChannel = (next: InboxChannel) => {
+  const handleSwitchChannel = (next: MessageChannel) => {
     setChannelOverride(next);
-    setSelectedId('');
-    setMobileShowChat(false);
     setSearchParams({});
   };
 
-  if (!isCustomer && !isManager && !isInspector) {
+  const handleBackToConversations = () => handleSwitchChannel(activeChannel);
+
+  if (!canUseRequests && !canUseInspections && !canUsePartners) {
     return (
       <Box sx={{ p: 3, maxWidth: 800, mx: 'auto' }}>
         <Alert severity="error">
@@ -1028,7 +998,7 @@ export default function ContractInboxPage() {
                 onSelectContext={handleSelectRequest}
                 onChanged={() => void requests.refetch()}
                 onError={setError}
-                onBack={() => setMobileShowChat(false)}
+                onBack={handleBackToConversations}
               />
             ) : selectedInspectionThread ? (
               <InspectionChatPanel
@@ -1037,7 +1007,7 @@ export default function ContractInboxPage() {
                 onSelectContext={handleSelectInspection}
                 onChanged={() => void inspectionThreads.refetch()}
                 onError={setError}
-                onBack={() => setMobileShowChat(false)}
+                onBack={handleBackToConversations}
               />
             ) : selectedPartnerThread ? (
               <PartnerChatPanel
@@ -1051,7 +1021,7 @@ export default function ContractInboxPage() {
                 }}
                 onChanged={() => void partnerThreads.refetch()}
                 onError={setError}
-                onBack={() => setMobileShowChat(false)}
+                onBack={handleBackToConversations}
               />
             ) : (
               <Box

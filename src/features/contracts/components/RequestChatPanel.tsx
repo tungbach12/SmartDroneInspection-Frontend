@@ -1504,7 +1504,7 @@ export function RequestChatPanel({
   const userRoles = useAuthStore((state) => state.roles);
   const isManagerRole = userRoles.includes('MANAGER') || userRoles.includes('ADMIN');
   const post = usePostRequestMessage(request.id);
-  const { mutate: markRead } = useMarkMessagesRead(request.id);
+  const { mutate: markRead } = useMarkMessagesRead();
 
   const otherPartyMessage = [...(request.messages || [])]
     .reverse()

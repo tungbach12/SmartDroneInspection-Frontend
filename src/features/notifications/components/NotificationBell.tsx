@@ -15,7 +15,7 @@ export function NotificationBell({ portal }: NotificationBellProps) {
   const { t } = useLocale();
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
   const { data } = useNotificationUnreadCount();
-  const { totalUnread: unreadChatCount, items: unreadChatItems } = useUnreadChatSummary();
+  const { totalUnread: unreadChatCount, items: unreadChatItems } = useUnreadChatSummary(portal);
   const unreadCount = (data?.unreadCount ?? 0) + unreadChatCount;
 
   const handleClick = (event: MouseEvent<HTMLElement>) => {

@@ -273,6 +273,23 @@ export function canAccessSection(
   return hasAnyRole(userRoles, SECTION_ROLE_ACCESS[portal][section]);
 }
 
+export type MessageChannel = 'requests' | 'inspections' | 'partners';
+
+const MESSAGE_CHANNELS_BY_PORTAL: Record<PortalId, readonly MessageChannel[]> = {
+  admin: [],
+  client: ['requests', 'inspections'],
+  manager: ['requests', 'partners'],
+  operations: ['inspections', 'partners'],
+};
+
+export function canAccessMessageChannel(
+  portal: PortalId,
+  channel: MessageChannel,
+  roles: readonly Role[],
+): boolean {
+  return canAccessSection(portal, 'messages', roles) && MESSAGE_CHANNELS_BY_PORTAL[portal].includes(channel);
+}
+
 export function getSectionRoles(
   portal: PortalId,
   section: SectionId,
