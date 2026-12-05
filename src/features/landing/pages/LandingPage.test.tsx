@@ -1,9 +1,14 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import { LocaleProvider, LOCALE_STORAGE_KEY } from '@/shared/i18n/LocaleProvider';
 import LandingPage from './LandingPage';
 
 describe('landing page', () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    window.localStorage.removeItem(LOCALE_STORAGE_KEY);
+    window.sessionStorage.removeItem('sdi_locale_explicit');
+  });
 
   it('explains the drone and AI offer and presents illustrative AI review', () => {
     render(<LandingPage />);
@@ -38,6 +43,27 @@ describe('landing page', () => {
 
     expect(screen.getByRole('navigation', { name: 'Main navigation' })).toBeTruthy();
     expect(screen.queryByRole('navigation', { name: 'Landing pages by role' })).toBeNull();
+  });
+
+  it('links the Partner Inspector section to the existing public sign-up in both languages', () => {
+    render(
+      <LocaleProvider>
+        <LandingPage />
+      </LocaleProvider>,
+    );
+
+    const section = screen.getByRole('region', { name: 'Become a Partner Inspector' });
+    expect(section.previousElementSibling?.id).toBe('about');
+    expect(within(section).getAllByRole('link')).toHaveLength(1);
+    expect(within(section).getByRole('link', { name: 'Create an account' }).getAttribute('href')).toBe(
+      '/register',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Language' }));
+    expect(screen.getByRole('region', { name: 'Trở thành đối tác kiểm định' })).toBe(section);
+    expect(within(section).getByRole('link', { name: 'Tạo tài khoản' }).getAttribute('href')).toBe(
+      '/register',
+    );
   });
 
   it.each([

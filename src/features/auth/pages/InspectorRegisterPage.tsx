@@ -49,6 +49,7 @@ import { useAuthStore } from '../store/authStore';
 import { useQuery } from '@tanstack/react-query';
 import { pilotLicenseClassApi } from '../api/pilotLicenseClassApi';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
+import { firstFutureDateInputValue, isFutureDateInputValue } from '@/shared/validation/futureDateInput';
 
 const authInputSx = {
   '& .MuiOutlinedInput-root': {
@@ -119,13 +120,14 @@ export default function InspectorRegisterPage() {
   const [cccdFrontText, setCccdFrontText] = useState('');
   const [cccdBackText, setCccdBackText] = useState('');
   const [scanningCccd, setScanningCccd] = useState<'front' | 'back' | null>(null);
-  const [cccdScanNotice, setCccdScanNotice] = useState<{
-    severity: 'success' | 'info';
-    text: string;
-  } | null>(null);
+  const [cccdScanNotice, setCccdScanNotice] = useState<string | null>(null);
   const [pilotLicenseNumber, setPilotLicenseNumber] = useState('');
   const [pilotLicenseClass, setPilotLicenseClass] = useState('');
   const [pilotLicenseExpiresAt, setPilotLicenseExpiresAt] = useState('');
+  const licenceExpiryMessage = t('Licence expiry date must be after today.');
+  const licenceExpiryInvalid =
+    errorMessage === licenceExpiryMessage ||
+    (pilotLicenseExpiresAt !== '' && !isFutureDateInputValue(pilotLicenseExpiresAt));
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [licenseScanFileKey, setLicenseScanFileKey] = useState<string | null>(null);
   const [uploadingScan, setUploadingScan] = useState(false);
@@ -289,29 +291,15 @@ export default function InspectorRegisterPage() {
         backText: nextBackText,
       });
 
-      const filledLabels: string[] = [];
+      const fullNameToFill = fullName.trim() ? undefined : parsed.fullName;
       if (parsed.citizenId) {
         setCitizenId(parsed.citizenId);
-        filledLabels.push(t('Citizen ID number'));
       }
-      if (parsed.address) {
-        setAddress(parsed.address);
-        filledLabels.push(t('Residential address'));
-      }
-      if (!fullName.trim() && parsed.fullName) {
-        setFullName(parsed.fullName);
-        filledLabels.push(t('Full name'));
+      if (fullNameToFill) {
+        setFullName(fullNameToFill);
       }
 
-      if (filledLabels.length > 0) {
-        setCccdScanNotice({
-          severity: 'success',
-          text:
-            locale === 'vi'
-              ? `Đã lưu ảnh CCCD lên hệ thống và tự động điền: ${filledLabels.join(', ')}. Vui lòng kiểm tra lại thông tin trước khi tiếp tục.`
-              : `Citizen ID photo saved and auto-filled: ${filledLabels.join(', ')}. Please review your details before continuing.`,
-        });
-      } else {
+      if (!parsed.citizenId && !fullNameToFill) {
         const sideLabel =
           locale === 'vi'
             ? side === 'front'
@@ -320,13 +308,11 @@ export default function InspectorRegisterPage() {
             : side === 'front'
               ? 'front'
               : 'back';
-        setCccdScanNotice({
-          severity: 'info',
-          text:
-            locale === 'vi'
-              ? `Đã lưu ảnh CCCD ${sideLabel} lên hệ thống. Chưa nhận diện được chữ rõ nét — bạn có thể nhập hoặc chỉnh sửa thủ công bên dưới.`
-              : `Saved the ${sideLabel} citizen ID photo. Text could not be recognized clearly — please enter or edit the details manually below.`,
-        });
+        setCccdScanNotice(
+          locale === 'vi'
+            ? `Đã lưu ảnh CCCD ${sideLabel} lên hệ thống. Vui lòng nhập hoặc chỉnh sửa thông tin thủ công bên dưới.`
+            : `Saved the ${sideLabel} citizen ID photo. Please enter or edit the details manually below.`,
+        );
       }
     } catch (err) {
       if (side === 'front') {
@@ -389,6 +375,10 @@ export default function InspectorRegisterPage() {
       setErrorMessage(t('Please select a UAV licence class.'));
       return false;
     }
+    if (!isFutureDateInputValue(pilotLicenseExpiresAt)) {
+      setErrorMessage(licenceExpiryMessage);
+      return false;
+    }
     if (!licenseScanFileKey) {
       setErrorMessage(t('Please upload your UAV pilot licence scan or supporting document.'));
       return false;
@@ -419,6 +409,10 @@ export default function InspectorRegisterPage() {
   };
 
   const handleResendOtp = async () => {
+    if (!isFutureDateInputValue(pilotLicenseExpiresAt)) {
+      setErrorMessage(licenceExpiryMessage);
+      return;
+    }
     setSendingOtp(true);
     setErrorMessage(null);
     try {
@@ -445,6 +439,10 @@ export default function InspectorRegisterPage() {
       !cccdBackFileKey
     )
       return;
+    if (!isFutureDateInputValue(pilotLicenseExpiresAt)) {
+      setErrorMessage(licenceExpiryMessage);
+      return;
+    }
     setSubmittingApplication(true);
     setErrorMessage(null);
     try {
@@ -457,9 +455,7 @@ export default function InspectorRegisterPage() {
         address: address.trim() || 'Not provided',
         pilotLicenseNumber: pilotLicenseNumber.trim(),
         pilotLicenseClass: pilotLicenseClass.trim(),
-        pilotLicenseExpiresAt: pilotLicenseExpiresAt
-          ? new Date(pilotLicenseExpiresAt).toISOString()
-          : undefined,
+        pilotLicenseExpiresAt: new Date(pilotLicenseExpiresAt).toISOString(),
         licenseScanFileKey,
         citizenIdFrontFileKey: cccdFrontFileKey,
         citizenIdBackFileKey: cccdBackFileKey,
@@ -857,33 +853,31 @@ export default function InspectorRegisterPage() {
                 </Box>
 
                 {cccdScanNotice && (
-                  <Alert severity={cccdScanNotice.severity} sx={{ borderRadius: 1.5, py: 0.25, fontSize: '12.5px' }}>
-                    {cccdScanNotice.text}
+                  <Alert severity="info" sx={{ borderRadius: 1.5, py: 0.25, fontSize: '12.5px' }}>
+                    {cccdScanNotice}
                   </Alert>
                 )}
               </Stack>
             </Paper>
 
-            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.5 }}>
-              <TextField
-                label={t('Citizen ID / Passport number *')}
-                placeholder="001098012345"
-                value={citizenId}
-                onChange={(e) => setCitizenId(e.target.value)}
-                fullWidth
-                sx={authInputSx}
-              />
-              <TextField
-                label={t('UAV licence / certificate number *')}
-                placeholder={t('e.g. DC-2026-0012845')}
-                value={pilotLicenseNumber}
-                onChange={(e) => setPilotLicenseNumber(e.target.value)}
-                fullWidth
-                sx={authInputSx}
-              />
-            </Box>
+            <TextField
+              label={t('Citizen ID / Passport number *')}
+              placeholder="001098012345"
+              value={citizenId}
+              onChange={(e) => setCitizenId(e.target.value)}
+              fullWidth
+              sx={authInputSx}
+            />
+            <TextField
+              label={t('UAV licence / certificate number *')}
+              placeholder={t('e.g. DC-2026-0012845')}
+              value={pilotLicenseNumber}
+              onChange={(e) => setPilotLicenseNumber(e.target.value)}
+              fullWidth
+              sx={authInputSx}
+            />
 
-            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.5 }}>
+            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 185px), 1fr))', gap: 1.5 }}>
               <FormControl fullWidth sx={authInputSx}>
                 <InputLabel id="pilot-license-class-label">{t('UAV licence class *')}</InputLabel>
                 <Select
@@ -903,11 +897,20 @@ export default function InspectorRegisterPage() {
                 {licenseClassesQuery.isLoading && <CircularProgress size={16} sx={{ position: 'absolute', right: 36, top: 18 }} />}
               </FormControl>
               <TextField
+                required
                 type="date"
                 label={t('Licence expiry date')}
-                slotProps={{ inputLabel: { shrink: true } }}
+                slotProps={{
+                  inputLabel: { shrink: true },
+                  htmlInput: { min: firstFutureDateInputValue() },
+                }}
                 value={pilotLicenseExpiresAt}
-                onChange={(e) => setPilotLicenseExpiresAt(e.target.value)}
+                onChange={(e) => {
+                  setPilotLicenseExpiresAt(e.target.value);
+                  if (errorMessage === licenceExpiryMessage) setErrorMessage(null);
+                }}
+                error={licenceExpiryInvalid}
+                helperText={licenceExpiryInvalid ? licenceExpiryMessage : undefined}
                 fullWidth
                 sx={authInputSx}
               />
@@ -957,7 +960,7 @@ export default function InspectorRegisterPage() {
                   </Stack>
 
                   {/* Clean, styled custom button using label wrapper */}
-                  <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', pt: 0.5 }}>
+                  <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', pt: 0.5 }}>
                     <Box
                       component="label"
                       htmlFor="pilot-license-file-input"
@@ -1043,7 +1046,7 @@ export default function InspectorRegisterPage() {
                 {t('Unable to load pilot licence classes. Please reload the page.')}
               </Alert>
             )}
-            {errorMessage && (
+            {errorMessage && errorMessage !== licenceExpiryMessage && (
               <Alert severity="error" sx={{ borderRadius: 2, py: 0.5 }}>
                 {errorMessage}
               </Alert>

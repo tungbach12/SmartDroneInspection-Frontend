@@ -80,13 +80,13 @@ describe('InspectorRegisterPage CCCD front and back scan auto-fill', () => {
     URL.revokeObjectURL = originalRevokeObjectUrl;
   });
 
-  it('uploads and requires both front and back CCCD photos while auto-filling fields', async () => {
+  it('requires both photos, auto-fills the citizen ID and keeps the address manual', async () => {
     vi.mocked(inspectorApplicationApi.uploadCitizenIdScan)
       .mockResolvedValueOnce('inspector-partner-applications/citizen-id/front-1.jpg')
       .mockResolvedValueOnce('inspector-partner-applications/citizen-id/back-1.jpg');
     vi.mocked(extractCccdImageText)
       .mockResolvedValueOnce(
-        'CĂN CƯỚC\nSố định danh cá nhân: 079204012345\nHọ và tên: LÊ MINH PHI CÔNG',
+        'CĂN CƯỚC\nSố định danh cá nhân: 079204012345\nHọ và tên: LÊ MINH PHI CÔNG\nNơi thường trú: 45 Lê Lợi, TP. Hồ Chí Minh',
       )
       .mockResolvedValueOnce(
         'Nơi cư trú / Place of residence: Khu Công Nghệ Cao\nTP. Thủ Đức, TP. Hồ Chí Minh\nIDVNM040123450079204012345<<1',
@@ -129,6 +129,8 @@ describe('InspectorRegisterPage CCCD front and back scan auto-fill', () => {
       );
     });
     expect(inspectorApplicationApi.uploadCitizenIdScan).toHaveBeenCalledWith(frontFile);
+    const address = screen.getByLabelText(/Residential address \/ Operating area/i) as HTMLInputElement;
+    expect(address.value).toBe('');
 
     fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
     expect(
@@ -137,20 +139,51 @@ describe('InspectorRegisterPage CCCD front and back scan auto-fill', () => {
 
     const backInput = document.getElementById('cccd-back-scan-input') as HTMLInputElement;
     const backFile = new File(['back-img'], 'cccd-back.jpg', { type: 'image/jpeg' });
+    fireEvent.change(address, { target: { value: 'Cầu Giấy, Hà Nội' } });
     fireEvent.change(backInput, { target: { files: [backFile] } });
 
     await waitFor(() => {
-      expect(
-        (screen.getByLabelText(/Residential address \/ Operating area/i) as HTMLInputElement)
-          .value,
-      ).toBe('Khu Công Nghệ Cao, TP. Thủ Đức, TP. Hồ Chí Minh');
+      expect(screen.getAllByText('Saved to system')).toHaveLength(2);
     });
+    expect(address.value).toBe('Cầu Giấy, Hà Nội');
     expect(inspectorApplicationApi.uploadCitizenIdScan).toHaveBeenCalledWith(backFile);
     expect(screen.getByText('Front side')).toBeTruthy();
     expect(screen.getByText('Back side')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('sends OTP via EMAIL only and omits SMS option even when phoneNumber is provided', async () => {
+  it('keeps the manual entry notice when an uploaded photo has unreadable text', async () => {
+    vi.mocked(inspectorApplicationApi.uploadCitizenIdScan)
+      .mockResolvedValueOnce('inspector-partner-applications/citizen-id/unreadable.jpg');
+    vi.mocked(extractCccdImageText).mockResolvedValueOnce('');
+
+    renderPage();
+
+    fireEvent.change(screen.getByLabelText(/Full name/i), {
+      target: { value: 'Lê Minh Phi Công' },
+    });
+    fireEvent.change(screen.getByLabelText(/Registration email/i), {
+      target: { value: 'pilot@sdi.vn' },
+    });
+    fireEvent.change(screen.getByLabelText(/^Password \*/i), {
+      target: { value: 'StrongPass1!' },
+    });
+    fireEvent.change(screen.getByLabelText(/Confirm password/i), {
+      target: { value: 'StrongPass1!' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
+    await screen.findByText(/Citizen ID front & back photos/i);
+
+    const frontInput = document.getElementById('cccd-front-scan-input') as HTMLInputElement;
+    fireEvent.change(frontInput, {
+      target: { files: [new File(['unreadable'], 'unreadable.jpg', { type: 'image/jpeg' })] },
+    });
+
+    expect((await screen.findByRole('alert')).textContent).toMatch(/enter or edit the details manually/i);
+    expect(screen.getByText('Saved to system')).toBeTruthy();
+  });
+
+  it('requires a future licence expiry before sending the email OTP', async () => {
     vi.mocked(inspectorApplicationApi.uploadCitizenIdScan)
       .mockResolvedValueOnce('inspector-partner-applications/citizen-id/front-2.jpg')
       .mockResolvedValueOnce('inspector-partner-applications/citizen-id/back-2.jpg');
@@ -207,6 +240,18 @@ describe('InspectorRegisterPage CCCD front and back scan auto-fill', () => {
 
     const nextButton = screen.getByRole('button', { name: /^Continue$/i }) as HTMLButtonElement;
     await waitFor(() => expect(nextButton.disabled).toBe(false));
+    const expiry = screen.getByLabelText(/Licence expiry date/i) as HTMLInputElement;
+    expect(expiry.min).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+
+    const invalidDates = ['', '2020-01-01', new Date(Date.parse(expiry.min) - 86_400_000).toISOString().slice(0, 10)];
+    for (const value of invalidDates) {
+      fireEvent.change(expiry, { target: { value } });
+      fireEvent.click(nextButton);
+      expect(screen.getByText('Licence expiry date must be after today.')).toBeTruthy();
+      expect(sendRegistrationOtp).not.toHaveBeenCalled();
+    }
+
+    fireEvent.change(expiry, { target: { value: expiry.min } });
     fireEvent.click(nextButton);
 
     expect(await screen.findByLabelText(/Enter OTP code/i)).toBeTruthy();

@@ -88,7 +88,7 @@ describe('InspectorDroneRegistrationPage auto-fill & presets', () => {
       manufacturer: 'DJI',
       serialNumber: '1581F4B0C2301001',
       registrationNumber: 'DK-2026-00892',
-      registrationExpiresAt: '2027-12-31',
+      registrationExpiresAt: '2020-12-31',
       mtowKg: 6.3,
       maxFlightTimeMinutes: 55,
       maxWindResistanceMps: 15,
@@ -125,6 +125,16 @@ describe('InspectorDroneRegistrationPage auto-fill & presets', () => {
     expect((within(dialog).getByLabelText(/UAV Registration Number/i) as HTMLInputElement).value).toBe(
       'DK-2026-00892',
     );
+    const expiry = within(dialog).getByLabelText(/Registration Expiry/i) as HTMLInputElement;
+    expect(expiry.value).toBe('2020-12-31');
+    expect(expiry.validity.rangeUnderflow).toBe(true);
+    expect(within(dialog).getByText('Registration expiry date must be after today.')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Submit Application' }));
+    expect(mf1DroneApi.submit).not.toHaveBeenCalled();
+
+    fireEvent.change(expiry, { target: { value: expiry.min } });
+    expect(expiry.validity.rangeUnderflow).toBe(false);
+    expect(within(dialog).queryByText('Registration expiry date must be after today.')).toBeNull();
     expect(within(dialog).queryByText(/Auto-filled 4 field/i)).toBeNull();
 
     fireEvent.change(within(dialog).getByLabelText(/Airframe Serial Number/i), {

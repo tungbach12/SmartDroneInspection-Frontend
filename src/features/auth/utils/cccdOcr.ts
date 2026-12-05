@@ -2,7 +2,6 @@ const CCCD_OCR_TIMEOUT_MS = 25_000;
 
 export interface CccdExtractionResult {
   citizenId: string | null;
-  address: string | null;
   fullName: string | null;
 }
 
@@ -12,10 +11,6 @@ function stripAccents(value: string): string {
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/đ/g, 'd')
     .replace(/Đ/g, 'D');
-}
-
-function normalizeSpace(value: string): string {
-  return value.replace(/\s+/g, ' ').trim();
 }
 
 function cleanTrailingLabelNoise(value: string): string {
@@ -87,43 +82,6 @@ function extractCitizenIdFromText(text: string): string | null {
   return fallback?.[1] ?? null;
 }
 
-function extractAddressFromText(text: string): string | null {
-  const lines = text.split(/\r?\n/);
-
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i] ?? '';
-    const normalized = stripAccents(line);
-    const labelMatch = normalized.match(
-      /(?:noi\s*(?:thuong|cu)\s*tru(?:\s*\/\s*place\s*of\s*residence)?|place\s*of\s*residence|thuong\s*tru|dia\s*chi)\s*[:/\-]?\s*(.*)$/i,
-    );
-    if (!labelMatch) continue;
-
-    // Slice from the original accented line using the matched label prefix length
-    const prefixEnd = line.length - (labelMatch[1]?.length ?? 0);
-    const firstSegment = cleanTrailingLabelNoise(line.slice(Math.max(0, prefixEnd)));
-    const collected: string[] = [];
-    if (firstSegment && !isStopLine(firstSegment)) {
-      collected.push(firstSegment);
-    }
-
-    for (let offset = 1; offset <= 2 && i + offset < lines.length; offset += 1) {
-      const nextLine = normalizeSpace(lines[i + offset] ?? '');
-      if (!nextLine || isStopLine(nextLine)) break;
-      const cleanedNext = cleanTrailingLabelNoise(nextLine);
-      if (cleanedNext) {
-        collected.push(cleanedNext);
-      }
-    }
-
-    const joined = normalizeSpace(collected.join(', ')).replace(/,\s*,+/g, ',');
-    if (joined.length >= 4) {
-      return joined;
-    }
-  }
-
-  return null;
-}
-
 function extractFullNameFromText(frontText: string, backText: string): string | null {
   const frontLines = frontText.split(/\r?\n/);
   for (let i = 0; i < frontLines.length; i += 1) {
@@ -168,14 +126,10 @@ export function parseCccdOcrText({
 }): CccdExtractionResult {
   const citizenId =
     extractCitizenIdFromText(frontText) ?? extractCitizenIdFromText(backText);
-  // 2021 chip CCCD prints residence on the front; 2024 ID card prints residence on the back.
-  const address =
-    extractAddressFromText(frontText) ?? extractAddressFromText(backText);
   const fullName = extractFullNameFromText(frontText, backText);
 
   return {
     citizenId,
-    address,
     fullName,
   };
 }
