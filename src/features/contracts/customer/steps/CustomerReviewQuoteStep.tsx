@@ -58,8 +58,24 @@ export function CustomerReviewQuoteStep({
   );
   const occurrenceTotal = request.requestType === 'RECURRING' ? recurringDates.length : 1;
   const totalContractVnd = unitPrice * occurrenceTotal;
-  const depositRate = request.depositRate ?? depositPolicy?.data?.depositRate ?? 30;
-  const depositPreviewVnd = Math.round((totalContractVnd * depositRate) / 100);
+  // The request's stored rate becomes authoritative only when the quote is accepted.
+  const depositRate = depositPolicy?.isError ? undefined : depositPolicy?.data?.depositRate;
+  const depositPreviewVnd =
+    depositRate === undefined ? null : Math.round((totalContractVnd * depositRate) / 100);
+  let depositDescription: string;
+  if (depositRate === 0) {
+    depositDescription = locale === 'vi'
+      ? 'Tỷ lệ đặt cọc hiện tại là 0%. Bạn không cần thanh toán đặt cọc sau khi ký hợp đồng giấy.'
+      : 'The current deposit rate is 0%. No deposit payment is required after signing the paper contract.';
+  } else if (depositRate !== undefined && depositPreviewVnd !== null && depositPreviewVnd > 0) {
+    depositDescription = locale === 'vi'
+      ? `Sau khi ký hợp đồng giấy, bạn cần đặt cọc trực tuyến ${formatNumber(depositRate)}% tổng giá trị hợp đồng (${formatNumber(depositPreviewVnd)} ₫ · không hoàn lại) qua Sepay VietQR hoặc VNPay để mở khóa điều phối.`
+      : `After signing the paper contract, a ${formatNumber(depositRate)}% non-refundable upfront online deposit (${formatNumber(depositPreviewVnd)} ₫) via Sepay VietQR or VNPay is required to unlock dispatch.`;
+  } else {
+    depositDescription = locale === 'vi'
+      ? 'Tỷ lệ đặt cọc sẽ được xác nhận theo cấu hình tại thời điểm bạn chấp nhận báo giá.'
+      : 'The deposit rate will be confirmed when you accept the quote.';
+  }
   const formattedTotal = totalContractVnd.toLocaleString(locale === 'vi' ? 'vi-VN' : 'en-US');
   const priceSummaryText =
     occurrenceTotal > 1
@@ -116,13 +132,9 @@ export function CustomerReviewQuoteStep({
           )}
           <QuoteTermsSummary request={request} quote={quote} />
 
-          {depositRate > 0 && depositPreviewVnd > 0 && (
-            <Alert severity="info" sx={{ borderRadius: '8px' }}>
-              {locale === 'vi'
-                ? `Sau khi ký hợp đồng giấy, bạn cần đặt cọc trực tuyến ${depositRate}% tổng giá trị hợp đồng (${formatNumber(depositPreviewVnd)} ₫ · không hoàn lại) qua Sepay VietQR hoặc VNPay để mở khóa điều phối.`
-                : `After signing the paper contract, a ${depositRate}% non-refundable upfront online deposit (${formatNumber(depositPreviewVnd)} ₫) via Sepay VietQR or VNPay is required to unlock dispatch.`}
-            </Alert>
-          )}
+          <Alert severity="info" sx={{ borderRadius: '8px' }}>
+            {depositDescription}
+          </Alert>
 
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.25}>
             <LoadingButton
