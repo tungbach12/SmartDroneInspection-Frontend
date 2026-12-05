@@ -379,4 +379,68 @@ describe('InspectionListTable multi-day schedule formatting', () => {
     expect(screen.getByText('Session aborted')).toBeTruthy();
     expect(container.querySelectorAll('.MuiChip-root')).toHaveLength(2);
   });
+
+  it('shows Declined and Pending reassignment without active green payout for declined Inspector rows, while preserving Reassignment required for Manager', () => {
+    const declinedRow: InspectionListItem = {
+      id: 'insp-declined',
+      ownerCustomerId: 'cust-1',
+      ownerCustomerName: 'Saigon Infra Co.',
+      assetId: 'asset-1',
+      assetName: 'Saigon Riverside Tower',
+      inspectorId: 'ins-1',
+      droneModel: 'DJI Matrice 350 RTK',
+      plannedStartAt: '2026-12-27T01:00:00Z',
+      plannedEndAt: '2026-12-27T03:00:00Z',
+      status: 'SCHEDULED',
+      assignmentStatus: 'DECLINED',
+      reassignmentRequired: true,
+      inspectorNetPayout: 13600000,
+      payoutStatus: 'PENDING',
+      paymentAmount: 16000000,
+      commissionRate: 15,
+      reportId: null,
+      reportStatus: null,
+      reportVersionNo: null,
+      pendingAction: 'NONE',
+      createdAt: '2026-11-01T00:00:00Z',
+      updatedAt: '2026-11-01T00:00:00Z',
+    };
+
+    const { rerender } = render(
+      <InspectionListTable
+        rows={[declinedRow]}
+        page={1}
+        pageSize={10}
+        totalCount={1}
+        totalPages={1}
+        onPageChange={vi.fn()}
+        onPageSizeChange={vi.fn()}
+        onOpen={vi.fn()}
+        roleView="inspector"
+      />,
+    );
+
+    expect(screen.getByText('Declined')).toBeTruthy();
+    expect(screen.getByText('Pending reassignment')).toBeTruthy();
+    expect(screen.queryByText('Reassignment required')).toBeNull();
+    expect(screen.queryByText('Scheduled')).toBeNull();
+    expect(screen.queryByText('13,600,000 ₫')).toBeNull();
+    expect(screen.queryByText('Pending')).toBeNull();
+
+    rerender(
+      <InspectionListTable
+        rows={[declinedRow]}
+        page={1}
+        pageSize={10}
+        totalCount={1}
+        totalPages={1}
+        onPageChange={vi.fn()}
+        onPageSizeChange={vi.fn()}
+        onOpen={vi.fn()}
+        roleView="manager"
+      />,
+    );
+
+    expect(screen.getByText('Reassignment required')).toBeTruthy();
+  });
 });

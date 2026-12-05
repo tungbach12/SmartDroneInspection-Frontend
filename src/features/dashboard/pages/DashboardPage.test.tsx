@@ -1,7 +1,7 @@
 import { ThemeProvider } from '@mui/material/styles';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Role } from '@/features/auth/store/authStore';
 import { useAuthStore } from '@/features/auth/store/authStore';
@@ -29,6 +29,15 @@ const assetRows = [
   { id: 'asset-2', code: 'BL-032', name: 'Harbor building', locationText: 'Pier 4', status: 'PENDING_REVIEW' },
 ] as const;
 
+function LocationObserver() {
+  const location = useLocation();
+  return (
+    <output data-testid="dashboard-location">
+      {location.pathname}
+    </output>
+  );
+}
+
 function renderDashboard(roles: Role[], path = '/client/dashboard') {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -40,6 +49,7 @@ function renderDashboard(roles: Role[], path = '/client/dashboard') {
         <ThemeProvider theme={theme}>
           <MemoryRouter initialEntries={[path]}>
             <DashboardPage />
+            <LocationObserver />
           </MemoryRouter>
         </ThemeProvider>
       </QueryClientProvider>
@@ -90,6 +100,61 @@ describe('dashboard', () => {
     expect(screen.getByRole('heading', { name: /Nhiệm vụ sắp tới|Upcoming Missions/i })).toBeTruthy();
     expect(screen.getByRole('button', { name: /All Inspections/i })).toBeTruthy();
     expect(mocks.useAssets).not.toHaveBeenCalled();
+  });
+
+  it('excludes declined missions from Upcoming Missions, labels pending ones accurately, and routes to Step 1 on click', () => {
+    mocks.useInspections.mockReturnValue({
+      data: {
+        items: [
+          {
+            id: 'insp-declined',
+            assetName: 'Saigon Riverside Tower',
+            status: 'SCHEDULED',
+            assignmentStatus: 'DECLINED',
+            reassignmentRequired: true,
+            flightPermitVerificationStatus: 'NOT_UPLOADED',
+            plannedStartAt: '2026-12-27T01:00:00Z',
+          },
+          {
+            id: 'insp-pending',
+            assetName: 'Bitexco Tower',
+            status: 'SCHEDULED',
+            assignmentStatus: 'PENDING_ACCEPTANCE',
+            reassignmentRequired: false,
+            flightPermitVerificationStatus: 'NOT_UPLOADED',
+            plannedStartAt: '2026-12-28T01:00:00Z',
+          },
+          {
+            id: 'insp-ready',
+            assetName: 'Crescent Mall',
+            status: 'SCHEDULED',
+            assignmentStatus: 'ACCEPTED',
+            reassignmentRequired: false,
+            flightPermitVerificationStatus: 'APPROVED',
+            plannedStartAt: '2026-12-29T01:00:00Z',
+          },
+        ],
+        totalCount: 3,
+        totalPages: 1,
+      },
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+
+    renderDashboard(['INSPECTOR'], '/operations/dashboard');
+
+    expect(screen.queryByText('Saigon Riverside Tower')).toBeNull();
+    expect(screen.queryByText('Declined')).toBeNull();
+    expect(screen.getByText('Pending acceptance')).toBeTruthy();
+    expect(screen.getByText('Permit ready')).toBeTruthy();
+    expect(screen.queryByText('Upload permit')).toBeNull();
+    expect(screen.getByText('2 in progress')).toBeTruthy();
+
+    fireEvent.click(screen.getByText('Bitexco Tower'));
+    expect(screen.getByTestId('dashboard-location').textContent).toBe(
+      '/operations/inspections/insp-pending/permit',
+    );
   });
 
   it('shows dedicated AI, MF1 review queue, and Audit dashboard for ADMIN', () => {

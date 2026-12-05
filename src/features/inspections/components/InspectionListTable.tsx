@@ -233,19 +233,26 @@ export function InspectionListTable({
     setMenuAnchor(event.currentTarget);
     setMenuRow(row);
   };
+  const isDeclinedRow = (row: InspectionListItem) =>
+    Boolean(row.reassignmentRequired) ||
+    ((row.status === 'SCHEDULED' || row.status === 'FIELD_COMPLETED') &&
+      row.assignmentStatus === 'DECLINED');
+  const isPayoutInactiveRow = (row: InspectionListItem) =>
+    isInspector && (isDeclinedRow(row) || row.status === 'CANCELLED');
   const isPendingAcceptance = (row: InspectionListItem) =>
     row.status === 'SCHEDULED' && row.assignmentStatus === 'PENDING_ACCEPTANCE' && !row.reassignmentRequired;
   const resolveStageDisplay = (row: InspectionListItem) => {
     const stageSubtitle = resolveRowStageSubtitle(row, roleView);
-    const isDeclined =
-      Boolean(row.reassignmentRequired) ||
-      ((row.status === 'SCHEDULED' || row.status === 'FIELD_COMPLETED') &&
-        row.assignmentStatus === 'DECLINED');
-    if (isDeclined) {
-      return {
-        chip: <StatusChip status="DECLINED" label={t('Reassignment required')} tone="error" />,
-        subtitle: t(row.status === 'FIELD_COMPLETED' ? 'Field Completed' : 'Scheduled'),
-      };
+    if (isDeclinedRow(row)) {
+      return isInspector
+        ? {
+            chip: <StatusChip status="DECLINED" label={t('Declined')} tone="error" />,
+            subtitle: t('Pending reassignment'),
+          }
+        : {
+            chip: <StatusChip status="DECLINED" label={t('Reassignment required')} tone="error" />,
+            subtitle: t(row.status === 'FIELD_COMPLETED' ? 'Field Completed' : 'Scheduled'),
+          };
     }
     const isSessionAborted =
       (row.status === 'SCHEDULED' || row.status === 'FIELD_COMPLETED') &&
@@ -619,6 +626,10 @@ export function InspectionListTable({
                               {formatNumber(Math.round(row.paymentAmount))} ₫
                             </Typography>
                           )
+                        ) : isPayoutInactiveRow(row) ? (
+                          <Typography variant="body2" sx={{ color: 'text.disabled', fontSize: '0.875rem' }}>
+                            —
+                          </Typography>
                         ) : (
                           finance && (
                             <Typography
@@ -1080,6 +1091,10 @@ export function InspectionListTable({
                               {t('Pending')}
                             </Typography>
                           )
+                        ) : isPayoutInactiveRow(row) ? (
+                          <Typography variant="body2" sx={{ color: 'text.disabled', fontSize: '0.875rem' }}>
+                            —
+                          </Typography>
                         ) : finance ? (
                           isManager ? (
                             <Stack spacing={0.25} sx={{ alignItems: 'flex-end' }}>

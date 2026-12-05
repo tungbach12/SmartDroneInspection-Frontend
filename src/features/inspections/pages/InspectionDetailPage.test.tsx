@@ -1692,4 +1692,49 @@ describe('InspectionDetailPage', () => {
     );
     sessionStorage.removeItem('sdi_has_flown_session-1');
   });
+
+  it('defaults locked declined inspections opened without a step segment to Step 1 (permit) rather than Step 3', async () => {
+    signInAs('INSPECTOR');
+    mocks.inspectionQuery = {
+      data: {
+        id: 'inspection-1',
+        assetId: 'asset-1',
+        assetName: 'Saigon Riverside Tower',
+        status: 'SCHEDULED',
+        assignmentStatus: 'DECLINED',
+        reassignmentRequired: true,
+        flightPermitVerificationStatus: 'NOT_UPLOADED',
+      },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+    mocks.workflowQuery = {
+      data: {
+        status: 'SCHEDULED',
+        findingsConfirmedAt: null,
+        flightPermitVerificationStatus: 'NOT_UPLOADED',
+      },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    const { router } = renderInspectionPage({
+      route: '/operations/inspections/inspection-1',
+    });
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(
+        '/operations/inspections/inspection-1/permit',
+      );
+    });
+    const stageNav = screen.getByRole('navigation', { name: 'Inspection workflow stages' });
+    const permitStage = stageNav.querySelector('a[href="/operations/inspections/inspection-1/permit"]');
+    const fieldStage = stageNav.querySelector('a[href="/operations/inspections/inspection-1/field-session"]');
+    expect(permitStage?.getAttribute('aria-current')).toBe('step');
+    expect(fieldStage?.getAttribute('aria-current')).toBeNull();
+  });
 });
