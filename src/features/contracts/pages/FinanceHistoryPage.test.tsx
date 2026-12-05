@@ -306,7 +306,7 @@ describe('finance history page', () => {
     expect(await screen.findByText('Saigon Tower B')).toBeTruthy();
   });
 
-  it('supports filtering Manager payouts by Inspector and shows status counts', async () => {
+  it.each([0, 170000])('shows Manager payout summaries and filters with %i VND on hold', async (onHoldAmount) => {
     mocks.roles = ['MANAGER'];
     mocks.listManager.mockResolvedValue({
       summary: {
@@ -318,7 +318,7 @@ describe('finance history page', () => {
         totalCommissionEarned: 3000000,
         totalInspectorNetPayout: 17000000,
         paidInspectorPayout: 8330000,
-        pendingInspectorPayout: 8670000,
+        pendingInspectorPayout: 8500000 + onHoldAmount,
       },
       content: [
         {
@@ -347,9 +347,17 @@ describe('finance history page', () => {
 
     renderPage('payouts');
     expect(await screen.findByText('East Bridge')).toBeTruthy();
-    expect(screen.getByText('Eligible for payout')).toBeTruthy();
-    expect(screen.getByText('Settled payouts')).toBeTruthy();
-    expect(screen.getByText('Total net payout')).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Eligible for payout: 8,500,000\u00A0₫' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Settled payouts: 8,330,000\u00A0₫' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Total net payout: 17,000,000\u00A0₫' })).toBeTruthy();
+    expect(screen.queryByText('cleared for VietQR disbursement')).toBeNull();
+    expect(screen.queryByText('completed bank transfers')).toBeNull();
+    expect(screen.queryByText('total inspector net obligation')).toBeNull();
+    if (onHoldAmount > 0) {
+      expect(screen.getByText('On hold: 170,000 ₫')).toBeTruthy();
+    } else {
+      expect(screen.queryByText(/^On hold:/)).toBeNull();
+    }
     expect(screen.getByText('49% settled')).toBeTruthy();
 
     fireEvent.mouseDown(screen.getByLabelText('Status'));
@@ -504,7 +512,9 @@ describe('finance history page', () => {
     expect(await screen.findByText('West Plant')).toBeTruthy();
     expect(screen.getByText('East Bridge')).toBeTruthy();
     expect(screen.getByText('Collected (Net cash)')).toBeTruthy();
-    expect(screen.getByRole('group', { name: 'Collected (Net cash): ₫10,000,000' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Collected (Net cash): 10,000,000\u00A0₫' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Commission earned: 1,500,000\u00A0₫' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Total net payout: 8,500,000\u00A0₫' })).toBeTruthy();
     expect(screen.queryByText(/Deposits:.*Remaining balance:/)).toBeNull();
     expect(screen.queryByText(/Recognized upon 100% occurrence settlement/i)).toBeNull();
     expect(screen.queryByText(/Deposit held · Awaiting settlement/i)).toBeNull();
