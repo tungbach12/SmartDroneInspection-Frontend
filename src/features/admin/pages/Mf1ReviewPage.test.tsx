@@ -1,14 +1,28 @@
 import { ThemeProvider } from '@mui/material/styles';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { theme } from '@/app/theme/theme';
 import Mf1ReviewPage from './Mf1ReviewPage';
 import { mf1ReviewApi } from '../api/mf1ReviewApi';
-import { inspectorApplicationApi } from '@/features/auth/api/inspectorApplicationApi';
+import { inspectorApplicationApi, type InspectorApplication } from '@/features/auth/api/inspectorApplicationApi';
 import { useAuthStore } from '@/features/auth/store/authStore';
 
 const originalCreateObjectUrl = URL.createObjectURL;
+const pendingInspector: InspectorApplication = {
+  id: 'app-to-review',
+  email: 'pilot@example.test',
+  fullName: 'Test Inspector',
+  phoneNumber: null,
+  citizenId: '079200012345',
+  address: 'Test address',
+  pilotLicenseNumber: 'UAV-999',
+  pilotLicenseClass: 'CLASS_A',
+  pilotLicenseExpiresAt: '2028-12-31',
+  hasLicenseScan: false,
+  status: 'PENDING_REVIEW',
+  createdAt: '2026-11-14T00:00:00Z',
+};
 
 vi.mock('../api/mf1ReviewApi', () => ({
   mf1ReviewApi: {
@@ -47,8 +61,7 @@ vi.mock('@/features/assets/api/droneFeatureConfigApi', () => ({
   },
 }));
 
-function renderPage() {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderPage(queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
     <ThemeProvider theme={theme}>
       <QueryClientProvider client={queryClient}>
@@ -67,6 +80,8 @@ describe('MF1 review queues', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useAuthStore.setState({ roles: ['MANAGER'] });
+    vi.mocked(inspectorApplicationApi.listPending).mockResolvedValue([]);
+    vi.mocked(inspectorApplicationApi.listApprovedAwaitingContract).mockResolvedValue([]);
     URL.createObjectURL = vi.fn().mockReturnValue('blob:license-evidence');
     vi.mocked(mf1ReviewApi.droneEvidence).mockResolvedValue(new Blob(['%PDF-1.7']));
     vi.mocked(mf1ReviewApi.droneHistory).mockResolvedValue([]);
@@ -163,6 +178,72 @@ describe('MF1 review queues', () => {
     expect(inspectorApplicationApi.getLicenseScanBlob).toHaveBeenCalledWith('app-1');
     expect(inspectorApplicationApi.getCitizenIdScanBlob).toHaveBeenCalledWith('app-1', 'front');
     expect(inspectorApplicationApi.getCitizenIdScanBlob).toHaveBeenCalledWith('app-1', 'back');
+  });
+
+  it('opens the Inspector rejection form on demand and requires a reason before confirming', async () => {
+    vi.mocked(inspectorApplicationApi.listPending).mockResolvedValue([pendingInspector]);
+
+    renderPage();
+    fireEvent.click(await screen.findByRole('tab', { name: /Inspector App/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Review application' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    const reasonLabel = /Rejection reason/i;
+    expect(dialog.queryByRole('textbox', { name: reasonLabel })).toBeNull();
+
+    fireEvent.click(dialog.getByRole('button', { name: 'Reject' }));
+    const reason = dialog.getByRole<HTMLTextAreaElement>('textbox', { name: reasonLabel });
+    const confirm = dialog.getByRole<HTMLButtonElement>('button', { name: 'Confirm rejection' });
+    expect(document.activeElement).toBe(reason);
+    expect(confirm.disabled).toBe(true);
+    fireEvent.change(reason, { target: { value: '   ' } });
+    expect(confirm.disabled).toBe(true);
+    expect(inspectorApplicationApi.reject).not.toHaveBeenCalled();
+
+    fireEvent.change(reason, { target: { value: 'Draft reason' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+    expect(dialog.queryByRole('textbox', { name: reasonLabel })).toBeNull();
+    expect(inspectorApplicationApi.reject).not.toHaveBeenCalled();
+
+    fireEvent.click(dialog.getByRole('button', { name: 'Reject' }));
+    const reopenedReason = dialog.getByRole<HTMLTextAreaElement>('textbox', { name: reasonLabel });
+    expect(reopenedReason.value).toBe('');
+    fireEvent.change(reopenedReason, { target: { value: '  Please update the licence scan.  ' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Confirm rejection' }));
+    await waitFor(() => expect(inspectorApplicationApi.reject).toHaveBeenCalledExactlyOnceWith(
+      pendingInspector.id, 'Please update the licence scan.',
+    ));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('hides an open rejection form when the application leaves the pending queue', async () => {
+    vi.mocked(inspectorApplicationApi.listPending).mockResolvedValue([pendingInspector]);
+    const queryClient = new QueryClient();
+    renderPage(queryClient);
+    fireEvent.click(await screen.findByRole('tab', { name: /Inspector App/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Review application' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.click(dialog.getByRole('button', { name: 'Reject' }));
+    expect(dialog.getByRole('textbox', { name: /Rejection reason/i })).toBeTruthy();
+
+    vi.mocked(inspectorApplicationApi.listPending).mockResolvedValue([]);
+    await queryClient.refetchQueries({ queryKey: ['mf1-reviews', 'inspector-applications', 'pending'] });
+
+    expect(await dialog.findByText('This application has left the review queue.')).toBeTruthy();
+    expect(dialog.queryByRole('textbox', { name: /Rejection reason/i })).toBeNull();
+    expect(dialog.queryByRole('button', { name: /Reject|Approve/i })).toBeNull();
+    expect(inspectorApplicationApi.reject).not.toHaveBeenCalled();
+  });
+
+  it('keeps pending Inspector applications read-only for Admin', async () => {
+    useAuthStore.setState({ roles: ['ADMIN'] });
+    vi.mocked(inspectorApplicationApi.listPending).mockResolvedValue([pendingInspector]);
+    renderPage();
+    fireEvent.click(await screen.findByRole('tab', { name: /Inspector App/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'View details' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByText(/Admin has read-only access/)).toBeTruthy();
+    expect(dialog.queryByRole('button', { name: /Reject|Approve/i })).toBeNull();
+    expect(dialog.queryByRole('textbox', { name: /Rejection reason/i })).toBeNull();
   });
 
   it('keeps outside table row concise with drone photo and applicant avatar and shows details inside modal', async () => {
@@ -271,6 +352,13 @@ describe('MF1 review queues', () => {
     fireEvent.click(await screen.findByRole('option', { name: /Class B|Hạng B/i }));
     expect(screen.getByText('Pilot Class B')).toBeTruthy();
     expect(screen.queryByText('Pilot Class A')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Review application' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByText('Inspector application approved')).toBeTruthy();
+    expect(dialog.queryByRole('button', { name: 'Reject' })).toBeNull();
+    expect(dialog.queryByRole('button', { name: 'Approve' })).toBeNull();
+    expect(dialog.queryByRole('textbox', { name: /Rejection reason/i })).toBeNull();
   });
 
   it('uses server-side paginated droneQueue endpoint when available', async () => {
