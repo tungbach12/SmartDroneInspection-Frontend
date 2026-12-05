@@ -525,12 +525,13 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
     expect(screen.queryByText(/No drone signal detected/)).toBeNull();
   });
 
-  it('suppresses telemetry polling and Connect action when no flight exists yet', () => {
+  it('suppresses telemetry polling, log import, and Connect action when no flight exists yet', () => {
     renderPanel({ hasFlightTarget: false });
 
-    expect(screen.getByText(/No flights yet/)).toBeTruthy();
+    expect(screen.getByText('No flights yet')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Connect Flight Operations' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Complete flight' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Unable to connect? Import a flight log' })).toBeNull();
     expect(mocks.telemetry).not.toHaveBeenCalled();
   });
 });

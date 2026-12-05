@@ -160,7 +160,7 @@ export function SmartDroneHubTelemetryPanel({
   const effectiveHasReport = Boolean(flightMeta ? flightMeta.hasFlightReport : hasFlightReport);
   const effectiveSource = flightMeta ? flightMeta.telemetrySource : telemetrySource;
 
-  const canImportFallbackLog = (sessionActive || allowFlightLogImport) && isInspector;
+  const canImportFallbackLog = (sessionActive || allowFlightLogImport) && isInspector && hasFlightTarget;
   const persistedReport = useQuery({
     queryKey: flightReportQueryKey,
     queryFn: () =>
@@ -392,9 +392,11 @@ export function SmartDroneHubTelemetryPanel({
         ) : null}
 
         {sessionActive && isInspector && !hasFlightTarget ? (
-          <Alert severity="info" icon={false}>
-            {t('No flights yet. Click "+ Add flight" above.')}
-          </Alert>
+          <Box sx={{ py: 3, px: 2, textAlign: 'center' }}>
+            <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 500 }}>
+              {t('No flights yet')}
+            </Typography>
+          </Box>
         ) : sessionActive && isInspector && !isMissionStarted ? (
           <Stack spacing={1.25}>
             <Box

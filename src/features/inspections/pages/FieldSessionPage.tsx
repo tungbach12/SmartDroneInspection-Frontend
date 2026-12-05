@@ -2791,94 +2791,70 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                     borderColor: 'divider',
                   }}
                 >
-                  <Stack direction="row" spacing={1.75} sx={{ alignItems: 'center' }}>
-                    <Box
-                      sx={{
-                        width: 44,
-                        height: 44,
-                        borderRadius: '10px',
-                        bgcolor: openSession
-                          ? '#EFF3FF'
+                  <Box>
+                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                      <Typography variant="subtitle1" sx={{ fontSize: '1.0625rem', fontWeight: 600, color: 'text.primary' }}>
+                        {openSession
+                          ? t('Session in progress')
                           : canContinueToEvidence
-                            ? 'rgba(22, 163, 74, 0.12)'
-                            : 'background.default',
-                        color: openSession
-                          ? '#2B84EB'
-                          : canContinueToEvidence
-                            ? '#16A34A'
-                            : 'text.secondary',
-                        display: 'grid',
-                        placeItems: 'center',
-                        flexShrink: 0,
-                      }}
-                    >
-                      <CheckCircleRounded sx={{ fontSize: 22 }} />
-                    </Box>
-                    <Box>
-                      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-                        <Typography variant="subtitle1" sx={{ fontSize: '1.0625rem', fontWeight: 600, color: 'text.primary' }}>
-                          {openSession
-                            ? t('Session in progress')
-                            : canContinueToEvidence
-                              ? t('Field session complete')
-                              : t('No active session')}
-                        </Typography>
-                        {openSession && (
-                          <Chip
-                            size="small"
-                            label={t('Active')}
-                            color="primary"
-                            variant="outlined"
-                          />
-                        )}
-                        <Tooltip title="3D Simulation Demo" enterDelay={300}>
-                          <IconButton
-                            size="small"
-                            aria-label="Open 3D flight simulation demo"
-                            data-testid="step3-hidden-3d-demo-trigger"
-                            tabIndex={-1}
-                            onClick={() => setSimDemoOpen(true)}
-                            sx={{
-                              width: 22,
-                              height: 22,
-                              p: 0,
-                              opacity: 0.14,
-                              transition: 'opacity 160ms ease, transform 160ms ease',
-                              '&:hover, &:focus-visible': {
-                                opacity: 0.95,
-                                transform: 'scale(1.15)',
-                                bgcolor: 'rgba(14, 165, 233, 0.14)',
-                              },
-                            }}
-                          >
-                            <Box
-                              sx={{
-                                width: 7,
-                                height: 7,
-                                borderRadius: '50%',
-                                bgcolor: '#0EA5E9',
-                              }}
-                            />
-                          </IconButton>
-                        </Tooltip>
-                      </Stack>
-                      {(openSession?.startedAt ||
-                        (canContinueToEvidence &&
-                          Boolean(displayCompletedSession?.outcomeNotes) &&
-                          !displayCompletedSession?.outcomeNotes?.includes('[✓]')) ||
-                        (!openSession && !canContinueToEvidence)) && (
-                        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
-                          {openSession?.startedAt
-                            ? `${t('Started')} ${formatDateTime(new Date(openSession.startedAt))}`
-                            : canContinueToEvidence
-                              ? displayCompletedSession?.outcomeNotes
-                              : !hasPermit
-                                ? t('Upload the flight permit first.')
-                                : t('Complete the pre-flight check first.')}
-                        </Typography>
+                            ? t('Field session complete')
+                            : t('No active session')}
+                      </Typography>
+                      {openSession && (
+                        <Chip
+                          size="small"
+                          label={t('Active')}
+                          color="primary"
+                          variant="outlined"
+                        />
                       )}
-                    </Box>
-                  </Stack>
+                      <Tooltip title="3D Simulation Demo" enterDelay={300}>
+                        <IconButton
+                          size="small"
+                          aria-label="Open 3D flight simulation demo"
+                          data-testid="step3-hidden-3d-demo-trigger"
+                          tabIndex={-1}
+                          onClick={() => setSimDemoOpen(true)}
+                          sx={{
+                            width: 22,
+                            height: 22,
+                            p: 0,
+                            opacity: 0.14,
+                            transition: 'opacity 160ms ease, transform 160ms ease',
+                            '&:hover, &:focus-visible': {
+                              opacity: 0.95,
+                              transform: 'scale(1.15)',
+                              bgcolor: 'rgba(14, 165, 233, 0.14)',
+                            },
+                          }}
+                        >
+                          <Box
+                            sx={{
+                              width: 7,
+                              height: 7,
+                              borderRadius: '50%',
+                              bgcolor: '#0EA5E9',
+                            }}
+                          />
+                        </IconButton>
+                      </Tooltip>
+                    </Stack>
+                    {(openSession?.startedAt ||
+                      (canContinueToEvidence &&
+                        Boolean(displayCompletedSession?.outcomeNotes) &&
+                        !displayCompletedSession?.outcomeNotes?.includes('[✓]')) ||
+                      (!openSession && !canContinueToEvidence)) && (
+                      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+                        {openSession?.startedAt
+                          ? `${t('Started')} ${formatDateTime(new Date(openSession.startedAt))}`
+                          : canContinueToEvidence
+                            ? displayCompletedSession?.outcomeNotes
+                            : !hasPermit
+                              ? t('Upload the flight permit first.')
+                              : t('Complete the pre-flight check first.')}
+                      </Typography>
+                    )}
+                  </Box>
 
                   {openSession && canOperateSession && (
                     <Button
@@ -2917,7 +2893,11 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                     </Alert>
                   )}
 
-                {openSession?.status === 'IN_PROGRESS' && (
+                {openSession?.status === 'IN_PROGRESS' && (() => {
+                  const hasFlightTarget = !(
+                    Array.isArray(openSession.flights) && openSessionFlights.length === 0
+                  );
+                  return (
                   <>
                     <Paper
                       variant="outlined"
@@ -2931,14 +2911,13 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                         <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
                           {tr('Chuyến bay', 'Flights')}
                         </Typography>
-                        {canOperateSession && (
+                        {canOperateSession && openSessionFlights.length > 0 && (
                           <LoadingButton
                             size="small"
                             variant="outlined"
                             color="inherit"
                             loading={createFlight.isPending}
                             disabled={deleteFlight.isPending}
-                            startIcon={<AddRounded />}
                             onClick={() => createFlight.mutate(openSession.id)}
                             sx={{
                               textTransform: 'none',
@@ -2960,6 +2939,42 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                             fallbackMessage={tr('Không thể tạo chuyến bay.', 'Could not add the flight.')}
                           />
                         </Box>
+                      )}
+
+                      {!hasFlightTarget && (
+                        <Stack
+                          spacing={1.5}
+                          sx={{
+                            alignItems: 'center',
+                            textAlign: 'center',
+                            px: 2,
+                            py: 4,
+                            borderTop: '1px solid',
+                            borderColor: 'divider',
+                          }}
+                        >
+                          <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 500 }}>
+                            {tr('Chưa có chuyến bay nào', 'No flights yet')}
+                          </Typography>
+                          {canOperateSession && (
+                            <LoadingButton
+                              size="small"
+                              variant="outlined"
+                              color="inherit"
+                              loading={createFlight.isPending}
+                              disabled={deleteFlight.isPending}
+                              onClick={() => createFlight.mutate(openSession.id)}
+                              sx={{
+                                textTransform: 'none',
+                                borderRadius: '8px',
+                                borderColor: 'divider',
+                                fontWeight: 600,
+                              }}
+                            >
+                              {tr('Thêm chuyến bay', 'Add flight')}
+                            </LoadingButton>
+                          )}
+                        </Stack>
                       )}
 
                       {openSessionFlights.length > 0 && (
@@ -3068,21 +3083,21 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                       )}
                     </Paper>
 
-                    <SmartDroneHubTelemetryPanel
-                      key={`telemetry:${activeFlightId ?? openSession.id}`}
-                      inspectionId={inspectionId}
-                      fieldSessionId={openSession.id}
-                      flightId={activeFlightId}
-                      flightMeta={activeSessionFlight}
-                      hasFlightTarget={
-                        !(Array.isArray(openSession.flights) && openSessionFlights.length === 0)
-                      }
-                      sessionActive
-                      hasFlightReport={selectedFlightHasReport}
-                      telemetrySource={openSession.telemetrySource}
-                      onTelemetryChange={setLiveTelemetry}
-                      onFlightCompleted={() => setCompletedFlight({ sessionId: openSession.id, flightId: activeFlightId })}
-                    />
+                    {hasFlightTarget && (
+                      <SmartDroneHubTelemetryPanel
+                        key={`telemetry:${activeFlightId ?? openSession.id}`}
+                        inspectionId={inspectionId}
+                        fieldSessionId={openSession.id}
+                        flightId={activeFlightId}
+                        flightMeta={activeSessionFlight}
+                        hasFlightTarget
+                        sessionActive
+                        hasFlightReport={selectedFlightHasReport}
+                        telemetrySource={openSession.telemetrySource}
+                        onTelemetryChange={setLiveTelemetry}
+                        onFlightCompleted={() => setCompletedFlight({ sessionId: openSession.id, flightId: activeFlightId })}
+                      />
+                    )}
                     {selectedFlightHasReport && (
                       <FlightOperationsReportView
                         key={`report:${activeFlightId ?? openSession.id}`}
@@ -3191,7 +3206,8 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                       </Box>
                     )}
                   </>
-                )}
+                  );
+                })()}
                 {!openSession &&
                   inspection.status === 'FIELD_COMPLETED' &&
                   latestCompletedSession && (
