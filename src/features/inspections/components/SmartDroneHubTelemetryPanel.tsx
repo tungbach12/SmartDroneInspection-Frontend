@@ -5,12 +5,14 @@ import {
   Button,
   Checkbox,
   Chip,
+  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
   DialogContentText,
   DialogTitle,
   FormControlLabel,
+  LinearProgress,
   Stack,
   TextField,
   Typography,
@@ -36,6 +38,7 @@ interface Props {
   fieldSessionId: string;
   flightId?: string | null | undefined;
   flightMeta?: FieldSessionFlight | null | undefined;
+  hasFlightTarget?: boolean | undefined;
   sessionActive: boolean;
   allowFlightLogImport?: boolean | undefined;
   hasFlightReport?: boolean | undefined;
@@ -95,6 +98,7 @@ export function SmartDroneHubTelemetryPanel({
   fieldSessionId,
   flightId,
   flightMeta,
+  hasFlightTarget = true,
   sessionActive,
   allowFlightLogImport = false,
   hasFlightReport = false,
@@ -102,7 +106,8 @@ export function SmartDroneHubTelemetryPanel({
   onTelemetryChange,
   onFlightCompleted,
 }: Props) {
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
+  const isVi = locale === 'vi';
   const queryClient = useQueryClient();
   const isInspector = useAuthStore((state) => state.roles.includes('INSPECTOR'));
   const activeFlightKey = flightId ?? 'session';
@@ -111,8 +116,12 @@ export function SmartDroneHubTelemetryPanel({
     : ['smartdronehub', 'flight-report', inspectionId, fieldSessionId];
   const [startedByKey, setStartedByKey] = useState<Record<string, boolean>>({});
   const [completedByKey, setCompletedByKey] = useState<Record<string, boolean>>({});
+  const [connectingByKey, setConnectingByKey] = useState<Record<string, boolean>>({});
+  const [hadLiveSignalByKey, setHadLiveSignalByKey] = useState<Record<string, boolean>>({});
   const started = Boolean(startedByKey[activeFlightKey]);
   const flightCompleted = Boolean(completedByKey[activeFlightKey]);
+  const handshakePending = Boolean(connectingByKey[activeFlightKey]);
+  const hadLiveSignal = Boolean(hadLiveSignalByKey[activeFlightKey]);
   const setStarted = (value: boolean) =>
     setStartedByKey((prev) => ({ ...prev, [activeFlightKey]: value }));
   const setFlightCompleted = (value: boolean) =>
@@ -174,8 +183,9 @@ export function SmartDroneHubTelemetryPanel({
   const localBridgeQuery = useQuery({
     queryKey: ['smartdronehub', 'local-bridge'],
     queryFn: () => smartDroneHubApi.probeLocalBridge(),
-    enabled: sessionActive && isInspector && !isLiveTelemetryCompleted,
-    refetchInterval: sessionActive && isInspector && !isLiveTelemetryCompleted ? 5000 : false,
+    enabled: sessionActive && isInspector && !isLiveTelemetryCompleted && hasFlightTarget,
+    refetchInterval:
+      sessionActive && isInspector && !isLiveTelemetryCompleted && hasFlightTarget ? 5000 : false,
     refetchIntervalInBackground: false,
     retry: false,
   });
@@ -207,6 +217,9 @@ export function SmartDroneHubTelemetryPanel({
     onSuccess: (res) => {
       setFlightCompleted(false);
       setStarted(true);
+      const alreadyConnected = Boolean(res?.connected);
+      setConnectingByKey((prev) => ({ ...prev, [activeFlightKey]: !alreadyConnected }));
+      setHadLiveSignalByKey((prev) => ({ ...prev, [activeFlightKey]: alreadyConnected }));
       queryClient.setQueryData(
         ['smartdronehub', 'telemetry', inspectionId, fieldSessionId, activeFlightKey],
         res,
@@ -266,17 +279,52 @@ export function SmartDroneHubTelemetryPanel({
 
   const telemetry = useQuery({
     queryKey: ['smartdronehub', 'telemetry', inspectionId, fieldSessionId, activeFlightKey],
-    queryFn: () => smartDroneHubApi.telemetry(inspectionId, fieldSessionId, flightId ?? undefined),
-    enabled: sessionActive && isInspector && !isLiveTelemetryCompleted,
+    queryFn: async () => {
+      const res = await smartDroneHubApi.telemetry(
+        inspectionId,
+        fieldSessionId,
+        flightId ?? undefined,
+      );
+      if (res?.connected) {
+        setHadLiveSignalByKey((prev) =>
+          prev[activeFlightKey] ? prev : { ...prev, [activeFlightKey]: true },
+        );
+        setConnectingByKey((prev) =>
+          prev[activeFlightKey] ? { ...prev, [activeFlightKey]: false } : prev,
+        );
+      }
+      return res;
+    },
+    enabled: sessionActive && isInspector && !isLiveTelemetryCompleted && hasFlightTarget,
     refetchInterval: (query) =>
-      !isLiveTelemetryCompleted && (started || Boolean(query.state.data)) && sessionActive ? 1500 : false,
+      !isLiveTelemetryCompleted &&
+      hasFlightTarget &&
+      (started || Boolean(query.state.data)) &&
+      sessionActive
+        ? 1500
+        : false,
     refetchIntervalInBackground: false,
     retry: false,
   });
 
-  const data: SmartDroneHubTelemetry | undefined = telemetry.data ?? startMission.data;
-  const isMissionStarted = !isLiveTelemetryCompleted && (started || Boolean(data));
+  const data: SmartDroneHubTelemetry | undefined = hasFlightTarget
+    ? telemetry.data ?? startMission.data
+    : undefined;
+  const isMissionStarted =
+    hasFlightTarget && !isLiveTelemetryCompleted && (started || Boolean(data));
   const isConnected = Boolean(data?.connected);
+  const showConnectingFeedback =
+    isMissionStarted && sessionActive && !isConnected && handshakePending && !hadLiveSignal;
+
+  useEffect(() => {
+    if (!showConnectingFeedback) return;
+    const timer = window.setTimeout(() => {
+      setConnectingByKey((prev) =>
+        prev[activeFlightKey] ? { ...prev, [activeFlightKey]: false } : prev,
+      );
+    }, 8000);
+    return () => window.clearTimeout(timer);
+  }, [activeFlightKey, showConnectingFeedback]);
   const sourceLabel = flightLogSourceLabel(reportSource, t);
   const isSaving = importFlightLog.isPending || declareManualFlight.isPending;
 
@@ -359,7 +407,13 @@ export function SmartDroneHubTelemetryPanel({
           </Alert>
         ) : null}
 
-        {sessionActive && isInspector && !isMissionStarted ? (
+        {sessionActive && isInspector && !hasFlightTarget ? (
+          <Alert severity="info">
+            {isVi
+              ? 'Chưa có chuyến bay nào trong phiên này. Hãy bấm "+ Thêm chuyến bay" ở trên trước khi kết nối telemetry hoặc nhập nhật ký bay.'
+              : 'No flights exist in this session yet. Click "+ Add flight" above before connecting live telemetry or importing a flight log.'}
+          </Alert>
+        ) : sessionActive && isInspector && !isMissionStarted ? (
           <Stack spacing={1.25}>
             <Box
               sx={{
@@ -399,7 +453,13 @@ export function SmartDroneHubTelemetryPanel({
               <Button
                 variant={isLiveTelemetryCompleted ? 'outlined' : 'contained'}
                 size="medium"
-                startIcon={<FlightTakeoffRounded />}
+                startIcon={
+                  startMission.isPending ? (
+                    <CircularProgress size={16} color="inherit" />
+                  ) : (
+                    <FlightTakeoffRounded />
+                  )
+                }
                 onClick={() =>
                   isLiveTelemetryCompleted
                     ? setConfirmRestartOpen(true)
@@ -422,10 +482,24 @@ export function SmartDroneHubTelemetryPanel({
                     : t('Connect Flight Operations')}
               </Button>
             </Box>
+            {startMission.isPending && <LinearProgress sx={{ borderRadius: 1 }} />}
           </Stack>
         ) : isMissionStarted && sessionActive ? (
           <>
-            {!isConnected && (
+            {!isConnected && showConnectingFeedback && (
+              <Stack spacing={1}>
+                <Alert
+                  severity="info"
+                  icon={<CircularProgress size={16} color="info" />}
+                >
+                  {isVi
+                    ? 'Đang kết nối luồng MAVLink trực tiếp… Hãy giữ Windows Tray Bridge và Mission Planner đang mở.'
+                    : 'Connecting to live MAVLink telemetry… Keep Windows Tray Bridge and Mission Planner running.'}
+                </Alert>
+                <LinearProgress sx={{ borderRadius: 1 }} />
+              </Stack>
+            )}
+            {!isConnected && !showConnectingFeedback && (
               <Alert severity="warning">
                 {t('No MAVLink connection detected. Open Mission Planner (or connect your drone telemetry) to stream live flight data.')}
               </Alert>
@@ -433,9 +507,23 @@ export function SmartDroneHubTelemetryPanel({
             <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap' }}>
               <Chip
                 size="small"
-                color={isConnected ? 'default' : 'warning'}
+                color={isConnected ? 'default' : showConnectingFeedback ? 'info' : 'warning'}
                 variant={isConnected ? 'filled' : 'outlined'}
-                label={`${t('State')}: ${isConnected ? (data?.missionState ?? '—') : t('NOT CONNECTED')}`}
+                icon={
+                  !isConnected ? (
+                    <CircularProgress
+                      size={12}
+                      color={showConnectingFeedback ? 'info' : 'warning'}
+                    />
+                  ) : undefined
+                }
+                label={`${t('State')}: ${
+                  isConnected
+                    ? (data?.missionState ?? '—')
+                    : showConnectingFeedback
+                      ? t('Connecting…')
+                      : t('NOT CONNECTED')
+                }`}
               />
               <Chip
                 size="small"
@@ -484,9 +572,20 @@ export function SmartDroneHubTelemetryPanel({
                 </Typography>
                 <Chip
                   size="small"
-                  color={isConnected ? 'success' : 'default'}
+                  color={isConnected ? 'success' : showConnectingFeedback ? 'info' : 'default'}
                   variant="outlined"
-                  label={isConnected ? t('Gimbal Active') : t('Disconnected')}
+                  icon={
+                    !isConnected && showConnectingFeedback ? (
+                      <CircularProgress size={11} color="info" />
+                    ) : undefined
+                  }
+                  label={
+                    isConnected
+                      ? t('Gimbal Active')
+                      : showConnectingFeedback
+                        ? t('Connecting…')
+                        : t('Disconnected')
+                  }
                   sx={{ height: 22, fontSize: '0.75rem' }}
                 />
               </Stack>

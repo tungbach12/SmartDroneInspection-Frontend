@@ -806,6 +806,9 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
       );
       setSelectedFlightId((id) => id === flight.id ? null : id);
       setCompletedFlight((completed) => completed?.flightId === flight.id ? null : completed);
+      queryClient.removeQueries({
+        queryKey: ['smartdronehub', 'telemetry', inspectionId, flight.fieldSessionId],
+      });
       if (!remainingHasReport) {
         setLiveTelemetry(null);
         try {
@@ -3067,6 +3070,9 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                       fieldSessionId={openSession.id}
                       flightId={activeFlightId}
                       flightMeta={activeSessionFlight}
+                      hasFlightTarget={
+                        !(Array.isArray(openSession.flights) && openSessionFlights.length === 0)
+                      }
                       sessionActive
                       hasFlightReport={selectedFlightHasReport}
                       telemetrySource={openSession.telemetrySource}
