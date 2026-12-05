@@ -102,7 +102,7 @@ describe('dashboard', () => {
     expect(mocks.useAssets).not.toHaveBeenCalled();
   });
 
-  it('labels declined and pending inspector missions accurately instead of Upload permit and routes to Step 1 on click', () => {
+  it('excludes declined missions from Upcoming Missions, labels pending ones accurately, and routes to Step 1 on click', () => {
     mocks.useInspections.mockReturnValue({
       data: {
         items: [
@@ -144,15 +144,16 @@ describe('dashboard', () => {
 
     renderDashboard(['INSPECTOR'], '/operations/dashboard');
 
-    expect(screen.getByText('Declined')).toBeTruthy();
+    expect(screen.queryByText('Saigon Riverside Tower')).toBeNull();
+    expect(screen.queryByText('Declined')).toBeNull();
     expect(screen.getByText('Pending acceptance')).toBeTruthy();
     expect(screen.getByText('Permit ready')).toBeTruthy();
     expect(screen.queryByText('Upload permit')).toBeNull();
     expect(screen.getByText('2 in progress')).toBeTruthy();
 
-    fireEvent.click(screen.getByText('Saigon Riverside Tower'));
+    fireEvent.click(screen.getByText('Bitexco Tower'));
     expect(screen.getByTestId('dashboard-location').textContent).toBe(
-      '/operations/inspections/insp-declined/permit',
+      '/operations/inspections/insp-pending/permit',
     );
   });
 

@@ -1563,7 +1563,7 @@ export default function InspectionDetailPage() {
           </Alert>
         )}
 
-        {isDeclinedAwaitingReassign && (
+        {!isInspectorRole && isDeclinedAwaitingReassign && (
           <Paper
             variant="outlined"
             sx={{

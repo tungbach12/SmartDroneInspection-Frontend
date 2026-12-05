@@ -103,7 +103,11 @@ export function InspectorDashboardPage() {
   const upcomingMissions = useMemo(
     () =>
       items
-        .filter((i) => i.status === 'SCHEDULED' || i.status === 'IN_PROGRESS')
+        .filter(
+          (i) =>
+            !isDeclinedMission(i) &&
+            (i.status === 'SCHEDULED' || i.status === 'IN_PROGRESS'),
+        )
         .sort((a, b) => {
           const ta = a.plannedStartAt ? new Date(a.plannedStartAt).getTime() : Number.MAX_SAFE_INTEGER;
           const tb = b.plannedStartAt ? new Date(b.plannedStartAt).getTime() : Number.MAX_SAFE_INTEGER;
@@ -530,28 +534,21 @@ export function InspectorDashboardPage() {
               }}
             >
               {upcomingMissions.map((mission) => {
-                const isDeclined = isDeclinedMission(mission);
                 const isPendingAcceptance =
-                  !isDeclined &&
                   mission.status === 'SCHEDULED' &&
                   mission.assignmentStatus === 'PENDING_ACCEPTANCE';
                 const permitReady = mission.flightPermitVerificationStatus === 'APPROVED';
-                const chipColor = isDeclined
-                  ? 'error'
-                  : isPendingAcceptance
-                    ? 'warning'
-                    : permitReady
-                      ? 'success'
-                      : 'warning';
-                const chipVariant =
-                  isDeclined || isPendingAcceptance || permitReady ? 'outlined' : 'filled';
-                const chipLabel = isDeclined
-                  ? tr('Đã từ chối', 'Declined')
-                  : isPendingAcceptance
-                    ? tr('Chờ tiếp nhận', 'Pending acceptance')
-                    : permitReady
-                      ? tr('Đã có phép bay', 'Permit ready')
-                      : tr('Nộp phép bay', 'Upload permit');
+                const chipColor = isPendingAcceptance
+                  ? 'warning'
+                  : permitReady
+                    ? 'success'
+                    : 'warning';
+                const chipVariant = isPendingAcceptance || permitReady ? 'outlined' : 'filled';
+                const chipLabel = isPendingAcceptance
+                  ? tr('Chờ tiếp nhận', 'Pending acceptance')
+                  : permitReady
+                    ? tr('Đã có phép bay', 'Permit ready')
+                    : tr('Nộp phép bay', 'Upload permit');
                 const targetStep = resolveInitialStepForRow(mission, 'inspector');
                 const plannedText = mission.plannedStartAt
                   ? new Date(mission.plannedStartAt).toLocaleString(locale === 'vi' ? 'vi-VN' : 'en-US', {

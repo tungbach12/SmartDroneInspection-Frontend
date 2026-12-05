@@ -442,17 +442,19 @@ export function AssignmentsLedger({
                       {renderAssignmentBadge(bucket)}
                       {bucket !== 'CANCELLED' && (
                         <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                          {operationalLabel}
+                          {bucket === 'DECLINED' ? t('Pending reassignment') : operationalLabel}
                         </Typography>
                       )}
                     </Stack>
-                    {finance && (
+                    {finance && bucket !== 'DECLINED' && bucket !== 'CANCELLED' ? (
                       <Typography
                         variant="body2"
                         sx={{ color: 'success.main', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}
                       >
                         {formatNumber(finance.netPayoutAmount)} ₫
                       </Typography>
+                    ) : (
+                      <Typography variant="body2" sx={{ color: 'text.disabled' }}>—</Typography>
                     )}
                   </Stack>
 
@@ -556,14 +558,14 @@ export function AssignmentsLedger({
                         {renderAssignmentBadge(bucket)}
                         {bucket !== 'CANCELLED' && (
                           <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.75rem', lineHeight: 1.35 }}>
-                            {operationalLabel}
+                            {bucket === 'DECLINED' ? t('Pending reassignment') : operationalLabel}
                           </Typography>
                         )}
                       </Stack>
                     </TableCell>
 
                     <TableCell align="right" sx={{ py: 1.75, px: 2, whiteSpace: 'nowrap', borderBottom: '1px solid', borderColor: 'divider' }}>
-                      {finance ? (
+                      {finance && bucket !== 'DECLINED' && bucket !== 'CANCELLED' ? (
                         <Typography variant="body2" sx={{ color: 'success.main', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
                           {formatNumber(finance.netPayoutAmount)} ₫
                         </Typography>
