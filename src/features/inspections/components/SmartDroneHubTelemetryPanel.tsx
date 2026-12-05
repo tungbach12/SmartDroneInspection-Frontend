@@ -17,7 +17,6 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import FlightTakeoffRounded from '@mui/icons-material/FlightTakeoffRounded';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { MutationProblemAlert } from '@/shared/ui/MutationProblemAlert';
@@ -80,8 +79,9 @@ function FlightReportSummary({
     <Alert
       severity="success"
       variant="outlined"
+      icon={false}
       role="status"
-      sx={{ borderColor: 'divider', color: 'text.primary', py: 0.25, alignItems: 'center' }}
+      sx={{ borderColor: 'divider', borderRadius: '8px', color: 'text.primary', py: 0.5, alignItems: 'center' }}
     >
       <Typography variant="body2" sx={{ fontWeight: 600 }}>
         {isManual ? t('Manual declaration saved') : t('Flight log saved')}
@@ -106,8 +106,7 @@ export function SmartDroneHubTelemetryPanel({
   onTelemetryChange,
   onFlightCompleted,
 }: Props) {
-  const { locale, t } = useLocale();
-  const isVi = locale === 'vi';
+  const { t } = useLocale();
   const queryClient = useQueryClient();
   const isInspector = useAuthStore((state) => state.roles.includes('INSPECTOR'));
   const activeFlightKey = flightId ?? 'session';
@@ -128,6 +127,7 @@ export function SmartDroneHubTelemetryPanel({
     setCompletedByKey((prev) => ({ ...prev, [activeFlightKey]: value }));
   const [confirmCompleteOpen, setConfirmCompleteOpen] = useState(false);
   const [confirmRestartOpen, setConfirmRestartOpen] = useState(false);
+  const [moreOptionsOpen, setMoreOptionsOpen] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
   const [reasonCode, setReasonCode] = useState('NO_MAVLINK_SUPPORT');
   const [estimatedDurationMinutes, setEstimatedDurationMinutes] = useState('');
@@ -357,27 +357,9 @@ export function SmartDroneHubTelemetryPanel({
     >
       <Stack spacing={2}>
         <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
-          <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-            <Box
-              sx={{
-                width: 40,
-                height: 40,
-                borderRadius: '10px',
-                bgcolor: isConnected ? 'rgba(22, 163, 74, 0.12)' : '#EFF3FF',
-                color: isConnected ? '#16A34A' : '#2B84EB',
-                display: 'grid',
-                placeItems: 'center',
-                flexShrink: 0,
-              }}
-            >
-              <FlightTakeoffRounded sx={{ fontSize: 20 }} />
-            </Box>
-            <Box>
-              <Typography variant="subtitle1" sx={{ fontSize: '0.9375rem', fontWeight: 600, color: 'text.primary' }}>
-                {t('SmartDroneHub telemetry')}
-              </Typography>
-            </Box>
-          </Stack>
+          <Typography variant="subtitle1" sx={{ fontSize: '0.9375rem', fontWeight: 600, color: 'text.primary' }}>
+            {t('SmartDroneHub telemetry')}
+          </Typography>
           {sessionActive && isInspector && isMissionStarted && (
             <Button
               variant="contained"
@@ -402,16 +384,14 @@ export function SmartDroneHubTelemetryPanel({
         ) : null}
 
         {!sessionActive ? (
-          <Alert severity="info">
-            {t('Field session is closed. Live telemetry stream has ended. The automated Flight Operations Report is available in Step 7 (Report).')}
+          <Alert severity="info" icon={false}>
+            {t('Field session closed.')}
           </Alert>
         ) : null}
 
         {sessionActive && isInspector && !hasFlightTarget ? (
-          <Alert severity="info">
-            {isVi
-              ? 'Chưa có chuyến bay nào trong phiên này. Hãy bấm "+ Thêm chuyến bay" ở trên trước khi kết nối telemetry hoặc nhập nhật ký bay.'
-              : 'No flights exist in this session yet. Click "+ Add flight" above before connecting live telemetry or importing a flight log.'}
+          <Alert severity="info" icon={false}>
+            {t('No flights yet. Click "+ Add flight" above.')}
           </Alert>
         ) : sessionActive && isInspector && !isMissionStarted ? (
           <Stack spacing={1.25}>
@@ -425,40 +405,40 @@ export function SmartDroneHubTelemetryPanel({
                 display: 'flex',
                 flexDirection: { xs: 'column', sm: 'row' },
                 alignItems: { xs: 'flex-start', sm: 'center' },
-                justifyContent: 'space-between',
+                justifyContent: isLiveTelemetryCompleted || localBridge?.installed ? 'space-between' : 'flex-start',
                 gap: 2,
               }}
             >
-              <Stack spacing={0.75}>
-                <Typography variant="body2" color="text.secondary">
-                  {isLiveTelemetryCompleted
-                    ? t('Flight telemetry completed. If Post-flight is not finished yet, you can reconnect to restart live telemetry or upload a flight log below.')
-                    : t('Connect a live telemetry source to record the session in real time.')}
-                </Typography>
-                {localBridge?.installed && (
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                    <Chip
-                      size="small"
-                      color={localBridge.mavlinkConnected ? 'success' : 'warning'}
-                      variant="outlined"
-                      label={
-                        localBridge.mavlinkConnected
-                          ? `${t('Local Bridge ready')} · ${localBridge.mavlinkSource ?? 'MAVLink'}`
-                          : t('Local Bridge running · Waiting for Mission Planner / SITL')
-                      }
-                    />
-                  </Box>
-                )}
-              </Stack>
+              {(isLiveTelemetryCompleted || localBridge?.installed) && (
+                <Stack spacing={0.75}>
+                  {isLiveTelemetryCompleted && (
+                    <Typography variant="body2" color="text.secondary">
+                      {t('Flight recorded.')}
+                    </Typography>
+                  )}
+                  {localBridge?.installed && (
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                      <Chip
+                        size="small"
+                        color={localBridge.mavlinkConnected ? 'success' : 'warning'}
+                        variant="outlined"
+                        label={
+                          localBridge.mavlinkConnected
+                            ? t('Drone signal ready')
+                            : t('Waiting for drone signal')
+                        }
+                      />
+                    </Box>
+                  )}
+                </Stack>
+              )}
               <Button
                 variant={isLiveTelemetryCompleted ? 'outlined' : 'contained'}
                 size="medium"
                 startIcon={
                   startMission.isPending ? (
                     <CircularProgress size={16} color="inherit" />
-                  ) : (
-                    <FlightTakeoffRounded />
-                  )
+                  ) : undefined
                 }
                 onClick={() =>
                   isLiveTelemetryCompleted
@@ -488,20 +468,15 @@ export function SmartDroneHubTelemetryPanel({
           <>
             {!isConnected && showConnectingFeedback && (
               <Stack spacing={1}>
-                <Alert
-                  severity="info"
-                  icon={<CircularProgress size={16} color="info" />}
-                >
-                  {isVi
-                    ? 'Đang kết nối luồng MAVLink trực tiếp… Hãy giữ Windows Tray Bridge và Mission Planner đang mở.'
-                    : 'Connecting to live MAVLink telemetry… Keep Windows Tray Bridge and Mission Planner running.'}
+                <Alert severity="info" icon={false}>
+                  {t('Connecting to drone… Keep your flight app open.')}
                 </Alert>
                 <LinearProgress sx={{ borderRadius: 1 }} />
               </Stack>
             )}
             {!isConnected && !showConnectingFeedback && (
-              <Alert severity="warning">
-                {t('No MAVLink connection detected. Open Mission Planner (or connect your drone telemetry) to stream live flight data.')}
+              <Alert severity="warning" icon={false}>
+                {t('No drone signal detected. Open your flight app.')}
               </Alert>
             )}
             <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap' }}>
@@ -543,7 +518,9 @@ export function SmartDroneHubTelemetryPanel({
               )}
             </Stack>
             {telemetry.isError && (
-              <Alert severity="warning">{t('Telemetry unavailable. Check the Mission Planner UDP forward or Hub connection.')}</Alert>
+              <Alert severity="warning" icon={false}>
+                {t('Flight data unavailable. Check your flight connection.')}
+              </Alert>
             )}
             <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 1, flexWrap: 'wrap' }}>
               <Typography variant="body2">
@@ -568,7 +545,7 @@ export function SmartDroneHubTelemetryPanel({
             <Box sx={{ p: 2, borderRadius: '10px', bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider' }}>
               <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
                 <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary' }}>
-                  {t('Live Gimbal Camera & Telemetry Feed')}
+                  {t('Live camera & flight feed')}
                 </Typography>
                 <Chip
                   size="small"
@@ -594,46 +571,80 @@ export function SmartDroneHubTelemetryPanel({
         ) : null}
 
         {canImportFallbackLog && (
-          <Box sx={{ p: 2, border: '1px solid', borderColor: 'divider', borderRadius: '10px', bgcolor: 'background.paper' }}>
-            <Stack spacing={1.5}>
-              <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>{t('No MAVLink? Import a flight log')}</Typography>
-              <Typography variant="body2" color="text.secondary">{t('Import a GPS track from SRT, CSV, KML or GPX.')}</Typography>
-              {hasFallbackReport && <FlightReportSummary sourceLabel={sourceLabel} isManual={isManualReport} selectedFile={selectedFile} />}
-              <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 1.5, alignItems: { sm: 'center' } }}>
-                <Button component="label" variant="outlined" disabled={isSaving} sx={{ alignSelf: 'flex-start', borderRadius: '8px', textTransform: 'none' }}>
-                  {importFlightLog.isPending ? t('Parsing flight log…') : hasFallbackReport ? t('Upload another log') : t('Choose log')}
-                  <input hidden type="file" aria-label={t('Choose log')} accept=".srt,.csv,.kml,.gpx" onChange={handleFileChange} />
-                </Button>
-                <Typography variant="caption" color="text.secondary">{t('Max 15 MB')}</Typography>
-              </Stack>
-              {uploadError && <Alert severity="error" role="alert">{uploadError}</Alert>}
-              <MutationProblemAlert error={importFlightLog.error} isError={importFlightLog.isError} fallbackMessage={t('The flight log could not be parsed. Check the format and GPS data, then try again.')} />
-              <Button variant="text" onClick={() => setManualOpen((value) => !value)} sx={{ alignSelf: 'flex-start', textTransform: 'none' }}>
-                {manualOpen ? t('Hide manual declaration') : t('No supported log? Declare flight manually')}
-              </Button>
-              {manualOpen && (
-                <Stack spacing={1.5}>
-                  <Alert severity="info">{t('This records your declaration only. It does not create telemetry, validate flight conditions, or verify landing.')}</Alert>
-                  <TextField select label={t('Reason for no telemetry')} value={reasonCode} onChange={(event) => setReasonCode(event.target.value)} slotProps={{ select: { native: true } }}>
-                    <option value="NO_MAVLINK_SUPPORT">{t('Drone does not support MAVLink')}</option>
-                    <option value="PROPRIETARY_APP">{t('Manufacturer app does not export a supported log')}</option>
-                    <option value="TELEMETRY_FAILURE">{t('Telemetry failed at the site')}</option>
-                  </TextField>
-                  <TextField type="number" label={t('Estimated flight duration (minutes)')} slotProps={{ htmlInput: { min: 1, max: 720 } }} value={estimatedDurationMinutes} onChange={(event) => setEstimatedDurationMinutes(event.target.value)} />
-                  <TextField type="number" label={t('Estimated maximum altitude (meters, optional)')} slotProps={{ htmlInput: { min: 0, max: 10000 } }} value={maxAltitudeMeters} onChange={(event) => setMaxAltitudeMeters(event.target.value)} />
-                  <TextField multiline minRows={2} label={t('Field note')} slotProps={{ htmlInput: { maxLength: 900 } }} value={notes} onChange={(event) => setNotes(event.target.value)} helperText={`${notes.length}/900`} />
-                  <FormControlLabel
-                    control={<Checkbox checked={confirmedDeclaration} onChange={(event) => setConfirmedDeclaration(event.target.checked)} />}
-                    label={t('I confirm this is my field declaration, and any measurements above are estimates.')}
-                  />
-                  <Button variant="contained" onClick={() => declareManualFlight.mutate()} disabled={isSaving || !canDeclare} sx={{ alignSelf: 'flex-start', borderRadius: '8px', textTransform: 'none' }}>
-                    {declareManualFlight.isPending ? t('Saving declaration…') : t('Save manual declaration')}
+          <Stack spacing={1.25}>
+            {hasFallbackReport && (
+              <FlightReportSummary
+                sourceLabel={sourceLabel}
+                isManual={isManualReport}
+                selectedFile={selectedFile}
+              />
+            )}
+            <Button
+              variant="text"
+              size="small"
+              aria-expanded={moreOptionsOpen}
+              onClick={() => setMoreOptionsOpen((value) => !value)}
+              sx={{
+                alignSelf: 'flex-start',
+                px: 0.5,
+                minHeight: 32,
+                textTransform: 'none',
+                fontWeight: 500,
+                color: 'text.secondary',
+              }}
+            >
+              {moreOptionsOpen ? t('Show less') : t('Show more')}
+            </Button>
+            {moreOptionsOpen && (
+              <Box sx={{ p: 1.75, border: '1px solid', borderColor: 'divider', borderRadius: '10px', bgcolor: 'background.paper' }}>
+                <Stack spacing={1.25}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
+                    {t('Import flight log')}
+                  </Typography>
+                  <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 1.25, alignItems: { sm: 'center' }, flexWrap: 'wrap' }}>
+                    <Button component="label" variant="outlined" size="small" disabled={isSaving} sx={{ alignSelf: 'flex-start', borderRadius: '8px', textTransform: 'none' }}>
+                      {importFlightLog.isPending ? t('Parsing flight log…') : hasFallbackReport ? t('Upload another log') : t('Choose log')}
+                      <input hidden type="file" aria-label={t('Choose log')} accept=".srt,.csv,.kml,.gpx" onChange={handleFileChange} />
+                    </Button>
+                    <Typography variant="caption" color="text.secondary">
+                      {t('SRT, CSV, KML or GPX · Max 15 MB')}
+                    </Typography>
+                  </Stack>
+                  {uploadError && <Alert severity="error" icon={false} role="alert">{uploadError}</Alert>}
+                  <MutationProblemAlert error={importFlightLog.error} isError={importFlightLog.isError} fallbackMessage={t('The flight log could not be parsed. Check the format and GPS data, then try again.')} />
+                  <Button
+                    variant="text"
+                    size="small"
+                    onClick={() => setManualOpen((value) => !value)}
+                    sx={{ alignSelf: 'flex-start', px: 0.5, textTransform: 'none' }}
+                  >
+                    {manualOpen ? t('Hide manual declaration') : t('Declare flight manually')}
                   </Button>
-                  <MutationProblemAlert error={declareManualFlight.error} isError={declareManualFlight.isError} fallbackMessage={t('Could not save the manual flight declaration.')} />
+                  {manualOpen && (
+                    <Stack spacing={1.5}>
+                      <Alert severity="info" icon={false}>{t('Saved as your estimate only (no flight trace).')}</Alert>
+                      <TextField select label={t('Reason for no live tracking')} value={reasonCode} onChange={(event) => setReasonCode(event.target.value)} slotProps={{ select: { native: true } }}>
+                        <option value="NO_MAVLINK_SUPPORT">{t('Drone does not support live tracking')}</option>
+                        <option value="PROPRIETARY_APP">{t('Manufacturer app does not export a supported log')}</option>
+                        <option value="TELEMETRY_FAILURE">{t('Live tracking failed at the site')}</option>
+                      </TextField>
+                      <TextField type="number" label={t('Estimated flight duration (minutes)')} slotProps={{ htmlInput: { min: 1, max: 720 } }} value={estimatedDurationMinutes} onChange={(event) => setEstimatedDurationMinutes(event.target.value)} />
+                      <TextField type="number" label={t('Estimated maximum altitude (meters, optional)')} slotProps={{ htmlInput: { min: 0, max: 10000 } }} value={maxAltitudeMeters} onChange={(event) => setMaxAltitudeMeters(event.target.value)} />
+                      <TextField multiline minRows={2} label={t('Field note')} slotProps={{ htmlInput: { maxLength: 900 } }} value={notes} onChange={(event) => setNotes(event.target.value)} helperText={`${notes.length}/900`} />
+                      <FormControlLabel
+                        control={<Checkbox checked={confirmedDeclaration} onChange={(event) => setConfirmedDeclaration(event.target.checked)} />}
+                        label={t('I confirm this is my field declaration, and any measurements above are estimates.')}
+                      />
+                      <Button variant="contained" onClick={() => declareManualFlight.mutate()} disabled={isSaving || !canDeclare} sx={{ alignSelf: 'flex-start', borderRadius: '8px', textTransform: 'none' }}>
+                        {declareManualFlight.isPending ? t('Saving declaration…') : t('Save manual declaration')}
+                      </Button>
+                      <MutationProblemAlert error={declareManualFlight.error} isError={declareManualFlight.isError} fallbackMessage={t('Could not save the manual flight declaration.')} />
+                    </Stack>
+                  )}
                 </Stack>
-              )}
-            </Stack>
-          </Box>
+              </Box>
+            )}
+          </Stack>
         )}
 
         <MutationProblemAlert error={startMission.error} isError={startMission.isError} fallbackMessage={t('Could not connect to SmartDroneHub.')} />
@@ -644,7 +655,7 @@ export function SmartDroneHubTelemetryPanel({
         <DialogTitle>{t('Complete flight telemetry?')}</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            {t('This saves the current flight report for this session. If Post-flight is not completed yet, you can still reconnect telemetry or upload a flight log later.')}
+            {t('Save the current flight record for this session. You can still reconnect or upload a log before finishing Post-flight.')}
           </DialogContentText>
         </DialogContent>
         <DialogActions>
@@ -666,7 +677,7 @@ export function SmartDroneHubTelemetryPanel({
         <DialogTitle>{t('Reconnect flight telemetry?')}</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            {t('Starting a new live telemetry stream will replace the saved flight report once you complete the flight again. Alternatively, upload a flight log below.')}
+            {t('Starting a new connection will replace the saved flight record once you complete the flight again.')}
           </DialogContentText>
         </DialogContent>
         <DialogActions>

@@ -438,7 +438,7 @@ describe('FieldSessionPage', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete flight' }));
 
     await waitFor(() =>
-      expect(screen.getByText(/No flights exist in this session yet/)).toBeTruthy(),
+      expect(screen.getByText(/No flights yet/)).toBeTruthy(),
     );
     expect(screen.queryByRole('button', { name: 'Complete flight' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Connect Flight Operations' })).toBeNull();
@@ -929,7 +929,10 @@ describe('FieldSessionPage', () => {
     renderWithClient('flight');
 
     expect(await screen.findByText('Field session complete')).toBeTruthy();
-    expect(screen.getByText('No MAVLink? Import a flight log')).toBeTruthy();
+    expect(screen.queryByText('The latest field session is complete.')).toBeNull();
+    expect(await screen.findByText('SRT subtitle log')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    expect(screen.getByText('Import flight log')).toBeTruthy();
     expect(await screen.findByRole('button', { name: 'Upload another log' })).toBeTruthy();
   });
 

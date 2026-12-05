@@ -127,7 +127,7 @@ const INSPECTOR_STEPS: readonly WorkflowStep[] = [
     value: 'field-session',
     label: 'Field session',
     title: 'Flight Operation',
-    sublabel: 'MAVLink & Telemetry',
+    sublabel: 'Flight & Signal',
     to: 'field-session',
     icon: FlightTakeoffRounded,
   },

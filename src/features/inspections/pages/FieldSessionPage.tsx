@@ -2862,17 +2862,21 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                           </IconButton>
                         </Tooltip>
                       </Stack>
-                      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
-                        {openSession?.startedAt
-                          ? `${t('Started')} ${formatDateTime(new Date(openSession.startedAt))}`
-                          : canContinueToEvidence
-                            ? displayCompletedSession?.outcomeNotes && !displayCompletedSession.outcomeNotes.includes('[✓]')
-                              ? displayCompletedSession.outcomeNotes
-                              : t('The latest field session is complete.')
-                            : !hasPermit
-                              ? t('Record the mission flight document before starting the session.')
-                              : t('Enter the required on-site pre-flight note to start this session.')}
-                      </Typography>
+                      {(openSession?.startedAt ||
+                        (canContinueToEvidence &&
+                          Boolean(displayCompletedSession?.outcomeNotes) &&
+                          !displayCompletedSession?.outcomeNotes?.includes('[✓]')) ||
+                        (!openSession && !canContinueToEvidence)) && (
+                        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+                          {openSession?.startedAt
+                            ? `${t('Started')} ${formatDateTime(new Date(openSession.startedAt))}`
+                            : canContinueToEvidence
+                              ? displayCompletedSession?.outcomeNotes
+                              : !hasPermit
+                                ? t('Upload the flight permit first.')
+                                : t('Complete the pre-flight check first.')}
+                        </Typography>
+                      )}
                     </Box>
                   </Stack>
 
@@ -2897,7 +2901,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                 </Stack>
 
                 {!openSession && !canContinueToEvidence && inspection.reassignmentRequired && (
-                  <Alert severity="error">
+                  <Alert severity="error" icon={false}>
                     {t('This inspection was declined and requires Manager reassignment before starting a field session.')}
                     {inspection.declineReason ? ` (${t('Reason')}: ${inspection.declineReason})` : ''}
                   </Alert>
@@ -2908,7 +2912,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                   inspection.status === 'SCHEDULED' &&
                   !inspection.reassignmentRequired &&
                   isWindowExpired && (
-                    <Alert severity="warning" sx={{ borderRadius: '10px' }}>
+                    <Alert severity="warning" icon={false} sx={{ borderRadius: '10px' }}>
                       {t('The scheduled flight window has elapsed. Contact the Manager to reschedule before starting a new session.')}
                     </Alert>
                   )}
