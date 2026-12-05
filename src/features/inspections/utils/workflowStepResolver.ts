@@ -124,6 +124,13 @@ export function resolveInitialStepForRow(
 
   // Inspector ('operations' portal)
   if (
+    Boolean(row?.reassignmentRequired) ||
+    ((row?.status === 'SCHEDULED' || row?.status === 'FIELD_COMPLETED') &&
+      (row?.assignmentStatus === 'DECLINED' || row?.assignmentStatus === 'PENDING_ACCEPTANCE'))
+  ) {
+    return 'permit';
+  }
+  if (
     row?.reportStatus === 'PUBLISHED' ||
     row?.reportStatus === 'APPROVED' ||
     row?.reportStatus === 'SUBMITTED' ||

@@ -388,7 +388,7 @@ export default function InspectionDetailPage() {
       : isReinspection
         ? REINSPECTION_STEPS
         : INSPECTOR_STEPS;
-  const current = location.pathname.split('/').filter(Boolean).pop() ?? 'field-session';
+  const current = location.pathname.split('/').filter(Boolean).pop() ?? 'permit';
   const workflowQuery = useInspectionWorkflowState(inspectionId);
   const evidenceQuery = useInspectionEvidence(inspectionId);
   const findingsQuery = useInspectionFindings(inspectionId);
@@ -752,7 +752,28 @@ export default function InspectionDetailPage() {
           : visibleSteps[0]?.value ?? 'review'
         : isReinspection && current === 'evidence'
           ? 'findings'
-          : 'field-session';
+          : visibleSteps[0]?.value ?? 'permit';
+
+  useEffect(() => {
+    if (
+      isInspectorRole &&
+      isExecutionLockedByAssignment &&
+      !visibleSteps.some((step) => step.value === current)
+    ) {
+      navigate(`${getSectionPath('operations', 'inspections')}/${inspectionId}/permit`, {
+        replace: true,
+        state: omitLocationStateKeys(location.state, 'autoResumeStep'),
+      });
+    }
+  }, [
+    isInspectorRole,
+    isExecutionLockedByAssignment,
+    visibleSteps,
+    current,
+    inspectionId,
+    navigate,
+    location.state,
+  ]);
 
   // Guard against Customer directly visiting forbidden operational or reviewer URLs.
   useEffect(() => {
@@ -1542,7 +1563,7 @@ export default function InspectionDetailPage() {
           </Alert>
         )}
 
-        {isDeclinedAwaitingReassign && (
+        {!isInspectorRole && isDeclinedAwaitingReassign && (
           <Paper
             variant="outlined"
             sx={{

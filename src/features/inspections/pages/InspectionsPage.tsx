@@ -565,6 +565,7 @@ export default function InspectionsPage() {
                           { value: 'ALL', label: t('All statuses') },
                           { value: 'OVERDUE', label: t('Overdue') },
                           { value: 'PENDING_ACCEPTANCE', label: t('Pending acceptance') },
+                          { value: 'REASSIGNMENT_REQUIRED', label: t('Declined') },
                           { value: 'SESSION_ABORTED', label: t('Session aborted') },
                           { value: 'SCHEDULED', label: t('Scheduled') },
                           { value: 'IN_PROGRESS', label: t('In Progress') },
