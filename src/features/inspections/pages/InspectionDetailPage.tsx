@@ -320,6 +320,21 @@ const CUSTOMER_STEPS: readonly WorkflowStep[] = [
   },
 ] as const;
 
+/** Return a shallow copy of router state without the consumed flag keys, or null when empty. */
+function omitLocationStateKeys(
+  state: unknown,
+  ...keys: readonly string[]
+): Record<string, unknown> | null {
+  if (!state || typeof state !== 'object') {
+    return null;
+  }
+  const next = { ...(state as Record<string, unknown>) };
+  for (const key of keys) {
+    delete next[key];
+  }
+  return Object.keys(next).length > 0 ? next : null;
+}
+
 export default function InspectionDetailPage() {
   const { formatDate, formatDateTime, t } = useLocale();
   const [reportDirty, setReportDirty] = useState(false);
@@ -506,7 +521,10 @@ export default function InspectionDetailPage() {
       setForceAbortReason('');
       setForceAbortOpen(true);
     }
-    navigate(location.pathname, { replace: true, state: {} });
+    navigate(`${location.pathname}${location.search}`, {
+      replace: true,
+      state: omitLocationStateKeys(location.state, 'dispatchAction'),
+    });
   }, [
     dispatchAction,
     inspection,
@@ -516,6 +534,8 @@ export default function InspectionDetailPage() {
     openSession,
     sessionsQuery.isLoading,
     location.pathname,
+    location.search,
+    location.state,
     navigate,
   ]);
   const openDispatchAction = (action: 'reschedule' | 'reassign' | 'cancel' | 'forceAbort') => {
@@ -1027,6 +1047,7 @@ export default function InspectionDetailPage() {
   const autoResumeStep = Boolean(
     (location.state as { autoResumeStep?: boolean } | null)?.autoResumeStep,
   );
+  const consumedAutoResumeRef = useRef<string | null>(null);
   const queriesReadyForResume =
     !inspectionQuery.isLoading &&
     !workflowQuery.isLoading &&
@@ -1039,6 +1060,12 @@ export default function InspectionDetailPage() {
     if (!autoResumeStep || !queriesReadyForResume || visibleSteps.length === 0) {
       return;
     }
+    const resumeKey = `${inspectionId}:${location.key}`;
+    if (consumedAutoResumeRef.current === resumeKey) {
+      return;
+    }
+    consumedAutoResumeRef.current = resumeKey;
+
     const firstIncomplete = visibleSteps.find((step) => !isStepCompleted(step.value));
     const targetStep = firstIncomplete ?? visibleSteps[visibleSteps.length - 1];
     if (!targetStep) return;
@@ -1048,10 +1075,16 @@ export default function InspectionDetailPage() {
       : isReviewerAdmin
         ? reviewerPortal
         : 'operations';
+    const nextState = omitLocationStateKeys(location.state, 'autoResumeStep');
     if (targetStep.value !== current) {
       navigate(`${getSectionPath(portalPrefix, 'inspections')}/${inspectionId}/${targetStep.to}`, {
         replace: true,
-        state: {},
+        state: nextState,
+      });
+    } else {
+      navigate(`${location.pathname}${location.search}`, {
+        replace: true,
+        state: nextState,
       });
     }
   });
