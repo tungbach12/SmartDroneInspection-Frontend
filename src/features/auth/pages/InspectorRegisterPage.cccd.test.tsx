@@ -148,6 +148,39 @@ describe('InspectorRegisterPage CCCD front and back scan auto-fill', () => {
     expect(inspectorApplicationApi.uploadCitizenIdScan).toHaveBeenCalledWith(backFile);
     expect(screen.getByText('Front side')).toBeTruthy();
     expect(screen.getByText('Back side')).toBeTruthy();
+    expect(screen.getAllByText('Saved to system')).toHaveLength(2);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('keeps the manual entry notice when an uploaded photo has unreadable text', async () => {
+    vi.mocked(inspectorApplicationApi.uploadCitizenIdScan)
+      .mockResolvedValueOnce('inspector-partner-applications/citizen-id/unreadable.jpg');
+    vi.mocked(extractCccdImageText).mockResolvedValueOnce('');
+
+    renderPage();
+
+    fireEvent.change(screen.getByLabelText(/Full name/i), {
+      target: { value: 'Lê Minh Phi Công' },
+    });
+    fireEvent.change(screen.getByLabelText(/Registration email/i), {
+      target: { value: 'pilot@sdi.vn' },
+    });
+    fireEvent.change(screen.getByLabelText(/^Password \*/i), {
+      target: { value: 'StrongPass1!' },
+    });
+    fireEvent.change(screen.getByLabelText(/Confirm password/i), {
+      target: { value: 'StrongPass1!' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
+    await screen.findByText(/Citizen ID front & back photos/i);
+
+    const frontInput = document.getElementById('cccd-front-scan-input') as HTMLInputElement;
+    fireEvent.change(frontInput, {
+      target: { files: [new File(['unreadable'], 'unreadable.jpg', { type: 'image/jpeg' })] },
+    });
+
+    expect((await screen.findByRole('alert')).textContent).toMatch(/enter or edit the details manually/i);
+    expect(screen.getByText('Saved to system')).toBeTruthy();
   });
 
   it('sends OTP via EMAIL only and omits SMS option even when phoneNumber is provided', async () => {

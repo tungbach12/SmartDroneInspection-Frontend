@@ -119,10 +119,7 @@ export default function InspectorRegisterPage() {
   const [cccdFrontText, setCccdFrontText] = useState('');
   const [cccdBackText, setCccdBackText] = useState('');
   const [scanningCccd, setScanningCccd] = useState<'front' | 'back' | null>(null);
-  const [cccdScanNotice, setCccdScanNotice] = useState<{
-    severity: 'success' | 'info';
-    text: string;
-  } | null>(null);
+  const [cccdScanNotice, setCccdScanNotice] = useState<string | null>(null);
   const [pilotLicenseNumber, setPilotLicenseNumber] = useState('');
   const [pilotLicenseClass, setPilotLicenseClass] = useState('');
   const [pilotLicenseExpiresAt, setPilotLicenseExpiresAt] = useState('');
@@ -289,29 +286,18 @@ export default function InspectorRegisterPage() {
         backText: nextBackText,
       });
 
-      const filledLabels: string[] = [];
+      const fullNameToFill = fullName.trim() ? undefined : parsed.fullName;
       if (parsed.citizenId) {
         setCitizenId(parsed.citizenId);
-        filledLabels.push(t('Citizen ID number'));
       }
       if (parsed.address) {
         setAddress(parsed.address);
-        filledLabels.push(t('Residential address'));
       }
-      if (!fullName.trim() && parsed.fullName) {
-        setFullName(parsed.fullName);
-        filledLabels.push(t('Full name'));
+      if (fullNameToFill) {
+        setFullName(fullNameToFill);
       }
 
-      if (filledLabels.length > 0) {
-        setCccdScanNotice({
-          severity: 'success',
-          text:
-            locale === 'vi'
-              ? `Đã lưu ảnh CCCD lên hệ thống và tự động điền: ${filledLabels.join(', ')}. Vui lòng kiểm tra lại thông tin trước khi tiếp tục.`
-              : `Citizen ID photo saved and auto-filled: ${filledLabels.join(', ')}. Please review your details before continuing.`,
-        });
-      } else {
+      if (!parsed.citizenId && !parsed.address && !fullNameToFill) {
         const sideLabel =
           locale === 'vi'
             ? side === 'front'
@@ -320,13 +306,11 @@ export default function InspectorRegisterPage() {
             : side === 'front'
               ? 'front'
               : 'back';
-        setCccdScanNotice({
-          severity: 'info',
-          text:
-            locale === 'vi'
-              ? `Đã lưu ảnh CCCD ${sideLabel} lên hệ thống. Chưa nhận diện được chữ rõ nét — bạn có thể nhập hoặc chỉnh sửa thủ công bên dưới.`
-              : `Saved the ${sideLabel} citizen ID photo. Text could not be recognized clearly — please enter or edit the details manually below.`,
-        });
+        setCccdScanNotice(
+          locale === 'vi'
+            ? `Đã lưu ảnh CCCD ${sideLabel} lên hệ thống. Chưa nhận diện được chữ rõ nét — bạn có thể nhập hoặc chỉnh sửa thủ công bên dưới.`
+            : `Saved the ${sideLabel} citizen ID photo. Text could not be recognized clearly — please enter or edit the details manually below.`,
+        );
       }
     } catch (err) {
       if (side === 'front') {
@@ -857,8 +841,8 @@ export default function InspectorRegisterPage() {
                 </Box>
 
                 {cccdScanNotice && (
-                  <Alert severity={cccdScanNotice.severity} sx={{ borderRadius: 1.5, py: 0.25, fontSize: '12.5px' }}>
-                    {cccdScanNotice.text}
+                  <Alert severity="info" sx={{ borderRadius: 1.5, py: 0.25, fontSize: '12.5px' }}>
+                    {cccdScanNotice}
                   </Alert>
                 )}
               </Stack>
