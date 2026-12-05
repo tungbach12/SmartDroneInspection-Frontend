@@ -11,6 +11,7 @@ import { CursorEffectOverlay } from './app/theme/CursorEffectOverlay';
 import { createAppTheme } from './app/theme/theme';
 import { GlassIconGradientDefs } from './shared/ui/GradientGlassIcons';
 import { RouterWithToast } from './app/router/router';
+import { tryReloadForChunkError } from './app/router/lazyWithRetry';
 import '@fontsource/geist-sans/400.css';
 import '@fontsource/geist-sans/500.css';
 import '@fontsource/geist-sans/600.css';
@@ -23,6 +24,12 @@ import { LocaleProvider } from './shared/i18n/LocaleProvider';
 if (import.meta.env.DEV) {
   (window as unknown as { __authStore: typeof useAuthStore }).__authStore = useAuthStore;
 }
+
+window.addEventListener('vite:preloadError', (event) => {
+  if (tryReloadForChunkError(event.payload, { assumeChunkError: true })) {
+    event.preventDefault();
+  }
+});
 
 const queryClient = new QueryClient({
   defaultOptions: {
