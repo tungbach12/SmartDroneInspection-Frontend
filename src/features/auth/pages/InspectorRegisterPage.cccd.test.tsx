@@ -80,13 +80,13 @@ describe('InspectorRegisterPage CCCD front and back scan auto-fill', () => {
     URL.revokeObjectURL = originalRevokeObjectUrl;
   });
 
-  it('uploads and requires both front and back CCCD photos while auto-filling fields', async () => {
+  it('requires both photos, auto-fills the citizen ID and keeps the address manual', async () => {
     vi.mocked(inspectorApplicationApi.uploadCitizenIdScan)
       .mockResolvedValueOnce('inspector-partner-applications/citizen-id/front-1.jpg')
       .mockResolvedValueOnce('inspector-partner-applications/citizen-id/back-1.jpg');
     vi.mocked(extractCccdImageText)
       .mockResolvedValueOnce(
-        'CĂN CƯỚC\nSố định danh cá nhân: 079204012345\nHọ và tên: LÊ MINH PHI CÔNG',
+        'CĂN CƯỚC\nSố định danh cá nhân: 079204012345\nHọ và tên: LÊ MINH PHI CÔNG\nNơi thường trú: 45 Lê Lợi, TP. Hồ Chí Minh',
       )
       .mockResolvedValueOnce(
         'Nơi cư trú / Place of residence: Khu Công Nghệ Cao\nTP. Thủ Đức, TP. Hồ Chí Minh\nIDVNM040123450079204012345<<1',
@@ -129,6 +129,8 @@ describe('InspectorRegisterPage CCCD front and back scan auto-fill', () => {
       );
     });
     expect(inspectorApplicationApi.uploadCitizenIdScan).toHaveBeenCalledWith(frontFile);
+    const address = screen.getByLabelText(/Residential address \/ Operating area/i) as HTMLInputElement;
+    expect(address.value).toBe('');
 
     fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
     expect(
@@ -137,18 +139,16 @@ describe('InspectorRegisterPage CCCD front and back scan auto-fill', () => {
 
     const backInput = document.getElementById('cccd-back-scan-input') as HTMLInputElement;
     const backFile = new File(['back-img'], 'cccd-back.jpg', { type: 'image/jpeg' });
+    fireEvent.change(address, { target: { value: 'Cầu Giấy, Hà Nội' } });
     fireEvent.change(backInput, { target: { files: [backFile] } });
 
     await waitFor(() => {
-      expect(
-        (screen.getByLabelText(/Residential address \/ Operating area/i) as HTMLInputElement)
-          .value,
-      ).toBe('Khu Công Nghệ Cao, TP. Thủ Đức, TP. Hồ Chí Minh');
+      expect(screen.getAllByText('Saved to system')).toHaveLength(2);
     });
+    expect(address.value).toBe('Cầu Giấy, Hà Nội');
     expect(inspectorApplicationApi.uploadCitizenIdScan).toHaveBeenCalledWith(backFile);
     expect(screen.getByText('Front side')).toBeTruthy();
     expect(screen.getByText('Back side')).toBeTruthy();
-    expect(screen.getAllByText('Saved to system')).toHaveLength(2);
     expect(screen.queryByRole('alert')).toBeNull();
   });
 

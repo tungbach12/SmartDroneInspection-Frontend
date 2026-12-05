@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseCccdOcrText } from './cccdOcr';
 
 describe('parseCccdOcrText', () => {
-  it('extracts citizenId and multi-line address from 2021 chip CCCD front and back MRZ', () => {
+  it('extracts only the citizen ID and name from the 2021 chip CCCD', () => {
     const frontText = `
       CĂN CƯỚC CÔNG DÂN
       Số / No.: 079204012345
@@ -13,12 +13,10 @@ describe('parseCccdOcrText', () => {
       Có giá trị đến / Date of expiry: 19/10/2038
     `;
     const result = parseCccdOcrText({ frontText, backText: '' });
-    expect(result.citizenId).toBe('079204012345');
-    expect(result.address).toBe('45 Lê Lợi, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh');
-    expect(result.fullName).toBe('NGUYỄN VĂN AN');
+    expect(result).toEqual({ citizenId: '079204012345', fullName: 'NGUYỄN VĂN AN' });
   });
 
-  it('extracts citizenId from front and residence from back on 2024 Căn cước cards', () => {
+  it('extracts the citizen ID from the front and the name from the 2024 Căn cước MRZ', () => {
     const frontText = `
       CĂN CƯỚC
       Số định danh cá nhân / Personal identification number: 001 098 056789
@@ -33,10 +31,7 @@ describe('parseCccdOcrText', () => {
       TRAN<<MINH<KHOI<<<<<<<<<<<<<<<
     `;
     const result = parseCccdOcrText({ frontText, backText });
-    expect(result.citizenId).toBe('001098056789');
-    expect(result.address).toBe(
-      'Khu Công Nghệ Cao, Phường Tăng Nhơn Phú A, TP. Thủ Đức, TP. Hồ Chí Minh',
-    );
+    expect(result).toEqual({ citizenId: '001098056789', fullName: 'TRAN MINH KHOI' });
   });
 
   it('falls back to back MRZ when front OCR misses the citizenId', () => {

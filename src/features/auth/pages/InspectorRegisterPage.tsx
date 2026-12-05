@@ -295,14 +295,11 @@ export default function InspectorRegisterPage() {
       if (parsed.citizenId) {
         setCitizenId(parsed.citizenId);
       }
-      if (parsed.address) {
-        setAddress(parsed.address);
-      }
       if (fullNameToFill) {
         setFullName(fullNameToFill);
       }
 
-      if (!parsed.citizenId && !parsed.address && !fullNameToFill) {
+      if (!parsed.citizenId && !fullNameToFill) {
         const sideLabel =
           locale === 'vi'
             ? side === 'front'
@@ -313,8 +310,8 @@ export default function InspectorRegisterPage() {
               : 'back';
         setCccdScanNotice(
           locale === 'vi'
-            ? `Đã lưu ảnh CCCD ${sideLabel} lên hệ thống. Chưa nhận diện được chữ rõ nét — bạn có thể nhập hoặc chỉnh sửa thủ công bên dưới.`
-            : `Saved the ${sideLabel} citizen ID photo. Text could not be recognized clearly — please enter or edit the details manually below.`,
+            ? `Đã lưu ảnh CCCD ${sideLabel} lên hệ thống. Vui lòng nhập hoặc chỉnh sửa thông tin thủ công bên dưới.`
+            : `Saved the ${sideLabel} citizen ID photo. Please enter or edit the details manually below.`,
         );
       }
     } catch (err) {
