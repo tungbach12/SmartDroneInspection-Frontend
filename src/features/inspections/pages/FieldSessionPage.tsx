@@ -1059,10 +1059,37 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
     updateInspectedAssetItems(next);
   };
 
+  const sessionHasFlightReport = Boolean(
+    openSessionFlights.length > 0
+      ? openSessionFlights.some((f) => f.hasFlightReport)
+      : openSession?.hasFlightReport,
+  );
+  const completedInSession = completedFlight !== null && completedFlight.sessionId === openSession?.id;
+  const activeFlightId = activeSessionFlight?.id ?? null;
+  const selectedFlightHasReport = Boolean(
+    (activeSessionFlight ? activeSessionFlight.hasFlightReport : openSession?.hasFlightReport) ||
+    (completedInSession && completedFlight.flightId === activeFlightId),
+  );
+  const hasStoredFlown = Boolean(
+    openSession?.id &&
+      typeof sessionStorage !== 'undefined' &&
+      sessionStorage.getItem(`sdi_has_flown_${openSession.id}`) === 'true',
+  );
+  const shouldProbePostFlightTelemetry = Boolean(
+    inspectionId &&
+      openSession?.id &&
+      stage === 'post-flight' &&
+      isInspector &&
+      !sessionHasFlightReport &&
+      !completedInSession &&
+      !hasStoredFlown &&
+      !liveTelemetry,
+  );
+
   const sessionTelemetryQuery = useQuery({
-    queryKey: ['smartdronehub', 'telemetry', inspectionId, openSession?.id],
-    queryFn: () => smartDroneHubApi.telemetry(inspectionId, openSession!.id),
-    enabled: Boolean(inspectionId && openSession?.id && stage === 'post-flight'),
+    queryKey: ['smartdronehub', 'telemetry', inspectionId, openSession?.id, activeFlightId ?? 'session'],
+    queryFn: () => smartDroneHubApi.telemetry(inspectionId, openSession!.id, activeFlightId ?? undefined),
+    enabled: shouldProbePostFlightTelemetry,
     retry: false,
   });
 
@@ -1089,22 +1116,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
       window.dispatchEvent(new Event('sdi-flight-session-updated'));
     }
   }, [liveHasFlown, openSession?.id]);
-  const sessionHasFlightReport = Boolean(
-    openSessionFlights.length > 0
-      ? openSessionFlights.some((f) => f.hasFlightReport)
-      : openSession?.hasFlightReport,
-  );
-  const completedInSession = completedFlight !== null && completedFlight.sessionId === openSession?.id;
-  const activeFlightId = activeSessionFlight?.id ?? null;
-  const selectedFlightHasReport = Boolean(
-    (activeSessionFlight ? activeSessionFlight.hasFlightReport : openSession?.hasFlightReport) ||
-    (completedInSession && completedFlight.flightId === activeFlightId),
-  );
-  const hasFlown = liveHasFlown || Boolean(
-    openSession?.id &&
-      typeof sessionStorage !== 'undefined' &&
-      sessionStorage.getItem(`sdi_has_flown_${openSession.id}`) === 'true',
-  );
+  const hasFlown = liveHasFlown || hasStoredFlown;
   const hasFlightRecord = hasFlown || sessionHasFlightReport || completedInSession;
   const canProceedToPostFlight = hasFlightRecord;
 

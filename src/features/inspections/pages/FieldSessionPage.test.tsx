@@ -643,6 +643,7 @@ describe('FieldSessionPage', () => {
 
     expect(await screen.findByText('Post-flight & Inspection Items')).toBeTruthy();
     expect(screen.queryByText(/Record the flight using live telemetry/)).toBeNull();
+    expect(mocks.telemetry).not.toHaveBeenCalled();
   });
 
   it('shows one inclusive blocker when post-flight is opened before any flight record exists', async () => {

@@ -298,6 +298,7 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
 
     expect(screen.getByText('Imported log · CSV')).toBeTruthy();
     expect(screen.queryByText(/Duration:|Recorded flight state:/)).toBeNull();
+    expect(mocks.telemetry).not.toHaveBeenCalled();
   });
 
   it('allows replacing a previously imported log when session is closed but allowFlightLogImport is true', async () => {

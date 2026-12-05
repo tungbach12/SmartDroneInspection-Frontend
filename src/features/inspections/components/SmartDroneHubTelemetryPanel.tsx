@@ -181,6 +181,7 @@ export function SmartDroneHubTelemetryPanel({
   const isManualReport = reportSource === 'MANUAL_DECLARATION';
   const isLiveTelemetryCompleted =
     (flightCompleted || (effectiveHasReport && !hasFallbackReport)) && !started;
+  const hasSavedFlightRecord = (flightCompleted || effectiveHasReport) && !started;
 
   const localBridgeQuery = useQuery({
     queryKey: ['smartdronehub', 'local-bridge'],
@@ -297,9 +298,9 @@ export function SmartDroneHubTelemetryPanel({
       }
       return res;
     },
-    enabled: sessionActive && isInspector && !isLiveTelemetryCompleted && hasFlightTarget,
+    enabled: sessionActive && isInspector && !hasSavedFlightRecord && hasFlightTarget,
     refetchInterval: (query) =>
-      !isLiveTelemetryCompleted &&
+      !hasSavedFlightRecord &&
       hasFlightTarget &&
       (started || Boolean(query.state.data)) &&
       sessionActive

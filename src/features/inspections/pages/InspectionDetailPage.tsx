@@ -2234,7 +2234,6 @@ export default function InspectionDetailPage() {
                     required
                     value={forceAbortReason}
                     onChange={(e) => setForceAbortReason(e.target.value)}
-                    helperText={t('This closes the hung IN_PROGRESS session and returns the inspection to SCHEDULED for recovery dispatch.')}
                   />
                   <MutationProblemAlert
                     error={forceAbortMutation.error}
