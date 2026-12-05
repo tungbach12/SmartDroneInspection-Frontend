@@ -24,6 +24,7 @@ import CheckCircleRounded from '@mui/icons-material/CheckCircleRounded';
 import ListAltOutlined from '@mui/icons-material/ListAltOutlined';
 import { useInspections } from '@/features/inspections/hooks/useInspections';
 import { resolveInspectorFinanceBreakdown } from '@/features/inspections/utils/inspectorFinance';
+import { resolveInitialStepForRow } from '@/features/inspections/utils/workflowStepResolver';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { MetricCard } from '@/shared/ui/MetricCard';
 import {
@@ -88,10 +89,15 @@ export function InspectorDashboardPage() {
   const inspectionsQuery = useInspections({ page: 1, pageSize: 50 }, true);
   const items = useInspectionsQueryItems(inspectionsQuery.data?.items);
 
+  const isDeclinedMission = (i: InspectionListItem) =>
+    Boolean(i.reassignmentRequired) || i.assignmentStatus === 'DECLINED';
+
   // Compute live real metrics
   const totalAssigned = items.length;
   const inProgressMissions = items.filter(
-    (i) => i.status === 'IN_PROGRESS' || i.status === 'FIELD_COMPLETED' || i.status === 'SCHEDULED',
+    (i) =>
+      !isDeclinedMission(i) &&
+      (i.status === 'IN_PROGRESS' || i.status === 'FIELD_COMPLETED' || i.status === 'SCHEDULED'),
   ).length;
   const publishedReports = items.filter((i) => i.reportStatus === 'PUBLISHED').length;
   const upcomingMissions = useMemo(
@@ -524,7 +530,29 @@ export function InspectorDashboardPage() {
               }}
             >
               {upcomingMissions.map((mission) => {
+                const isDeclined = isDeclinedMission(mission);
+                const isPendingAcceptance =
+                  !isDeclined &&
+                  mission.status === 'SCHEDULED' &&
+                  mission.assignmentStatus === 'PENDING_ACCEPTANCE';
                 const permitReady = mission.flightPermitVerificationStatus === 'APPROVED';
+                const chipColor = isDeclined
+                  ? 'error'
+                  : isPendingAcceptance
+                    ? 'warning'
+                    : permitReady
+                      ? 'success'
+                      : 'warning';
+                const chipVariant =
+                  isDeclined || isPendingAcceptance || permitReady ? 'outlined' : 'filled';
+                const chipLabel = isDeclined
+                  ? tr('Đã từ chối', 'Declined')
+                  : isPendingAcceptance
+                    ? tr('Chờ tiếp nhận', 'Pending acceptance')
+                    : permitReady
+                      ? tr('Đã có phép bay', 'Permit ready')
+                      : tr('Nộp phép bay', 'Upload permit');
+                const targetStep = resolveInitialStepForRow(mission, 'inspector');
                 const plannedText = mission.plannedStartAt
                   ? new Date(mission.plannedStartAt).toLocaleString(locale === 'vi' ? 'vi-VN' : 'en-US', {
                       day: '2-digit',
@@ -536,7 +564,11 @@ export function InspectorDashboardPage() {
                 return (
                   <Box
                     key={mission.id}
-                    onClick={() => navigate(`/operations/inspections/${mission.id}`)}
+                    onClick={() =>
+                      navigate(`/operations/inspections/${mission.id}/${targetStep}`, {
+                        state: { autoResumeStep: true },
+                      })
+                    }
                     sx={{
                       p: 1.5,
                       borderRadius: '8px',
@@ -563,13 +595,9 @@ export function InspectorDashboardPage() {
                     </Box>
                     <Chip
                       size="small"
-                      color={permitReady ? 'success' : 'warning'}
-                      variant={permitReady ? 'outlined' : 'filled'}
-                      label={
-                        permitReady
-                          ? tr('Đã có phép bay', 'Permit ready')
-                          : tr('Nộp phép bay', 'Upload permit')
-                      }
+                      color={chipColor}
+                      variant={chipVariant}
+                      label={chipLabel}
                       sx={{ height: 22, fontSize: '0.72rem', fontWeight: 650, flexShrink: 0 }}
                     />
                   </Box>
