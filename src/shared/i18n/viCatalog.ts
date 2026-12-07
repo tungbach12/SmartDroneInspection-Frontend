@@ -3036,6 +3036,7 @@
   "Configure settlement rates, dispatch acceptance rules, and AI defect-analysis thresholds in one place.": "Cấu hình tỷ lệ quyết toán, quy tắc nhận phân công và ngưỡng phân tích khuyết tật AI tại một nơi.",
   "Finance & Commission": "Tài chính & Hoa hồng",
   "Operations & Dispatch": "Vận hành & Điều phối",
+  "Media & Compression": "Ảnh & Video",
   "AI & Model Performance": "AI & Hiệu suất mô hình",
   "Deducted from the customer order total before the partner inspector payout.": "Khấu trừ từ tổng giá trị đơn hàng của khách trước khi chi trả cho kiểm định viên đối tác.",
   "Added to the customer invoice total on top of the service base.": "Cộng vào tổng hóa đơn khách hàng trên giá dịch vụ.",

@@ -3,6 +3,7 @@ import { Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { BrandLoadingScreen } from '@/shared/components/BrandLoadingScreen';
 import { setApiRequestTimeoutMs } from '@/shared/api/client';
+import { mediaSettingsApi } from '@/features/admin/api/mediaSettingsApi';
 import {
   GEOCODING_BUFFER_QUERY_KEY,
   operationsSettingsApi,
@@ -35,6 +36,9 @@ export function AuthSessionBootstrapper() {
       .catch(() => {
         // Keep default client timeout when the policy endpoint is unavailable.
       });
+    void mediaSettingsApi.getClientPolicy().catch(() => {
+      // Keep default client media policy when the endpoint is unavailable.
+    });
     return () => {
       active = false;
     };

@@ -701,7 +701,7 @@ export default function InspectionEvidencePage() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.drawImage(videoEl, 0, 0, w, h);
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
+    const dataUrl = canvas.toDataURL('image/png');
     setCropDialogState({
       open: true,
       frameDataUrl: dataUrl,

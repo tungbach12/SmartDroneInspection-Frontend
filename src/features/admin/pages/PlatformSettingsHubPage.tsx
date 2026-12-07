@@ -1,6 +1,7 @@
 import { useSearchParams } from 'react-router-dom';
 import { Box, Tab, Tabs } from '@mui/material';
 import AnalyticsOutlined from '@mui/icons-material/AnalyticsOutlined';
+import PermMediaOutlined from '@mui/icons-material/PermMediaOutlined';
 import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
 import StarOutlineRounded from '@mui/icons-material/StarOutlineRounded';
 import TuneRounded from '@mui/icons-material/TuneRounded';
@@ -8,12 +9,14 @@ import { PageHeader } from '@/shared/ui/PageHeader';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import PlatformFinanceSettingsPage from './PlatformFinanceSettingsPage';
 import PlatformOperationsSettingsPage from './PlatformOperationsSettingsPage';
+import PlatformMediaSettingsPage from './PlatformMediaSettingsPage';
 import PlatformAiSettingsPage from './PlatformAiSettingsPage';
 import { RatingCriteriaConfigTab } from '../components/RatingCriteriaConfigTab';
 
 const SETTINGS_TABS = [
   { value: 'finance', label: 'Finance & Commission', icon: <ReceiptLongOutlined fontSize="small" /> },
   { value: 'operations', label: 'Operations & Dispatch', icon: <TuneRounded fontSize="small" /> },
+  { value: 'media', label: 'Media & Compression', icon: <PermMediaOutlined fontSize="small" /> },
   { value: 'ai', label: 'AI & Model Performance', icon: <AnalyticsOutlined fontSize="small" /> },
   { value: 'ratings', label: 'Inspector Ratings', icon: <StarOutlineRounded fontSize="small" /> },
 ] as const;
@@ -77,6 +80,7 @@ export default function PlatformSettingsHubPage() {
 
       {activeTab === 'finance' && <PlatformFinanceSettingsPage embedded />}
       {activeTab === 'operations' && <PlatformOperationsSettingsPage embedded />}
+      {activeTab === 'media' && <PlatformMediaSettingsPage embedded />}
       {activeTab === 'ai' && <PlatformAiSettingsPage embedded />}
       {activeTab === 'ratings' && <RatingCriteriaConfigTab />}
     </Box>

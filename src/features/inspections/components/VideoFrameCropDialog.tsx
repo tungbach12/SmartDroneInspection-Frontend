@@ -17,6 +17,7 @@ import CropFreeRounded from '@mui/icons-material/CropFreeRounded';
 import CropRounded from '@mui/icons-material/CropRounded';
 import RestartAltRounded from '@mui/icons-material/RestartAltRounded';
 import { LoadingButton } from '@/shared/ui/LoadingButton';
+import { getClientMediaPolicy } from '@/features/admin/api/mediaSettingsApi';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 
 interface CropRect {
@@ -218,18 +219,25 @@ export function VideoFrameCropDialog({
       const sw = Math.max(32, Math.round(crop.width * srcW));
       const sh = Math.max(32, Math.round(crop.height * srcH));
 
+      const mediaPolicy = getClientMediaPolicy();
+      const maxEdge = mediaPolicy.imageCompressionEnabled ? mediaPolicy.imageMaxLongEdge : Math.max(sw, sh);
+      const scale = Math.min(1, maxEdge / Math.max(sw, sh));
+      const targetW = Math.max(1, Math.round(sw * scale));
+      const targetH = Math.max(1, Math.round(sh * scale));
+
       const canvas = document.createElement('canvas');
-      canvas.width = sw;
-      canvas.height = sh;
+      canvas.width = targetW;
+      canvas.height = targetH;
       const ctx = canvas.getContext('2d');
       if (!ctx) throw new Error('Canvas 2D context unavailable');
-      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
 
+      const jpegQuality = Math.max(0.4, Math.min(0.95, mediaPolicy.imageJpegQuality / 100));
       const blob = await new Promise<Blob>((resolve, reject) => {
         canvas.toBlob(
           (b) => (b ? resolve(b) : reject(new Error('Failed to encode JPEG blob'))),
           'image/jpeg',
-          0.95,
+          jpegQuality,
         );
       });
 
