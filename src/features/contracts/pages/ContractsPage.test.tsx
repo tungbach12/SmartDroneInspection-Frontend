@@ -2281,4 +2281,190 @@ describe('ContractsPage', () => {
     expect(screen.getByText('Deposit 30% settled')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Receipt PDF' })).toBeTruthy();
   });
+
+  it('applies quick flight slot chips and itemized checkpoint pricing in the Bento quote workspace', async () => {
+    useAuthStore.setState({
+      status: 'authenticated',
+      roles: ['MANAGER'],
+      userId: 'manager-1',
+      userName: 'Platform Manager',
+      email: 'manager@test.local',
+    });
+    const mutateAsync = vi.fn().mockResolvedValue({ id: 'req-bento', status: 'QUOTED' });
+    vi.spyOn(contractsHook, 'useServiceRequests').mockReturnValue({
+      data: [
+        {
+          id: 'req-bento',
+          ownerCustomerId: 'org-1',
+          assetId: 'asset-1',
+          assetName: 'Skyline Office Tower',
+          description: 'Facade glass curtain-wall inspection',
+          requestedFrom: '2026-12-31',
+          requestedUntil: '2026-12-31',
+          timezone: 'Asia/Ho_Chi_Minh',
+          windowStart: '07:00',
+          windowEnd: '17:00',
+          requestType: 'ONE_TIME',
+          recurrenceUnit: null,
+          recurrenceInterval: null,
+          occurrenceCount: null,
+          recurrenceEndDate: null,
+          status: 'OPEN',
+          inspectionItems: ['Curtain wall panels', 'Rooftop waterproofing'],
+          acceptedQuoteId: null,
+          acceptedAt: null,
+          acceptedByUserId: null,
+          acceptedTermsSnapshot: null,
+          contractFileName: null,
+          contractContentType: null,
+          contractSizeBytes: null,
+          contractUploadedAt: null,
+          createdAt: '2026-12-01T00:00:00Z',
+          currentQuote: null,
+          assignedManagerId: 'manager-1',
+          occurrences: [],
+          messages: [],
+        },
+      ],
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as any);
+    vi.spyOn(contractsHook, 'useServiceRequest').mockReturnValue({
+      data: undefined,
+      isFetching: false,
+    } as any);
+    vi.spyOn(contractsHook, 'useIssueServiceQuote').mockReturnValue({
+      mutateAsync,
+      isPending: false,
+    } as any);
+
+    renderPage();
+    openTrackProgress();
+
+    fireEvent.click(screen.getByRole('button', { name: '14:00 – 16:00' }));
+    expect((screen.getByLabelText('First occurrence start') as HTMLInputElement).value).toBe(
+      '2026-12-31T14:00',
+    );
+    expect((screen.getByLabelText('First occurrence end') as HTMLInputElement).value).toBe(
+      '2026-12-31T16:00',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Import checklist' }));
+    const unitPriceInputs = screen.getAllByLabelText('Unit price (VND)') as HTMLInputElement[];
+    expect(unitPriceInputs).toHaveLength(2);
+    fireEvent.change(unitPriceInputs[0]!, { target: { value: '6000000' } });
+    fireEvent.change(unitPriceInputs[1]!, { target: { value: '4000000' } });
+
+    expect(screen.getByText('10,000,000 ₫')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save quote' }));
+    await waitFor(() =>
+      expect(mutateAsync).toHaveBeenCalledWith({
+        scopeSnapshot: 'Facade glass curtain-wall inspection',
+        firstOccurrenceStartAt: '2026-12-31T07:00:00.000Z',
+        firstOccurrenceEndAt: '2026-12-31T09:00:00.000Z',
+        pricePerOccurrenceVnd: 10000000,
+        requiredDroneFeatureCodes: [],
+        lineItems: [
+          { itemLabel: 'Curtain wall panels', quantity: 1, unitPriceVnd: 6000000 },
+          { itemLabel: 'Rooftop waterproofing', quantity: 1, unitPriceVnd: 4000000 },
+        ],
+      }),
+    );
+  });
+
+  it('does not show weather suitability indicators on Manager service request occurrences', () => {
+    useAuthStore.setState({
+      status: 'authenticated',
+      roles: ['MANAGER'],
+      userId: 'manager-1',
+      userName: 'Platform Manager',
+      email: 'manager@test.local',
+    });
+    const assignedReq = {
+      id: 'req-no-weather',
+      ownerCustomerId: 'org-1',
+      assignedManagerId: 'manager-1',
+      assetId: 'asset-1',
+      assetName: 'Skyline Office Tower',
+      description: 'High-rise facade inspection',
+      requestedFrom: '2026-12-27',
+      requestedUntil: '2026-12-27',
+      timezone: 'Asia/Ho_Chi_Minh',
+      windowStart: '08:00',
+      windowEnd: '17:00',
+      requestType: 'ONE_TIME',
+      recurrenceUnit: null,
+      recurrenceInterval: null,
+      occurrenceCount: null,
+      recurrenceEndDate: null,
+      status: 'ASSIGNED',
+      acceptedQuoteId: 'quote-1',
+      acceptedAt: '2026-12-10T00:00:00Z',
+      acceptedByUserId: 'cust-1',
+      acceptedTermsSnapshot: { pricePerOccurrenceVnd: 15000000 },
+      contractFileName: 'contract.pdf',
+      contractContentType: 'application/pdf',
+      contractSizeBytes: 1024,
+      contractUploadedAt: '2026-12-10T01:00:00Z',
+      createdAt: '2026-12-05T00:00:00Z',
+      currentQuote: null,
+      occurrences: [
+        {
+          id: 'occ-1',
+          occurrenceIndex: 1,
+          plannedStartAt: '2026-12-27T01:00:00Z',
+          plannedEndAt: '2026-12-27T03:00:00Z',
+          status: 'ASSIGNED',
+          inspectorId: 'p-insp-1',
+          droneId: 'p-drone-1',
+          inspectionId: 'insp-1',
+          assignedAt: '2026-12-10T02:00:00Z',
+          assignmentStatus: 'ACCEPTED',
+          paymentStatus: 'PAID',
+          totalPrice: 15000000,
+        },
+      ],
+      messages: [],
+    };
+    vi.spyOn(contractsHook, 'useServiceRequests').mockReturnValue({
+      data: [assignedReq],
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as any);
+    vi.spyOn(contractsHook, 'useServiceRequest').mockReturnValue({
+      data: assignedReq,
+      isFetching: false,
+    } as any);
+    vi.spyOn(inspectionsHook, 'useInspectionWeatherCheck').mockReturnValue({
+      data: {
+        verdict: 'SAFE',
+        reasons: [],
+        droneMaxWindResistanceMps: 12,
+        current: {
+          liveAvailable: true,
+          windSpeedMs: 1.7,
+          precipitationMm: 0,
+          temperatureC: 27,
+          wmoWeatherCode: 1,
+          conditionLabel: 'Mainly clear',
+        },
+      },
+      isLoading: false,
+      isFetching: false,
+      refetch: vi.fn(),
+    } as any);
+
+    renderPage();
+    openTrackProgress();
+
+    expect(screen.getByText('Scheduled flight & assignment')).toBeTruthy();
+    expect(screen.queryByTestId('weather-suitability-compact')).toBeNull();
+    expect(screen.queryByTestId('weather-suitability-card')).toBeNull();
+    expect(screen.queryByText('Safe to fly')).toBeNull();
+  });
 });

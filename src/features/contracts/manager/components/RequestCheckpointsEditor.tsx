@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useState } from 'react';
+import { type KeyboardEvent, type ReactNode, useState } from 'react';
 import {
   Box,
   Button,
@@ -28,11 +28,20 @@ import type { ServiceRequest } from '../../api/contractApi';
 import { useUpdateServiceRequestInspectionItems } from '../../hooks/useContracts';
 import { extractContractErrorText } from '../../shared/contractStage';
 
+export interface RequestCheckpointsTriggerProps {
+  openDialog: () => void;
+  savedCount: number;
+  summaryCount: number;
+  hasSavedItems: boolean;
+  readOnly: boolean;
+}
+
 interface RequestCheckpointsEditorProps {
   request: ServiceRequest;
   readOnly?: boolean;
   onChanged?: () => void;
   onError: (message: string) => void;
+  renderTrigger?: (trigger: RequestCheckpointsTriggerProps) => ReactNode;
 }
 
 function normalizeItems(items: string[] | undefined): string[] {
@@ -55,6 +64,7 @@ function RequestCheckpointsForm({
   readOnly = false,
   onChanged,
   onError,
+  renderTrigger,
 }: RequestCheckpointsEditorProps) {
   const { t } = useLocale();
   const savedItems = normalizeItems(request.inspectionItems);
@@ -148,74 +158,84 @@ function RequestCheckpointsForm({
 
   return (
     <>
-      <Box
-        sx={{
-          px: 1.5,
-          py: 1.25,
-          borderRadius: '8px',
-          border: '1px solid',
-          borderColor: 'divider',
-          bgcolor: 'background.default',
-        }}
-      >
-        <Stack
-          direction={{ xs: 'column', sm: 'row' }}
-          spacing={1.25}
-          sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
+      {renderTrigger ? (
+        renderTrigger({
+          openDialog: handleOpenDialog,
+          savedCount: savedItems.length,
+          summaryCount,
+          hasSavedItems: savedItems.length > 0,
+          readOnly,
+        })
+      ) : (
+        <Box
+          sx={{
+            px: 1.5,
+            py: 1.25,
+            borderRadius: '8px',
+            border: '1px solid',
+            borderColor: 'divider',
+            bgcolor: 'background.default',
+          }}
         >
-          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-            <Typography variant="body2" sx={{ fontWeight: 700 }}>
-              {t('Inspection Checkpoints')}
-            </Typography>
-            <Chip
-              size="small"
-              variant="outlined"
-              color={savedItems.length > 0 ? 'primary' : 'default'}
-              label={
-                savedItems.length > 0
-                  ? `${savedItems.length} ${savedItems.length === 1 ? t('checkpoint') : t('checkpoints')}`
-                  : summaryCount > 0
-                    ? `${summaryCount} · ${t('Asset suggested')}`
-                    : '0'
-              }
-              sx={{ borderRadius: '6px', fontWeight: 600 }}
-            />
-            {readOnly && (
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
+            spacing={1.25}
+            sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
+          >
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+              <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                {t('Inspection Checkpoints')}
+              </Typography>
               <Chip
                 size="small"
                 variant="outlined"
-                icon={<LockOutlinedIcon sx={{ fontSize: 13 }} />}
-                label={t('Locked')}
+                color={savedItems.length > 0 ? 'primary' : 'default'}
+                label={
+                  savedItems.length > 0
+                    ? `${savedItems.length} ${savedItems.length === 1 ? t('checkpoint') : t('checkpoints')}`
+                    : summaryCount > 0
+                      ? `${summaryCount} · ${t('Asset suggested')}`
+                      : '0'
+                }
                 sx={{ borderRadius: '6px', fontWeight: 600 }}
               />
+              {readOnly && (
+                <Chip
+                  size="small"
+                  variant="outlined"
+                  icon={<LockOutlinedIcon sx={{ fontSize: 13 }} />}
+                  label={t('Locked')}
+                  sx={{ borderRadius: '6px', fontWeight: 600 }}
+                />
+              )}
+            </Stack>
+
+            {!readOnly && (
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={
+                  savedItems.length > 0 ? (
+                    <EditOutlinedIcon fontSize="small" />
+                  ) : (
+                    <TuneOutlinedIcon fontSize="small" />
+                  )
+                }
+                onClick={handleOpenDialog}
+                sx={{
+                  borderRadius: '8px',
+                  textTransform: 'none',
+                  fontWeight: 600,
+                  flexShrink: 0,
+                  alignSelf: { xs: 'flex-start', sm: 'center' },
+                }}
+              >
+                {savedItems.length > 0 ? t('Edit checkpoints') : t('Configure checkpoints')}
+              </Button>
             )}
           </Stack>
-
-          {!readOnly && (
-            <Button
-              size="small"
-              variant="outlined"
-              startIcon={
-                savedItems.length > 0 ? (
-                  <EditOutlinedIcon fontSize="small" />
-                ) : (
-                  <TuneOutlinedIcon fontSize="small" />
-                )
-              }
-              onClick={handleOpenDialog}
-              sx={{
-                borderRadius: '8px',
-                textTransform: 'none',
-                fontWeight: 600,
-                flexShrink: 0,
-                alignSelf: { xs: 'flex-start', sm: 'center' },
-              }}
-            >
-              {savedItems.length > 0 ? t('Edit checkpoints') : t('Configure checkpoints')}
-            </Button>
-          )}
-        </Stack>
-      </Box>
+        </Box>
+      )}
 
       <Dialog
         open={open}

@@ -72,7 +72,7 @@ export function MetricsGrid() {
               maxWidth: '680px',
             }}
           >
-            {t('Real outcomes delivered across energy grids, bridges, telecommunications, and industrial facilities.')}
+            {t('Real outcomes delivered across high-rise offices, residential towers, commercial complexes, and industrial facilities.')}
           </Typography>
         </Box>
 

@@ -135,7 +135,7 @@ export function BentoGrid() {
               {/* Detected Defect Findings */}
               <Stack spacing={1}>
                 {[
-                  { name: 'Bridge Pier Surface Crack', delta: 'HIGH SEVERITY', chip: 'ACTION', status: 'fail' as const },
+                  { name: 'Curtain Wall Mullion Hairline Crack', delta: 'HIGH SEVERITY', chip: 'ACTION', status: 'fail' as const },
                   { name: 'Rebar Corrosion Exposure', delta: 'MONITORING', chip: 'REVIEW', status: 'warn' as const },
                   { name: 'High-Torque Flange Bolts', delta: 'NORMAL FIT', chip: 'PASS', status: 'pass' as const },
                 ].map((item) => (
@@ -259,8 +259,8 @@ export function BentoGrid() {
               <Stack spacing={1.5}>
                 {[
                   { label: 'Rooftop Moisture & Leak Ingress', value: 85, color: '#087E8B' },
-                  { label: 'Solar Photovoltaic Cell Hotspots', value: 72, color: '#62c073' },
-                  { label: 'High-Voltage Insulator Heat Delta', value: 94, color: '#087E8B' },
+                  { label: 'Facade Panel Thermal Sealing Delta', value: 72, color: '#62c073' },
+                  { label: 'Cooling Tower & HVAC Roof Hotspots', value: 94, color: '#087E8B' },
                 ].map((item) => (
                   <Box key={item.label}>
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
