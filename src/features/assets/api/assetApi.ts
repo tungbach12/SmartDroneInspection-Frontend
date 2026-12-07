@@ -1,4 +1,5 @@
 import { api } from '@/shared/api/client';
+import type { GeoPointDto } from '@/shared/airspace/airspaceZones';
 
 export interface Asset {
   id: string;
@@ -16,6 +17,7 @@ export interface Asset {
   footprintAreaSquareMeters: number | null;
   /** True once an inspection exists; checkpoint edits are rejected and the list is read-only. */
   checkpointsLocked: boolean;
+  boundaryPolygon?: GeoPointDto[];
 }
 
 export interface AssetListFilters {
@@ -37,6 +39,7 @@ export interface CreateAssetInput {
   inspectionItems?: string[];
   structureHeightMeters?: number | null;
   footprintAreaSquareMeters?: number | null;
+  boundaryPolygon?: GeoPointDto[] | null;
 }
 
 export interface UpdateAssetInput {
@@ -51,6 +54,8 @@ export interface UpdateAssetInput {
   clearStructureHeight?: boolean;
   clearFootprintArea?: boolean;
   clearDescription?: boolean;
+  boundaryPolygon?: GeoPointDto[] | null;
+  clearBoundaryPolygon?: boolean;
 }
 
 export interface AssetPage {

@@ -15,6 +15,7 @@ import {
 } from '@mui/material';
 import CheckCircleRounded from '@mui/icons-material/CheckCircleRounded';
 import CloseRounded from '@mui/icons-material/CloseRounded';
+import DownloadRounded from '@mui/icons-material/DownloadRounded';
 import ExpandLessRounded from '@mui/icons-material/ExpandLessRounded';
 import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded';
 import FlightTakeoffRounded from '@mui/icons-material/FlightTakeoffRounded';
@@ -1160,8 +1161,38 @@ export function ReportDerivedSections({
                                         </Typography>
                                       )}
                                     </Stack>
-                                    {idx === 0 && (hasSourceVideo || hasGps) && (
-                                      <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexShrink: 0 }}>
+                                    {idx === 0 && (hasSourceVideo || hasGps || (item.contentType.startsWith('image/') && Boolean(finding.id))) && (
+                                      <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexShrink: 0, flexWrap: 'wrap' }}>
+                                        {item.contentType.startsWith('image/') && (
+                                          <Button
+                                            size="small"
+                                            variant="outlined"
+                                            startIcon={<DownloadRounded sx={{ fontSize: '0.95rem !important' }} />}
+                                            onClick={() => {
+                                              void inspectionApi
+                                                .downloadStampedFindingImage(inspectionId, finding.id)
+                                                .then((blob) => {
+                                                  const url = URL.createObjectURL(blob);
+                                                  const a = document.createElement('a');
+                                                  a.href = url;
+                                                  a.download = `${finding.findingCode || 'finding'}-stamped.png`;
+                                                  document.body.appendChild(a);
+                                                  a.click();
+                                                  a.remove();
+                                                  URL.revokeObjectURL(url);
+                                                });
+                                            }}
+                                            sx={{
+                                              py: 0.25,
+                                              px: 1,
+                                              fontSize: '0.72rem',
+                                              fontWeight: 600,
+                                              textTransform: 'none',
+                                            }}
+                                          >
+                                            {t('Stamped PNG')}
+                                          </Button>
+                                        )}
                                         {hasSourceVideo && (
                                           <Button
                                             size="small"
@@ -1278,6 +1309,27 @@ export function ReportDerivedSections({
                                   }}
                                 >
                                   {formattedCaptureLocation}
+                                </Typography>
+                              </Box>
+                            )}
+                            {hasGps && (
+                              <Box sx={{ minWidth: 0 }}>
+                                <Typography
+                                  variant="body2"
+                                  sx={{ color: 'text.secondary', fontWeight: 600, fontSize: '0.75rem' }}
+                                >
+                                  GPS
+                                </Typography>
+                                <Typography
+                                  variant="body2"
+                                  sx={{
+                                    color: 'text.primary',
+                                    fontWeight: 500,
+                                    fontSize: '0.8125rem',
+                                    fontVariantNumeric: 'tabular-nums',
+                                  }}
+                                >
+                                  {`${Number(item.latitude).toFixed(6)}, ${Number(item.longitude).toFixed(6)}`}
                                 </Typography>
                               </Box>
                             )}

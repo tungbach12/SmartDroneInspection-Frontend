@@ -14,7 +14,11 @@ import { PageHeader } from '@/shared/ui/PageHeader';
 import { QueryState } from '@/shared/ui/QueryState';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { contractQueryKeys } from '@/features/contracts/api/contractApi';
-import { operationsSettingsApi } from '../api/operationsSettingsApi';
+import {
+  DEFAULT_GEOFENCE_PROXIMITY_BUFFER_METERS,
+  GEOCODING_BUFFER_QUERY_KEY,
+  operationsSettingsApi,
+} from '../api/operationsSettingsApi';
 
 const MIN_TIMEOUT_HOURS = 1;
 const MAX_TIMEOUT_HOURS = 720;
@@ -24,6 +28,8 @@ const DEFAULT_LEAD_DAYS = 20;
 const MIN_API_TIMEOUT_SECONDS = 10;
 const MAX_API_TIMEOUT_SECONDS = 600;
 const DEFAULT_API_TIMEOUT_SECONDS = 120;
+const MIN_GEOFENCE_BUFFER_METERS = 10;
+const MAX_GEOFENCE_BUFFER_METERS = 5000;
 
 interface PlatformOperationsSettingsPageProps {
   /** Rendered inside the Platform settings hub, which owns the page header. */
@@ -47,12 +53,14 @@ export default function PlatformOperationsSettingsPage({
     onSuccess: (updated) => {
       queryClient.setQueryData(['admin', 'operations-settings'], updated);
       void queryClient.invalidateQueries({ queryKey: contractQueryKeys.schedulingPolicy() });
+      void queryClient.invalidateQueries({ queryKey: GEOCODING_BUFFER_QUERY_KEY });
     },
   });
 
   const [hoursInput, setHoursInput] = useState<string | null>(null);
   const [leadDaysInput, setLeadDaysInput] = useState<string | null>(null);
   const [apiTimeoutInput, setApiTimeoutInput] = useState<string | null>(null);
+  const [geofenceBufferInput, setGeofenceBufferInput] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
 
@@ -77,6 +85,13 @@ export default function PlatformOperationsSettingsPage({
         ? String(settingsQuery.data.apiRequestTimeoutSeconds)
         : String(DEFAULT_API_TIMEOUT_SECONDS);
 
+  const effectiveGeofenceBufferValue =
+    geofenceBufferInput !== null
+      ? geofenceBufferInput
+      : settingsQuery.data?.geofenceProximityBufferMeters != null
+        ? String(settingsQuery.data.geofenceProximityBufferMeters)
+        : String(DEFAULT_GEOFENCE_PROXIMITY_BUFFER_METERS);
+
   const parsedHours = Number(effectiveValue);
   const isHoursInvalid =
     effectiveValue.trim() !== '' &&
@@ -98,7 +113,15 @@ export default function PlatformOperationsSettingsPage({
       parsedApiTimeout < MIN_API_TIMEOUT_SECONDS ||
       parsedApiTimeout > MAX_API_TIMEOUT_SECONDS);
 
-  const isInvalid = isHoursInvalid || isLeadDaysInvalid || isApiTimeoutInvalid;
+  const parsedGeofenceBuffer = Number(effectiveGeofenceBufferValue);
+  const isGeofenceBufferInvalid =
+    effectiveGeofenceBufferValue.trim() !== '' &&
+    (!Number.isInteger(parsedGeofenceBuffer) ||
+      parsedGeofenceBuffer < MIN_GEOFENCE_BUFFER_METERS ||
+      parsedGeofenceBuffer > MAX_GEOFENCE_BUFFER_METERS);
+
+  const isInvalid =
+    isHoursInvalid || isLeadDaysInvalid || isApiTimeoutInvalid || isGeofenceBufferInvalid;
 
   const handleSave = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -147,14 +170,30 @@ export default function PlatformOperationsSettingsPage({
       return;
     }
 
+    if (
+      effectiveGeofenceBufferValue.trim() === '' ||
+      !Number.isInteger(parsedGeofenceBuffer) ||
+      parsedGeofenceBuffer < MIN_GEOFENCE_BUFFER_METERS ||
+      parsedGeofenceBuffer > MAX_GEOFENCE_BUFFER_METERS
+    ) {
+      setValidationError(
+        locale === 'vi'
+          ? `Ngưỡng cảnh báo vùng cấm bay phải là số nguyên từ ${MIN_GEOFENCE_BUFFER_METERS} đến ${MAX_GEOFENCE_BUFFER_METERS} mét.`
+          : `No-fly zone proximity threshold must be a whole number between ${MIN_GEOFENCE_BUFFER_METERS} and ${MAX_GEOFENCE_BUFFER_METERS} meters.`,
+      );
+      return;
+    }
+
     await updateMutation.mutateAsync({
       assignmentAcceptanceTimeoutHours: parsedHours,
       serviceRequestLeadDays: parsedLeadDays,
       apiRequestTimeoutSeconds: parsedApiTimeout,
+      geofenceProximityBufferMeters: parsedGeofenceBuffer,
     });
     setHoursInput(String(parsedHours));
     setLeadDaysInput(String(parsedLeadDays));
     setApiTimeoutInput(String(parsedApiTimeout));
+    setGeofenceBufferInput(String(parsedGeofenceBuffer));
     setSaveSuccess(true);
   };
 
@@ -309,6 +348,46 @@ export default function PlatformOperationsSettingsPage({
                   htmlInput: {
                     min: MIN_API_TIMEOUT_SECONDS,
                     max: MAX_API_TIMEOUT_SECONDS,
+                    step: 1,
+                  },
+                }}
+                sx={{ maxWidth: 360 }}
+              />
+
+              <Divider />
+
+              <Box>
+                <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+                  {locale === 'vi'
+                    ? 'Ngưỡng cảnh báo tiếp cận vùng cấm bay'
+                    : 'No-fly zone proximity threshold'}
+                </Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                  {locale === 'vi'
+                    ? 'Khoảng cách bảo vệ tính bằng mét quanh các vùng cấm bay BQP (cambay.mod.gov.vn) để bật cảnh báo tức thì và vòng bảo vệ trên bản đồ telemetry Step 3.'
+                    : 'Safety buffer in meters around official BQP no-fly zones before triggering real-time telemetry proximity alerts and map warning halos in Step 3.'}
+                </Typography>
+              </Box>
+
+              <TextField
+                label={
+                  locale === 'vi'
+                    ? 'Ngưỡng cảnh báo vùng cấm bay (mét)'
+                    : 'No-fly zone proximity threshold (meters)'
+                }
+                type="number"
+                value={effectiveGeofenceBufferValue}
+                onChange={(e) => setGeofenceBufferInput(e.target.value)}
+                error={isGeofenceBufferInvalid}
+                helperText={
+                  locale === 'vi'
+                    ? `Giá trị hợp lệ: ${MIN_GEOFENCE_BUFFER_METERS}–${MAX_GEOFENCE_BUFFER_METERS} mét (mặc định ${DEFAULT_GEOFENCE_PROXIMITY_BUFFER_METERS} m).`
+                    : `Allowed range: ${MIN_GEOFENCE_BUFFER_METERS}–${MAX_GEOFENCE_BUFFER_METERS} meters (default ${DEFAULT_GEOFENCE_PROXIMITY_BUFFER_METERS} m).`
+                }
+                slotProps={{
+                  htmlInput: {
+                    min: MIN_GEOFENCE_BUFFER_METERS,
+                    max: MAX_GEOFENCE_BUFFER_METERS,
                     step: 1,
                   },
                 }}

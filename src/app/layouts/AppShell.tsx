@@ -122,6 +122,7 @@ const NAV_ITEMS = [
   { section: 'onboarding-reviews', icon: <GlassUsersIcon /> },
   { section: 'drone-registrations', icon: <GlassPermitIcon /> },
   { section: 'audit-logs', icon: <GlassSearchIcon /> },
+  { section: 'flight-logs', icon: <GlassDroneIcon /> },
   { section: 'platform-users', icon: <GlassUsersIcon /> },
   { section: 'platform-settings', icon: <GlassSettingsIcon /> },
   { section: 'notifications', icon: <GlassBellIcon /> },
@@ -158,6 +159,7 @@ const NAV_GROUPS: ReadonlyArray<{
       'platform-users',
       'platform-settings',
       'audit-logs',
+      'flight-logs',
     ],
   },
   {

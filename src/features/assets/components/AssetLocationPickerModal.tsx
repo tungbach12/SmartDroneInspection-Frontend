@@ -27,16 +27,39 @@ import RemoveRounded from '@mui/icons-material/RemoveRounded';
 import PlaceRounded from '@mui/icons-material/PlaceRounded';
 import SearchRounded from '@mui/icons-material/SearchRounded';
 import CheckRounded from '@mui/icons-material/CheckRounded';
-import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded';
 import SatelliteAltOutlined from '@mui/icons-material/SatelliteAltOutlined';
 import MapOutlined from '@mui/icons-material/MapOutlined';
 import ClearRounded from '@mui/icons-material/ClearRounded';
+import UndoRounded from '@mui/icons-material/UndoRounded';
+import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
+import PolylineOutlined from '@mui/icons-material/PolylineOutlined';
+import { api } from '@/shared/api/client';
+import { BqpAirspaceLegend } from '@/shared/airspace/BqpAirspaceLegend';
+import { CambayTileCanvasOverlay } from '@/shared/airspace/CambayTileCanvasOverlay';
+import { useRemoteAirspaceEvaluation } from '@/shared/airspace/useRemoteAirspaceEvaluation';
+import {
+  MERCATOR_TILE_SIZE,
+  computeVisibleTileGrid,
+  latToWorldY,
+  lonToWorldX,
+  slippyTileUrl,
+  worldXToLon,
+  worldYToLat,
+} from '@/shared/airspace/webMercator';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import {
   POPULAR_VIETNAM_LANDMARKS,
   VIETNAM_AIRSPACE_ZONES,
+  calculatePolygonPerimeterAndArea,
+  computePolygonCentroid,
   evaluateAirspace,
+  evaluateAirspacePolygon,
   haversineDistanceMeters,
+  toGeoPointDtos,
+  toLatLonPoints,
+  type AirspaceZone,
+  type GeoPointDto,
+  type LatLonPoint,
 } from '@/shared/airspace/airspaceZones';
 
 interface LocationSuggestion {
@@ -66,18 +89,30 @@ function formatDistanceLabel(meters: number): string {
   return `${Math.round(meters / 1000)} km`;
 }
 
+export interface BoundarySelectionMeta {
+  boundaryPolygon: GeoPointDto[];
+  footprintAreaSquareMeters: number | null;
+}
+
 export interface AssetLocationPickerModalProps {
   open: boolean;
   onClose: () => void;
   initialLatitude?: number | null | undefined;
   initialLongitude?: number | null | undefined;
+  initialBoundaryPolygon?: GeoPointDto[] | null | undefined;
   assetName?: string | undefined;
-  onApplyCoordinates: (latitude: number, longitude: number, placeName?: string) => void;
+  onApplyCoordinates: (
+    latitude: number,
+    longitude: number,
+    placeName?: string,
+    boundaryMeta?: BoundarySelectionMeta,
+  ) => void;
 }
 
 export interface GoogleMapsLocationCardProps {
   latitude: number | null;
   longitude: number | null;
+  boundaryPolygon?: GeoPointDto[] | null | undefined;
   placeLabel?: string | null | undefined;
   gpsLoading?: boolean;
   gpsFeedback?: string | null | undefined;
@@ -121,7 +156,7 @@ export function parseGoogleMapsCoordinates(input: string): { lat: number; lon: n
 export function GoogleMapsLocationCard({
   latitude,
   longitude,
-  placeLabel,
+  boundaryPolygon,
   gpsLoading = false,
   gpsFeedback,
   onUseMyGps,
@@ -131,7 +166,20 @@ export function GoogleMapsLocationCard({
   const { locale, t } = useLocale();
   const hasCoordinates = latitude != null && longitude != null;
   const mapLang = locale === 'vi' ? 'vi' : 'en';
-  const airspace = hasCoordinates ? evaluateAirspace(latitude, longitude) : null;
+  const polyPoints = toLatLonPoints(boundaryPolygon);
+  const localAirspace =
+    polyPoints.length >= 3
+      ? evaluateAirspacePolygon(polyPoints)
+      : hasCoordinates
+        ? evaluateAirspace(latitude, longitude)
+        : null;
+  const remoteAirspace = useRemoteAirspaceEvaluation(
+    hasCoordinates ? latitude : null,
+    hasCoordinates ? longitude : null,
+    polyPoints.length >= 3 ? polyPoints : undefined,
+    hasCoordinates || polyPoints.length >= 3,
+  );
+  const airspace = remoteAirspace ?? localAirspace;
   const isNoFlyZone = airspace?.classification === 'NO_FLY_ZONE';
   const isRestrictedZone = airspace?.classification === 'RESTRICTED_ZONE';
   const noFlyZoneNames =
@@ -139,10 +187,12 @@ export function GoogleMapsLocationCard({
       .filter((z) => z.zoneType === 'NO_FLY_ZONE')
       .map((z) => z.name)
       .join(', ') ?? '';
+  const showErrorFeedback = Boolean(gpsFeedback && !gpsFeedback.startsWith('✓'));
+
   return (
     <Box
       sx={{
-        p: 2,
+        p: 1.5,
         borderRadius: '10px',
         border: '1px solid',
         borderColor: isNoFlyZone ? 'error.main' : isRestrictedZone ? 'warning.main' : 'divider',
@@ -152,9 +202,9 @@ export function GoogleMapsLocationCard({
       <Stack
         direction="row"
         spacing={1}
-        sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 1.25, flexWrap: 'wrap', gap: 1 }}
+        sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 1, flexWrap: 'wrap', gap: 0.75 }}
       >
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
           <PlaceRounded
             sx={{
               fontSize: 18,
@@ -164,8 +214,24 @@ export function GoogleMapsLocationCard({
           <Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'text.primary' }}>
             {t('Google Maps Location')}
           </Typography>
+          {polyPoints.length >= 3 && (
+            <Typography variant="caption" color="primary.main" sx={{ fontWeight: 600 }}>
+              · {polyPoints.length} {locale === 'vi' ? 'điểm' : 'pts'}
+            </Typography>
+          )}
         </Stack>
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.75 }}>
+        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+          {hasCoordinates && onClearLocation && (
+            <Button
+              size="small"
+              color="inherit"
+              startIcon={<ClearRounded sx={{ fontSize: 14 }} />}
+              onClick={onClearLocation}
+              sx={{ textTransform: 'none', fontSize: '0.75rem', borderRadius: '8px' }}
+            >
+              {t('Clear')}
+            </Button>
+          )}
           <Button
             size="small"
             variant="outlined"
@@ -201,87 +267,49 @@ export function GoogleMapsLocationCard({
         </Stack>
       </Stack>
 
-      {gpsFeedback && (
+      {showErrorFeedback && (
         <Alert
-          severity={gpsFeedback.startsWith('✓') ? 'success' : 'info'}
-          sx={{ mb: 1.25, py: 0.25, borderRadius: '8px', fontSize: '0.75rem' }}
+          severity="info"
+          sx={{ mb: 1, py: 0.25, borderRadius: '8px', fontSize: '0.75rem' }}
         >
           {gpsFeedback}
         </Alert>
       )}
 
       {isNoFlyZone && (
-        <Alert severity="error" sx={{ mb: 1.25, borderRadius: '8px', fontSize: '0.8125rem' }}>
+        <Alert severity="error" sx={{ mb: 1, py: 0.25, borderRadius: '8px', fontSize: '0.78rem' }}>
           {locale === 'vi'
-            ? `⛔ Vị trí này nằm trong Vùng Cấm Bay (${noFlyZoneNames}). Không thể đăng ký hoặc cập nhật công trình tại khu vực cấm bay — vui lòng chọn vị trí khác.`
-            : `⛔ This location falls inside a prohibited No-Fly Zone (${noFlyZoneNames}). Assets inside a no-fly zone are rejected — please pick another location.`}
+            ? `Vị trí nằm trong Vùng Cấm Bay (${noFlyZoneNames}).`
+            : `Location falls inside No-Fly Zone (${noFlyZoneNames}).`}
         </Alert>
       )}
 
       {hasCoordinates ? (
-        <Stack spacing={1}>
-          <Box
-            sx={{
-              borderRadius: '8px',
-              overflow: 'hidden',
-              border: '1px solid',
-              borderColor: 'divider',
-              bgcolor: 'background.paper',
-              height: 200,
-            }}
-          >
-            <iframe
-              title={t('Google Maps preview')}
-              src={`https://maps.google.com/maps?q=${latitude},${longitude}&hl=${mapLang}&z=16&output=embed`}
-              width="100%"
-              height="200"
-              style={{ border: 0, display: 'block' }}
-              loading="lazy"
-              referrerPolicy="no-referrer-when-downgrade"
-            />
-          </Box>
-          <Stack
-            direction={{ xs: 'column', sm: 'row' }}
-            spacing={1}
-            sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
-          >
-            <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
-              {placeLabel
-                ? `📍 ${placeLabel}`
-                : t('✓ Location pinned on Google Maps')}
-            </Typography>
-            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-              <Button
-                size="small"
-                variant="text"
-                component="a"
-                href={buildGoogleMapsExternalUrl(latitude, longitude)}
-                target="_blank"
-                rel="noopener noreferrer"
-                endIcon={<OpenInNewRounded sx={{ fontSize: 14 }} />}
-                sx={{ textTransform: 'none', fontWeight: 600, fontSize: '0.75rem', py: 0 }}
-              >
-                {t('Open Google Maps')}
-              </Button>
-              {onClearLocation && (
-                <Button
-                  size="small"
-                  color="inherit"
-                  startIcon={<ClearRounded sx={{ fontSize: 14 }} />}
-                  onClick={onClearLocation}
-                  sx={{ textTransform: 'none', fontSize: '0.75rem', py: 0 }}
-                >
-                  {t('Clear')}
-                </Button>
-              )}
-            </Stack>
-          </Stack>
-        </Stack>
+        <Box
+          sx={{
+            borderRadius: '8px',
+            overflow: 'hidden',
+            border: '1px solid',
+            borderColor: 'divider',
+            bgcolor: 'background.paper',
+            height: 200,
+          }}
+        >
+          <iframe
+            title={t('Google Maps preview')}
+            src={`https://maps.google.com/maps?q=${latitude},${longitude}&hl=${mapLang}&z=16&output=embed`}
+            width="100%"
+            height="200"
+            style={{ border: 0, display: 'block' }}
+            loading="lazy"
+            referrerPolicy="no-referrer-when-downgrade"
+          />
+        </Box>
       ) : (
         <Box
           onClick={onOpenMapPicker}
           sx={{
-            p: 2.5,
+            p: 2,
             borderRadius: '8px',
             border: '1px dashed',
             borderColor: 'divider',
@@ -292,7 +320,7 @@ export function GoogleMapsLocationCard({
           }}
         >
           <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 500 }}>
-            {t('No Google Maps pin selected yet. Click "Pick on Google Maps" to set the asset location.')}
+            {t('Pick on Google Maps')}
           </Typography>
         </Box>
       )}
@@ -301,40 +329,26 @@ export function GoogleMapsLocationCard({
 }
 
 const DEFAULT_CENTER = { lat: 10.7805, lon: 106.7108 }; // Cầu Ba Son / Cầu Thủ Thiêm 2
-const TILE_SIZE = 256;
-
-function lonToWorldX(lon: number, zoom: number): number {
-  return ((lon + 180) / 360) * TILE_SIZE * Math.pow(2, zoom);
-}
-
-function latToWorldY(lat: number, zoom: number): number {
-  const sin = Math.sin((lat * Math.PI) / 180);
-  const clamped = Math.max(-0.9999, Math.min(0.9999, sin));
-  return (
-    (0.5 - Math.log((1 + clamped) / (1 - clamped)) / (4 * Math.PI)) *
-    TILE_SIZE *
-    Math.pow(2, zoom)
-  );
-}
-
-function worldXToLon(x: number, zoom: number): number {
-  return (x / (TILE_SIZE * Math.pow(2, zoom))) * 360 - 180;
-}
-
-function worldYToLat(y: number, zoom: number): number {
-  const n = Math.PI - (2 * Math.PI * y) / (TILE_SIZE * Math.pow(2, zoom));
-  return (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
-}
+const TILE_SIZE = MERCATOR_TILE_SIZE;
 
 export function AssetLocationPickerModal({
   open,
   onClose,
   initialLatitude,
   initialLongitude,
+  initialBoundaryPolygon,
   onApplyCoordinates,
 }: AssetLocationPickerModalProps) {
   const { locale, t } = useLocale();
   const mapLang = locale === 'vi' ? 'vi' : 'en';
+
+  const [zones, setZones] = useState<AirspaceZone[]>(() => [...VIETNAM_AIRSPACE_ZONES]);
+  const [pickMode, setPickMode] = useState<'point' | 'polygon'>(() =>
+    (initialBoundaryPolygon?.length ?? 0) >= 3 ? 'polygon' : 'point',
+  );
+  const [polygonVertices, setPolygonVertices] = useState<LatLonPoint[]>(() =>
+    toLatLonPoints(initialBoundaryPolygon),
+  );
 
   const [pinLat, setPinLat] = useState<number>(() => {
     return typeof initialLatitude === 'number' && !Number.isNaN(initialLatitude)
@@ -347,6 +361,13 @@ export function AssetLocationPickerModal({
       ? initialLongitude
       : DEFAULT_CENTER.lon;
   });
+  const [hasExplicitPin, setHasExplicitPin] = useState<boolean>(
+    () =>
+      typeof initialLatitude === 'number' &&
+      !Number.isNaN(initialLatitude) &&
+      typeof initialLongitude === 'number' &&
+      !Number.isNaN(initialLongitude),
+  );
 
   const [centerLat, setCenterLat] = useState<number>(pinLat);
   const [centerLon, setCenterLon] = useState<number>(pinLon);
@@ -386,13 +407,29 @@ export function AssetLocationPickerModal({
         typeof initialLongitude === 'number' && !Number.isNaN(initialLongitude)
           ? initialLongitude
           : DEFAULT_CENTER.lon;
+      const hasInit =
+        typeof initialLatitude === 'number' &&
+        !Number.isNaN(initialLatitude) &&
+        typeof initialLongitude === 'number' &&
+        !Number.isNaN(initialLongitude);
       setPinLat(lat);
       setPinLon(lon);
+      setHasExplicitPin(hasInit);
       setCenterLat(lat);
       setCenterLon(lon);
+      setPolygonVertices(toLatLonPoints(initialBoundaryPolygon));
+      setPickMode((initialBoundaryPolygon?.length ?? 0) >= 3 && !hasInit ? 'polygon' : 'point');
       setSuggestions([]);
       setSuggestionsOpen(false);
       setHasSearchedOnce(false);
+      void api
+        .get<AirspaceZone[]>('/airspace/zones')
+        .then((res) => {
+          if (Array.isArray(res.data) && res.data.length > 0) {
+            setZones(res.data);
+          }
+        })
+        .catch(() => undefined);
 
       // Silently grab GPS proximity anchor if permission was already granted
       if (typeof navigator !== 'undefined' && navigator.geolocation && navigator.permissions?.query) {
@@ -429,20 +466,35 @@ export function AssetLocationPickerModal({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [suggestionsOpen]);
 
-  // Track map container size
+  // Track map container size accurately across dialog transition & viewport changes
   useEffect(() => {
     if (!open) return;
+    let rafId = 0;
     const updateSize = () => {
-      if (mapContainerRef.current) {
-        setMapSize({
-          width: mapContainerRef.current.clientWidth || 700,
-          height: mapContainerRef.current.clientHeight || 420,
-        });
+      const el = mapContainerRef.current;
+      if (!el) return;
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      if (w > 0 && h > 0) {
+        setMapSize((prev) =>
+          prev.width === w && prev.height === h ? prev : { width: w, height: h },
+        );
       }
     };
     updateSize();
+    rafId = requestAnimationFrame(updateSize);
+    const el = mapContainerRef.current;
+    const observer =
+      el && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateSize) : null;
+    if (el && observer) {
+      observer.observe(el);
+    }
     window.addEventListener('resize', updateSize);
-    return () => window.removeEventListener('resize', updateSize);
+    return () => {
+      cancelAnimationFrame(rafId);
+      observer?.disconnect();
+      window.removeEventListener('resize', updateSize);
+    };
   }, [open]);
 
   // Request current device GPS
@@ -459,6 +511,7 @@ export function AssetLocationPickerModal({
         setUserGpsCoords({ lat, lon });
         setPinLat(lat);
         setPinLon(lon);
+        setHasExplicitPin(true);
         setCenterLat(lat);
         setCenterLon(lon);
         setZoom(17);
@@ -487,16 +540,15 @@ export function AssetLocationPickerModal({
     moved: false,
   });
 
-  const centerWorldX = lonToWorldX(centerLon, zoom);
-  const centerWorldY = latToWorldY(centerLat, zoom);
-  const topLeftWorldX = centerWorldX - mapSize.width / 2;
-  const topLeftWorldY = centerWorldY - mapSize.height / 2;
+  const polygonMetrics = calculatePolygonPerimeterAndArea(polygonVertices);
+  const polygonCentroid = computePolygonCentroid(polygonVertices);
+  const hasValidPolygon = polygonVertices.length >= 3 && polygonCentroid != null;
+  const effectivePinLat = hasValidPolygon && !hasExplicitPin ? polygonCentroid.lat : pinLat;
+  const effectivePinLon = hasValidPolygon && !hasExplicitPin ? polygonCentroid.lon : pinLon;
 
-  // Pin pixel position on map
-  const pinWorldX = lonToWorldX(pinLon, zoom);
-  const pinWorldY = latToWorldY(pinLat, zoom);
-  const pinPixelX = pinWorldX - topLeftWorldX;
-  const pinPixelY = pinWorldY - topLeftWorldY;
+  const tileGrid = computeVisibleTileGrid(centerLat, centerLon, zoom, mapSize.width, mapSize.height);
+  const { topLeftWorldX, topLeftWorldY } = tileGrid;
+  const { x: pinPixelX, y: pinPixelY } = tileGrid.projectLatLon(effectivePinLat, effectivePinLon);
 
   // Mouse pan handlers
   const handleMouseDown = (e: MouseEvent<HTMLDivElement>) => {
@@ -520,8 +572,8 @@ export function AssetLocationPickerModal({
     }
     const newWorldX = dragRef.current.startWorldX - dx;
     const newWorldY = dragRef.current.startWorldY - dy;
-    setCenterLat(Number(worldYToLat(newWorldY, zoom).toFixed(6)));
-    setCenterLon(Number(worldXToLon(newWorldX, zoom).toFixed(6)));
+    setCenterLat(worldYToLat(newWorldY, zoom));
+    setCenterLon(worldXToLon(newWorldX, zoom));
   };
 
   const handleMouseUp = (e: MouseEvent<HTMLDivElement>) => {
@@ -529,17 +581,21 @@ export function AssetLocationPickerModal({
     const wasMoved = dragRef.current.moved;
     dragRef.current.active = false;
 
-    // If user clicked without dragging, move pin to clicked coordinate
+    // If user clicked without dragging, update point pin or add polygon vertex
     if (!wasMoved && mapContainerRef.current) {
       const rect = mapContainerRef.current.getBoundingClientRect();
       const clickX = e.clientX - rect.left;
       const clickY = e.clientY - rect.top;
-      const clickedWorldX = topLeftWorldX + clickX;
-      const clickedWorldY = topLeftWorldY + clickY;
-      const newLat = Number(worldYToLat(clickedWorldY, zoom).toFixed(6));
-      const newLon = Number(worldXToLon(clickedWorldX, zoom).toFixed(6));
-      setPinLat(newLat);
-      setPinLon(newLon);
+      const picked = tileGrid.unprojectPixel(clickX, clickY);
+      const newLat = Number(picked.lat.toFixed(6));
+      const newLon = Number(picked.lon.toFixed(6));
+      if (pickMode === 'polygon') {
+        setPolygonVertices((prev) => [...prev, { lat: newLat, lon: newLon }]);
+      } else {
+        setPinLat(newLat);
+        setPinLon(newLon);
+        setHasExplicitPin(true);
+      }
     }
   };
 
@@ -549,7 +605,7 @@ export function AssetLocationPickerModal({
     if (e.deltaY < 0) {
       setZoom((z) => Math.min(19, z + 1));
     } else if (e.deltaY > 0) {
-      setZoom((z) => Math.max(10, z - 1));
+      setZoom((z) => Math.max(7, z - 1));
     }
   };
 
@@ -705,6 +761,7 @@ export function AssetLocationPickerModal({
     setSuggestionsOpen(false);
     setPinLat(item.lat);
     setPinLon(item.lon);
+    setHasExplicitPin(true);
     setCenterLat(item.lat);
     setCenterLon(item.lon);
     setZoom(17);
@@ -722,6 +779,7 @@ export function AssetLocationPickerModal({
       setSuggestionsOpen(false);
       setPinLat(parsedFromUrl.lat);
       setPinLon(parsedFromUrl.lon);
+      setHasExplicitPin(true);
       setCenterLat(parsedFromUrl.lat);
       setCenterLon(parsedFromUrl.lon);
       setZoom(17);
@@ -746,30 +804,57 @@ export function AssetLocationPickerModal({
     }
   };
 
-  // Calculate visible OSM tiles
-  const numTiles = Math.pow(2, zoom);
-  const minTileX = Math.floor(Math.max(0, topLeftWorldX) / TILE_SIZE);
-  const maxTileX = Math.floor((topLeftWorldX + mapSize.width) / TILE_SIZE);
-  const minTileY = Math.floor(Math.max(0, topLeftWorldY) / TILE_SIZE);
-  const maxTileY = Math.floor((topLeftWorldY + mapSize.height) / TILE_SIZE);
+  const tiles = tileGrid.tiles.filter(
+    (t) => t.x >= 0 && t.x < Math.pow(2, zoom),
+  );
 
-  const tiles = [];
-  for (let x = minTileX; x <= maxTileX; x++) {
-    for (let y = minTileY; y <= maxTileY; y++) {
-      if (x >= 0 && x < numTiles && y >= 0 && y < numTiles) {
-        const left = x * TILE_SIZE - topLeftWorldX;
-        const top = y * TILE_SIZE - topLeftWorldY;
-        tiles.push({ x, y, left, top });
-      }
-    }
-  }
-
-  const pinAirspace = evaluateAirspace(pinLat, pinLon);
+  const localPointAirspace = evaluateAirspace(effectivePinLat, effectivePinLon, zones);
+  const localPolygonAirspace = hasValidPolygon
+    ? evaluateAirspacePolygon(polygonVertices, zones)
+    : null;
+  const localPinAirspace =
+    localPolygonAirspace == null
+      ? localPointAirspace
+      : localPointAirspace.classification === 'NO_FLY_ZONE'
+        ? localPointAirspace
+        : localPolygonAirspace.classification === 'NO_FLY_ZONE'
+          ? localPolygonAirspace
+          : localPointAirspace.classification === 'RESTRICTED_ZONE'
+            ? localPointAirspace
+            : localPolygonAirspace;
+  const remotePinAirspace = useRemoteAirspaceEvaluation(
+    effectivePinLat,
+    effectivePinLon,
+    hasValidPolygon ? polygonVertices : undefined,
+    open,
+  );
+  const pinAirspace = remotePinAirspace ?? localPinAirspace;
   const isPinNoFlyZone = pinAirspace.classification === 'NO_FLY_ZONE';
+  const polygonIncomplete =
+    (pickMode === 'polygon' && polygonVertices.length < 3) ||
+    (polygonVertices.length > 0 && polygonVertices.length < 3);
 
   const handleConfirm = () => {
-    if (isPinNoFlyZone) return;
-    onApplyCoordinates(pinLat, pinLon, placeLabel || undefined);
+    if (isPinNoFlyZone || polygonIncomplete) return;
+    if (hasValidPolygon) {
+      onApplyCoordinates(effectivePinLat, effectivePinLon, placeLabel || undefined, {
+        boundaryPolygon: toGeoPointDtos(polygonVertices),
+        footprintAreaSquareMeters:
+          polygonMetrics.areaSquareMeters > 0
+            ? Number(polygonMetrics.areaSquareMeters.toFixed(2))
+            : null,
+      });
+      onClose();
+      return;
+    }
+    onApplyCoordinates(
+      effectivePinLat,
+      effectivePinLon,
+      placeLabel || undefined,
+      (initialBoundaryPolygon?.length ?? 0) > 0
+        ? { boundaryPolygon: [], footprintAreaSquareMeters: null }
+        : undefined,
+    );
     onClose();
   };
 
@@ -987,6 +1072,75 @@ export function AssetLocationPickerModal({
             </Stack>
           </Stack>
 
+          {/* MODE TOGGLE & POLYGON TOOLS */}
+          <Stack
+            direction="row"
+            spacing={1}
+            sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}
+          >
+            <Stack direction="row" spacing={0.75}>
+              <Button
+                size="small"
+                variant={pickMode === 'point' ? 'contained' : 'outlined'}
+                startIcon={<PlaceRounded sx={{ fontSize: 15 }} />}
+                onClick={() => setPickMode('point')}
+                sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '8px', boxShadow: 'none' }}
+              >
+                {locale === 'vi' ? 'Chấm điểm GPS' : 'Point GPS'}
+              </Button>
+              <Button
+                size="small"
+                variant={pickMode === 'polygon' ? 'contained' : 'outlined'}
+                startIcon={<PolylineOutlined sx={{ fontSize: 15 }} />}
+                onClick={() => setPickMode('polygon')}
+                sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '8px', boxShadow: 'none' }}
+              >
+                {locale === 'vi' ? 'Khoanh vùng (Polygon)' : 'Polygon Boundary'}
+              </Button>
+            </Stack>
+
+            {(pickMode === 'polygon' || polygonVertices.length > 0) && (
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                <Typography
+                  variant="caption"
+                  sx={{
+                    fontWeight: 700,
+                    fontVariantNumeric: 'tabular-nums',
+                    color: polygonVertices.length >= 3 ? 'primary.main' : 'text.secondary',
+                  }}
+                >
+                  {polygonVertices.length} {locale === 'vi' ? 'đỉnh' : 'pts'}
+                </Typography>
+                {polygonVertices.length >= 3 && (
+                  <Typography variant="caption" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                    · {Math.round(polygonMetrics.areaSquareMeters).toLocaleString()} m² · {Math.round(polygonMetrics.perimeterMeters).toLocaleString()} m
+                  </Typography>
+                )}
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<UndoRounded sx={{ fontSize: 15 }} />}
+                  disabled={polygonVertices.length === 0}
+                  onClick={() => setPolygonVertices((prev) => prev.slice(0, -1))}
+                  sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '8px' }}
+                >
+                  {locale === 'vi' ? 'Hoàn tác' : 'Undo'}
+                </Button>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  color="error"
+                  startIcon={<DeleteOutlineRounded sx={{ fontSize: 15 }} />}
+                  disabled={polygonVertices.length === 0}
+                  onClick={() => setPolygonVertices([])}
+                  sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '8px' }}
+                >
+                  {locale === 'vi' ? 'Xóa vùng' : 'Clear'}
+                </Button>
+              </Stack>
+            )}
+          </Stack>
+
           {/* INTERACTIVE MAP CONTAINER */}
           <Box
             ref={mapContainerRef}
@@ -1010,8 +1164,14 @@ export function AssetLocationPickerModal({
             {/* Google Maps Tiles */}
             {tiles.map((tile) => (
               <img
-                key={`${mapLayer}-${zoom}-${tile.x}-${tile.y}`}
-                src={`https://mt1.google.com/vt/lyrs=${mapLayer}&hl=${mapLang}&x=${tile.x}&y=${tile.y}&z=${zoom}`}
+                key={`${mapLayer}-${tile.key}`}
+                src={slippyTileUrl(
+                  tile.z,
+                  tile.wrappedX,
+                  tile.y,
+                  mapLayer === 'm' ? 'roadmap' : 'satellite_hybrid',
+                  mapLang,
+                )}
                 alt=""
                 draggable={false}
                 style={{
@@ -1025,67 +1185,87 @@ export function AssetLocationPickerModal({
               />
             ))}
 
-            {/* AIRSPACE NO-FLY & RESTRICTED ZONES OVERLAY */}
-            {VIETNAM_AIRSPACE_ZONES.map((zone) => {
-              const zoneWorldX = lonToWorldX(zone.longitude, zoom);
-              const zoneWorldY = latToWorldY(zone.latitude, zoom);
-              const cx = zoneWorldX - topLeftWorldX;
-              const cy = zoneWorldY - topLeftWorldY;
-              const metersPerPixel =
-                (156543.03392 * Math.cos((zone.latitude * Math.PI) / 180)) / Math.pow(2, zoom);
-              const radiusPx = zone.radiusMeters / metersPerPixel;
-              if (
-                cx + radiusPx < -50 ||
-                cx - radiusPx > mapSize.width + 50 ||
-                cy + radiusPx < -50 ||
-                cy - radiusPx > mapSize.height + 50
-              ) {
-                return null;
-              }
-              const isNoFly = zone.zoneType === 'NO_FLY_ZONE';
-              return (
-                <Box
-                  key={zone.code}
-                  sx={{
-                    position: 'absolute',
-                    left: `${cx - radiusPx}px`,
-                    top: `${cy - radiusPx}px`,
-                    width: `${radiusPx * 2}px`,
-                    height: `${radiusPx * 2}px`,
-                    borderRadius: '50%',
-                    bgcolor: isNoFly ? 'rgba(239, 68, 68, 0.24)' : 'rgba(245, 158, 11, 0.14)',
-                    border: isNoFly
-                      ? '2px solid rgba(220, 38, 38, 0.9)'
-                      : '1.5px dashed rgba(217, 119, 6, 0.8)',
-                    pointerEvents: 'none',
-                    zIndex: 10,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  {radiusPx >= 36 && (
-                    <Typography
-                      variant="caption"
-                      sx={{
-                        px: 0.75,
-                        py: 0.25,
-                        borderRadius: '6px',
-                        bgcolor: isNoFly ? 'rgba(185, 28, 28, 0.88)' : 'rgba(180, 83, 9, 0.84)',
-                        color: '#ffffff',
-                        fontWeight: 700,
-                        fontSize: '0.6875rem',
-                        maxWidth: `${Math.max(80, radiusPx * 1.5)}px`,
-                        textAlign: 'center',
-                        lineHeight: 1.2,
-                      }}
-                    >
-                      {isNoFly ? `⛔ ${zone.name}` : `⚠️ ${zone.name}`}
-                    </Typography>
-                  )}
-                </Box>
-              );
-            })}
+            {/* BQP official cambay.mod.gov.vn PMTiles vector overlay (18,716 zones, z0-z11) */}
+            <CambayTileCanvasOverlay
+              width={mapSize.width}
+              height={mapSize.height}
+              zoom={zoom}
+              topLeftWorldX={topLeftWorldX}
+              topLeftWorldY={topLeftWorldY}
+              zIndex={6}
+            />
+
+            {/* Asset Boundary Polygon SVG Overlay */}
+            <svg
+              width={mapSize.width}
+              height={mapSize.height}
+              style={{
+                position: 'absolute',
+                left: 0,
+                top: 0,
+                pointerEvents: 'none',
+                zIndex: 10,
+              }}
+            >
+
+              {polygonVertices.length >= 3 && (
+                <polygon
+                  points={polygonVertices
+                    .map((pt) => {
+                      const x = lonToWorldX(pt.lon, zoom) - topLeftWorldX;
+                      const y = latToWorldY(pt.lat, zoom) - topLeftWorldY;
+                      return `${x.toFixed(1)},${y.toFixed(1)}`;
+                    })
+                    .join(' ')}
+                  fill={
+                    isPinNoFlyZone
+                      ? 'rgba(239, 68, 68, 0.28)'
+                      : pinAirspace.classification === 'RESTRICTED_ZONE'
+                        ? 'rgba(245, 158, 11, 0.24)'
+                        : 'rgba(2, 132, 199, 0.24)'
+                  }
+                  stroke={
+                    isPinNoFlyZone
+                      ? '#dc2626'
+                      : pinAirspace.classification === 'RESTRICTED_ZONE'
+                        ? '#d97706'
+                        : '#0284c7'
+                  }
+                  strokeWidth={2.5}
+                />
+              )}
+
+              {polygonVertices.length === 2 && (
+                <polyline
+                  points={polygonVertices
+                    .map((pt) => {
+                      const x = lonToWorldX(pt.lon, zoom) - topLeftWorldX;
+                      const y = latToWorldY(pt.lat, zoom) - topLeftWorldY;
+                      return `${x.toFixed(1)},${y.toFixed(1)}`;
+                    })
+                    .join(' ')}
+                  fill="none"
+                  stroke="#0284c7"
+                  strokeWidth={2}
+                />
+              )}
+
+              {polygonVertices.map((pt, idx) => {
+                const cx = lonToWorldX(pt.lon, zoom) - topLeftWorldX;
+                const cy = latToWorldY(pt.lat, zoom) - topLeftWorldY;
+                return (
+                  <circle
+                    key={`vertex-${idx}-${pt.lat}-${pt.lon}`}
+                    cx={cx}
+                    cy={cy}
+                    r={5}
+                    fill="#ffffff"
+                    stroke={isPinNoFlyZone ? '#dc2626' : '#0284c7'}
+                    strokeWidth={2.5}
+                  />
+                );
+              })}
+            </svg>
 
             {/* THE MOVABLE PIN (KIM ĐỊNH VỊ CÔNG TRÌNH) */}
             <Box
@@ -1144,7 +1324,7 @@ export function AssetLocationPickerModal({
               <Tooltip title={t('Zoom out')}>
                 <IconButton
                   size="small"
-                  onClick={() => setZoom((z) => Math.max(10, z - 1))}
+                  onClick={() => setZoom((z) => Math.max(7, z - 1))}
                   sx={{ bgcolor: '#ffffff', boxShadow: 2, '&:hover': { bgcolor: '#f8fafc' } }}
                 >
                   <RemoveRounded fontSize="small" />
@@ -1154,8 +1334,8 @@ export function AssetLocationPickerModal({
                 <IconButton
                   size="small"
                   onClick={() => {
-                    setCenterLat(pinLat);
-                    setCenterLon(pinLon);
+                    setCenterLat(effectivePinLat);
+                    setCenterLon(effectivePinLon);
                   }}
                   sx={{ bgcolor: '#ffffff', boxShadow: 2, '&:hover': { bgcolor: '#f8fafc' } }}
                 >
@@ -1164,95 +1344,82 @@ export function AssetLocationPickerModal({
               </Tooltip>
             </Stack>
 
+            {/* Compact BQP Airspace Legend */}
             <Box
               sx={{
                 position: 'absolute',
-                bottom: 4,
-                right: 6,
-                fontSize: '0.75rem',
-                color: 'rgba(0,0,0,0.65)',
-                bgcolor: 'rgba(255,255,255,0.8)',
-                px: 0.75,
-                borderRadius: '5px',
+                left: 10,
+                bottom: 10,
+                zIndex: 30,
                 pointerEvents: 'none',
-                fontWeight: 600,
               }}
             >
-              Google Maps
+              <BqpAirspaceLegend
+                showBqpDefaultItems={false}
+                darkSurface={false}
+                items={[
+                  { label: locale === 'vi' ? 'Vùng cấm bay' : 'No-fly zone', color: '#dc2626' },
+                  { label: locale === 'vi' ? 'Vùng hạn chế bay' : 'Restricted zone', color: '#d97706' },
+                ]}
+              />
             </Box>
           </Box>
-
-          {/* CURRENT PIN SUMMARY BOX */}
-          <Paper
-            variant="outlined"
-            sx={{
-              p: 1.5,
-              borderRadius: '10px',
-              bgcolor: 'background.default',
-              borderColor: isPinNoFlyZone ? 'error.main' : 'divider',
-              display: 'flex',
-              flexDirection: { xs: 'column', sm: 'row' },
-              justifyContent: 'space-between',
-              alignItems: { xs: 'flex-start', sm: 'center' },
-              gap: 1,
-            }}
-          >
-            <Box>
-              <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
-                {t('Pinned location on Google Maps:')}
-              </Typography>
-              <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-                <Typography
-                  sx={{
-                    fontWeight: 700,
-                    color: isPinNoFlyZone ? 'error.main' : 'text.primary',
-                    fontSize: '0.875rem',
-                  }}
-                >
-                  {isPinNoFlyZone
-                    ? t('Invalid (Inside no-fly zone)')
-                    : placeLabel || t('Point selected on map')}
-                </Typography>
-                <Button
-                  size="small"
-                  variant="text"
-                  component="a"
-                  href={buildGoogleMapsExternalUrl(pinLat, pinLon)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  endIcon={<OpenInNewRounded sx={{ fontSize: 14 }} />}
-                  sx={{ textTransform: 'none', fontWeight: 600, fontSize: '0.75rem', py: 0 }}
-                >
-                  Google Maps
-                </Button>
-              </Stack>
-            </Box>
-            <Button
-              variant="contained"
-              size="medium"
-              startIcon={<CheckRounded />}
-              disabled={isPinNoFlyZone}
-              onClick={handleConfirm}
-              sx={{
-                borderRadius: '8px',
-                px: 2.5,
-                bgcolor: 'primary.main',
-                fontWeight: 700,
-                textTransform: 'none',
-                boxShadow: 'none',
-                '&:hover': { bgcolor: 'primary.dark' },
-              }}
-            >
-              {t('Confirm this location')}
-            </Button>
-          </Paper>
         </Stack>
       </DialogContent>
 
-      <DialogActions sx={{ px: 3, py: 1.5 }}>
-        <Button onClick={onClose} color="inherit" sx={{ textTransform: 'none', fontWeight: 600 }}>
-          {t('Close')}
-        </Button>
+      <DialogActions
+        sx={{
+          px: 2,
+          py: 1.5,
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: 1.5,
+          flexWrap: 'wrap',
+        }}
+      >
+        <Box sx={{ minWidth: 0, flex: 1 }}>
+          {isPinNoFlyZone ? (
+            <Typography variant="caption" color="error.main" sx={{ fontWeight: 700 }}>
+              {t('Invalid (Inside no-fly zone)')}
+              {pinAirspace.matchingZones[0]?.name ? ` · ${pinAirspace.matchingZones[0].name}` : ''}
+            </Typography>
+          ) : pinAirspace.classification === 'RESTRICTED_ZONE' ? (
+            <Typography variant="caption" color="warning.main" noWrap sx={{ fontWeight: 600, display: 'block' }}>
+              {pinAirspace.matchingZones[0]?.name ?? t('Restricted Zone')}
+            </Typography>
+          ) : pickMode === 'polygon' && polygonVertices.length < 3 ? (
+            <Typography variant="caption" color="text.secondary">
+              {locale === 'vi' ? 'Chọn ít nhất 3 điểm trên bản đồ' : 'Click at least 3 points on map'}
+            </Typography>
+          ) : placeLabel ? (
+            <Typography variant="caption" color="text.secondary" noWrap sx={{ fontWeight: 600, display: 'block' }}>
+              {placeLabel}
+            </Typography>
+          ) : null}
+        </Box>
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexShrink: 0 }}>
+          <Button onClick={onClose} color="inherit" sx={{ textTransform: 'none', fontWeight: 600 }}>
+            {t('Close')}
+          </Button>
+          <Button
+            variant="contained"
+            size="medium"
+            startIcon={<CheckRounded />}
+            disabled={isPinNoFlyZone || polygonIncomplete}
+            onClick={handleConfirm}
+            sx={{
+              borderRadius: '8px',
+              px: 2.5,
+              bgcolor: 'primary.main',
+              fontWeight: 700,
+              textTransform: 'none',
+              boxShadow: 'none',
+              '&:hover': { bgcolor: 'primary.dark' },
+            }}
+          >
+            {t('Confirm this location')}
+          </Button>
+        </Stack>
       </DialogActions>
     </Dialog>
   );

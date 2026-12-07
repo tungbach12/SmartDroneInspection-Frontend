@@ -71,9 +71,15 @@ import {
   GoogleMapsLocationCard,
   buildGoogleMapsExternalUrl,
 } from '../components/AssetLocationPickerModal';
-import { evaluateAirspace } from '@/shared/airspace/airspaceZones';
+import {
+  evaluateAirspace,
+  evaluateAirspacePolygon,
+  estimateFootprintRadiusMeters,
+  toLatLonPoints,
+  type GeoPointDto,
+} from '@/shared/airspace/airspaceZones';
 import { RestrictedAirspaceChip } from '@/shared/airspace/RestrictedAirspaceNotice';
-import { estimateFootprintRadiusMeters } from '@/shared/airspace/airspaceZones';
+import { useRemoteAirspaceEvaluation } from '@/shared/airspace/useRemoteAirspaceEvaluation';
 
 const DOCUMENT_TYPES = ['OWNERSHIP', 'INSPECTION_HISTORY', 'MAINTENANCE_RECORD', 'OTHER'] as const;
 
@@ -260,47 +266,15 @@ function AssetCard({
           </Stack>
         </Box>
 
-        <Divider sx={{ my: 1.75 }} />
+        <Divider sx={{ my: 1.5 }} />
 
-        <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.5, fontSize: '0.875rem' }}>
-          <Box>
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-              {t('Asset Code:')}
-            </Typography>
-            <Typography sx={{ fontWeight: 600, fontFamily: 'monospace', color: 'text.primary', fontSize: '0.875rem' }}>
-              {asset.code}
-            </Typography>
-          </Box>
-          <Box>
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-              {t('Google Maps')}
-            </Typography>
-            {asset.latitude != null && asset.longitude != null ? (
-              <Button
-                size="small"
-                variant="text"
-                component="a"
-                href={buildGoogleMapsExternalUrl(asset.latitude, asset.longitude)}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={(event) => event.stopPropagation()}
-                endIcon={<OpenInNewRounded sx={{ fontSize: 14 }} />}
-                sx={{
-                  p: 0,
-                  minWidth: 0,
-                  fontWeight: 600,
-                  fontSize: '0.8125rem',
-                  textTransform: 'none',
-                }}
-              >
-                {t('Open Google Maps')}
-              </Button>
-            ) : (
-              <Typography sx={{ fontWeight: 600, color: 'text.secondary', fontSize: '0.875rem' }}>
-                —
-              </Typography>
-            )}
-          </Box>
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+          <Typography variant="caption" color="text.secondary">
+            {t('Asset Code:')}
+          </Typography>
+          <Typography sx={{ fontWeight: 600, fontFamily: 'monospace', color: 'text.primary', fontSize: '0.85rem' }}>
+            {asset.code}
+          </Typography>
         </Box>
       </Box>
 
@@ -756,6 +730,7 @@ interface CreateAssetDialogProps {
       inspectionItems: string[];
       structureHeightMeters: number | null;
       footprintAreaSquareMeters: number | null;
+      boundaryPolygon?: GeoPointDto[] | null;
     },
     initialPhotos?: File[],
   ) => void;
@@ -796,6 +771,7 @@ function CreateAssetDialogForm({
   const [locationText, setLocationText] = useState('');
   const [latitude, setLatitude] = useState<number | null>(10.7789);
   const [longitude, setLongitude] = useState<number | null>(106.7082);
+  const [boundaryPolygon, setBoundaryPolygon] = useState<GeoPointDto[]>([]);
   const [mapPlaceLabel, setMapPlaceLabel] = useState<string | null>(null);
   const [heightText, setHeightText] = useState('');
   const [areaText, setAreaText] = useState('');
@@ -832,19 +808,15 @@ function CreateAssetDialogForm({
         setLatitude(lat);
         setLongitude(lon);
         setMapPlaceLabel(locale === 'vi' ? 'Vị trí GPS thiết bị' : 'Current device GPS');
-        setGpsFeedback(
-          locale === 'vi'
-            ? '✓ Đã cập nhật vị trí GPS hiện tại lên Google Maps.'
-            : '✓ Updated Google Maps pin to your current GPS location.',
-        );
+        setGpsFeedback(null);
         setLocationText(formatGpsLocationText(locale, lat, lon));
       },
       () => {
         setGpsLoading(false);
         setGpsFeedback(
           locale === 'vi'
-            ? 'Không lấy được GPS (chưa cấp quyền vị trí). Vui lòng chọn trực tiếp trên Google Maps.'
-            : 'Could not retrieve GPS location (permission denied). Please pick directly on Google Maps.',
+            ? 'Không lấy được GPS. Vui lòng chọn trực tiếp trên bản đồ.'
+            : 'GPS unavailable. Please pick on map.',
         );
       },
       { enableHighAccuracy: true, timeout: 8000 },
@@ -857,10 +829,21 @@ function CreateAssetDialogForm({
   const areaValue = parseDimension(areaText);
   const dimensionsInvalid = heightValue === undefined || areaValue === undefined;
   const locationMissing = !locationText.trim();
+  const createPolyPoints = toLatLonPoints(boundaryPolygon);
+  const localCreateAirspace =
+    createPolyPoints.length >= 3
+      ? evaluateAirspacePolygon(createPolyPoints)
+      : latitude != null && longitude != null
+        ? evaluateAirspace(latitude, longitude)
+        : null;
+  const remoteCreateAirspace = useRemoteAirspaceEvaluation(
+    latitude,
+    longitude,
+    createPolyPoints.length >= 3 ? createPolyPoints : undefined,
+    createPolyPoints.length >= 3 || (latitude != null && longitude != null),
+  );
   const isNoFlyZone =
-    latitude != null &&
-    longitude != null &&
-    evaluateAirspace(latitude, longitude).classification === 'NO_FLY_ZONE';
+    (remoteCreateAirspace ?? localCreateAirspace)?.classification === 'NO_FLY_ZONE';
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -877,6 +860,7 @@ function CreateAssetDialogForm({
         inspectionItems: [],
         structureHeightMeters: heightValue,
         footprintAreaSquareMeters: areaValue,
+        boundaryPolygon: boundaryPolygon.length >= 3 ? boundaryPolygon : null,
       },
       initialPhotos.map((item) => item.file),
     );
@@ -957,6 +941,7 @@ function CreateAssetDialogForm({
           <GoogleMapsLocationCard
             latitude={latitude}
             longitude={longitude}
+            boundaryPolygon={boundaryPolygon}
             placeLabel={mapPlaceLabel}
             gpsLoading={gpsLoading}
             gpsFeedback={gpsFeedback}
@@ -965,6 +950,7 @@ function CreateAssetDialogForm({
             onClearLocation={() => {
               setLatitude(null);
               setLongitude(null);
+              setBoundaryPolygon([]);
               setMapPlaceLabel(null);
               setGpsFeedback(null);
               setLocationText('');
@@ -1178,17 +1164,19 @@ function CreateAssetDialogForm({
         onClose={() => setMapPickerOpen(false)}
         initialLatitude={latitude}
         initialLongitude={longitude}
+        initialBoundaryPolygon={boundaryPolygon}
         assetName={name}
-        onApplyCoordinates={(lat, lon, placeName) => {
+        onApplyCoordinates={(lat, lon, placeName, boundaryMeta) => {
           setLatitude(lat);
           setLongitude(lon);
+          const nextPoly = boundaryMeta?.boundaryPolygon ?? [];
+          setBoundaryPolygon(nextPoly);
+          if (nextPoly.length >= 3 && boundaryMeta?.footprintAreaSquareMeters != null) {
+            setAreaText(String(boundaryMeta.footprintAreaSquareMeters));
+          }
           setMapPlaceLabel(placeName ?? null);
           setLocationText(formatPinnedLocationText(locale, lat, lon, placeName));
-          setGpsFeedback(
-            locale === 'vi'
-              ? `✓ Đã ghim vị trí trên Google Maps${placeName ? `: ${placeName}` : ''}.`
-              : `✓ Pinned location on Google Maps${placeName ? `: ${placeName}` : ''}.`,
-          );
+          setGpsFeedback(null);
         }}
       />
     </form>
@@ -1340,6 +1328,7 @@ function AssetDetailDrawer({
   const [editLocation, setEditLocation] = useState('');
   const [editLatitude, setEditLatitude] = useState<number | null>(null);
   const [editLongitude, setEditLongitude] = useState<number | null>(null);
+  const [editBoundaryPolygon, setEditBoundaryPolygon] = useState<GeoPointDto[]>([]);
   const [editPlaceLabel, setEditPlaceLabel] = useState<string | null>(null);
   const [editGpsLoading, setEditGpsLoading] = useState(false);
   const [editGpsFeedback, setEditGpsFeedback] = useState<string | null>(null);
@@ -1356,6 +1345,7 @@ function AssetDetailDrawer({
     setEditLocation(formatLocation(asset.locationText) === '—' ? '' : formatLocation(asset.locationText));
     setEditLatitude(asset.latitude);
     setEditLongitude(asset.longitude);
+    setEditBoundaryPolygon(asset.boundaryPolygon ?? []);
     setEditPlaceLabel(null);
     setEditGpsFeedback(null);
     setEditHeight(asset.structureHeightMeters == null ? '' : String(asset.structureHeightMeters));
@@ -1382,19 +1372,15 @@ function AssetDetailDrawer({
         setEditLatitude(lat);
         setEditLongitude(lon);
         setEditPlaceLabel(locale === 'vi' ? 'Vị trí GPS thiết bị' : 'Current device GPS');
-        setEditGpsFeedback(
-          locale === 'vi'
-            ? '✓ Đã cập nhật vị trí GPS hiện tại lên Google Maps.'
-            : '✓ Updated Google Maps pin to your current GPS location.',
-        );
+        setEditGpsFeedback(null);
         setEditLocation(formatGpsLocationText(locale, lat, lon));
       },
       () => {
         setEditGpsLoading(false);
         setEditGpsFeedback(
           locale === 'vi'
-            ? 'Không lấy được GPS. Vui lòng chọn trực tiếp trên Google Maps.'
-            : 'Could not retrieve GPS location. Please pick directly on Google Maps.',
+            ? 'Không lấy được GPS. Vui lòng chọn trực tiếp trên bản đồ.'
+            : 'GPS unavailable. Please pick on map.',
         );
       },
       { enableHighAccuracy: true, timeout: 8000 },
@@ -1482,10 +1468,22 @@ function AssetDetailDrawer({
   const uploadAllowed = isClient && (asset?.status === 'ACTIVE' || asset?.status === 'INACTIVE');
   const parsedEditHeight = parseOptionalDimension(editHeight);
   const parsedEditArea = parseOptionalDimension(editArea);
+  const editPolyPoints = toLatLonPoints(editBoundaryPolygon);
+  const localEditAirspace =
+    editPolyPoints.length >= 3
+      ? evaluateAirspacePolygon(editPolyPoints)
+      : editLatitude != null && editLongitude != null
+        ? evaluateAirspace(editLatitude, editLongitude)
+        : null;
+  const remoteEditAirspace = useRemoteAirspaceEvaluation(
+    editLatitude,
+    editLongitude,
+    editPolyPoints.length >= 3 ? editPolyPoints : undefined,
+    editingCurrentAsset &&
+      (editPolyPoints.length >= 3 || (editLatitude != null && editLongitude != null)),
+  );
   const isEditNoFlyZone =
-    editLatitude != null &&
-    editLongitude != null &&
-    evaluateAirspace(editLatitude, editLongitude).classification === 'NO_FLY_ZONE';
+    (remoteEditAirspace ?? localEditAirspace)?.classification === 'NO_FLY_ZONE';
   const editInvalid =
     !editName.trim() ||
     !editLocation.trim() ||
@@ -1509,6 +1507,9 @@ function AssetDetailDrawer({
           clearStructureHeight: editHeight.trim() === '',
           clearFootprintArea: editArea.trim() === '',
           clearDescription: editDescription.trim() === '',
+          boundaryPolygon: editBoundaryPolygon.length >= 3 ? editBoundaryPolygon : null,
+          clearBoundaryPolygon:
+            editBoundaryPolygon.length === 0 && (asset.boundaryPolygon?.length ?? 0) > 0,
         },
       },
       {
@@ -1695,6 +1696,7 @@ function AssetDetailDrawer({
               <GoogleMapsLocationCard
                 latitude={editLatitude}
                 longitude={editLongitude}
+                boundaryPolygon={editBoundaryPolygon}
                 placeLabel={editPlaceLabel}
                 gpsLoading={editGpsLoading}
                 gpsFeedback={editGpsFeedback}
@@ -1703,6 +1705,7 @@ function AssetDetailDrawer({
                 onClearLocation={() => {
                   setEditLatitude(null);
                   setEditLongitude(null);
+                  setEditBoundaryPolygon([]);
                   setEditPlaceLabel(null);
                   setEditGpsFeedback(null);
                   setEditLocation('');
@@ -2395,17 +2398,19 @@ function AssetDetailDrawer({
         onClose={() => setEditMapPickerOpen(false)}
         initialLatitude={editLatitude}
         initialLongitude={editLongitude}
+        initialBoundaryPolygon={editBoundaryPolygon}
         assetName={editName}
-        onApplyCoordinates={(lat, lon, placeName) => {
+        onApplyCoordinates={(lat, lon, placeName, boundaryMeta) => {
           setEditLatitude(lat);
           setEditLongitude(lon);
+          const nextPoly = boundaryMeta?.boundaryPolygon ?? [];
+          setEditBoundaryPolygon(nextPoly);
+          if (nextPoly.length >= 3 && boundaryMeta?.footprintAreaSquareMeters != null) {
+            setEditArea(String(boundaryMeta.footprintAreaSquareMeters));
+          }
           setEditPlaceLabel(placeName ?? null);
           setEditLocation(formatPinnedLocationText(locale, lat, lon, placeName));
-          setEditGpsFeedback(
-            locale === 'vi'
-              ? `✓ Đã ghim vị trí trên Google Maps${placeName ? `: ${placeName}` : ''}.`
-              : `✓ Pinned location on Google Maps${placeName ? `: ${placeName}` : ''}.`,
-          );
+          setEditGpsFeedback(null);
         }}
       />
 

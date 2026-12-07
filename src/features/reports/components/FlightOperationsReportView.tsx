@@ -255,6 +255,18 @@ export function FlightOperationsReportView({
   });
 
   const report = flightReportQuery.data;
+  const violationsQuery = useQuery({
+    queryKey: ['smartdronehub', 'violations', inspectionId, effectiveSessionId],
+    queryFn: () => smartDroneHubApi.listAirspaceViolations(inspectionId, effectiveSessionId!),
+    enabled: Boolean(
+      inspectionId &&
+        effectiveSessionId &&
+        expanded &&
+        typeof smartDroneHubApi.listAirspaceViolations === 'function',
+    ),
+    retry: false,
+  });
+  const violations = violationsQuery.data ?? [];
   const trace: SmartDroneHubFlightTracePoint[] = useMemo(
     () => report?.flightTrace ?? [],
     [report?.flightTrace],
@@ -746,6 +758,29 @@ export function FlightOperationsReportView({
               sub={metrics.batUsed == null ? null : `-${metrics.batUsed}%`}
             />
           </Box>
+
+          {violations.length > 0 && (
+            <Alert severity="warning" sx={{ borderRadius: '10px' }}>
+              <Stack spacing={0.5}>
+                <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                  {locale === 'vi'
+                    ? `Cảnh báo vùng cấm bay / cận ranh 50m (${violations.length})`
+                    : `Airspace Geofence Alerts (${violations.length})`}
+                </Typography>
+                <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', rowGap: 0.75 }}>
+                  {violations.slice(0, 6).map((v) => (
+                    <Chip
+                      key={v.id}
+                      size="small"
+                      color={v.violationSeverity === 'NO_FLY_BREACH' ? 'error' : 'warning'}
+                      variant="outlined"
+                      label={`${v.violationSeverity === 'NO_FLY_BREACH' ? '⛔' : '⚠️'} ${v.zoneName} (${Math.round(v.distanceToZoneMeters)}m)`}
+                    />
+                  ))}
+                </Stack>
+              </Stack>
+            </Alert>
+          )}
 
           {/* 3. Synchronized 4-Panel Telemetry Charts */}
           <Box

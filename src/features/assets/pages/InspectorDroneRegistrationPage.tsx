@@ -34,7 +34,6 @@ import BuildCircleOutlined from '@mui/icons-material/BuildCircleOutlined';
 import AppRegistrationOutlined from '@mui/icons-material/AppRegistrationOutlined';
 import EventAvailableOutlined from '@mui/icons-material/EventAvailableOutlined';
 import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded';
-import DocumentScannerOutlined from '@mui/icons-material/DocumentScannerOutlined';
 import { droneDocumentConfigApi } from '../api/droneDocumentConfigApi';
 import { droneFeatureConfigApi } from '../api/droneFeatureConfigApi';
 import {
@@ -207,6 +206,7 @@ export default function InspectorDroneRegistrationPage() {
   const tr = (vi: string, en: string) => (locale === 'vi' ? vi : en);
   const [form, setForm] = useState<DroneFormState>(initialForm);
   const [files, setFiles] = useState<Record<string, File | null>>({});
+  const [techSpecFile, setTechSpecFile] = useState<File | null>(null);
   const [previews, setPreviews] = useState<Record<string, string | null>>({});
   const [existingFileKeys, setExistingFileKeys] = useState<Record<string, string | null>>({});
   const [imageFiles, setImageFiles] = useState<File[]>([]);
@@ -251,7 +251,10 @@ export default function InspectorDroneRegistrationPage() {
 
   const extractSpecsMutation = useMutation({
     mutationFn: async (file: File) => {
-      const ocrText = file.type.startsWith('image/') ? await extractImageText(file) : '';
+      const lowerName = file.name.toLowerCase();
+      const ocrText = file.type.startsWith('image/') && !lowerName.endsWith('.docx')
+        ? await extractImageText(file)
+        : '';
       return mf1DroneApi.extractSpecs(file, ocrText);
     },
     onMutate: () => {
@@ -475,6 +478,7 @@ export default function InspectorDroneRegistrationPage() {
       });
       imagePreviews.forEach((url) => URL.revokeObjectURL(url));
       setFiles({});
+      setTechSpecFile(null);
       setPreviews({});
       setImageFiles([]);
       setImagePreviews([]);
@@ -499,11 +503,18 @@ export default function InspectorDroneRegistrationPage() {
     setAutoFilledFields((current) => (current[field] ? { ...current, [field]: false } : current));
   };
 
-  const handleScanSpecFile = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
+  const handleTechSpecFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0] ?? null;
     event.target.value = '';
     if (!file) return;
+    setTechSpecFile(file);
     extractSpecsMutation.mutate(file);
+  };
+
+  const handleRemoveTechSpecFile = () => {
+    setTechSpecFile(null);
+    setScanError(null);
+    setScanResult(null);
   };
 
   const handleFileChange = (code: string) => (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -516,6 +527,9 @@ export default function InspectorDroneRegistrationPage() {
       setPreviews((current) => ({ ...current, [code]: URL.createObjectURL(file) }));
     } else {
       setPreviews((current) => ({ ...current, [code]: null }));
+    }
+    if (code === 'REGISTRATION' && file) {
+      extractSpecsMutation.mutate(file);
     }
   };
 
@@ -617,6 +631,7 @@ export default function InspectorDroneRegistrationPage() {
     if (existingApp?.inspectionFileKey) initialKeys['INSPECTION'] = existingApp.inspectionFileKey;
     setExistingFileKeys(initialKeys);
     setFiles({});
+    setTechSpecFile(null);
     setPreviews({});
     imagePreviews.forEach((url) => URL.revokeObjectURL(url));
     setImageFiles([]);
@@ -1582,30 +1597,15 @@ export default function InspectorDroneRegistrationPage() {
                 <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
                   {tr('1. Thông tin thiết bị', '1. Airframe Specifications')}
                 </Typography>
-                <Button
-                  component="label"
-                  variant="outlined"
-                  size="small"
-                  disabled={extractSpecsMutation.isPending}
-                  startIcon={
-                    extractSpecsMutation.isPending ? (
-                      <CircularProgress size={14} />
-                    ) : (
-                      <DocumentScannerOutlined fontSize="small" />
-                    )
-                  }
-                  sx={{ textTransform: 'none', fontWeight: 600 }}
-                >
-                  {extractSpecsMutation.isPending
-                    ? tr('Đang quét...', 'Scanning...')
-                    : tr('Quét ảnh / PDF', 'Scan Photo / PDF')}
-                  <input
-                    hidden
-                    type="file"
-                    accept=".png,.jpg,.jpeg,.webp,.pdf,image/png,image/jpeg,image/webp,application/pdf"
-                    onChange={handleScanSpecFile}
+                {extractSpecsMutation.isPending && (
+                  <Chip
+                    size="small"
+                    icon={<CircularProgress size={12} />}
+                    label={tr('Đang trích xuất & đối chiếu…', 'Extracting & validating…')}
+                    color="primary"
+                    variant="outlined"
                   />
-                </Button>
+                )}
               </Box>
 
               {scanError && (
@@ -1618,12 +1618,22 @@ export default function InspectorDroneRegistrationPage() {
                 <Alert severity="warning" sx={{ mb: 2, py: 0.5, borderRadius: '8px' }}>
                   <Typography variant="caption" sx={{ display: 'block', fontWeight: 600 }}>
                     {tr(
-                      'Không đọc được thông số từ tệp này. Hãy thử ảnh rõ hơn hoặc PDF có văn bản.',
-                      'Could not extract fields from this file. Try a clearer photo or text PDF.',
+                      'Không đọc được thông số từ tệp này.',
+                      'Could not extract fields from this file.',
                     )}
                   </Typography>
                 </Alert>
               )}
+
+              {scanResult?.validationWarnings?.map((code) => (
+                <Alert key={code} severity="warning" sx={{ mb: 1.5, py: 0.25, borderRadius: '8px' }}>
+                  {code === 'DOCUMENT_EXPIRED'
+                    ? tr('Giấy đăng ký trong tài liệu đã hết hạn.', 'Registration in document is expired.')
+                    : code === 'MTOW_MISMATCH_WITH_MODEL_PRESET'
+                      ? tr('MTOW trong tài liệu lệch so với model chuẩn.', 'Extracted MTOW differs from model baseline.')
+                      : code}
+                </Alert>
+              ))}
 
               <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }}>
                 <TextField
@@ -1907,22 +1917,33 @@ export default function InspectorDroneRegistrationPage() {
 
             {/* HÌNH ẢNH GIẤY TỜ BẮT BUỘC */}
             <Box>
-              <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 0.5 }}>
-                {tr('3. Giấy tờ đính kèm', '3. Supporting Documents')}
-              </Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                {tr(
-                  'Định dạng PNG, JPG, PDF (tối đa 10 MB/tệp)',
-                  'PNG, JPG, PDF up to 10 MB per file',
-                )}
-              </Typography>
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1.5, flexWrap: 'wrap', gap: 1 }}>
+                <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+                  {tr('3. Giấy tờ đính kèm', '3. Supporting Documents')}
+                </Typography>
+                <Chip
+                  size="small"
+                  variant="outlined"
+                  label={tr('PNG · JPG · PDF · DOCX ≤ 10 MB', 'PNG · JPG · PDF · DOCX ≤ 10 MB')}
+                  sx={{ height: 22, fontSize: '0.72rem' }}
+                />
+              </Stack>
 
-              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: effectiveConfigs.length > 2 ? '1fr 1fr 1fr' : '1fr 1fr' }, gap: 2 }}>
+              <Box
+                sx={{
+                  display: 'grid',
+                  gridTemplateColumns: {
+                    xs: '1fr',
+                    sm: '1fr 1fr',
+                    md: 'repeat(3, minmax(0, 1fr))',
+                  },
+                  gap: 2,
+                }}
+              >
                 {effectiveConfigs.map((doc) => {
                   const file = files[doc.code];
                   const preview = previews[doc.code];
                   const docTitle = locale === 'vi' ? doc.titleVi : doc.titleEn;
-                  const docDescription = locale === 'vi' ? doc.descriptionVi : doc.descriptionEn;
                   const isUploaded = Boolean(file || existingFileKeys[doc.code]);
                   const showDocError = submitAttempted && doc.isRequired && !isUploaded;
 
@@ -1930,6 +1951,7 @@ export default function InspectorDroneRegistrationPage() {
                     <Paper
                       key={doc.code}
                       variant="outlined"
+                      data-testid={`doc-card-${doc.code}`}
                       sx={{
                         p: 1.75,
                         height: '100%',
@@ -1960,9 +1982,6 @@ export default function InspectorDroneRegistrationPage() {
                             sx={{ height: 20, fontSize: '0.68rem', fontWeight: 600 }}
                           />
                         </Box>
-                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.25 }}>
-                          {docDescription}
-                        </Typography>
 
                         {preview ? (
                           <Box sx={{ mb: 1.25, position: 'relative', borderRadius: '8px', overflow: 'hidden' }}>
@@ -2025,6 +2044,7 @@ export default function InspectorDroneRegistrationPage() {
                         </Button>
                         <input
                           type="file"
+                          data-testid={`doc-input-${doc.code}`}
                           accept="image/png,image/jpeg,image/webp,application/pdf"
                           onChange={handleFileChange(doc.code)}
                           onClick={(e) => {
@@ -2045,6 +2065,95 @@ export default function InspectorDroneRegistrationPage() {
                     </Paper>
                   );
                 })}
+
+                <Paper
+                  variant="outlined"
+                  data-testid="doc-card-TECH_SPECS"
+                  sx={{
+                    p: 1.75,
+                    height: '100%',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                    borderRadius: '10px',
+                    border: '1.5px solid',
+                    borderColor: techSpecFile ? 'success.main' : 'divider',
+                    bgcolor: 'background.paper',
+                  }}
+                >
+                  <Box>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.75, flexWrap: 'wrap' }}>
+                      {techSpecFile ? (
+                        <CheckCircleRounded sx={{ color: 'success.main', fontSize: 18 }} />
+                      ) : (
+                        <CloudUploadOutlined sx={{ color: 'text.secondary', fontSize: 18 }} />
+                      )}
+                      <Typography variant="subtitle2" sx={{ fontWeight: 700, fontSize: '0.875rem' }}>
+                        {tr('Thông số kỹ thuật (PDF, DOCX, Ảnh)', 'Technical Specs (PDF, DOCX, Image)')}
+                      </Typography>
+                      <Chip
+                        size="small"
+                        label={tr('Tùy chọn', 'Optional')}
+                        variant="outlined"
+                        sx={{ height: 20, fontSize: '0.68rem', fontWeight: 600 }}
+                      />
+                    </Box>
+
+                    {techSpecFile && (
+                      <Box sx={{ mb: 1.25, p: 0.75, bgcolor: 'background.default', borderRadius: '8px', border: '1px solid', borderColor: 'divider', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+                        <Typography variant="body2" sx={{ fontWeight: 600, fontSize: '0.75rem' }} noWrap>
+                          📄 {techSpecFile.name}
+                        </Typography>
+                        <IconButton
+                          size="small"
+                          color="error"
+                          aria-label={tr('Xóa tệp thông số', 'Remove spec file')}
+                          onClick={handleRemoveTechSpecFile}
+                        >
+                          <DeleteOutlineRounded fontSize="small" />
+                        </IconButton>
+                      </Box>
+                    )}
+                  </Box>
+
+                  <Box sx={{ position: 'relative', width: '100%', mt: 1 }}>
+                    <Button
+                      type="button"
+                      fullWidth
+                      variant={techSpecFile ? 'outlined' : 'contained'}
+                      color={techSpecFile ? 'success' : 'secondary'}
+                      size="small"
+                      disabled={extractSpecsMutation.isPending}
+                      startIcon={extractSpecsMutation.isPending ? <CircularProgress size={14} /> : <CloudUploadOutlined />}
+                      sx={{ textTransform: 'none', borderRadius: '8px', pointerEvents: 'none', fontSize: '0.75rem' }}
+                    >
+                      {extractSpecsMutation.isPending
+                        ? tr('Đang trích xuất…', 'Extracting…')
+                        : techSpecFile
+                          ? tr('Đổi tài liệu khác', 'Replace spec file')
+                          : tr('Tải PDF / DOCX / Ảnh', 'Upload PDF / DOCX / Image')}
+                    </Button>
+                    <input
+                      type="file"
+                      data-testid="doc-input-TECH_SPECS"
+                      accept=".png,.jpg,.jpeg,.webp,.pdf,.docx,image/png,image/jpeg,image/webp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                      onChange={handleTechSpecFileChange}
+                      onClick={(e) => {
+                        (e.target as HTMLInputElement).value = '';
+                      }}
+                      style={{
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
+                        width: '100%',
+                        height: '100%',
+                        opacity: 0,
+                        cursor: 'pointer',
+                        zIndex: 10,
+                      }}
+                    />
+                  </Box>
+                </Paper>
               </Box>
             </Box>
 

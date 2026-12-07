@@ -55,11 +55,18 @@ function classifyAssignment(row: InspectionListItem): AssignmentBucket {
   return 'ACCEPTED';
 }
 
-function assignmentPriority(row: InspectionListItem): number {
+function assignmentPriority(
+  row: InspectionListItem,
+  acceptedOrder: readonly string[] = [],
+): number {
   const bucket = classifyAssignment(row);
   if (bucket === 'PENDING') return 0;
-  if (bucket === 'ACCEPTED') return 1;
-  return 2;
+  if (bucket === 'ACCEPTED') {
+    if (acceptedOrder.includes(row.id)) return 1;
+    return row.status === 'COMPLETED' ? 3 : 2;
+  }
+  if (bucket === 'DECLINED') return 4;
+  return 5;
 }
 
 function isSameLocalDay(a: Date, b: Date): boolean {
@@ -173,6 +180,12 @@ export function AssignmentsLedger({
   const isCompact = useMediaQuery(theme.breakpoints.down('lg'));
   const [filter, setFilter] = useState<AssignmentFilterTab>(initialFilter);
   const [query, setQuery] = useState('');
+  const [acceptedOrder, setAcceptedOrder] = useState<string[]>([]);
+
+  const handleAcceptRow = (inspectionId: string) => {
+    setAcceptedOrder((prev) => [inspectionId, ...prev.filter((id) => id !== inspectionId)]);
+    onAccept(inspectionId);
+  };
 
   const counts = useMemo(() => {
     let pending = 0;
@@ -203,14 +216,17 @@ export function AssignmentsLedger({
         );
       })
       .toSorted((a, b) => {
-        const pa = assignmentPriority(a);
-        const pb = assignmentPriority(b);
+        const pa = assignmentPriority(a, acceptedOrder);
+        const pb = assignmentPriority(b, acceptedOrder);
         if (pa !== pb) return pa - pb;
+        if (pa === 1) {
+          return acceptedOrder.indexOf(a.id) - acceptedOrder.indexOf(b.id);
+        }
         const ta = new Date(a.plannedStartAt ?? a.updatedAt).getTime();
         const tb = new Date(b.plannedStartAt ?? b.updatedAt).getTime();
         return tb - ta;
       });
-  }, [rows, filter, query]);
+  }, [rows, filter, query, acceptedOrder]);
 
   const filterTabs: Array<{ value: AssignmentFilterTab; label: string; count: number }> = [
     { value: 'ALL', label: t('All'), count: counts.all },
@@ -283,7 +299,7 @@ export function AssignmentsLedger({
               variant="contained"
               color="primary"
               loading={acceptingId === row.id}
-              onClick={() => onAccept(row.id)}
+              onClick={() => handleAcceptRow(row.id)}
               sx={buttonSx}
             >
               {t('Accept')}
@@ -294,10 +310,15 @@ export function AssignmentsLedger({
         {bucket === 'ACCEPTED' && (
           <Button
             size="small"
-            variant="outlined"
+            variant={acceptedOrder.includes(row.id) ? 'contained' : 'outlined'}
+            color={acceptedOrder.includes(row.id) ? 'primary' : 'inherit'}
             endIcon={<ArrowForwardRounded sx={{ fontSize: '0.9375rem !important' }} />}
             onClick={() => onOpen(row.id)}
-            sx={{ ...buttonSx, borderColor: 'divider', color: 'text.primary' }}
+            sx={
+              acceptedOrder.includes(row.id)
+                ? buttonSx
+                : { ...buttonSx, borderColor: 'divider', color: 'text.primary' }
+            }
           >
             {t('Open')}
           </Button>
@@ -432,7 +453,15 @@ export function AssignmentsLedger({
             const operationalLabel = t(resolveOperationalLabel(row));
 
             return (
-              <Box key={row.id} sx={{ p: 2 }}>
+              <Box
+                key={row.id}
+                sx={{
+                  p: 2,
+                  ...(bucket === 'ACCEPTED' && acceptedOrder.includes(row.id)
+                    ? { bgcolor: 'action.selected' }
+                    : {}),
+                }}
+              >
                 <Stack spacing={1.25}>
                   <Stack
                     direction="row"
@@ -516,7 +545,15 @@ export function AssignmentsLedger({
                 const operationalLabel = t(resolveOperationalLabel(row));
 
                 return (
-                  <TableRow key={row.id} hover>
+                  <TableRow
+                    key={row.id}
+                    hover
+                    sx={
+                      bucket === 'ACCEPTED' && acceptedOrder.includes(row.id)
+                        ? { bgcolor: 'action.selected' }
+                        : undefined
+                    }
+                  >
                     <TableCell sx={{ py: 1.75, px: 2, minWidth: 200, maxWidth: 320, borderBottom: '1px solid', borderColor: 'divider' }}>
                       <Stack spacing={0.3}>
                         <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>

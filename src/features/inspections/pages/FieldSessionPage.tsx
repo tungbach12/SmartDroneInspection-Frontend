@@ -70,6 +70,11 @@ import {
   type FieldSession,
   type FieldSessionFlight,
 } from '../api/fieldSessionApi';
+import {
+  WeatherSuitabilityCard,
+  weatherToPreFlightConditions,
+} from '../components/WeatherSuitabilityCard';
+import { useInspectionWeatherCheck } from '../hooks/useInspections';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   smartDroneHubApi,
@@ -591,6 +596,8 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
     location.pathname.startsWith('/manager/') || location.pathname.startsWith('/admin/');
   const canOperateSession = !isReviewerRoute && (!isManagerOrAdmin || isInspector);
   const flightsQuery = useInspectionFlights(inspectionId);
+  const weatherCheckQuery = useInspectionWeatherCheck(inspectionId, Boolean(inspectionId));
+  const preFlightWeatherConditions = weatherToPreFlightConditions(weatherCheckQuery.data);
   const startSession = useStartFieldSession(inspectionId);
   const outcome = useFieldSessionOutcome(inspectionId);
   const updatePostFlight = useUpdatePostFlightChecklist(inspectionId);
@@ -1187,6 +1194,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
         preFlightChecklistNote: payload,
         startNow: true,
         preFlightChecklistSnapshot: snapshot,
+        ...(preFlightWeatherConditions ? { preFlightConditions: preFlightWeatherConditions } : {}),
       },
       {
         onSuccess: () => {
@@ -1986,6 +1994,13 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                       </Alert>
                     )}
 
+                    {!isCompletedPreFlight && inspection && (
+                      <WeatherSuitabilityCard
+                        inspectionId={inspectionId}
+                        enabled={Boolean(inspectionId)}
+                      />
+                    )}
+
                     {(() => {
                       const renderSpecGrid = (items: readonly ChecklistSpecItem[]) => (
                         <Box
@@ -2168,6 +2183,9 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                                 preFlightSpecItems,
                                 preFlightChecked,
                               ),
+                              ...(preFlightWeatherConditions
+                                ? { preFlightConditions: preFlightWeatherConditions }
+                                : {}),
                             },
                             {
                               onSuccess: () => {
@@ -2257,6 +2275,9 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                                   preFlightSpecItems,
                                   preFlightChecked,
                                 ),
+                                ...(preFlightWeatherConditions
+                                  ? { preFlightConditions: preFlightWeatherConditions }
+                                  : {}),
                               },
                               {
                                 onSuccess: () => {
@@ -3106,6 +3127,10 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                         sessionActive
                         hasFlightReport={selectedFlightHasReport}
                         telemetrySource={openSession.telemetrySource}
+                        assetName={inspection.assetName}
+                        assetLatitude={inspection.assetLatitude}
+                        assetLongitude={inspection.assetLongitude}
+                        assetBoundaryPolygon={inspection.assetBoundaryPolygon}
                         onTelemetryChange={setLiveTelemetry}
                         onFlightCompleted={() => setCompletedFlight({ sessionId: openSession.id, flightId: activeFlightId })}
                       />
@@ -3471,18 +3496,24 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
             event.preventDefault();
             const payload = buildPreFlightPayload();
             if (!payload) return;
-            startSession.mutate(payload, {
-              onSuccess: () => {
-                setStartOpen(false);
-                setPreFlightChecked([]);
-                setPreFlightNote('');
+            startSession.mutate(
+              preFlightWeatherConditions
+                ? { preFlightChecklistNote: payload, preFlightConditions: preFlightWeatherConditions }
+                : payload,
+              {
+                onSuccess: () => {
+                  setStartOpen(false);
+                  setPreFlightChecked([]);
+                  setPreFlightNote('');
+                },
               },
-            });
+            );
           }}
         >
           <DialogTitle sx={{ fontWeight: 700 }}>{t('Start a field session')}</DialogTitle>
           <DialogContent>
             <Stack spacing={1.75} sx={{ mt: 0.5 }}>
+              <WeatherSuitabilityCard inspectionId={inspectionId} enabled={startOpen} />
               <Paper variant="outlined" sx={{ p: 1.5, borderRadius: '10px' }}>
                 <Stack
                   direction="row"

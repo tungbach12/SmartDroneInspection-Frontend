@@ -107,10 +107,11 @@ describe('InspectorDroneRegistrationPage auto-fill & presets', () => {
     fireEvent.click(screen.getAllByRole('button', { name: /Register New Drone/i })[0]!);
     const dialog = await screen.findByRole('dialog');
 
-    const scanButton = within(dialog).getByRole('button', { name: /Scan Photo \/ PDF/i });
-    const fileInput = scanButton.querySelector('input[type="file"]') as HTMLInputElement;
+    expect(within(dialog).queryByRole('button', { name: /Scan Photo \/ PDF/i })).toBeNull();
+
+    const regInput = within(dialog).getByTestId('doc-input-REGISTRATION') as HTMLInputElement;
     const sampleFile = new File(['%PDF-1.4'], 'uav-reg.pdf', { type: 'application/pdf' });
-    fireEvent.change(fileInput, { target: { files: [sampleFile] } });
+    fireEvent.change(regInput, { target: { files: [sampleFile] } });
 
     await waitFor(() => {
       expect(mf1DroneApi.extractSpecs).toHaveBeenCalledWith(sampleFile, '');
@@ -173,10 +174,9 @@ describe('InspectorDroneRegistrationPage auto-fill & presets', () => {
 
     expect(within(dialog).queryByLabelText(/Pick a known airframe preset/i)).toBeNull();
 
-    const scanButton = within(dialog).getByRole('button', { name: /Scan Photo \/ PDF/i });
-    const fileInput = scanButton.querySelector('input[type="file"]') as HTMLInputElement;
+    const techSpecsInput = within(dialog).getByTestId('doc-input-TECH_SPECS') as HTMLInputElement;
     const photo = new File(['png-bytes'], 'photo.png', { type: 'image/png' });
-    fireEvent.change(fileInput, { target: { files: [photo] } });
+    fireEvent.change(techSpecsInput, { target: { files: [photo] } });
 
     await waitFor(() => {
       expect(extractImageText).toHaveBeenCalledWith(photo);
@@ -195,5 +195,46 @@ describe('InspectorDroneRegistrationPage auto-fill & presets', () => {
     expect((within(dialog).getByLabelText(/Max Takeoff Weight/i) as HTMLInputElement).value).toBe(
       '9.2',
     );
+  });
+
+  it('extracts DOCX specs from Technical Specs card and renders validation warnings', async () => {
+    vi.mocked(mf1DroneApi.extractSpecs).mockResolvedValue({
+      model: 'DJI Matrice 350 RTK',
+      manufacturer: 'DJI',
+      serialNumber: '1581F555DOCX01',
+      registrationNumber: 'VN-UAV-2026',
+      registrationExpiresAt: '2020-12-31',
+      mtowKg: 25,
+      maxFlightTimeMinutes: 55,
+      maxWindResistanceMps: 12,
+      maxAltitudeMeters: 7000,
+      opticalZoomLevel: '23',
+      cameraSensor: 'Zenmuse H20T',
+      features: ['RTK_POSITIONING'],
+      visionEnabled: false,
+      extractionSource: 'DOCX_TEXT_AND_PRESET',
+      matchedPresetModel: 'DJI Matrice 350 RTK',
+      suggestedFields: ['droneName', 'serialNumber', 'registrationNumber'],
+      notices: [],
+      validationWarnings: ['DOCUMENT_EXPIRED', 'MTOW_MISMATCH_WITH_MODEL_PRESET'],
+      documentExpired: true,
+    });
+
+    renderPage();
+    fireEvent.click(screen.getAllByRole('button', { name: /Register New Drone/i })[0]!);
+    const dialog = await screen.findByRole('dialog');
+
+    const techSpecsInput = within(dialog).getByTestId('doc-input-TECH_SPECS') as HTMLInputElement;
+    const docx = new File(['PK\u0003\u0004'], 'specs.docx', {
+      type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    });
+    fireEvent.change(techSpecsInput, { target: { files: [docx] } });
+
+    await waitFor(() => {
+      expect(mf1DroneApi.extractSpecs).toHaveBeenCalledWith(docx, '');
+    });
+
+    expect(within(dialog).getByText('Registration in document is expired.')).toBeTruthy();
+    expect(within(dialog).getByText('Extracted MTOW differs from model baseline.')).toBeTruthy();
   });
 });

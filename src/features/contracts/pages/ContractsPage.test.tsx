@@ -8,6 +8,7 @@ import * as contractsHook from '../hooks/useContracts';
 import * as assetsHook from '@/features/assets/hooks/useAssets';
 import * as assetDocumentsHook from '@/features/assets/hooks/useAssetDocuments';
 import * as catalogHook from '@/features/assets/hooks/useCatalog';
+import * as inspectionsHook from '@/features/inspections/hooks/useInspections';
 import { mf1ReviewApi } from '@/features/admin/api/mf1ReviewApi';
 import { inspectorProfileApi } from '@/features/admin/api/inspectorProfileApi';
 import type { PartnerCandidate } from '../api/contractApi';
@@ -16,6 +17,7 @@ vi.mock('../hooks/useContracts');
 vi.mock('@/features/assets/hooks/useAssets');
 vi.mock('@/features/assets/hooks/useAssetDocuments');
 vi.mock('@/features/assets/hooks/useCatalog');
+vi.mock('@/features/inspections/hooks/useInspections');
 
 function makeEligibleCandidate(
   overrides: Partial<PartnerCandidate> = {},
@@ -177,6 +179,10 @@ describe('ContractsPage', () => {
       mutateAsync: vi.fn().mockResolvedValue({ id: 'req-1' }),
       isPending: false,
     } as any);
+    vi.spyOn(contractsHook, 'useDownloadDepositReceipt').mockReturnValue({
+      mutate: vi.fn(),
+      isPending: false,
+    } as any);
     vi.spyOn(catalogHook, 'useCategories').mockReturnValue({
       data: [],
       isPending: false,
@@ -184,6 +190,12 @@ describe('ContractsPage', () => {
     vi.spyOn(catalogHook, 'useChecklistTemplates').mockReturnValue({
       data: [],
       isPending: false,
+    } as any);
+    vi.spyOn(inspectionsHook, 'useInspectionWeatherCheck').mockReturnValue({
+      data: undefined,
+      isPending: false,
+      isError: false,
+      refetch: vi.fn(),
     } as any);
   });
 
@@ -2188,5 +2200,85 @@ describe('ContractsPage', () => {
     fireEvent.click(within(secondDialog).getByRole('button', { name: 'Claim request' }));
     await waitFor(() => expect(claimMutate).toHaveBeenCalledWith('req-open-deep'));
     expect(await screen.findByText('Request review')).toBeTruthy();
+  });
+
+  it('shows settled deposit banner and Step 3 receipt action on ?deposit=success return', async () => {
+    const paidRequest = {
+      id: 'req-paid-1',
+      ownerCustomerId: 'org-1',
+      assetId: 'asset-1',
+      assetName: 'Bridge 1',
+      assetCode: 'BR-1',
+      description: 'Thermal inspection',
+      requestedFrom: '2026-11-01',
+      requestedUntil: '2026-11-10',
+      timezone: 'Asia/Ho_Chi_Minh',
+      windowStart: '08:00',
+      windowEnd: '17:00',
+      requestType: 'ONE_TIME',
+      recurrenceUnit: null,
+      recurrenceInterval: null,
+      occurrenceCount: null,
+      recurrenceEndDate: null,
+      status: 'CONTRACT_SIGNED',
+      depositStatus: 'PAID',
+      depositMethod: 'VNPAY',
+      acceptedQuoteId: 'quote-1',
+      acceptedAt: '2026-10-30T00:00:00Z',
+      acceptedByUserId: 'customer-1',
+      acceptedTermsSnapshot: null,
+      contractFileName: 'signed.pdf',
+      contractContentType: 'application/pdf',
+      contractSizeBytes: 1024,
+      contractUploadedAt: '2026-10-30T01:00:00Z',
+      createdAt: '2026-10-29T00:00:00Z',
+      currentQuote: {
+        id: 'quote-1',
+        versionNo: 1,
+        unitPrice: 10000000,
+        currency: 'VND',
+        status: 'ACCEPTED',
+        validUntil: '2026-11-05T00:00:00Z',
+        notes: null,
+        createdAt: '2026-10-29T02:00:00Z',
+      },
+      assignedManagerId: 'manager-1',
+      occurrences: [
+        {
+          id: 'occ-1',
+          occurrenceIndex: 1,
+          plannedStartAt: '2026-11-01T01:00:00Z',
+          plannedEndAt: '2026-11-01T03:00:00Z',
+          status: 'PENDING_ASSIGNMENT',
+          totalPrice: 10000000,
+        },
+      ],
+      messages: [],
+    };
+    vi.spyOn(contractsHook, 'useServiceRequests').mockReturnValue({
+      data: [paidRequest],
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as any);
+    vi.spyOn(contractsHook, 'useServiceRequest').mockReturnValue({
+      data: paidRequest,
+      isFetching: false,
+      refetch: vi.fn(),
+    } as any);
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/client/contracts?requestId=req-paid-1&deposit=success']}>
+          <ContractsPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText('Deposit 30% settled.')).toBeTruthy();
+    expect(screen.getByText('Deposit 30% settled')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Receipt PDF' })).toBeTruthy();
   });
 });

@@ -130,6 +130,8 @@ export interface DroneSpecExtractionResult {
   matchedPresetModel: string | null;
   suggestedFields: string[];
   notices: string[];
+  validationWarnings?: string[];
+  documentExpired?: boolean;
 }
 
 function unwrap<T>(value: T | { data: T }): T {

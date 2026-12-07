@@ -8,11 +8,14 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  IconButton,
   Stack,
   TextField,
   Typography,
 } from '@mui/material';
+import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import ChatOutlinedIcon from '@mui/icons-material/ChatOutlined';
+import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import TaskAltOutlinedIcon from '@mui/icons-material/TaskAltOutlined';
 import { useAsset } from '@/features/assets/hooks/useAssets';
@@ -90,9 +93,46 @@ export function ManagerQuoteWorkspace({
       ? String(currentQuote.pricePerOccurrenceVnd ?? currentQuote.pricePerOccurrenceUsd ?? '')
       : '',
   );
+  const [lineItems, setLineItems] = useState<
+    Array<{ itemLabel: string; quantity: string; unitPriceVnd: string }>
+  >(() =>
+    (currentQuote?.lineItems ?? []).map((item) => ({
+      itemLabel: item.itemLabel,
+      quantity: String(item.quantity ?? 1),
+      unitPriceVnd: String(item.unitPriceVnd ?? ''),
+    })),
+  );
   // A saved quote waits for the customer. The editable form only opens when the Manager
   // explicitly starts a revision, so the default view answers "what happens next?".
   const [quoteEditing, setQuoteEditing] = useState(false);
+
+  const buildingCount = Math.max(
+    1,
+    request.requestAssets?.length ?? request.assetIds?.length ?? 1,
+  );
+  const hasLineItems = lineItems.length > 0;
+  const computedLineItemsTotal = lineItems.reduce((sum, row) => {
+    const unit = parsePriceInput(row.unitPriceVnd) ?? 0;
+    const qty = Math.max(1, Number.parseInt(row.quantity, 10) || 1);
+    return sum + unit * qty;
+  }, 0);
+  const effectivePriceValue = hasLineItems
+    ? computedLineItemsTotal
+    : (parsePriceInput(price) ?? 0);
+
+  const syncLineItems = (
+    next: Array<{ itemLabel: string; quantity: string; unitPriceVnd: string }>,
+  ) => {
+    setLineItems(next);
+    if (next.length > 0) {
+      const nextSum = next.reduce((sum, row) => {
+        const unit = parsePriceInput(row.unitPriceVnd) ?? 0;
+        const qty = Math.max(1, Number.parseInt(row.quantity, 10) || 1);
+        return sum + unit * qty;
+      }, 0);
+      setPrice(nextSum > 0 ? String(nextSum) : '');
+    }
+  };
 
   // The Manager may move the first visit later; recurring previews follow the proposed date.
   const proposedStartDate = start.slice(0, 10) || request.requestedFrom;
@@ -135,7 +175,30 @@ export function ManagerQuoteWorkspace({
       onError(t('Enter the quoted inspection scope.'));
       return;
     }
-    const amount = parsePriceInput(price);
+    let parsedLineItems:
+      | Array<{ itemLabel: string; quantity: number; unitPriceVnd: number }>
+      | undefined;
+    let amount: number | null;
+    if (lineItems.length > 0) {
+      parsedLineItems = [];
+      for (const row of lineItems) {
+        const label = row.itemLabel.trim();
+        const unit = parsePriceInput(row.unitPriceVnd);
+        const qty = Number.parseInt(row.quantity, 10);
+        if (!label || unit === null || unit <= 0 || !Number.isInteger(qty) || qty < 1) {
+          onError(
+            locale === 'vi'
+              ? 'Nhập tên, số lượng và đơn giá dương cho từng hạng mục.'
+              : 'Enter label, positive quantity, and positive unit price for each item.',
+          );
+          return;
+        }
+        parsedLineItems.push({ itemLabel: label, quantity: qty, unitPriceVnd: unit });
+      }
+      amount = parsedLineItems.reduce((sum, item) => sum + item.unitPriceVnd * item.quantity, 0);
+    } else {
+      amount = parsePriceInput(price);
+    }
     if (amount === null || amount <= 0) {
       onError(t('Enter a positive price with no more than two decimal places.'));
       return;
@@ -178,6 +241,7 @@ export function ManagerQuoteWorkspace({
         firstOccurrenceEndAt: endAt,
         pricePerOccurrenceVnd: amount,
         requiredDroneFeatureCodes: [],
+        ...(parsedLineItems && parsedLineItems.length > 0 ? { lineItems: parsedLineItems } : {}),
       } satisfies IssueServiceQuoteInput);
       setQuoteEditing(false);
       onChanged();
@@ -360,12 +424,131 @@ export function ManagerQuoteWorkspace({
                 />
               </Stack>
 
+              <Box
+                sx={{
+                  p: 1.25,
+                  border: '1px solid',
+                  borderColor: 'divider',
+                  borderRadius: '8px',
+                  bgcolor: 'background.default',
+                }}
+              >
+                <Stack
+                  direction="row"
+                  sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}
+                >
+                  <Typography variant="caption" sx={{ fontWeight: 700 }}>
+                    {locale === 'vi' ? 'Bảng giá theo hạng mục (VND)' : 'Itemized checkpoints (VND)'}
+                  </Typography>
+                  <Stack direction="row" spacing={0.75}>
+                    {(request.inspectionItems?.length ?? 0) > 0 && (
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        onClick={() => {
+                          const existingMap = new Map(
+                            lineItems.map((r) => [r.itemLabel.trim().toLowerCase(), r]),
+                          );
+                          const populated = (request.inspectionItems ?? []).map((label) => {
+                            const match = existingMap.get(label.trim().toLowerCase());
+                            return (
+                              match ?? {
+                                itemLabel: label,
+                                quantity: '1',
+                                unitPriceVnd: '',
+                              }
+                            );
+                          });
+                          syncLineItems(populated);
+                        }}
+                        sx={{ textTransform: 'none', fontWeight: 600, fontSize: '0.75rem' }}
+                      >
+                        {locale === 'vi' ? 'Lấy từ checklist' : 'Import checklist'}
+                      </Button>
+                    )}
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      startIcon={<AddRoundedIcon fontSize="small" />}
+                      onClick={() =>
+                        syncLineItems([
+                          ...lineItems,
+                          { itemLabel: '', quantity: '1', unitPriceVnd: '' },
+                        ])
+                      }
+                      sx={{ textTransform: 'none', fontWeight: 600, fontSize: '0.75rem' }}
+                    >
+                      {locale === 'vi' ? 'Thêm dòng' : 'Add item'}
+                    </Button>
+                  </Stack>
+                </Stack>
+
+                {lineItems.length > 0 && (
+                  <Stack spacing={1} sx={{ mt: 1 }}>
+                    {lineItems.map((row, idx) => (
+                      <Stack
+                        key={idx}
+                        direction={{ xs: 'column', sm: 'row' }}
+                        spacing={0.75}
+                        sx={{ alignItems: { sm: 'center' } }}
+                      >
+                        <TextField
+                          size="small"
+                          fullWidth
+                          placeholder={locale === 'vi' ? 'Hạng mục kiểm tra' : 'Checkpoint item'}
+                          value={row.itemLabel}
+                          onChange={(e) => {
+                            const next = [...lineItems];
+                            next[idx] = { ...row, itemLabel: e.target.value };
+                            syncLineItems(next);
+                          }}
+                        />
+                        <TextField
+                          size="small"
+                          type="number"
+                          label={locale === 'vi' ? 'SL' : 'Qty'}
+                          value={row.quantity}
+                          onChange={(e) => {
+                            const next = [...lineItems];
+                            next[idx] = { ...row, quantity: e.target.value };
+                            syncLineItems(next);
+                          }}
+                          sx={{ width: { xs: '100%', sm: 76 }, flexShrink: 0 }}
+                          slotProps={{ htmlInput: { min: 1 } }}
+                        />
+                        <TextField
+                          size="small"
+                          label={locale === 'vi' ? 'Đơn giá (VND)' : 'Unit price (VND)'}
+                          placeholder="500000"
+                          value={row.unitPriceVnd}
+                          onChange={(e) => {
+                            const next = [...lineItems];
+                            next[idx] = { ...row, unitPriceVnd: e.target.value };
+                            syncLineItems(next);
+                          }}
+                          sx={{ width: { xs: '100%', sm: 160 }, flexShrink: 0 }}
+                          slotProps={{ htmlInput: { inputMode: 'decimal', spellCheck: false } }}
+                        />
+                        <IconButton
+                          size="small"
+                          aria-label={locale === 'vi' ? 'Xóa dòng' : 'Remove item'}
+                          onClick={() => syncLineItems(lineItems.filter((_, i) => i !== idx))}
+                        >
+                          <CloseRoundedIcon fontSize="small" />
+                        </IconButton>
+                      </Stack>
+                    ))}
+                  </Stack>
+                )}
+              </Box>
+
               <TextField
                 label={locale === 'vi' ? 'Đơn giá mỗi đợt bay (VND)' : 'Price per occurrence (VND)'}
                 placeholder={locale === 'vi' ? 'Ví dụ: 11000000' : 'e.g. 11000000'}
                 size="small"
                 value={price}
                 onChange={(event) => setPrice(event.target.value)}
+                disabled={hasLineItems}
                 helperText={t(
                   'You may move the first inspection later. The Customer must accept the revised quote before it takes effect.',
                 )}
@@ -374,7 +557,7 @@ export function ManagerQuoteWorkspace({
                 }}
               />
 
-              {request.requestType === 'RECURRING' && recurringDates.length > 0 && (
+              {(request.requestType === 'RECURRING' || buildingCount > 1) && (
                 <Box
                   sx={{
                     p: 1.25,
@@ -384,38 +567,59 @@ export function ManagerQuoteWorkspace({
                     borderRadius: '8px',
                   }}
                 >
-                  <Typography variant="caption" sx={{ display: 'block', fontWeight: 700, mb: 0.5 }}>
-                    {t('Planned occurrence dates')} · {recurringDates.length}
-                  </Typography>
-                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                    {recurringDates
-                      .slice(0, 4)
-                      .map((date) =>
-                        new Date(`${date}T12:00:00`).toLocaleDateString(
+                  {request.requestType === 'RECURRING' && recurringDates.length > 0 && (
+                    <>
+                      <Typography variant="caption" sx={{ display: 'block', fontWeight: 700, mb: 0.5 }}>
+                        {t('Planned occurrence dates')} · {recurringDates.length}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                        {recurringDates
+                          .slice(0, 4)
+                          .map((date) =>
+                            new Date(`${date}T12:00:00`).toLocaleDateString(
+                              locale === 'vi' ? 'vi-VN' : 'en-US',
+                              { timeZone: 'UTC' },
+                            ),
+                          )
+                          .join(' · ')}
+                        {recurringDates.length > 4 ? ' … ' : ''}
+                        {recurringDates.length > 4 &&
+                          new Date(`${recurringDates.at(-1)}T12:00:00`).toLocaleDateString(
+                            locale === 'vi' ? 'vi-VN' : 'en-US',
+                            { timeZone: 'UTC' },
+                          )}
+                      </Typography>
+                    </>
+                  )}
+                  {(() => {
+                    const cycles =
+                      request.requestType === 'RECURRING' && recurringDates.length > 0
+                        ? recurringDates.length
+                        : 1;
+                    const totalVisits = cycles * buildingCount;
+                    return (
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                        sx={{
+                          display: 'block',
+                          mt: request.requestType === 'RECURRING' && recurringDates.length > 0 ? 0.5 : 0,
+                          fontWeight: 600,
+                        }}
+                      >
+                        {effectivePriceValue.toLocaleString(locale === 'vi' ? 'vi-VN' : 'en-US')}{' '}
+                        VND × {totalVisits}
+                        {buildingCount > 1
+                          ? ` (${buildingCount} bldg × ${cycles})`
+                          : ''}{' '}
+                        ={' '}
+                        {(effectivePriceValue * totalVisits).toLocaleString(
                           locale === 'vi' ? 'vi-VN' : 'en-US',
-                          { timeZone: 'UTC' },
-                        ),
-                      )
-                      .join(' · ')}
-                    {recurringDates.length > 4 ? ' … ' : ''}
-                    {recurringDates.length > 4 &&
-                      new Date(`${recurringDates.at(-1)}T12:00:00`).toLocaleDateString(
-                        locale === 'vi' ? 'vi-VN' : 'en-US',
-                        { timeZone: 'UTC' },
-                      )}
-                  </Typography>
-                  <Typography
-                    variant="caption"
-                    color="text.secondary"
-                    sx={{ display: 'block', mt: 0.5, fontWeight: 600 }}
-                  >
-                    {(parsePriceInput(price) ?? 0).toLocaleString(locale === 'vi' ? 'vi-VN' : 'en-US')}{' '}
-                    VND × {recurringDates.length} ={' '}
-                    {((parsePriceInput(price) ?? 0) * recurringDates.length).toLocaleString(
-                      locale === 'vi' ? 'vi-VN' : 'en-US',
-                    )}{' '}
-                    VND
-                  </Typography>
+                        )}{' '}
+                        VND
+                      </Typography>
+                    );
+                  })()}
                 </Box>
               )}
 

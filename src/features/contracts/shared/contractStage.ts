@@ -241,12 +241,13 @@ export function computeContractDepositPreview(
   );
   const quote = resolveCurrentQuote(request);
   const unitPrice = Number(quote?.pricePerOccurrenceVnd ?? quote?.pricePerOccurrenceUsd ?? 0);
-  const count =
-    allOccurrences.length > 0
-      ? allOccurrences.length
-      : request.requestType === 'RECURRING'
-        ? Math.max(1, request.occurrenceCount ?? 1)
-        : 1;
+  const buildingCount = Math.max(
+    1,
+    request.requestAssets?.length ?? request.assetIds?.length ?? 1,
+  );
+  const cycleCount =
+    request.requestType === 'RECURRING' ? Math.max(1, request.occurrenceCount ?? 1) : 1;
+  const count = allOccurrences.length > 0 ? allOccurrences.length : cycleCount * buildingCount;
   const totalContractVnd = occurrenceTotal > 0 ? occurrenceTotal : unitPrice * count;
   const depositAmount =
     request.depositAmount != null
@@ -341,11 +342,19 @@ export function formatQuotedPriceSummary(
   if (!quote) return null;
   const unitPrice = Number(quote.pricePerOccurrenceVnd ?? quote.pricePerOccurrenceUsd ?? 0);
   const base = formatVndPerOccurrence(unitPrice, locale);
-  if (request.requestType !== 'RECURRING') {
-    return base;
-  }
-  const count = request.occurrenceCount ?? request.occurrences.length;
-  if (!count || count <= 1) return base;
+  const buildingCount = Math.max(
+    1,
+    request.requestAssets?.length ?? request.assetIds?.length ?? 1,
+  );
+  const cycles =
+    request.requestType === 'RECURRING'
+      ? (request.occurrenceCount ??
+        (request.occurrences.length > 0
+          ? Math.max(1, Math.round(request.occurrences.length / buildingCount))
+          : 0))
+      : 1;
+  const count = cycles > 0 ? cycles * buildingCount : buildingCount;
+  if (count <= 1) return base;
   const total = (unitPrice * count).toLocaleString(locale === 'vi' ? 'vi-VN' : 'en-US');
   return `${base} (${count} ${locale === 'vi' ? 'đợt' : 'occurrences'} · ${total} VND)`;
 }

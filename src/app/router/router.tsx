@@ -120,6 +120,9 @@ const Mf1ReviewPage = lazyWithRetry(
 const AdminAuditLogPage = lazyWithRetry(
   () => import('@/features/admin/pages/AdminAuditLogPage'),
 );
+const AdminFlightLogsPage = lazyWithRetry(
+  () => import('@/features/admin/pages/AdminFlightLogsPage'),
+);
 const NotificationsPage = lazyWithRetry(
   () => import('@/features/notifications/pages/NotificationsPage'),
 );
@@ -142,6 +145,7 @@ const SECTION_ELEMENTS: Record<SectionId, ReactNode> = {
   'drone-registrations': <Mf1ReviewPage fixedQueue="drones" />,
   'customer-airspace': <Navigate to="../onboarding-reviews" replace />,
   'audit-logs': <AdminAuditLogPage />,
+  'flight-logs': <AdminFlightLogsPage />,
   'inspector-drones': <InspectorDroneRegistrationPage />,
   notifications: <NotificationsPage />,
   'finance-history': <FinanceHistoryPage />,

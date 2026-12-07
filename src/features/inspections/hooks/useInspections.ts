@@ -341,6 +341,16 @@ export function useInspectionFlights(inspectionId: string | null, enabled = true
   });
 }
 
+export function useInspectionWeatherCheck(inspectionId: string | null, enabled = true) {
+  return useQuery({
+    queryKey: fieldSessionKeys.weatherForInspection(inspectionId ?? ''),
+    queryFn: () => fieldSessionApi.weatherCheck(inspectionId!),
+    enabled: Boolean(inspectionId) && enabled,
+    staleTime: 60_000,
+    retry: false,
+  });
+}
+
 export function useUploadInspectionEvidence(inspectionId: string | null) {
   const client = useQueryClient();
   const showToast = useToastStore((state) => state.showToast);
@@ -997,7 +1007,7 @@ export function useMockConfirmInspectionSepayPayment(inspectionId: string | null
     onSuccess: async () => {
       await Promise.all([
         client.invalidateQueries({ queryKey: ['inspections'] }),
-        client.invalidateQueries({ queryKey: ['finance'] }),
+        client.invalidateQueries({ queryKey: ['finance-history'] }),
         client.invalidateQueries({ queryKey: ['contracts'] }),
         client.invalidateQueries({ queryKey: ['dashboard'] }),
       ]);

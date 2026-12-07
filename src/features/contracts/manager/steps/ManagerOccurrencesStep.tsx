@@ -32,6 +32,7 @@ import { NoFlyFootprintAlert } from '@/shared/airspace/RestrictedAirspaceNotice'
 import { AuthenticatedImage } from '@/shared/ui/AuthenticatedImage';
 import { LoadingButton } from '@/shared/ui/LoadingButton';
 import { StatusChip } from '@/shared/ui/StatusChip';
+import { WeatherSuitabilityCard } from '@/features/inspections/components/WeatherSuitabilityCard';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import {
   type AssignOccurrenceInput,
@@ -428,6 +429,18 @@ function ManagerOccurrenceRow({
                   ? t('Inspection flight')
                   : `${t('Occurrence')} ${occurrence.occurrenceIndex}`}
               </Typography>
+              {occurrence.assetName && (
+                <Chip
+                  size="small"
+                  label={
+                    occurrence.assetCode
+                      ? `${occurrence.assetCode} · ${occurrence.assetName}`
+                      : occurrence.assetName
+                  }
+                  variant="outlined"
+                  sx={{ height: 22, fontSize: '0.72rem', fontWeight: 600, borderRadius: '6px' }}
+                />
+              )}
               <StatusChip
                 status={occurrenceChip.status}
                 label={occurrenceChip.label}
@@ -515,6 +528,13 @@ function ManagerOccurrenceRow({
             spacing={1.5}
             sx={{ pt: 1.5, borderTop: '1px solid', borderColor: 'divider' }}
           >
+            {occurrence.inspectionId && (
+              <WeatherSuitabilityCard
+                inspectionId={occurrence.inspectionId}
+                compact
+                enabled={Boolean(occurrence.inspectionId)}
+              />
+            )}
             <Box
               sx={{
                 display: 'grid',

@@ -14,7 +14,9 @@ import {
   Typography,
 } from '@mui/material';
 import CropFreeRounded from '@mui/icons-material/CropFreeRounded';
+import DownloadRounded from '@mui/icons-material/DownloadRounded';
 import PlaceOutlined from '@mui/icons-material/PlaceOutlined';
+import ScheduleRounded from '@mui/icons-material/ScheduleRounded';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { getErrorMessage } from '@/shared/api/errorMessage';
 import { AuthenticatedMedia } from '@/shared/ui/AuthenticatedMedia';
@@ -30,6 +32,35 @@ import type {
 import { parseBoundingBox } from '../utils/boundingBox';
 
 const SEVERITIES: FindingSeverity[] = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
+
+function formatEvidenceTimestamp(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const parsed = Date.parse(iso);
+  if (Number.isNaN(parsed)) return iso;
+  return new Date(parsed).toLocaleString(undefined, {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  });
+}
+
+function formatGpsText(lat?: number | null, lon?: number | null): string | null {
+  if (
+    lat === null ||
+    lat === undefined ||
+    lon === null ||
+    lon === undefined ||
+    !Number.isFinite(Number(lat)) ||
+    !Number.isFinite(Number(lon))
+  ) {
+    return null;
+  }
+  return `${Number(lat).toFixed(6)}, ${Number(lon).toFixed(6)}`;
+}
 
 export interface EvidenceCaptureGroupProps {
   inspectionId: string;
@@ -92,6 +123,24 @@ export function EvidenceCaptureGroup(props: EvidenceCaptureGroupProps) {
   const [showBoundingBoxes, setShowBoundingBoxes] = useState(true);
   const [hoveredCandidateId, setHoveredCandidateId] = useState<string | null>(null);
   const [mapDialogOpen, setMapDialogOpen] = useState(false);
+  const [downloadingFindingId, setDownloadingFindingId] = useState<string | null>(null);
+
+  const handleDownloadStamped = async (finding: Finding) => {
+    setDownloadingFindingId(finding.id);
+    try {
+      const blob = await inspectionApi.downloadStampedFindingImage(props.inspectionId, finding.id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${finding.findingCode || 'finding'}-stamped.png`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } finally {
+      setDownloadingFindingId(null);
+    }
+  };
 
   const hasFindings = props.findings.length > 0;
   const isImage = props.evidence?.contentType.startsWith('image/');
@@ -139,17 +188,45 @@ export function EvidenceCaptureGroup(props: EvidenceCaptureGroupProps) {
             }
             sx={{ fontWeight: 600, fontSize: '0.75rem', bgcolor: 'background.paper', color: 'text.secondary' }}
           />
-          {hasGps && (
-            <Chip
-              size="small"
-              variant="outlined"
-              color="primary"
-              icon={<PlaceOutlined sx={{ fontSize: 15 }} />}
-              label={t('View on map')}
-              onClick={() => setMapDialogOpen(true)}
-              sx={{ fontWeight: 600, fontSize: '0.75rem', cursor: 'pointer' }}
-            />
-          )}
+          {(() => {
+            const captureGps = formatGpsText(props.evidence?.latitude, props.evidence?.longitude);
+            const captureTs = formatEvidenceTimestamp(
+              props.evidence?.captureTime ?? props.evidence?.createdAt,
+            );
+            return (
+              <>
+                {captureGps && (
+                  <Chip
+                    size="small"
+                    variant="outlined"
+                    icon={<PlaceOutlined sx={{ fontSize: 14 }} />}
+                    label={captureGps}
+                    sx={{ fontVariantNumeric: 'tabular-nums', fontSize: '0.72rem', bgcolor: 'background.paper' }}
+                  />
+                )}
+                {captureTs && (
+                  <Chip
+                    size="small"
+                    variant="outlined"
+                    icon={<ScheduleRounded sx={{ fontSize: 14 }} />}
+                    label={captureTs}
+                    sx={{ fontVariantNumeric: 'tabular-nums', fontSize: '0.72rem', bgcolor: 'background.paper' }}
+                  />
+                )}
+                {hasGps && (
+                  <Chip
+                    size="small"
+                    variant="outlined"
+                    color="primary"
+                    icon={<PlaceOutlined sx={{ fontSize: 15 }} />}
+                    label={t('View on map')}
+                    onClick={() => setMapDialogOpen(true)}
+                    sx={{ fontWeight: 600, fontSize: '0.75rem', cursor: 'pointer' }}
+                  />
+                )}
+              </>
+            );
+          })()}
         </Stack>
 
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
@@ -642,6 +719,69 @@ export function EvidenceCaptureGroup(props: EvidenceCaptureGroupProps) {
                                 }}
                               />
                             </Stack>
+
+                            {(() => {
+                              const gps = formatGpsText(
+                                finding.evidenceLatitude ?? props.evidence?.latitude,
+                                finding.evidenceLongitude ?? props.evidence?.longitude,
+                              );
+                              const captureTs = formatEvidenceTimestamp(
+                                finding.evidenceCaptureTime ??
+                                  props.evidence?.captureTime ??
+                                  props.evidence?.createdAt,
+                              );
+                              if (!gps && !captureTs && !isImage) return null;
+                              return (
+                                <Stack
+                                  direction="row"
+                                  spacing={0.75}
+                                  sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.75 }}
+                                >
+                                  {gps && (
+                                    <Chip
+                                      size="small"
+                                      variant="outlined"
+                                      icon={<PlaceOutlined sx={{ fontSize: 14 }} />}
+                                      label={gps}
+                                      sx={{ fontVariantNumeric: 'tabular-nums', fontSize: '0.72rem' }}
+                                    />
+                                  )}
+                                  {captureTs && (
+                                    <Chip
+                                      size="small"
+                                      variant="outlined"
+                                      icon={<ScheduleRounded sx={{ fontSize: 14 }} />}
+                                      label={captureTs}
+                                      sx={{ fontVariantNumeric: 'tabular-nums', fontSize: '0.72rem' }}
+                                    />
+                                  )}
+                                  {isImage && finding.evidenceId && (
+                                    <Button
+                                      size="small"
+                                      variant="text"
+                                      disabled={downloadingFindingId === finding.id}
+                                      startIcon={
+                                        downloadingFindingId === finding.id ? (
+                                          <CircularProgress size={12} />
+                                        ) : (
+                                          <DownloadRounded sx={{ fontSize: 15 }} />
+                                        )
+                                      }
+                                      onClick={() => void handleDownloadStamped(finding)}
+                                      sx={{
+                                        textTransform: 'none',
+                                        fontWeight: 600,
+                                        fontSize: '0.75rem',
+                                        py: 0,
+                                        minHeight: 24,
+                                      }}
+                                    >
+                                      {t('Stamped PNG')}
+                                    </Button>
+                                  )}
+                                </Stack>
+                              );
+                            })()}
 
                             {(() => {
                               const note = (

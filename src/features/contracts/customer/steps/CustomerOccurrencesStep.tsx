@@ -2,6 +2,7 @@ import {
   Alert,
   Box,
   Button,
+  Chip,
   Paper,
   Stack,
   Table,
@@ -16,11 +17,16 @@ import {
 } from '@mui/material';
 import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded';
 import ChatOutlinedIcon from '@mui/icons-material/ChatOutlined';
+import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 import { Link } from 'react-router-dom';
 import { StatusChip } from '@/shared/ui/StatusChip';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { type ServiceRequest } from '../../api/contractApi';
-import { resolveOccurrenceStatusChipProps } from '../../shared/contractStage';
+import { useDownloadDepositReceipt } from '../../hooks/useContracts';
+import {
+  isContractDepositSatisfied,
+  resolveOccurrenceStatusChipProps,
+} from '../../shared/contractStage';
 
 interface CustomerOccurrencesStepProps {
   request: ServiceRequest;
@@ -33,6 +39,8 @@ export function CustomerOccurrencesStep({
   onOpenInbox,
 }: CustomerOccurrencesStepProps) {
   const { formatNumber, locale, t } = useLocale();
+  const downloadDepositReceipt = useDownloadDepositReceipt();
+  const depositSettled = isContractDepositSatisfied(request);
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'), { noSsr: true });
   const isOneTime =
@@ -133,12 +141,43 @@ export function CustomerOccurrencesStep({
           overflow: 'hidden',
         }}
       >
-        <Box sx={{ px: 2.5, py: 1.75, borderBottom: '1px solid', borderColor: 'divider' }}>
+        <Box
+          sx={{
+            px: 2.5,
+            py: 1.75,
+            borderBottom: '1px solid',
+            borderColor: 'divider',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 1,
+          }}
+        >
           <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700 }}>
             {isOneTime
               ? t('Scheduled inspection')
               : `${t('Occurrences')} (${request.occurrences.length})`}
           </Typography>
+          {depositSettled && (
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+              <StatusChip
+                status="deposit_settled"
+                label={t('Deposit 30% settled')}
+                tone="success"
+              />
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={<ReceiptLongOutlinedIcon fontSize="small" />}
+                disabled={Boolean(downloadDepositReceipt?.isPending)}
+                onClick={() => downloadDepositReceipt?.mutate?.(request.id)}
+                sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}
+              >
+                {t('Receipt PDF')}
+              </Button>
+            </Stack>
+          )}
         </Box>
 
         {isMobile ? (
@@ -176,6 +215,18 @@ export function CustomerOccurrencesStep({
                           ? t('Inspection flight')
                           : `${t('Occurrence')} ${occurrence.occurrenceIndex}`}
                       </Typography>
+                      {occurrence.assetName && (
+                        <Chip
+                          size="small"
+                          variant="outlined"
+                          label={
+                            occurrence.assetCode
+                              ? `${occurrence.assetCode} · ${occurrence.assetName}`
+                              : occurrence.assetName
+                          }
+                          sx={{ height: 22, fontSize: '0.72rem', fontWeight: 600 }}
+                        />
+                      )}
                       <StatusChip
                         status={occurrenceChip.status}
                         label={occurrenceChip.label}
@@ -263,9 +314,25 @@ export function CustomerOccurrencesStep({
                 return (
                   <TableRow key={occurrence.id} hover>
                     <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
-                      {isOneTime
-                        ? t('Inspection flight')
-                        : `${t('Occurrence')} ${occurrence.occurrenceIndex}`}
+                      <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
+                        <span>
+                          {isOneTime
+                            ? t('Inspection flight')
+                            : `${t('Occurrence')} ${occurrence.occurrenceIndex}`}
+                        </span>
+                        {occurrence.assetName && (
+                          <Chip
+                            size="small"
+                            variant="outlined"
+                            label={
+                              occurrence.assetCode
+                                ? `${occurrence.assetCode} · ${occurrence.assetName}`
+                                : occurrence.assetName
+                            }
+                            sx={{ height: 22, fontSize: '0.72rem', fontWeight: 600 }}
+                          />
+                        )}
+                      </Stack>
                     </TableCell>
                     <TableCell sx={{ fontVariantNumeric: 'tabular-nums', color: 'text.secondary' }}>
                       {new Date(occurrence.plannedStartAt).toLocaleString(undefined, {

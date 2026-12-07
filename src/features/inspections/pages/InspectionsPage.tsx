@@ -161,11 +161,13 @@ export default function InspectionsPage() {
   const inspections = view === 'reports' ? reportInspections : allInspections;
 
   const roleView: InspectionRoleView =
-    portal === 'admin' || portal === 'manager'
-      ? 'manager'
-      : portal === 'client'
-        ? 'customer'
-        : 'inspector';
+    portal === 'admin'
+      ? 'admin'
+      : portal === 'manager'
+        ? 'manager'
+        : portal === 'client'
+          ? 'customer'
+          : 'inspector';
 
   const openInspection = (
     inspectionId: string,
