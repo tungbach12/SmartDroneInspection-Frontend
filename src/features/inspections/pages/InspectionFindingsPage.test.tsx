@@ -89,6 +89,7 @@ vi.mock('../hooks/useInspections', () => ({
   useDeleteFinding: () => mocks.deleteFinding,
   useUpdateEvidenceLocation: () => mocks.updateLocation,
   useInspection: () => ({ data: {} }),
+  useFieldSessions: () => ({ data: [] }),
   useReinspectionVerifications: () => ({ data: [], isLoading: false, error: null }),
   useUpdateReinspectionVerification: () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null }),
   useFindingRecommendations: () => mocks.findingRecommendationsQuery,

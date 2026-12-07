@@ -387,7 +387,7 @@ export function ContractDepositCard({
         checking={pollRequestQuery.isFetching}
         onCheckNow={() => void pollRequestQuery.refetch()}
         onMockPay={
-          sepayLink.data && !isPaid
+          import.meta.env.DEV && sepayLink.data && !isPaid
             ? async () => {
                 await mockConfirmSepay.mutateAsync();
                 setSepayQrOpen(false);

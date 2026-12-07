@@ -29,6 +29,9 @@ const mocks = vi.hoisted(() => ({
     isLoading: false,
     error: null as Error | null,
   },
+  inspectionQuery: {
+    data: undefined as { inspectionType: 'RE_INSPECTION' } | undefined,
+  },
   createDraft: {
     mutate: vi.fn(),
     isPending: false,
@@ -73,7 +76,7 @@ vi.mock('../hooks/useInspections', () => ({
   useVerifyReportVersion: () => mocks.verifyVersion,
   useSubmitReportVersion: () => mocks.submitVersion,
   useWithdrawReportVersion: () => mocks.withdrawVersion,
-  useInspection: () => ({ data: undefined }),
+  useInspection: () => mocks.inspectionQuery,
   useFieldSessions: () => ({ data: [] }),
   useReinspectionVerifications: () => ({ data: [], isLoading: false, error: null }),
 }));
@@ -112,6 +115,7 @@ describe('InspectionReportPage', () => {
     };
     mocks.findingsQuery = { data: [], isLoading: false, error: null };
     mocks.evidenceQuery = { data: [], isLoading: false, error: null };
+    mocks.inspectionQuery.data = undefined;
     mocks.createDraft.mutate.mockReset();
     mocks.createDraft.isPending = false;
     mocks.createDraft.isSuccess = false;
@@ -232,11 +236,87 @@ describe('InspectionReportPage', () => {
     renderWithRouter(<InspectionReportPage />);
 
     expect(screen.getByText('Report details')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open report editor' })).toBeTruthy();
+    expect(screen.getAllByText(/Clarify findings/).length).toBeGreaterThan(0);
 
     // In-place submit action opens ConfirmDialog
     fireEvent.click(screen.getByRole('button', { name: 'Submit for review' }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirm and Submit' }));
     expect(mocks.submitVersion.mutate).toHaveBeenCalledWith('version-1', expect.anything());
+  });
+
+  it.each([
+    { step: 'Field Evidence', destination: 'Field Evidence', route: 'evidence', isReinspection: false },
+    { step: 'Defect Findings', destination: 'Defect Findings', route: 'findings', isReinspection: false },
+    { step: 'Field Evidence', destination: 'Defect Verification', route: 'findings', isReinspection: true },
+  ])('shows the return reason and opens $destination when findings are unlocked', ({ step, destination, route, isReinspection }) => {
+    if (isReinspection) mocks.inspectionQuery.data = { inspectionType: 'RE_INSPECTION' };
+    mocks.versionsQuery.data = [{
+      id: 'version-1',
+      versionNo: 1,
+      status: 'RETURNED',
+      authorUserId: 'inspector-1',
+      returnReason: `[${step}]\nDEMO-01 needs a clearer image and location.`,
+    }];
+
+    renderWithRouter(<InspectionReportPage />);
+
+    expect(screen.getByRole('link', { name: `Open ${destination}` }).getAttribute('href')).toMatch(
+      new RegExp(`/${route}$`),
+    );
+    expect(screen.getAllByText(/DEMO-01 needs a clearer image and location/).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Open report editor' })).toBeNull();
+  });
+
+  it('opens the summary editor and submits its changes as a new report version', () => {
+    mocks.workflowQuery.data.findingsConfirmedAt = '2026-10-14T11:00:00Z';
+    mocks.versionsQuery.data = [{
+      id: 'version-1',
+      versionNo: 1,
+      status: 'RETURNED',
+      authorUserId: 'inspector-1',
+      createdAt: '2026-10-14T12:00:00Z',
+      returnReason: '[Review & Submit]\nSpecify the observed coverage.',
+      summary: 'Main span inspected.',
+    }];
+
+    renderWithRouter(<InspectionReportPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open report editor' }));
+    const summary = screen.getByRole('textbox', { name: 'Report summary' });
+    expect(document.activeElement).toBe(summary);
+    fireEvent.change(summary, { target: { value: '   ' } });
+    const submit = screen.getByRole('button', { name: 'Compile & submit new version' }) as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+    fireEvent.change(summary, { target: { value: 'Main span and east facade inspected.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Compile & submit new version' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm and Submit' }));
+
+    expect(mocks.createDraft.mutate).toHaveBeenCalledWith(
+      'Main span and east facade inspected.',
+      expect.anything(),
+    );
+    expect(mocks.submitVersion.mutate).not.toHaveBeenCalled();
+  });
+
+  it('MF4-UT-01 shows the return reason on a historical version and prevents another submission', () => {
+    mocks.versionsQuery.data = [
+      { id: 'version-2', versionNo: 2, status: 'SUBMITTED', authorUserId: 'inspector-1' },
+      {
+        id: 'version-1',
+        versionNo: 1,
+        status: 'RETURNED',
+        authorUserId: 'inspector-1',
+        returnReason: '[Defect Findings]\nVerify the crack on pier P2.',
+      },
+    ];
+
+    renderWithRouter(<InspectionReportPage />);
+    fireEvent.click(screen.getByText('v1 · RETURNED'));
+
+    expect(screen.getAllByText(/Verify the crack on pier P2/).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('link', { name: 'Open Defect Findings' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Submit for review' })).toBeNull();
+    expect(mocks.submitVersion.mutate).not.toHaveBeenCalled();
   });
 
   it('allows the Inspector to withdraw a submitted version in-place before reviewer action', () => {
@@ -314,8 +394,8 @@ describe('InspectionReportPage', () => {
     };
     mocks.createDraft.isSuccess = true;
     mocks.createDraft.mutate.mockImplementation(
-      (_summary: unknown, options?: { onSuccess?: () => void }) => {
-        options?.onSuccess?.();
+      (_summary: unknown, options?: { onSuccess?: (version: { id: string }) => void }) => {
+        options?.onSuccess?.({ id: 'submitted-version' });
       },
     );
 

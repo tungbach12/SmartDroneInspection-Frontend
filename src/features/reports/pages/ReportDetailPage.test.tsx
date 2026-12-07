@@ -194,7 +194,7 @@ describe('ReportDetailPage MF3 gates', () => {
     }) as HTMLButtonElement;
     expect(returnButton.disabled).toBe(true);
 
-    fireEvent.change(screen.getByLabelText(/Reason for return/), {
+    fireEvent.change(screen.getByRole('textbox', { name: /Reason for return/ }), {
       target: { value: 'The east face coverage is not disclosed' },
     });
     expect(returnButton.disabled).toBe(false);
@@ -204,19 +204,21 @@ describe('ReportDetailPage MF3 gates', () => {
       expect(mockedApi.reviewVersion).toHaveBeenCalledWith(
         'inspection-1',
         'version-1',
-        'The east face coverage is not disclosed',
+        '[Review & Submit]\nThe east face coverage is not disclosed',
       ),
     );
   });
 
-  it('returns the report with a reviewer-entered reason, without a revision-category field', async () => {
+  it('returns the report with the selected revision step and the reviewer’s reason', async () => {
     mockedApi.listVersions.mockResolvedValue([version({})]);
     mockedApi.listFindings.mockResolvedValue([]);
 
     renderPage();
     expect(screen.queryByLabelText('What needs revision?')).toBeNull();
     fireEvent.click(await screen.findByRole('button', { name: 'Return with reason' }));
-    fireEvent.change(await screen.findByLabelText(/Reason for return/), {
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'What needs revision?' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Field Evidence' }));
+    fireEvent.change(await screen.findByRole('textbox', { name: /Reason for return/ }), {
       target: { value: 'Revisit the evidence and findings.' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Return with reason' }));
@@ -225,7 +227,7 @@ describe('ReportDetailPage MF3 gates', () => {
       expect(mockedApi.reviewVersion).toHaveBeenCalledWith(
         'inspection-1',
         'version-1',
-        'Revisit the evidence and findings.',
+        '[Field Evidence]\nRevisit the evidence and findings.',
       ),
     );
   });
@@ -276,7 +278,7 @@ describe('ReportDetailPage MF3 gates', () => {
 
     if (action === 'return') {
       fireEvent.click(await screen.findByRole('button', { name: 'Return with reason' }));
-      fireEvent.change(await screen.findByLabelText(/Reason for return/), {
+      fireEvent.change(await screen.findByRole('textbox', { name: /Reason for return/ }), {
         target: { value: 'Please clarify the inspection scope.' },
       });
     }

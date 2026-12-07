@@ -307,7 +307,7 @@ export default function CustomerReportDeliverablePage({
                 );
               }}
               onMockPay={
-                inspectionId && sepayLink.data
+                import.meta.env.DEV && inspectionId && sepayLink.data
                   ? async () => {
                       await mockConfirmSepay.mutateAsync();
                       await paymentStatusQuery.refetch();

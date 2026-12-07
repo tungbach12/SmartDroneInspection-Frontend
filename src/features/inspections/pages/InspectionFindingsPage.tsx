@@ -51,6 +51,7 @@ import {
   useUpdateFinding,
   useDeleteFinding,
   useConfirmFindings,
+  useFieldSessions,
   useInspectionEvidence,
   useInspectionFindings,
   useInspectionWorkflowState,
@@ -77,6 +78,7 @@ export default function InspectionFindingsPage() {
 
   const inspectionQuery = useInspection?.(inspectionId);
   const isReinspection = inspectionQuery?.data?.inspectionType === 'RE_INSPECTION';
+  const fieldSessions = useFieldSessions(inspectionId, isReinspection && isInspector);
   const reinspectionVerifications = useReinspectionVerifications?.(
     isReinspection ? inspectionId : null,
   );
@@ -1151,6 +1153,7 @@ export default function InspectionFindingsPage() {
           sourceInspectionId={inspectionQuery?.data?.sourceInspectionId}
           items={reinspectionVerifications?.data ?? []}
           evidenceList={activeEvidenceItems}
+          completedSessions={fieldSessions.data?.filter((session) => session.status === 'FIELD_COMPLETED')}
           onUpdate={(verificationId, payload) =>
             updateVerificationMutation.mutateAsync({ verificationId, payload })
           }

@@ -44,6 +44,7 @@ import { localizeChecklistText } from '@/shared/i18n/inspectionItemsI18n';
 import { formatDroneLabel } from '@/features/reports/utils/formatDroneLabel';
 import { ReportAiSummaryCard } from './ReportAiSummaryCard';
 import { ReportFindingsMapPanel } from './ReportFindingsMapPanel';
+import { parseReportReturnReason } from '../reportRevision';
 
 function getMeaningfulTechnicalNotes(finding: Finding): string | null {
   const trimmed = finding.technicalNotes?.trim();
@@ -865,7 +866,7 @@ export function ReportDerivedSections({
           </Box>
           {version.returnReason && (
             <Box sx={{ mt: 1.5, pt: 1.5, borderTop: '1px solid', borderColor: 'divider' }}>
-              <SummaryItem label={t('Return rationale')} value={version.returnReason} noWrap={false} />
+              <SummaryItem label={t('Return rationale')} value={parseReportReturnReason(version.returnReason).reason} noWrap={false} />
             </Box>
           )}
         </Box>
