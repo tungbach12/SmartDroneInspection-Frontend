@@ -44,6 +44,18 @@ import {
   type AirspaceZone,
   type LandmarkLocation,
 } from './airspaceZones';
+import { BqpAirspaceLegend } from './BqpAirspaceLegend';
+import { CambayTileCanvasOverlay } from './CambayTileCanvasOverlay';
+import type { CambayLayerId } from './cambayTilesClient';
+import { useRemoteAirspaceEvaluation } from './useRemoteAirspaceEvaluation';
+import {
+  computeVisibleTileGrid,
+  latToWorldY,
+  lonToWorldX,
+  slippyTileUrl,
+  worldXToLon,
+  worldYToLat,
+} from './webMercator';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 
 export interface InspectionCheckpointItem {
@@ -72,33 +84,6 @@ export interface AirspaceNoFlyMapProps {
 const DEFAULT_CENTER = { lat: 10.7805, lon: 106.7108 }; // Tâm nhịp chính Cầu Ba Son (Cầu Thủ Thiêm 2)
 const MAP_WIDTH = 720;
 const MAP_HEIGHT = 340;
-
-function lonToWorldX(lon: number, zoom: number): number {
-  return ((lon + 180) / 360) * 256 * Math.pow(2, zoom);
-}
-
-function latToWorldY(lat: number, zoom: number): number {
-  const clamped = Math.max(-85.0511, Math.min(85.0511, lat));
-  const rad = (clamped * Math.PI) / 180;
-  return (
-    ((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * 256 * Math.pow(2, zoom)
-  );
-}
-
-function worldXToLon(x: number, zoom: number): number {
-  return (x / (256 * Math.pow(2, zoom))) * 360 - 180;
-}
-
-function worldYToLat(y: number, zoom: number): number {
-  const n = Math.PI - (2 * Math.PI * y) / (256 * Math.pow(2, zoom));
-  return (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
-}
-
-function metersToPixels(meters: number, lat: number, zoom: number): number {
-  const metersPerPixel =
-    (156543.03392 * Math.cos((lat * Math.PI) / 180)) / Math.pow(2, zoom);
-  return Math.max(6, meters / Math.max(0.01, metersPerPixel));
-}
 
 function ColorDot({ color, dashed = false }: { color: string; dashed?: boolean }) {
   return (
@@ -309,7 +294,14 @@ export function AirspaceNoFlyMap({
   const centerLat = viewOffset ? viewOffset.lat : activeLat;
   const centerLon = viewOffset ? viewOffset.lon : activeLon;
 
-  const evaluation = evaluateAirspace(activeLat, activeLon);
+  const localEvaluation = evaluateAirspace(activeLat, activeLon);
+  const remoteEvaluation = useRemoteAirspaceEvaluation(activeLat, activeLon);
+  const evaluation = remoteEvaluation ?? localEvaluation;
+  const visibleCambayLayers = useMemo<ReadonlySet<CambayLayerId> | undefined>(() => {
+    if (zoneFilter === 'NO_FLY_ZONE') return new Set<CambayLayerId>([1]);
+    if (zoneFilter === 'RESTRICTED_ZONE') return new Set<CambayLayerId>([2]);
+    return undefined;
+  }, [zoneFilter]);
   const pilotEvaluation = pilotLocation
     ? evaluateAirspace(pilotLocation.lat, pilotLocation.lon)
     : null;
@@ -374,30 +366,15 @@ export function AirspaceNoFlyMap({
     setIsPickingPilotLocation((prev) => !prev);
   };
 
-  const centerWorldX = lonToWorldX(centerLon, zoom);
-  const centerWorldY = latToWorldY(centerLat, zoom);
-  const topLeftWorldX = centerWorldX - MAP_WIDTH / 2;
-  const topLeftWorldY = centerWorldY - MAP_HEIGHT / 2;
-
-  const minTileX = Math.floor(topLeftWorldX / 256);
-  const maxTileX = Math.floor((topLeftWorldX + MAP_WIDTH) / 256);
-  const minTileY = Math.floor(topLeftWorldY / 256);
-  const maxTileY = Math.floor((topLeftWorldY + MAP_HEIGHT) / 256);
-  const maxTileIndex = Math.pow(2, zoom) - 1;
-
-  const tiles: { key: string; url: string; left: number; top: number }[] = [];
-  for (let tx = minTileX; tx <= maxTileX; tx++) {
-    for (let ty = minTileY; ty <= maxTileY; ty++) {
-      if (ty < 0 || ty > maxTileIndex) continue;
-      const wrappedTx = ((tx % (maxTileIndex + 1)) + (maxTileIndex + 1)) % (maxTileIndex + 1);
-      tiles.push({
-        key: `${zoom}-${tx}-${ty}`,
-        url: `https://mt1.google.com/vt/lyrs=m&hl=vi&x=${wrappedTx}&y=${ty}&z=${zoom}`,
-        left: tx * 256 - topLeftWorldX,
-        top: ty * 256 - topLeftWorldY,
-      });
-    }
-  }
+  const tileGrid = computeVisibleTileGrid(centerLat, centerLon, zoom, MAP_WIDTH, MAP_HEIGHT);
+  const { worldCenterX: centerWorldX, worldCenterY: centerWorldY, topLeftWorldX, topLeftWorldY } =
+    tileGrid;
+  const tiles = tileGrid.tiles.map((t) => ({
+    key: t.key,
+    url: slippyTileUrl(t.z, t.wrappedX, t.y, 'roadmap', 'vi'),
+    left: t.left,
+    top: t.top,
+  }));
 
   const visibleZones = VIETNAM_AIRSPACE_ZONES.filter(
     (z) => zoneFilter === 'ALL' || z.zoneType === zoneFilter,
@@ -456,7 +433,7 @@ export function AirspaceNoFlyMap({
   const handleWheel = (event: WheelEvent<HTMLDivElement>) => {
     if (!event.ctrlKey && !event.metaKey && Math.abs(event.deltaY) < 10) return;
     event.preventDefault();
-    setZoom((z) => (event.deltaY < 0 ? Math.min(16, z + 1) : Math.max(10, z - 1)));
+    setZoom((z) => (event.deltaY < 0 ? Math.min(16, z + 1) : Math.max(7, z - 1)));
   };
 
   const handleMapClick = (event: MouseEvent<HTMLDivElement>) => {
@@ -469,10 +446,9 @@ export function AirspaceNoFlyMap({
     const mapHeightPx = typeof height === 'number' ? height : (compact ? 260 : MAP_HEIGHT);
     const clickX = ((event.clientX - rect.left) / (rect.width || MAP_WIDTH)) * MAP_WIDTH;
     const clickY = ((event.clientY - rect.top) / (rect.height || mapHeightPx)) * MAP_HEIGHT;
-    const worldX = topLeftWorldX + clickX;
-    const worldY = topLeftWorldY + clickY;
-    const pickedLat = Number(worldYToLat(worldY, zoom).toFixed(6));
-    const pickedLon = Number(worldXToLon(worldX, zoom).toFixed(6));
+    const picked = tileGrid.unprojectPixel(clickX, clickY);
+    const pickedLat = Number(picked.lat.toFixed(6));
+    const pickedLon = Number(picked.lon.toFixed(6));
 
     if (isPickingPilotLocation) {
       setPilotLocation({ lat: pickedLat, lon: pickedLon, source: 'CUSTOM' });
@@ -1233,6 +1209,18 @@ export function AirspaceNoFlyMap({
             ))}
           </Box>
 
+          {/* BQP official cambay.mod.gov.vn PMTiles vector overlay (18,716 zones, z0-z11) */}
+          <CambayTileCanvasOverlay
+            width={MAP_WIDTH}
+            height={MAP_HEIGHT}
+            zoom={zoom}
+            topLeftWorldX={topLeftWorldX}
+            topLeftWorldY={topLeftWorldY}
+            visibleLayerIds={visibleCambayLayers}
+            stretchToContainer
+            zIndex={1}
+          />
+
           {/* SVG No-Fly & Restricted Airspace Vector Overlay */}
           <Box
             component="svg"
@@ -1247,11 +1235,29 @@ export function AirspaceNoFlyMap({
             }}
           >
             {visibleZones.map((zone) => {
-              const cx = lonToWorldX(zone.longitude, zoom) - topLeftWorldX;
-              const cy = latToWorldY(zone.latitude, zoom) - topLeftWorldY;
-              const r = metersToPixels(zone.radiusMeters, zone.latitude, zoom);
               const isNoFly = zone.zoneType === 'NO_FLY_ZONE';
               const isSelected = activeSelectedZone?.code === zone.code;
+
+              const polyPts = (zone.polygonCoordinates && zone.polygonCoordinates.length >= 3
+                ? zone.polygonCoordinates
+                : (() => {
+                    const out: Array<{ latitude: number; longitude: number }> = [];
+                    const cosLat = Math.max(1e-6, Math.cos((zone.latitude * Math.PI) / 180));
+                    for (let i = 0; i < 16; i++) {
+                      const angle = (i * 2 * Math.PI) / 16;
+                      const dLat = ((zone.radiusMeters / 6_371_000) * Math.cos(angle) * 180) / Math.PI;
+                      const dLon = ((zone.radiusMeters / (6_371_000 * cosLat)) * Math.sin(angle) * 180) / Math.PI;
+                      out.push({ latitude: zone.latitude + dLat, longitude: zone.longitude + dLon });
+                    }
+                    return out;
+                  })()
+              )
+                .map((pt) => {
+                  const px = lonToWorldX(pt.longitude, zoom) - topLeftWorldX;
+                  const py = latToWorldY(pt.latitude, zoom) - topLeftWorldY;
+                  return `${px.toFixed(1)},${py.toFixed(1)}`;
+                })
+                .join(' ');
 
               return (
                 <g
@@ -1265,37 +1271,13 @@ export function AirspaceNoFlyMap({
                     }
                   }}
                 >
-                  <circle
-                    cx={cx}
-                    cy={cy}
-                    r={r}
-                    fill={isNoFly ? 'rgba(220, 38, 38, 0.22)' : 'rgba(217, 119, 6, 0.14)'}
-                    stroke={isNoFly ? '#dc2626' : '#d97706'}
-                    strokeWidth={isSelected ? 2.5 : 1.75}
+                  <polygon
+                    points={polyPts}
+                    fill={isSelected ? (isNoFly ? 'rgba(220, 38, 38, 0.22)' : 'rgba(217, 119, 6, 0.16)') : 'transparent'}
+                    stroke={isSelected ? (isNoFly ? '#dc2626' : '#d97706') : 'transparent'}
+                    strokeWidth={isSelected ? 2.5 : 1}
                     strokeDasharray={isNoFly ? undefined : '7 4'}
                   />
-                  <circle
-                    cx={cx}
-                    cy={cy}
-                    r={3.5}
-                    fill={isNoFly ? '#b91c1c' : '#b45309'}
-                    stroke="#ffffff"
-                    strokeWidth={1.5}
-                  />
-                  {r > 30 && (
-                    <text
-                      x={cx}
-                      y={cy - r + 13}
-                      textAnchor="middle"
-                      fill={isNoFly ? '#dc2626' : '#d97706'}
-                      fontSize="10"
-                      fontWeight="700"
-                      fontFamily="system-ui, sans-serif"
-                      style={{ pointerEvents: 'none' }}
-                    >
-                      {zone.name.split('—')[0]?.trim() || zone.name} (R={(zone.radiusMeters / 1000).toFixed(1)} km)
-                    </text>
-                  )}
                 </g>
               );
             })}
@@ -1612,10 +1594,10 @@ export function AirspaceNoFlyMap({
               <span>
                 <IconButton
                   size="small"
-                  disabled={zoom <= 10}
+                  disabled={zoom <= 7}
                   onClick={(e) => {
                     e.stopPropagation();
-                    setZoom((z) => Math.max(10, z - 1));
+                    setZoom((z) => Math.max(7, z - 1));
                   }}
                   sx={{ p: 0.4, color: 'text.primary' }}
                 >
@@ -1644,57 +1626,26 @@ export function AirspaceNoFlyMap({
         </Box>
 
         {/* Clean Minimal Legend Bar */}
-        <Stack
-          direction="row"
-          spacing={2}
-          sx={{
-            flexWrap: 'wrap',
-            rowGap: 0.5,
-            px: 1.25,
-            py: 0.65,
-            borderRadius: '8px',
-            bgcolor: isDark ? 'rgba(15, 23, 42, 0.65)' : '#f8fafc',
-            border: '1px solid',
-            borderColor: 'divider',
-            alignItems: 'center',
-          }}
-        >
-          <Typography variant="caption" sx={{ fontWeight: 600, color: 'text.secondary' }}>
-            Chú giải:
-          </Typography>
-          <Stack direction="row" spacing={0.6} sx={{ alignItems: 'center' }}>
-            <ColorDot color="#a855f7" />
-            <Typography variant="caption" sx={{ color: 'text.primary', fontWeight: 500, fontSize: '0.75rem' }}>
-              Mục tiêu công trình cần kiểm tra
-            </Typography>
-          </Stack>
-          <Stack direction="row" spacing={0.6} sx={{ alignItems: 'center' }}>
-            <ColorDot color="#38bdf8" />
-            <Typography variant="caption" sx={{ color: 'text.primary', fontWeight: 500, fontSize: '0.75rem' }}>
-              Vị trí người điều khiển / Điểm cất cánh
-            </Typography>
-          </Stack>
-          <Stack direction="row" spacing={0.6} sx={{ alignItems: 'center' }}>
-            <ColorDot color="#ef4444" />
-            <Typography variant="caption" sx={{ color: 'text.primary', fontWeight: 500, fontSize: '0.75rem' }}>
-              Vùng cấm bay tuyệt đối (No-Fly)
-            </Typography>
-          </Stack>
-          <Stack direction="row" spacing={0.6} sx={{ alignItems: 'center' }}>
-            <ColorDot color="#f59e0b" dashed />
-            <Typography variant="caption" sx={{ color: 'text.primary', fontWeight: 500, fontSize: '0.75rem' }}>
-              Vùng hạn chế bay (Restricted)
-            </Typography>
-          </Stack>
-          {checkpointPositions.length > 0 && (
-            <Stack direction="row" spacing={0.6} sx={{ alignItems: 'center' }}>
-              <ColorDot color="#10b981" />
-              <Typography variant="caption" sx={{ color: 'text.primary', fontWeight: 500, fontSize: '0.75rem' }}>
-                Hạng mục kiểm tra & Điểm sửa chữa ({checkpointPositions.length})
-              </Typography>
-            </Stack>
-          )}
-        </Stack>
+        <Box sx={{ display: 'flex', justifyContent: 'flex-start' }}>
+          <BqpAirspaceLegend
+            showBqpDefaultItems={false}
+            darkSurface={isDark}
+            items={[
+              { label: 'Mục tiêu công trình cần kiểm tra', color: '#a855f7' },
+              { label: 'Vị trí người điều khiển / Điểm cất cánh', color: '#38bdf8' },
+              { label: 'Vùng cấm bay tuyệt đối (No-Fly)', color: '#ef4444' },
+              { label: 'Vùng hạn chế bay (Restricted)', color: '#f59e0b', variant: 'dashed' },
+              ...(checkpointPositions.length > 0
+                ? [
+                    {
+                      label: `Hạng mục kiểm tra & Điểm sửa chữa (${checkpointPositions.length})`,
+                      color: '#10b981',
+                    },
+                  ]
+                : []),
+            ]}
+          />
+        </Box>
 
         {dialogMode && checkpointPositions.length > 0 && (
           <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.5 }}>

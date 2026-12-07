@@ -1,4 +1,4 @@
-import { useEffect, useState, type ChangeEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import {
   Alert,
   Box,
@@ -17,10 +17,21 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
+import DownloadRounded from '@mui/icons-material/DownloadRounded';
 import ExpandLessRounded from '@mui/icons-material/ExpandLessRounded';
 import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded';
+import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded';
+import VolumeOffOutlinedIcon from '@mui/icons-material/VolumeOffOutlined';
+import VolumeUpOutlinedIcon from '@mui/icons-material/VolumeUpOutlined';
+import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useGeofenceProximityBufferMeters } from '@/features/admin/api/operationsSettingsApi';
 import { useAuthStore } from '@/features/auth/store/authStore';
+import {
+  evaluateTelemetryAirspaceProximity,
+  type GeoPointDto,
+} from '@/shared/airspace/airspaceZones';
+import { ensureCambayTilesForPoint } from '@/shared/airspace/cambayTilesClient';
 import { MutationProblemAlert } from '@/shared/ui/MutationProblemAlert';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import {
@@ -28,11 +39,17 @@ import {
   type FieldSessionFlight,
 } from '../api/fieldSessionApi';
 import {
+  buildLocalBridgeDeepLink,
   buildTelemetryWsUrl,
   smartDroneHubApi,
+  type FlightAirspaceViolation,
   type SmartDroneHubFlightReport,
+  type SmartDroneHubFlightTracePoint,
   type SmartDroneHubTelemetry,
 } from '../api/smartDroneHubApi';
+import { useGeofenceAudioAlert } from '../hooks/useGeofenceAudioAlert';
+import { useInspectionRealtime } from '../hooks/useInspectionRealtime';
+import { LiveDroneTelemetryMap } from './LiveDroneTelemetryMap';
 
 interface Props {
   inspectionId: string;
@@ -44,12 +61,19 @@ interface Props {
   allowFlightLogImport?: boolean | undefined;
   hasFlightReport?: boolean | undefined;
   telemetrySource?: string | null | undefined;
+  assetName?: string | null | undefined;
+  assetLatitude?: number | null | undefined;
+  assetLongitude?: number | null | undefined;
+  assetBoundaryPolygon?: GeoPointDto[] | null | undefined;
   onTelemetryChange?: ((telemetry: SmartDroneHubTelemetry | null) => void) | undefined;
   onFlightCompleted?: ((report: SmartDroneHubFlightReport) => void) | undefined;
 }
 
-function format(value: number | null, digits = 1): string {
-  return value == null || !Number.isFinite(value) ? '—' : value.toFixed(digits);
+function format(value: number | null | undefined, digits = 1): string {
+  if (value == null || !Number.isFinite(value)) return '—';
+  const threshold = 0.5 / 10 ** digits;
+  const normalized = Math.abs(value) < threshold ? 0 : value;
+  return normalized.toFixed(digits);
 }
 
 function isFallbackSource(source: string | null | undefined): boolean {
@@ -105,12 +129,17 @@ export function SmartDroneHubTelemetryPanel({
   allowFlightLogImport = false,
   hasFlightReport = false,
   telemetrySource,
+  assetName,
+  assetLatitude,
+  assetLongitude,
+  assetBoundaryPolygon,
   onTelemetryChange,
   onFlightCompleted,
 }: Props) {
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
   const queryClient = useQueryClient();
   const isInspector = useAuthStore((state) => state.roles.includes('INSPECTOR'));
+  const configuredProximityBufferMeters = useGeofenceProximityBufferMeters();
   const activeFlightKey = flightId ?? 'session';
   const flightReportQueryKey = flightId
     ? ['smartdronehub', 'flight-report', inspectionId, fieldSessionId, flightId]
@@ -194,16 +223,44 @@ export function SmartDroneHubTelemetryPanel({
   });
   const localBridge = localBridgeQuery.data ?? null;
 
-  const connectViaLocalBridge = async (): Promise<SmartDroneHubTelemetry> => {
+  const connectViaLocalBridge = useCallback(async (): Promise<SmartDroneHubTelemetry> => {
     const ticketRes = await smartDroneHubApi.issueBridgeTicket(
       inspectionId,
       fieldSessionId,
       flightId ?? undefined,
     );
     const wsUrl = buildTelemetryWsUrl(ticketRes.wsPath);
-    await smartDroneHubApi.pairLocalBridge(wsUrl, ticketRes.ticket);
+    const pairedOverHttp = await smartDroneHubApi.pairLocalBridge(wsUrl, ticketRes.ticket);
+    if (!pairedOverHttp) {
+      smartDroneHubApi.launchBridgeDeepLink(buildLocalBridgeDeepLink(wsUrl, ticketRes.ticket));
+    }
     return smartDroneHubApi.telemetry(inspectionId, fieldSessionId, flightId ?? undefined);
-  };
+  }, [fieldSessionId, flightId, inspectionId]);
+
+  const applyConnectedMissionState = useCallback(
+    (res: SmartDroneHubTelemetry) => {
+      setCompletedByKey((prev) => ({ ...prev, [activeFlightKey]: false }));
+      setStartedByKey((prev) => ({ ...prev, [activeFlightKey]: true }));
+      const alreadyConnected = Boolean(res?.connected);
+      setConnectingByKey((prev) => ({ ...prev, [activeFlightKey]: !alreadyConnected }));
+      setHadLiveSignalByKey((prev) => ({ ...prev, [activeFlightKey]: alreadyConnected }));
+      queryClient.setQueryData(
+        ['smartdronehub', 'telemetry', inspectionId, fieldSessionId, activeFlightKey],
+        res,
+      );
+    },
+    [activeFlightKey, fieldSessionId, inspectionId, queryClient],
+  );
+
+  const pairLocalBridgeMutation = useMutation({
+    mutationFn: () => connectViaLocalBridge(),
+    onSuccess: (res) => {
+      applyConnectedMissionState(res);
+      void queryClient.invalidateQueries({
+        queryKey: ['smartdronehub', 'telemetry', inspectionId, fieldSessionId, activeFlightKey],
+      });
+    },
+  });
 
   const startMission = useMutation({
     mutationFn: async (source: 'AUTO' | 'MAVLINK' | 'SIMULATION' = 'AUTO') => {
@@ -217,17 +274,7 @@ export function SmartDroneHubTelemetryPanel({
         ? smartDroneHubApi.start(inspectionId, fieldSessionId, source, flightId)
         : smartDroneHubApi.start(inspectionId, fieldSessionId, source);
     },
-    onSuccess: (res) => {
-      setFlightCompleted(false);
-      setStarted(true);
-      const alreadyConnected = Boolean(res?.connected);
-      setConnectingByKey((prev) => ({ ...prev, [activeFlightKey]: !alreadyConnected }));
-      setHadLiveSignalByKey((prev) => ({ ...prev, [activeFlightKey]: alreadyConnected }));
-      queryClient.setQueryData(
-        ['smartdronehub', 'telemetry', inspectionId, fieldSessionId, activeFlightKey],
-        res,
-      );
-    },
+    onSuccess: applyConnectedMissionState,
     onSettled: () => setConfirmRestartOpen(false),
   });
 
@@ -280,6 +327,104 @@ export function SmartDroneHubTelemetryPanel({
     },
   });
 
+  const [geofenceMuted, setGeofenceMuted] = useState(false);
+  const [bqpTileTick, setBqpTileTick] = useState(0);
+  const [liveTraceByKey, setLiveTraceByKey] = useState<
+    Record<string, SmartDroneHubFlightTracePoint[]>
+  >({});
+
+  const appendTracePoint = useCallback(
+    (point: SmartDroneHubFlightTracePoint) => {
+      setLiveTraceByKey((prev) => {
+        const existing = prev[activeFlightKey] ?? [];
+        const last = existing[existing.length - 1];
+        if (
+          last &&
+          Math.abs(last.latitude - point.latitude) < 1e-6 &&
+          Math.abs(last.longitude - point.longitude) < 1e-6 &&
+          last.recordedAt === point.recordedAt
+        ) {
+          return prev;
+        }
+        return {
+          ...prev,
+          [activeFlightKey]: [...existing.slice(-499), point],
+        };
+      });
+    },
+    [activeFlightKey],
+  );
+
+  const { connected: wsConnected } = useInspectionRealtime({
+    inspectionId,
+    enabled: Boolean(sessionActive && isInspector && !hasSavedFlightRecord && hasFlightTarget),
+    onEvent: (event) => {
+      if (event.event !== 'TELEMETRY_UPDATED') return;
+      if (flightId) {
+        if (event.flightId && event.flightId !== flightId) return;
+      } else if (event.flightId) {
+        return;
+      }
+      if (event.fieldSessionId && event.fieldSessionId !== fieldSessionId) return;
+
+      const updatedTelemetry: SmartDroneHubTelemetry = {
+        inspectionId,
+        fieldSessionId: event.fieldSessionId ?? fieldSessionId,
+        missionState: event.missionState ?? 'IN_FLIGHT',
+        telemetrySource: event.telemetrySource ?? 'SMARTDRONEHUB_SIMULATION',
+        connected: Boolean(event.connected),
+        signalState: event.signalState ?? (event.connected ? 'CONNECTED' : 'DISCONNECTED'),
+        lastUpdateAt: event.lastUpdateAt ?? event.timestamp ?? new Date().toISOString(),
+        latitude: event.latitude ?? null,
+        longitude: event.longitude ?? null,
+        altitudeMeters: event.altitudeMeters ?? null,
+        groundSpeedMps: event.groundSpeedMps ?? null,
+        headingDeg: event.headingDeg ?? null,
+        batteryPercent: event.batteryPercent ?? null,
+        gpsFixType: event.gpsFixType ?? null,
+        satellitesVisible: event.satellitesVisible ?? null,
+        flightMode: event.flightMode ?? null,
+        armed: event.armed ?? null,
+        currentWaypoint: event.currentWaypoint ?? null,
+        distanceFlownMeters: event.distanceFlownMeters ?? 0,
+        airspaceProximity: event.airspaceProximity ?? null,
+        geofenceProximityBufferMeters: event.geofenceProximityBufferMeters ?? null,
+      };
+
+      if (updatedTelemetry.connected) {
+        setHadLiveSignalByKey((prev) =>
+          prev[activeFlightKey] ? prev : { ...prev, [activeFlightKey]: true },
+        );
+        setConnectingByKey((prev) =>
+          prev[activeFlightKey] ? { ...prev, [activeFlightKey]: false } : prev,
+        );
+      }
+
+      queryClient.setQueryData<SmartDroneHubTelemetry>(
+        ['smartdronehub', 'telemetry', inspectionId, fieldSessionId, activeFlightKey],
+        (prev) => ({
+          ...(prev ?? {}),
+          ...updatedTelemetry,
+          ...(prev?.flightTrace !== undefined ? { flightTrace: prev.flightTrace } : {}),
+        }),
+      );
+
+      if (updatedTelemetry.latitude != null && updatedTelemetry.longitude != null) {
+        appendTracePoint({
+          latitude: updatedTelemetry.latitude,
+          longitude: updatedTelemetry.longitude,
+          altitudeMeters: updatedTelemetry.altitudeMeters,
+          groundSpeedMps: updatedTelemetry.groundSpeedMps,
+          headingDeg: updatedTelemetry.headingDeg,
+          batteryPercent: updatedTelemetry.batteryPercent ?? null,
+          flightMode: updatedTelemetry.flightMode,
+          waypoint: updatedTelemetry.currentWaypoint,
+          recordedAt: updatedTelemetry.lastUpdateAt,
+        });
+      }
+    },
+  });
+
   const telemetry = useQuery({
     queryKey: ['smartdronehub', 'telemetry', inspectionId, fieldSessionId, activeFlightKey],
     queryFn: async () => {
@@ -296,6 +441,15 @@ export function SmartDroneHubTelemetryPanel({
           prev[activeFlightKey] ? { ...prev, [activeFlightKey]: false } : prev,
         );
       }
+      if (Array.isArray(res?.flightTrace) && res.flightTrace.length > 0) {
+        setLiveTraceByKey((prev) => {
+          const existing = prev[activeFlightKey] ?? [];
+          if (res.flightTrace!.length >= existing.length) {
+            return { ...prev, [activeFlightKey]: res.flightTrace!.slice(-500) };
+          }
+          return prev;
+        });
+      }
       return res;
     },
     enabled: sessionActive && isInspector && !hasSavedFlightRecord && hasFlightTarget,
@@ -304,7 +458,9 @@ export function SmartDroneHubTelemetryPanel({
       hasFlightTarget &&
       (started || Boolean(query.state.data)) &&
       sessionActive
-        ? 1500
+        ? wsConnected && Boolean(query.state.data?.connected)
+          ? 4000
+          : 1500
         : false,
     refetchIntervalInBackground: false,
     retry: false,
@@ -316,6 +472,111 @@ export function SmartDroneHubTelemetryPanel({
   const isMissionStarted =
     hasFlightTarget && !isLiveTelemetryCompleted && (started || Boolean(data));
   const isConnected = Boolean(data?.connected);
+  const isDegradedSignal = isConnected && data?.signalState === 'DEGRADED';
+
+  const proximityBufferMeters =
+    typeof data?.geofenceProximityBufferMeters === 'number' &&
+    Number.isFinite(data.geofenceProximityBufferMeters) &&
+    data.geofenceProximityBufferMeters >= 10
+      ? data.geofenceProximityBufferMeters
+      : configuredProximityBufferMeters;
+
+  useEffect(() => {
+    if (!isConnected || data?.latitude == null || data?.longitude == null) return;
+    let active = true;
+    void ensureCambayTilesForPoint(
+      data.latitude,
+      data.longitude,
+      Math.max(500, proximityBufferMeters),
+    ).then(() => {
+      if (active) setBqpTileTick((n) => n + 1);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isConnected, data?.latitude, data?.longitude, proximityBufferMeters]);
+
+  const localProximity = useMemo(
+    () =>
+      isConnected && data?.latitude != null && data?.longitude != null
+        ? evaluateTelemetryAirspaceProximity(
+            data.latitude,
+            data.longitude,
+            proximityBufferMeters,
+          )
+        : null,
+    // bqpTileTick triggers recompute right after new PMTiles decode into cache
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isConnected, data?.latitude, data?.longitude, proximityBufferMeters, bqpTileTick],
+  );
+
+  const backendProximity = isConnected ? (data?.airspaceProximity ?? null) : null;
+  const proximityAlert = useMemo(() => {
+    if (!localProximity && !backendProximity) return null;
+    const insideNoFlyZone = Boolean(
+      backendProximity?.insideNoFlyZone || localProximity?.insideNoFlyZone,
+    );
+    const withinBuffer = Boolean(backendProximity?.withinBuffer || localProximity?.withinBuffer);
+    const insideRestrictedZone = Boolean(
+      backendProximity?.insideRestrictedZone || localProximity?.insideRestrictedZone,
+    );
+    const backendDist =
+      backendProximity?.distanceToNearestNoFlyMeters != null &&
+      Number.isFinite(backendProximity.distanceToNearestNoFlyMeters)
+        ? backendProximity.distanceToNearestNoFlyMeters
+        : Infinity;
+    const localDist =
+      localProximity && Number.isFinite(localProximity.distanceMeters)
+        ? localProximity.distanceMeters
+        : Infinity;
+    const minDist = Math.min(backendDist, localDist);
+    return {
+      insideNoFlyZone,
+      withinBuffer,
+      insideRestrictedZone,
+      distanceMeters: Number.isFinite(minDist) ? Math.round(minDist * 10) / 10 : null,
+      zoneName: backendProximity?.zoneName ?? localProximity?.zone?.name ?? null,
+    };
+  }, [backendProximity, localProximity]);
+
+  const activeFlightTrace = useMemo(() => {
+    const accumulated = liveTraceByKey[activeFlightKey] ?? [];
+    const snapshotTrace = data?.flightTrace ?? [];
+    return snapshotTrace.length > accumulated.length ? snapshotTrace : accumulated;
+  }, [activeFlightKey, data?.flightTrace, liveTraceByKey]);
+
+  const violationsQuery = useQuery({
+    queryKey: ['smartdronehub', 'violations', inspectionId, fieldSessionId],
+    queryFn: () => smartDroneHubApi.listAirspaceViolations(inspectionId, fieldSessionId),
+    enabled: Boolean(
+      sessionActive &&
+        hasFlightTarget &&
+        isConnected &&
+        typeof smartDroneHubApi.listAirspaceViolations === 'function' &&
+        (proximityAlert?.insideNoFlyZone || proximityAlert?.withinBuffer),
+    ),
+    refetchInterval: 4000,
+    retry: false,
+  });
+
+  const latestUnackedViolation: FlightAirspaceViolation | undefined = (
+    violationsQuery.data ?? []
+  ).find((v) => !v.acknowledgedAt);
+
+  const geofenceSeverity = proximityAlert?.insideNoFlyZone
+    ? 'NO_FLY_BREACH'
+    : proximityAlert?.withinBuffer
+      ? 'PROXIMITY_50M'
+      : latestUnackedViolation?.violationSeverity === 'NO_FLY_BREACH'
+        ? 'NO_FLY_BREACH'
+        : latestUnackedViolation?.violationSeverity === 'PROXIMITY_50M'
+          ? 'PROXIMITY_50M'
+          : 'NONE';
+
+  useGeofenceAudioAlert({
+    severity: geofenceSeverity,
+    muted: geofenceMuted,
+  });
   const showConnectingFeedback =
     isMissionStarted && sessionActive && !isConnected && handshakePending && !hadLiveSignal;
 
@@ -330,6 +591,53 @@ export function SmartDroneHubTelemetryPanel({
   }, [activeFlightKey, showConnectingFeedback]);
   const sourceLabel = flightLogSourceLabel(reportSource, t);
   const isSaving = importFlightLog.isPending || declareManualFlight.isPending;
+
+  const autoPairedFlightRef = useRef<Record<string, boolean>>({});
+  const { mutate: triggerBridgePair, isPending: isPairingBridge } = pairLocalBridgeMutation;
+
+  useEffect(() => {
+    if (!localBridge?.installed || !localBridge.mavlinkConnected || isLiveTelemetryCompleted) {
+      delete autoPairedFlightRef.current[activeFlightKey];
+    }
+  }, [
+    activeFlightKey,
+    isLiveTelemetryCompleted,
+    localBridge?.installed,
+    localBridge?.mavlinkConnected,
+  ]);
+
+  useEffect(() => {
+    if (
+      !isMissionStarted ||
+      !sessionActive ||
+      !isInspector ||
+      isConnected ||
+      !localBridge?.installed ||
+      !localBridge.mavlinkConnected ||
+      localBridge.streaming ||
+      data?.telemetrySource === 'SMARTDRONEHUB_SIMULATION' ||
+      startMission.isPending ||
+      isPairingBridge ||
+      autoPairedFlightRef.current[activeFlightKey]
+    ) {
+      return;
+    }
+    autoPairedFlightRef.current[activeFlightKey] = true;
+    triggerBridgePair();
+  }, [
+    activeFlightKey,
+    data?.telemetrySource,
+    isConnected,
+    isInspector,
+    isMissionStarted,
+    isPairingBridge,
+    localBridge?.installed,
+    localBridge?.mavlinkConnected,
+    localBridge?.streaming,
+    sessionActive,
+    startMission.isPending,
+    triggerBridgePair,
+  ]);
 
   useEffect(() => {
     onTelemetryChange?.(data ?? null);
@@ -471,107 +779,262 @@ export function SmartDroneHubTelemetryPanel({
           </Stack>
         ) : isMissionStarted && sessionActive ? (
           <>
-            {!isConnected && showConnectingFeedback && (
+            {!isConnected && (
               <Stack spacing={1}>
-                <Alert severity="info" icon={false}>
-                  {t('Connecting to drone… Keep your flight app open.')}
-                </Alert>
-                <LinearProgress sx={{ borderRadius: 1 }} />
+                {showConnectingFeedback ? (
+                  <Stack spacing={1}>
+                    <Alert severity="info" icon={false}>
+                      {t('Connecting to drone… Keep your flight app open.')}
+                    </Alert>
+                    <LinearProgress sx={{ borderRadius: 1 }} />
+                  </Stack>
+                ) : (
+                  <Alert severity="warning" icon={false}>
+                    {t('No drone signal detected. Open your flight app.')}
+                  </Alert>
+                )}
+                <Stack
+                  direction={{ xs: 'column', sm: 'row' }}
+                  spacing={1}
+                  sx={{
+                    alignItems: { xs: 'flex-start', sm: 'center' },
+                    justifyContent: 'space-between',
+                    px: 1.5,
+                    py: 1,
+                    borderRadius: '8px',
+                    border: '1px solid',
+                    borderColor: 'divider',
+                    bgcolor: 'background.paper',
+                  }}
+                >
+                  <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.8125rem' }}>
+                    {localBridge?.installed
+                      ? localBridge.mavlinkConnected
+                        ? t('Companion bridge ready with drone signal.')
+                        : t('Companion bridge detected. Open your flight app or pair again.')
+                      : t('Using the Windows bridge (.exe)? Connect it directly or download it below.')}
+                  </Typography>
+                  <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', flexShrink: 0 }}>
+                    <Button
+                      variant="outlined"
+                      size="small"
+                      startIcon={
+                        isPairingBridge ? (
+                          <CircularProgress size={14} color="inherit" />
+                        ) : (
+                          <OpenInNewRounded fontSize="small" />
+                        )
+                      }
+                      disabled={isPairingBridge}
+                      onClick={() => triggerBridgePair()}
+                      sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}
+                    >
+                      {localBridge?.installed ? t('Pair Bridge (.exe)') : t('Open Bridge (.exe)')}
+                    </Button>
+                    {!localBridge?.installed && (
+                      <Button
+                        component="a"
+                        href="/downloads/SmartDroneHubBridge.exe"
+                        download="SmartDroneHubBridge.exe"
+                        variant="text"
+                        size="small"
+                        startIcon={<DownloadRounded fontSize="small" />}
+                        sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}
+                      >
+                        {t('Download Bridge (.exe)')}
+                      </Button>
+                    )}
+                  </Stack>
+                </Stack>
+                <MutationProblemAlert
+                  error={pairLocalBridgeMutation.error}
+                  isError={pairLocalBridgeMutation.isError}
+                  fallbackMessage={t('Could not connect to SmartDroneHub.')}
+                />
               </Stack>
             )}
-            {!isConnected && !showConnectingFeedback && (
-              <Alert severity="warning" icon={false}>
-                {t('No drone signal detected. Open your flight app.')}
-              </Alert>
-            )}
-            <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap' }}>
-              <Chip
-                size="small"
-                color={isConnected ? 'default' : showConnectingFeedback ? 'info' : 'warning'}
-                variant={isConnected ? 'filled' : 'outlined'}
-                icon={
-                  !isConnected ? (
-                    <CircularProgress
-                      size={12}
-                      color={showConnectingFeedback ? 'info' : 'warning'}
-                    />
-                  ) : undefined
-                }
-                label={`${t('State')}: ${
-                  isConnected
-                    ? (data?.missionState ?? '—')
-                    : showConnectingFeedback
-                      ? t('Connecting…')
-                      : t('NOT CONNECTED')
-                }`}
-              />
-              <Chip
-                size="small"
-                label={`${t('Mode')}: ${isConnected ? (data?.flightMode ?? '—') : '—'}`}
-              />
-              <Chip
-                size="small"
-                label={`${t('Armed')}: ${!isConnected || data?.armed == null ? '—' : data.armed ? t('Yes') : t('No')}`}
-              />
-              {isConnected && data?.distanceFlownMeters != null && (
+            <Stack
+              direction="row"
+              spacing={1}
+              sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}
+            >
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.75 }}>
                 <Chip
                   size="small"
-                  color={data.distanceFlownMeters > 0 ? 'success' : 'default'}
-                  variant="outlined"
-                  label={`${t('Distance')}: ${format(data.distanceFlownMeters, 1)} m`}
+                  color={isConnected ? 'success' : showConnectingFeedback ? 'info' : 'warning'}
+                  variant={isConnected ? 'outlined' : 'outlined'}
+                  icon={
+                    !isConnected ? (
+                      <CircularProgress
+                        size={12}
+                        color={showConnectingFeedback ? 'info' : 'warning'}
+                      />
+                    ) : undefined
+                  }
+                  label={`${t('State')}: ${
+                    isConnected
+                      ? (data?.missionState ?? '—')
+                      : showConnectingFeedback
+                        ? t('Connecting…')
+                        : t('NOT CONNECTED')
+                  }`}
+                  sx={{ fontWeight: 600 }}
                 />
-              )}
+                {isConnected && (
+                  <Typography
+                    variant="caption"
+                    color="text.secondary"
+                    sx={{ fontSize: '0.8125rem', fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}
+                  >
+                    {`${t('Mode')}: ${data?.flightMode ?? '—'} · ${t('Armed')}: ${
+                      data?.armed == null ? '—' : data.armed ? t('Yes') : t('No')
+                    }`}
+                  </Typography>
+                )}
+              </Stack>
+              <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                {isDegradedSignal && (
+                  <Chip
+                    size="small"
+                    color="warning"
+                    variant="filled"
+                    label={t('Weak telemetry signal — holding last position')}
+                  />
+                )}
+                {isConnected && data?.gpsFixType != null && (
+                  <Chip
+                    size="small"
+                    color={data.gpsFixType >= 3 ? 'success' : 'warning'}
+                    variant="outlined"
+                    label={`GPS: ${data.gpsFixType >= 3 ? `${data.gpsFixType}D` : t('No 3D')}${data.satellitesVisible != null ? ` · ${data.satellitesVisible} sat` : ''}`}
+                    sx={{ fontWeight: 600 }}
+                  />
+                )}
+              </Stack>
             </Stack>
-            {telemetry.isError && (
+            {geofenceSeverity !== 'NONE' && (
+              <Alert
+                severity={geofenceSeverity === 'NO_FLY_BREACH' ? 'error' : 'warning'}
+                icon={<WarningAmberRoundedIcon fontSize="small" />}
+                action={
+                  <Button
+                    size="small"
+                    color="inherit"
+                    startIcon={
+                      geofenceMuted ? (
+                        <VolumeOffOutlinedIcon fontSize="small" />
+                      ) : (
+                        <VolumeUpOutlinedIcon fontSize="small" />
+                      )
+                    }
+                    onClick={() => setGeofenceMuted((m) => !m)}
+                    sx={{ textTransform: 'none', fontWeight: 600 }}
+                  >
+                    {geofenceMuted ? t('Unmute') : t('Mute')}
+                  </Button>
+                }
+                sx={{ borderRadius: '8px', fontWeight: 600 }}
+              >
+                {geofenceSeverity === 'NO_FLY_BREACH'
+                  ? `${t('NO-FLY ZONE BREACH')}: ${proximityAlert?.zoneName ?? latestUnackedViolation?.zoneName ?? ''}`
+                  : proximityBufferMeters === 50
+                    ? `${t('No-Fly Proximity ≤ 50m')} (${proximityAlert?.distanceMeters ?? latestUnackedViolation?.distanceToZoneMeters ?? '≤50'} m): ${proximityAlert?.zoneName ?? latestUnackedViolation?.zoneName ?? ''}`
+                    : `${locale === 'vi' ? 'Cận vùng cấm bay ≤' : 'No-Fly Proximity ≤'} ${proximityBufferMeters}m (${proximityAlert?.distanceMeters ?? latestUnackedViolation?.distanceToZoneMeters ?? `≤${proximityBufferMeters}`} m): ${proximityAlert?.zoneName ?? latestUnackedViolation?.zoneName ?? ''}`}
+              </Alert>
+            )}
+            {telemetry.isError && !isConnected && (
               <Alert severity="warning" icon={false}>
                 {t('Flight data unavailable. Check your flight connection.')}
               </Alert>
             )}
-            <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 1, flexWrap: 'wrap' }}>
-              <Typography variant="body2">
-                GPS: {!isConnected || data?.latitude == null || data.longitude == null ? '—' : `${format(data.latitude, 6)}, ${format(data.longitude, 6)}`}
-              </Typography>
-              <Typography variant="body2">
-                {t('Altitude')}: {isConnected ? format(data?.altitudeMeters ?? null) : '—'} m
-              </Typography>
-              <Typography variant="body2">
-                {t('Speed')}: {isConnected ? format(data?.groundSpeedMps ?? null) : '—'} m/s
-              </Typography>
-              <Typography variant="body2">
-                {t('Heading')}: {isConnected ? format(data?.headingDeg ?? null, 0) : '—'}°
-              </Typography>
-              <Typography variant="body2">
-                {t('Battery')}: {!isConnected || data?.batteryPercent == null ? '—' : `${data.batteryPercent}%`}
-              </Typography>
-              <Typography variant="body2">
-                {t('Waypoint')}: {isConnected ? (data?.currentWaypoint ?? '—') : '—'}
-              </Typography>
-            </Stack>
-            <Box sx={{ p: 2, borderRadius: '10px', bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider' }}>
-              <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
-                <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary' }}>
-                  {t('Live camera & flight feed')}
-                </Typography>
-                <Chip
-                  size="small"
-                  color={isConnected ? 'success' : showConnectingFeedback ? 'info' : 'default'}
-                  variant="outlined"
-                  icon={
-                    !isConnected && showConnectingFeedback ? (
-                      <CircularProgress size={11} color="info" />
-                    ) : undefined
-                  }
-                  label={
-                    isConnected
-                      ? t('Gimbal Active')
-                      : showConnectingFeedback
-                        ? t('Connecting…')
-                        : t('Disconnected')
-                  }
-                  sx={{ height: 22, fontSize: '0.75rem' }}
-                />
-              </Stack>
-            </Box>
+            {isConnected && (
+              <Box
+                sx={{
+                  display: 'grid',
+                  gridTemplateColumns: { xs: 'repeat(3, minmax(0, 1fr))', sm: 'repeat(6, minmax(0, 1fr))' },
+                  gap: '1px',
+                  bgcolor: 'divider',
+                  border: '1px solid',
+                  borderColor: 'divider',
+                  borderRadius: '10px',
+                  overflow: 'hidden',
+                }}
+              >
+                {[
+                  { label: t('Altitude'), value: `${format(data?.altitudeMeters)} m` },
+                  { label: t('Speed'), value: `${format(data?.groundSpeedMps)} m/s` },
+                  { label: t('Heading'), value: `${format(data?.headingDeg, 0)}°` },
+                  {
+                    label: t('Battery'),
+                    value: data?.batteryPercent != null ? `${data.batteryPercent}%` : '—',
+                  },
+                  { label: t('Distance'), value: `${format(data?.distanceFlownMeters)} m` },
+                  {
+                    label: t('Waypoint'),
+                    value: data?.currentWaypoint != null ? String(data.currentWaypoint) : '—',
+                  },
+                ].map((metric) => (
+                  <Box
+                    key={metric.label}
+                    sx={{
+                      px: 1.5,
+                      py: 1,
+                      bgcolor: 'background.paper',
+                      minWidth: 0,
+                    }}
+                  >
+                    <Typography
+                      variant="caption"
+                      color="text.secondary"
+                      sx={{
+                        display: 'block',
+                        fontSize: '0.75rem',
+                        fontWeight: 600,
+                        lineHeight: 1.2,
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                    >
+                      {metric.label}
+                    </Typography>
+                    <Typography
+                      variant="body2"
+                      sx={{
+                        mt: 0.25,
+                        fontWeight: 700,
+                        fontSize: '0.875rem',
+                        fontVariantNumeric: 'tabular-nums',
+                        color: 'text.primary',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {metric.value}
+                    </Typography>
+                  </Box>
+                ))}
+              </Box>
+            )}
+            <LiveDroneTelemetryMap
+              latitude={data?.latitude ?? null}
+              longitude={data?.longitude ?? null}
+              headingDeg={data?.headingDeg ?? null}
+              altitudeMeters={data?.altitudeMeters ?? null}
+              groundSpeedMps={data?.groundSpeedMps ?? null}
+              batteryPercent={data?.batteryPercent ?? null}
+              connected={isConnected}
+              signalState={data?.signalState ?? null}
+              flightTrace={activeFlightTrace}
+              assetName={assetName}
+              assetLatitude={assetLatitude}
+              assetLongitude={assetLongitude}
+              assetBoundaryPolygon={assetBoundaryPolygon}
+              proximityBufferMeters={proximityBufferMeters}
+              geofenceSeverity={geofenceSeverity}
+              distanceToNoFlyMeters={proximityAlert?.distanceMeters ?? null}
+              nearestZoneName={proximityAlert?.zoneName ?? latestUnackedViolation?.zoneName ?? null}
+              realtimeConnected={wsConnected}
+            />
           </>
         ) : null}
 

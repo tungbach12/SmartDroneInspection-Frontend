@@ -535,4 +535,234 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
     expect(screen.queryByRole('button', { name: 'Unable to connect? Import a flight log' })).toBeNull();
     expect(mocks.telemetry).not.toHaveBeenCalled();
   });
+
+  it('shows weak telemetry signal warning and GPS fix satellites badge during DEGRADED state', async () => {
+    mocks.start.mockResolvedValue({
+      inspectionId: 'inspection-1',
+      fieldSessionId: 'session-1',
+      missionState: 'IN_FLIGHT',
+      telemetrySource: 'MISSION_PLANNER_MAVLINK',
+      connected: true,
+      signalState: 'DEGRADED',
+      lastUpdateAt: '2026-12-06T10:00:00Z',
+      latitude: 10.762622,
+      longitude: 106.660172,
+      altitudeMeters: 22,
+      groundSpeedMps: 3.1,
+      headingDeg: 45,
+      batteryPercent: 78,
+      gpsFixType: 3,
+      satellitesVisible: 12,
+      flightMode: 'AUTO.MISSION',
+      armed: true,
+      currentWaypoint: 2,
+      distanceFlownMeters: 80,
+    });
+
+    renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'Connect Flight Operations' }));
+
+    expect(await screen.findByText('Weak telemetry signal — holding last position')).toBeTruthy();
+    expect(screen.getByText('GPS: 3D · 12 sat')).toBeTruthy();
+  });
+
+  it('shows visual geofence warning banner and mute toggle within 50m of a No-Fly Zone', async () => {
+    mocks.start.mockResolvedValue({
+      inspectionId: 'inspection-1',
+      fieldSessionId: 'session-1',
+      missionState: 'IN_FLIGHT',
+      telemetrySource: 'MISSION_PLANNER_MAVLINK',
+      connected: true,
+      signalState: 'CONNECTED',
+      lastUpdateAt: '2026-12-06T10:00:00Z',
+      // North vertex of TSN polygon is ~10.850276; 10.850546 is ~30m north
+      latitude: 10.850546,
+      longitude: 106.6519,
+      altitudeMeters: 30,
+      groundSpeedMps: 4.0,
+      headingDeg: 0,
+      batteryPercent: 85,
+      flightMode: 'AUTO.MISSION',
+      armed: true,
+      currentWaypoint: 2,
+      distanceFlownMeters: 120,
+    });
+
+    renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'Connect Flight Operations' }));
+
+    expect(await screen.findByText(/No-Fly Proximity ≤ 50m/)).toBeTruthy();
+    const muteBtn = screen.getByRole('button', { name: 'Mute' });
+    fireEvent.click(muteBtn);
+    expect(screen.getByRole('button', { name: 'Unmute' })).toBeTruthy();
+  });
+
+  it('renders live drone map with configurable buffer alert and accumulates flight trace', async () => {
+    mocks.start.mockResolvedValue({
+      inspectionId: 'inspection-1',
+      fieldSessionId: 'session-1',
+      missionState: 'IN_FLIGHT',
+      telemetrySource: 'SMARTDRONEHUB_SIMULATION',
+      connected: true,
+      signalState: 'CONNECTED',
+      lastUpdateAt: '2026-12-07T08:00:00Z',
+      latitude: 10.52035,
+      longitude: 106.73095,
+      altitudeMeters: 35,
+      groundSpeedMps: 6.2,
+      headingDeg: 135,
+      batteryPercent: 82,
+      flightMode: 'AUTO',
+      armed: true,
+      currentWaypoint: 4,
+      distanceFlownMeters: 142.5,
+      geofenceProximityBufferMeters: 100,
+      flightTrace: [
+        {
+          latitude: 10.5201,
+          longitude: 106.7308,
+          altitudeMeters: 30,
+          groundSpeedMps: 5.0,
+          headingDeg: 90,
+          waypoint: 3,
+          recordedAt: '2026-12-07T07:59:58Z',
+        },
+        {
+          latitude: 10.52035,
+          longitude: 106.73095,
+          altitudeMeters: 35,
+          groundSpeedMps: 6.2,
+          headingDeg: 135,
+          waypoint: 4,
+          recordedAt: '2026-12-07T08:00:00Z',
+        },
+      ],
+      airspaceProximity: {
+        insideNoFlyZone: false,
+        withinBuffer: true,
+        insideRestrictedZone: false,
+        distanceToNearestNoFlyMeters: 61,
+        zoneCode: 'BQP-CB-45715',
+        zoneName: 'Vùng cấm bay BQP #45715',
+        zoneType: 'NO_FLY_ZONE',
+        authority: 'BQP',
+      },
+    });
+
+    renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'Connect Flight Operations' }));
+
+    expect(await screen.findByText(/No-Fly Proximity ≤ 100m/)).toBeTruthy();
+    expect(screen.getByTestId('live-drone-telemetry-map')).toBeTruthy();
+    expect(screen.getByTestId('live-drone-marker')).toBeTruthy();
+    expect(document.querySelector('polyline')).toBeTruthy();
+  });
+
+  it('offers Open Bridge (.exe) deep-link fallback and Download link when disconnected after start', async () => {
+    mocks.start.mockResolvedValue({
+      inspectionId: 'inspection-1',
+      fieldSessionId: 'session-1',
+      missionState: 'READY',
+      telemetrySource: 'MISSION_PLANNER_MAVLINK',
+      connected: false,
+      lastUpdateAt: null,
+      latitude: null,
+      longitude: null,
+      altitudeMeters: null,
+      groundSpeedMps: null,
+      headingDeg: null,
+      batteryPercent: null,
+      flightMode: null,
+      armed: null,
+      currentWaypoint: null,
+      distanceFlownMeters: 0,
+    });
+    mocks.issueBridgeTicket.mockResolvedValue({
+      ticket: 'tk-https-1',
+      expiresInSeconds: 120,
+      wsPath: '/api/v1/ws/telemetry',
+    });
+    mocks.pairLocalBridge.mockResolvedValue(false);
+    mocks.telemetry.mockResolvedValue({
+      inspectionId: 'inspection-1',
+      fieldSessionId: 'session-1',
+      missionState: 'READY',
+      telemetrySource: 'MISSION_PLANNER_MAVLINK',
+      connected: false,
+      lastUpdateAt: null,
+      latitude: null,
+      longitude: null,
+      altitudeMeters: null,
+      groundSpeedMps: null,
+      headingDeg: null,
+      batteryPercent: null,
+      flightMode: null,
+      armed: null,
+      currentWaypoint: null,
+      distanceFlownMeters: 0,
+    });
+
+    renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'Connect Flight Operations' }));
+
+    const openBtn = await screen.findByRole('button', { name: 'Open Bridge (.exe)' });
+    expect(screen.getByRole('link', { name: 'Download Bridge (.exe)' })).toBeTruthy();
+
+    fireEvent.click(openBtn);
+
+    await waitFor(() =>
+      expect(mocks.issueBridgeTicket).toHaveBeenCalledWith('inspection-1', 'session-1', undefined),
+    );
+    await waitFor(() =>
+      expect(mocks.launchBridgeDeepLink).toHaveBeenCalledWith(
+        expect.stringMatching(/^smartdronehub:\/\/connect\?ticket=tk-https-1&wsUrl=/),
+      ),
+    );
+  });
+
+  it('auto-pairs local bridge once MAVLink signal becomes ready while waiting disconnected', async () => {
+    mocks.telemetry.mockResolvedValue({
+      inspectionId: 'inspection-1',
+      fieldSessionId: 'session-1',
+      missionState: 'READY',
+      telemetrySource: 'MISSION_PLANNER_MAVLINK',
+      connected: false,
+      lastUpdateAt: null,
+      latitude: null,
+      longitude: null,
+      altitudeMeters: null,
+      groundSpeedMps: null,
+      headingDeg: null,
+      batteryPercent: null,
+      flightMode: null,
+      armed: null,
+      currentWaypoint: null,
+      distanceFlownMeters: 0,
+    });
+    mocks.probeLocalBridge.mockResolvedValue({
+      installed: true,
+      version: '1.0.1',
+      mavlinkConnected: true,
+      mavlinkSource: 'TCP:5762',
+      streaming: false,
+    });
+    mocks.issueBridgeTicket.mockResolvedValue({
+      ticket: 'tk-auto-1',
+      expiresInSeconds: 120,
+      wsPath: '/api/v1/ws/telemetry',
+    });
+    mocks.pairLocalBridge.mockResolvedValue(true);
+
+    renderPanel();
+
+    await waitFor(() =>
+      expect(mocks.issueBridgeTicket).toHaveBeenCalledWith('inspection-1', 'session-1', undefined),
+    );
+    await waitFor(() =>
+      expect(mocks.pairLocalBridge).toHaveBeenCalledWith(
+        expect.stringContaining('/api/v1/ws/telemetry'),
+        'tk-auto-1',
+      ),
+    );
+  });
 });

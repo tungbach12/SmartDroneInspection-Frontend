@@ -24,13 +24,54 @@ export interface ChecklistItemSnapshot {
 
 export interface PreFlightConditions {
   windSpeedMs?: number | null;
+  windGustsMs?: number | null;
+  precipitationMm?: number | null;
+  humidityPercent?: number | null;
   ambientTempC?: number | null;
   visibilityKm?: number | null;
   minBatteryPercent?: number | null;
   gpsSatellites?: number | null;
   rthAltitudeMeters?: number | null;
   safetyPerimeterMeters?: number | null;
+  wmoWeatherCode?: number | null;
   weatherSummary?: string | null;
+  suitabilityVerdict?: WeatherSuitabilityVerdict | null;
+  droneMaxWindResistanceMps?: number | null;
+  suitabilityReasons?: string[] | null;
+}
+
+export type WeatherSuitabilityVerdict = 'SAFE' | 'CAUTION' | 'UNSAFE' | 'UNKNOWN';
+
+export interface CurrentWeatherSnapshot {
+  observedAt: string | null;
+  temperatureC: number | null;
+  apparentTemperatureC: number | null;
+  humidityPercent: number | null;
+  windSpeedMs: number | null;
+  windGustsMs: number | null;
+  windDirectionDeg: number | null;
+  precipitationMm: number | null;
+  cloudCoverPercent: number | null;
+  visibilityKm: number | null;
+  wmoWeatherCode: number | null;
+  conditionLabel: string | null;
+  providerName: string | null;
+  liveAvailable: boolean;
+}
+
+export interface WeatherSuitabilityResponse {
+  inspectionId: string;
+  assetId: string;
+  assetName: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  droneId: string | null;
+  droneModel: string | null;
+  droneMaxWindResistanceMps: number | null;
+  droneWindLimitAssumed: boolean;
+  verdict: WeatherSuitabilityVerdict;
+  reasons: string[];
+  current: CurrentWeatherSnapshot | null;
 }
 
 export interface FieldSessionFlight {
@@ -94,12 +135,19 @@ export const fieldSessionKeys = {
     [...fieldSessionKeys.all, 'inspection', inspectionId] as const,
   flightsForInspection: (inspectionId: string) =>
     [...fieldSessionKeys.all, 'flights', inspectionId] as const,
+  weatherForInspection: (inspectionId: string) =>
+    [...fieldSessionKeys.all, 'weather', inspectionId] as const,
 };
 
 export const fieldSessionApi = {
   list: (inspectionId: string) =>
     api
       .get<FieldSession[]>(`/inspections/${inspectionId}/field-sessions`)
+      .then((r) => r.data),
+
+  weatherCheck: (inspectionId: string) =>
+    api
+      .get<WeatherSuitabilityResponse>(`/inspections/${inspectionId}/weather-check`)
       .then((r) => r.data),
 
   listAllFlights: (inspectionId: string) =>

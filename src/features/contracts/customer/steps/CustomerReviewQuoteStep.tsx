@@ -56,7 +56,12 @@ export function CustomerReviewQuoteStep({
     locale === 'vi' ? 'vi-VN' : 'en-US',
     dateLabelOptions,
   );
-  const occurrenceTotal = request.requestType === 'RECURRING' ? recurringDates.length : 1;
+  const buildingCount = Math.max(
+    1,
+    request.requestAssets?.length ?? request.assetIds?.length ?? 1,
+  );
+  const occurrenceTotal =
+    (request.requestType === 'RECURRING' ? recurringDates.length : 1) * buildingCount;
   const totalContractVnd = unitPrice * occurrenceTotal;
   // The request's stored rate becomes authoritative only when the quote is accepted.
   const depositRate = depositPolicy?.isError ? undefined : depositPolicy?.data?.depositRate;

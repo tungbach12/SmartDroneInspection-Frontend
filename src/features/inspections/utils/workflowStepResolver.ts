@@ -6,7 +6,7 @@ import type {
   InspectionWorkflowState,
 } from '../api/inspectionApi';
 
-export type InspectionRoleView = 'inspector' | 'manager' | 'customer';
+export type InspectionRoleView = 'inspector' | 'manager' | 'customer' | 'admin';
 
 const FLIGHT_STARTED_STATUSES: readonly string[] = [
   'IN_PROGRESS',
@@ -83,6 +83,20 @@ export function resolveInitialStepForRow(
   },
 ): string {
   const isReportsQueue = Boolean(options?.isReportsQueue);
+
+  if (roleView === 'admin') {
+    if (
+      row?.reportStatus === 'PUBLISHED' ||
+      row?.reportStatus === 'APPROVED' ||
+      row?.reportStatus === 'SUBMITTED' ||
+      row?.reportStatus === 'RETURNED' ||
+      row?.status === 'COMPLETED' ||
+      row?.status === 'UNDER_REVIEW'
+    ) {
+      return 'review';
+    }
+    return 'audit';
+  }
 
   if (roleView === 'manager') {
     if (row?.reportStatus === 'PUBLISHED' || row?.status === 'COMPLETED') {
@@ -163,6 +177,22 @@ export function resolveRowStageSubtitle(
     resolvedPaymentStatus?: string;
   },
 ): string {
+  if (roleView === 'admin') {
+    if (row.reportStatus === 'PUBLISHED' || row.status === 'COMPLETED') {
+      return 'Step 2/2 · Published Report';
+    }
+    if (row.reportStatus === 'APPROVED') {
+      return 'Step 2/2 · Approved Report';
+    }
+    if (row.status === 'UNDER_REVIEW' || row.reportStatus === 'SUBMITTED') {
+      return 'Step 2/2 · Report Decision';
+    }
+    if (row.reportStatus === 'RETURNED') {
+      return 'Step 2/2 · Returned for Revision';
+    }
+    return 'Step 1/2 · Field & Evidence Audit';
+  }
+
   if (roleView === 'manager') {
     if (row.reportStatus === 'PUBLISHED' || row.status === 'COMPLETED') {
       if (row.paymentStatus !== 'PAID') {
@@ -247,6 +277,29 @@ export function resolveOverviewGuidance(
 ): OverviewStageGuidance {
   const status: InspectionStatus = inspection.status;
   const permitStatus = resolveFlightPermitVerificationStatus(inspection);
+
+  if (roleView === 'admin') {
+    switch (status) {
+      case 'UNDER_REVIEW':
+        return {
+          tip: t('Review submitted report to approve or return.'),
+          actionLabel: t('Review submitted report'),
+          subpath: 'review',
+        };
+      case 'COMPLETED':
+        return {
+          tip: t('Published inspection report ready for review.'),
+          actionLabel: t('Open published report'),
+          subpath: 'review',
+        };
+      default:
+        return {
+          tip: t('Audit flight permit, telemetry, and captured evidence.'),
+          actionLabel: t('Open field & evidence audit'),
+          subpath: 'audit',
+        };
+    }
+  }
 
   if (roleView === 'manager') {
     switch (status) {

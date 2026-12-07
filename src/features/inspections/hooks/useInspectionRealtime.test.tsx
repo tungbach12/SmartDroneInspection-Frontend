@@ -136,4 +136,71 @@ describe('useInspectionRealtime', () => {
     });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['inspections', 'list'] });
   });
+
+  it('forwards TELEMETRY_UPDATED without invalidating inspection or finance queries', async () => {
+    vi.spyOn(inspectionApi, 'issueRealtimeWsTicket').mockResolvedValue({
+      ticket: 'ticket-tel-1',
+      expiresInSeconds: 30,
+    });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+    const onEvent = vi.fn();
+
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+
+    const { result } = renderHook(
+      () =>
+        useInspectionRealtime({
+          inspectionId: 'insp-99',
+          onEvent,
+        }),
+      { wrapper },
+    );
+
+    await waitFor(() => {
+      expect(MockWebSocket.instances).toHaveLength(1);
+    });
+
+    const socket = MockWebSocket.instances[0]!;
+    act(() => {
+      socket.emitOpen();
+    });
+    expect(result.current.connected).toBe(true);
+
+    act(() => {
+      socket.emitMessage({
+        type: 'INSPECTION_EVENT',
+        event: 'TELEMETRY_UPDATED',
+        inspectionId: 'insp-99',
+        fieldSessionId: 'sess-1',
+        connected: true,
+        latitude: 10.7789,
+        longitude: 106.7082,
+        geofenceProximityBufferMeters: 75,
+        airspaceProximity: {
+          insideNoFlyZone: false,
+          withinBuffer: false,
+          insideRestrictedZone: false,
+          distanceToNearestNoFlyMeters: 210,
+          zoneCode: null,
+          zoneName: null,
+          zoneType: null,
+          authority: null,
+        },
+      });
+    });
+
+    expect(onEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: 'TELEMETRY_UPDATED',
+        latitude: 10.7789,
+        geofenceProximityBufferMeters: 75,
+      }),
+    );
+    expect(invalidateSpy).not.toHaveBeenCalled();
+  });
 });

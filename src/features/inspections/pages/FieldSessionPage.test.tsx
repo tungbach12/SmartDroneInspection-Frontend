@@ -27,6 +27,9 @@ const mocks = vi.hoisted(() => ({
   declareManualFlight: vi.fn(),
   flightReport: vi.fn(),
   telemetry: vi.fn(),
+  weatherCheck: vi.fn(),
+  probeLocalBridge: vi.fn(),
+  listAirspaceViolations: vi.fn(),
 }));
 
 vi.mock('../api/fieldSessionApi', async (importOriginal) => {
@@ -45,6 +48,7 @@ vi.mock('../api/fieldSessionApi', async (importOriginal) => {
       updatePostFlight: mocks.updatePostFlight,
       postpone: mocks.postpone,
       abort: mocks.abort,
+      weatherCheck: mocks.weatherCheck,
     },
   };
 });
@@ -89,6 +93,8 @@ vi.mock('../api/smartDroneHubApi', async (importOriginal) => {
       declareManualFlight: mocks.declareManualFlight,
       flightReport: mocks.flightReport,
       telemetry: mocks.telemetry,
+      probeLocalBridge: mocks.probeLocalBridge,
+      listAirspaceViolations: mocks.listAirspaceViolations,
     },
   };
 });
@@ -176,6 +182,9 @@ describe('FieldSessionPage', () => {
     mocks.postpone.mockResolvedValue({ ...SESSION, status: 'POSTPONED' });
     mocks.abort.mockResolvedValue({ ...SESSION, status: 'ABORTED' });
     mocks.telemetry.mockResolvedValue(null);
+    mocks.weatherCheck.mockResolvedValue(null);
+    mocks.probeLocalBridge.mockResolvedValue(null);
+    mocks.listAirspaceViolations.mockResolvedValue([]);
     mocks.flightReport.mockResolvedValue({
       inspectionId: 'inspection-1',
       fieldSessionId: 'session-1',

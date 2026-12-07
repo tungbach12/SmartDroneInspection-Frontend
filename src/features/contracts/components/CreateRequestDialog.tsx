@@ -343,7 +343,9 @@ export function CreateRequestDialog({
   const create = useCreateServiceRequest();
   const schedulingPolicy = useServiceRequestSchedulingPolicy(open);
   const minimumLeadDays = schedulingPolicy?.data?.minimumLeadDays ?? MINIMUM_LEAD_DAYS;
-  const [assetId, setAssetId] = useState(initialAssetId ?? '');
+  const [selectedAssetIds, setSelectedAssetIds] = useState<string[]>(() =>
+    initialAssetId ? [initialAssetId] : [],
+  );
   const [assetSearch, setAssetSearch] = useState('');
   const [from, setFrom] = useState('');
   const [requestType, setRequestType] = useState<'ONE_TIME' | 'RECURRING'>('ONE_TIME');
@@ -360,8 +362,17 @@ export function CreateRequestDialog({
     const blocked = new Map<string, ServiceRequest>();
     if (sourceInspectionId) return blocked;
     for (const req of existingRequests) {
-      if (req.assetId && isActiveServiceRequest(req) && !blocked.has(req.assetId)) {
-        blocked.set(req.assetId, req);
+      if (!isActiveServiceRequest(req)) continue;
+      const ids =
+        req.assetIds && req.assetIds.length > 0
+          ? req.assetIds
+          : req.assetId
+            ? [req.assetId]
+            : [];
+      for (const id of ids) {
+        if (!blocked.has(id)) {
+          blocked.set(id, req);
+        }
       }
     }
     return blocked;
@@ -422,7 +433,7 @@ export function CreateRequestDialog({
       : [...recurrenceDates.slice(0, 3), '…', recurrenceDates[recurrenceDates.length - 1]];
 
   const resetForm = () => {
-    setAssetId(initialAssetId ?? '');
+    setSelectedAssetIds(initialAssetId ? [initialAssetId] : []);
     setAssetSearch('');
     setFrom('');
     setRequestType('ONE_TIME');
@@ -442,12 +453,14 @@ export function CreateRequestDialog({
 
   const handleSubmit = async () => {
     setValidationError('');
-    const chosenAssetId = assetId || initialAssetId || '';
+    const chosenAssetIds =
+      selectedAssetIds.length > 0 ? selectedAssetIds : initialAssetId ? [initialAssetId] : [];
+    const chosenAssetId = chosenAssetIds[0] ?? '';
     if (!chosenAssetId) {
       setValidationError(t('Please select the asset to inspect.'));
       return;
     }
-    if (!sourceInspectionId && activeAssetIds.has(chosenAssetId)) {
+    if (!sourceInspectionId && chosenAssetIds.some((id) => activeAssetIds.has(id))) {
       setValidationError(t('This asset already has an active service request in progress.'));
       return;
     }
@@ -486,9 +499,12 @@ export function CreateRequestDialog({
       }
     }
 
-    const effectiveAssetId = assetId || initialAssetId || '';
+    const effectiveAssetIds =
+      selectedAssetIds.length > 0 ? selectedAssetIds : initialAssetId ? [initialAssetId] : [];
+    const effectiveAssetId = effectiveAssetIds[0] ?? '';
     const input: CreateServiceRequestInput = {
       assetId: effectiveAssetId,
+      ...(effectiveAssetIds.length > 0 ? { assetIds: effectiveAssetIds } : {}),
       requestedFrom: from,
       timezone,
       requestType,
@@ -530,9 +546,25 @@ export function CreateRequestDialog({
   };
 
   const earliestSecondOccurrence = from && isValidInterval ? addAnchoredMonths(from, intervalMonths) : '';
-  const activeAssetSelection = assetId || initialAssetId || '';
+  const activeAssetIdsSelected =
+    selectedAssetIds.length > 0 ? selectedAssetIds : initialAssetId ? [initialAssetId] : [];
   const lockedReinspectionAsset = Boolean(sourceInspectionId && initialAssetId);
-  const selectedAsset = selectableAssets.find((asset) => asset.id === activeAssetSelection);
+  const selectedAssets = selectableAssets.filter((asset) =>
+    activeAssetIdsSelected.includes(asset.id),
+  );
+  const selectedAsset = selectedAssets[0];
+  const readyAssetIds = sortedAssets
+    .filter((asset) => !activeAssetIds.has(asset.id))
+    .map((asset) => asset.id);
+  const toggleAssetSelection = (targetId: string) => {
+    if (sourceInspectionId) {
+      setSelectedAssetIds([targetId]);
+      return;
+    }
+    setSelectedAssetIds((prev) =>
+      prev.includes(targetId) ? prev.filter((id) => id !== targetId) : [...prev, targetId],
+    );
+  };
 
   return (
     <Dialog
@@ -648,23 +680,64 @@ export function CreateRequestDialog({
               ) : (
                 <Stack spacing={1}>
                   <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
-                    <Typography
-                      id="dialog-asset-label"
-                      variant="body2"
-                      sx={{ fontWeight: 650, color: 'text.primary' }}
-                    >
-                      {t('Asset / structure')} *
-                    </Typography>
-                    <Typography
-                      variant="caption"
-                      sx={{
-                        fontWeight: 600,
-                        color: availableAssetsCount > 0 ? '#176B52' : 'text.secondary',
-                        fontVariantNumeric: 'tabular-nums',
-                      }}
-                    >
-                      {Math.max(0, availableAssetsCount)}/{selectableAssets.length} {t('Ready')}
-                    </Typography>
+                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                      <Typography
+                        id="dialog-asset-label"
+                        variant="body2"
+                        sx={{ fontWeight: 650, color: 'text.primary' }}
+                      >
+                        {t('Asset / structure')} *
+                      </Typography>
+                      {activeAssetIdsSelected.length > 1 && (
+                        <Typography
+                          variant="caption"
+                          sx={{
+                            px: 0.75,
+                            py: 0.125,
+                            borderRadius: '6px',
+                            bgcolor: 'rgba(55, 88, 249, 0.1)',
+                            color: 'primary.main',
+                            fontWeight: 700,
+                          }}
+                        >
+                          {activeAssetIdsSelected.length}{' '}
+                          {locale === 'vi' ? 'tòa nhà' : 'buildings'}
+                        </Typography>
+                      )}
+                    </Stack>
+                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                      {!sourceInspectionId && readyAssetIds.length > 1 && (
+                        <Button
+                          size="small"
+                          onClick={() =>
+                            setSelectedAssetIds(
+                              activeAssetIdsSelected.length === readyAssetIds.length
+                                ? []
+                                : readyAssetIds,
+                            )
+                          }
+                          sx={{ textTransform: 'none', fontWeight: 600, minWidth: 0, px: 0.75 }}
+                        >
+                          {activeAssetIdsSelected.length === readyAssetIds.length
+                            ? locale === 'vi'
+                              ? 'Bỏ chọn'
+                              : 'Clear all'
+                            : locale === 'vi'
+                              ? 'Chọn tất cả'
+                              : 'Select all'}
+                        </Button>
+                      )}
+                      <Typography
+                        variant="caption"
+                        sx={{
+                          fontWeight: 600,
+                          color: availableAssetsCount > 0 ? '#176B52' : 'text.secondary',
+                          fontVariantNumeric: 'tabular-nums',
+                        }}
+                      >
+                        {Math.max(0, availableAssetsCount)}/{selectableAssets.length} {t('Ready')}
+                      </Typography>
+                    </Stack>
                   </Stack>
 
                   {selectableAssets.length > 4 && (
@@ -736,7 +809,8 @@ export function CreateRequestDialog({
                       filteredAssets.map((asset, index) => {
                         const activeReq = activeRequestByAssetId.get(asset.id);
                         const hasActiveRequest = Boolean(activeReq);
-                        const isSelected = !hasActiveRequest && activeAssetSelection === asset.id;
+                        const isSelected =
+                          !hasActiveRequest && activeAssetIdsSelected.includes(asset.id);
                         const metaText = formatAssetMeta(asset);
                         const isLast = index === filteredAssets.length - 1;
 
@@ -746,7 +820,7 @@ export function CreateRequestDialog({
                             role="radio"
                             aria-checked={isSelected}
                             disabled={hasActiveRequest}
-                            onClick={() => setAssetId(asset.id)}
+                            onClick={() => toggleAssetSelection(asset.id)}
                             sx={{
                               width: '100%',
                               display: 'flex',
@@ -910,13 +984,14 @@ export function CreateRequestDialog({
             </Alert>
           )}
 
-          {selectedAsset && (
+          {selectedAssets.map((assetItem) => (
             <NoFlyFootprintAlert
-              latitude={selectedAsset.latitude}
-              longitude={selectedAsset.longitude}
-              footprintAreaSquareMeters={selectedAsset.footprintAreaSquareMeters}
+              key={assetItem.id}
+              latitude={assetItem.latitude}
+              longitude={assetItem.longitude}
+              footprintAreaSquareMeters={assetItem.footprintAreaSquareMeters}
             />
-          )}
+          ))}
 
           <Stack spacing={0.75}>
             <Typography
@@ -1140,8 +1215,8 @@ export function CreateRequestDialog({
           onClick={() => void handleSubmit()}
           sx={{ textTransform: 'none', fontWeight: 650, borderRadius: '8px', px: 2.25 }}
           disabled={
-            !activeAssetSelection ||
-            (!sourceInspectionId && activeAssetIds.has(activeAssetSelection)) ||
+            activeAssetIdsSelected.length === 0 ||
+            (!sourceInspectionId && activeAssetIdsSelected.some((id) => activeAssetIds.has(id))) ||
             !from ||
             from < minStartDate
           }

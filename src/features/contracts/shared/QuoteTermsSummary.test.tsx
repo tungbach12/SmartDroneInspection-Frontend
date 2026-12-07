@@ -61,4 +61,32 @@ describe('QuoteTermsSummary', () => {
 
     expect(screen.getByText(/2 occurrences/)).toBeTruthy();
   });
+
+  it('renders itemized checkpoint line items and multi-building contract multiplier', () => {
+    const req = {
+      ...recurringRequest(),
+      requestType: 'ONE_TIME',
+      occurrenceCount: 1,
+      requestAssets: [
+        { assetId: 'b1', assetName: 'Block A', assetCode: 'BLD-A' },
+        { assetId: 'b2', assetName: 'Block B', assetCode: 'BLD-B' },
+        { assetId: 'b3', assetName: 'Block C', assetCode: 'BLD-C' },
+      ],
+    } as unknown as ServiceRequest;
+    const quote = {
+      ...laterQuote(),
+      pricePerOccurrenceVnd: 2800000,
+      lineItems: [
+        { id: 'li-1', itemLabel: 'Roof scan', unitPriceVnd: 1200000, quantity: 1, lineTotalVnd: 1200000 },
+        { id: 'li-2', itemLabel: 'Facade sweep', unitPriceVnd: 800000, quantity: 2, lineTotalVnd: 1600000 },
+      ],
+    } as unknown as ServiceRequestQuote;
+
+    render(<QuoteTermsSummary request={req} quote={quote} />);
+
+    expect(screen.getByText(/3 bldg/)).toBeTruthy();
+    expect(screen.getByText(/8,400,000 VND/)).toBeTruthy();
+    expect(screen.getByText(/Roof scan/)).toBeTruthy();
+    expect(screen.getByText(/Facade sweep ×2/)).toBeTruthy();
+  });
 });

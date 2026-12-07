@@ -38,6 +38,21 @@ export interface ServiceManagerContact {
   avatarUrl: string | null;
 }
 
+export interface QuoteLineItem {
+  id?: string;
+  itemLabel: string;
+  unitPriceVnd: number;
+  quantity: number;
+  lineTotalVnd?: number;
+}
+
+export interface ServiceRequestAssetSummary {
+  assetId: string;
+  assetName?: string | null;
+  assetCode?: string | null;
+  assetLocationText?: string | null;
+}
+
 export interface ServiceRequestQuote {
   id: string;
   scopeSnapshot: string;
@@ -54,6 +69,7 @@ export interface ServiceRequestQuote {
   updatedByUserId: string;
   rowVersion: number;
   requiredDroneFeatureCodes: string[];
+  lineItems?: QuoteLineItem[];
 }
 
 export interface ServiceInvoiceSummary {
@@ -186,6 +202,45 @@ export interface OccurrenceFinanceHistoryPage {
   page: number;
   size: number;
   contractDeposits?: ContractDepositHistoryItem[];
+  pendingItems?: OccurrenceFinanceHistoryItem[];
+}
+
+export interface FinanceHistoryFilters {
+  status?: string | undefined;
+  kind?: string | undefined;
+  method?: string | undefined;
+  search?: string | undefined;
+  from?: string | undefined;
+  to?: string | undefined;
+}
+
+export interface GatewayTransactionAuditItem {
+  id: string;
+  gateway: string;
+  externalId: string | null;
+  orderCode: number | null;
+  amount: number | null;
+  accountNumber: string | null;
+  status: string;
+  detail: string | null;
+  receivedAt: string | null;
+  updatedAt: string | null;
+  matchedTargetKind: string | null;
+  matchedRequestId: string | null;
+  matchedOccurrenceId: string | null;
+}
+
+export interface GatewayTransactionPage {
+  items: GatewayTransactionAuditItem[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  appliedCount: number;
+  mismatchCount: number;
+  orderNotFoundCount: number;
+  rejectedCount: number;
+  errorCount: number;
 }
 
 export interface OccurrenceFinanceHistoryDetail {
@@ -310,6 +365,9 @@ export interface ServiceRequestOccurrence {
   lastTimeoutInspectorName?: string | null;
   inspectorName?: string | null;
   droneLabel?: string | null;
+  assetId?: string | null;
+  assetName?: string | null;
+  assetCode?: string | null;
   invoice?: ServiceInvoiceSummary | null;
   payment?: ServicePaymentSummary | null;
   payout?: InspectorPayoutSummary | null;
@@ -323,6 +381,8 @@ export interface ServiceRequest {
   ownerCustomerEmail?: string | null;
   ownerCustomerPhone?: string | null;
   assetId: string;
+  assetIds?: string[];
+  requestAssets?: ServiceRequestAssetSummary[];
   assetName?: string | null;
   assetCode?: string | null;
   assetLocationText?: string | null;
@@ -370,6 +430,7 @@ export interface ServiceRequest {
 
 export interface CreateServiceRequestInput {
   assetId: string;
+  assetIds?: string[];
   description?: string;
   requestedFrom: string;
   requestedUntil?: string;
@@ -468,6 +529,7 @@ export interface IssueServiceQuoteInput {
   pricePerOccurrenceVnd: number;
   requiredDroneFeatureCodes: string[];
   inspectionItems?: string[];
+  lineItems?: QuoteLineItem[];
 }
 
 export interface AssignOccurrenceInput {
@@ -757,16 +819,38 @@ export const contractApi = {
     return data;
   },
 
-  async listCustomerFinanceHistory(page = 0, size = 20): Promise<OccurrenceFinanceHistoryPage> {
+  async listCustomerFinanceHistory(
+    page = 0,
+    size = 20,
+    filters?: FinanceHistoryFilters,
+  ): Promise<OccurrenceFinanceHistoryPage> {
+    const q = new URLSearchParams({ page: String(page), size: String(size) });
+    if (filters?.status && filters.status !== 'ALL') q.set('status', filters.status);
+    if (filters?.kind && filters.kind !== 'ALL') q.set('kind', filters.kind);
+    if (filters?.method && filters.method !== 'ALL') q.set('method', filters.method);
+    if (filters?.search?.trim()) q.set('search', filters.search.trim());
+    if (filters?.from) q.set('from', filters.from);
+    if (filters?.to) q.set('to', filters.to);
     const { data } = await api.get<OccurrenceFinanceHistoryPage>(
-      `/contracts/requests/finance-history/customer?page=${page}&size=${size}`,
+      `/contracts/requests/finance-history/customer?${q.toString()}`,
     );
     return data;
   },
 
-  async listInspectorFinanceHistory(page = 0, size = 20): Promise<OccurrenceFinanceHistoryPage> {
+  async listInspectorFinanceHistory(
+    page = 0,
+    size = 20,
+    filters?: FinanceHistoryFilters,
+  ): Promise<OccurrenceFinanceHistoryPage> {
+    const q = new URLSearchParams({ page: String(page), size: String(size) });
+    if (filters?.status && filters.status !== 'ALL') q.set('status', filters.status);
+    if (filters?.kind && filters.kind !== 'ALL') q.set('kind', filters.kind);
+    if (filters?.method && filters.method !== 'ALL') q.set('method', filters.method);
+    if (filters?.search?.trim()) q.set('search', filters.search.trim());
+    if (filters?.from) q.set('from', filters.from);
+    if (filters?.to) q.set('to', filters.to);
     const { data } = await api.get<OccurrenceFinanceHistoryPage>(
-      `/contracts/requests/finance-history/inspector?page=${page}&size=${size}`,
+      `/contracts/requests/finance-history/inspector?${q.toString()}`,
     );
     return data;
   },
@@ -789,10 +873,44 @@ export const contractApi = {
     page = 0,
     size = 20,
     scope?: 'REVENUE' | 'PAYOUTS',
+    filters?: FinanceHistoryFilters,
   ): Promise<ManagerFinanceHistoryPage> {
-    const scopeParam = scope ? `&scope=${scope}` : '';
+    const q = new URLSearchParams({ page: String(page), size: String(size) });
+    if (scope) q.set('scope', scope);
+    if (filters?.status && filters.status !== 'ALL') q.set('status', filters.status);
+    if (filters?.kind && filters.kind !== 'ALL') q.set('kind', filters.kind);
+    if (filters?.method && filters.method !== 'ALL') q.set('method', filters.method);
+    if (filters?.search?.trim()) q.set('search', filters.search.trim());
+    if (filters?.from) q.set('from', filters.from);
+    if (filters?.to) q.set('to', filters.to);
     const { data } = await api.get<ManagerFinanceHistoryPage>(
-      `/contracts/requests/finance-history/manager?page=${page}&size=${size}${scopeParam}`,
+      `/contracts/requests/finance-history/manager?${q.toString()}`,
+    );
+    return data;
+  },
+
+  async listGatewayTransactions(params: {
+    page?: number;
+    size?: number;
+    gateway?: string;
+    status?: string;
+    orderCode?: number;
+    from?: string;
+    to?: string;
+    search?: string;
+  } = {}): Promise<GatewayTransactionPage> {
+    const q = new URLSearchParams({
+      page: String(params.page ?? 0),
+      size: String(params.size ?? 25),
+    });
+    if (params.gateway && params.gateway !== 'ALL') q.set('gateway', params.gateway);
+    if (params.status && params.status !== 'ALL') q.set('status', params.status);
+    if (params.orderCode != null) q.set('orderCode', String(params.orderCode));
+    if (params.from) q.set('from', params.from);
+    if (params.to) q.set('to', params.to);
+    if (params.search?.trim()) q.set('search', params.search.trim());
+    const { data } = await api.get<GatewayTransactionPage>(
+      `/finance/gateway-transactions?${q.toString()}`,
     );
     return data;
   },

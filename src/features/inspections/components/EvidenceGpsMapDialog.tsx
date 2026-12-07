@@ -20,6 +20,14 @@ import MyLocationRounded from '@mui/icons-material/MyLocationRounded';
 import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded';
 import PlaceOutlined from '@mui/icons-material/PlaceOutlined';
 import RemoveRounded from '@mui/icons-material/RemoveRounded';
+import {
+  computeVisibleTileGrid,
+  latToWorldY,
+  lonToWorldX,
+  slippyTileUrl,
+  worldXToLon,
+  worldYToLat,
+} from '@/shared/airspace/webMercator';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 
 export interface CleanMapMarker {
@@ -53,43 +61,6 @@ export interface CleanTileMapViewProps {
 
 const DEFAULT_MIN_ZOOM = 15;
 const DEFAULT_MAX_ZOOM = 20;
-
-function lonToWorldX(lon: number, zoom: number): number {
-  return ((lon + 180) / 360) * 256 * Math.pow(2, zoom);
-}
-
-function latToWorldY(lat: number, zoom: number): number {
-  const clamped = Math.max(-85.0511, Math.min(85.0511, lat));
-  const rad = (clamped * Math.PI) / 180;
-  return (
-    ((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) *
-    256 *
-    Math.pow(2, zoom)
-  );
-}
-
-function worldXToLon(x: number, zoom: number): number {
-  return (x / (256 * Math.pow(2, zoom))) * 360 - 180;
-}
-
-function worldYToLat(y: number, zoom: number): number {
-  const n = Math.PI - (2 * Math.PI * y) / (256 * Math.pow(2, zoom));
-  return (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
-}
-
-function buildCleanTileUrl(
-  mapStyle: 'satellite' | 'street',
-  wrappedTx: number,
-  ty: number,
-  zoom: number,
-): string {
-  if (mapStyle === 'satellite') {
-    // Pure satellite imagery (`lyrs=s`) hides POI pins, business names, and road labels.
-    return `https://mt1.google.com/vt/lyrs=s&x=${wrappedTx}&y=${ty}&z=${zoom}`;
-  }
-  // Street tiles with POI (`s.t:2`) and transit (`s.t:4`) markers hidden.
-  return `https://mt1.google.com/vt/lyrs=m&hl=vi&x=${wrappedTx}&y=${ty}&z=${zoom}&apistyle=s.t:2%7Cs.e:a%7Cp.v:off,s.t:4%7Cs.e:a%7Cp.v:off`;
-}
 
 export function CleanTileMapView({
   centerLat,
@@ -153,30 +124,15 @@ export function CleanTileMapView({
 
   const activeLat = customCenter?.lat ?? centerLat;
   const activeLon = customCenter?.lon ?? centerLon;
-  const centerWorldX = lonToWorldX(activeLon, zoom);
-  const centerWorldY = latToWorldY(activeLat, zoom);
-  const topLeftWorldX = centerWorldX - width / 2;
-  const topLeftWorldY = centerWorldY - height / 2;
-
-  const minTileX = Math.floor(topLeftWorldX / 256);
-  const maxTileX = Math.floor((topLeftWorldX + width) / 256);
-  const minTileY = Math.floor(topLeftWorldY / 256);
-  const maxTileY = Math.floor((topLeftWorldY + height) / 256);
-  const maxTileIndex = Math.pow(2, zoom) - 1;
-
-  const tiles: Array<{ key: string; url: string; left: number; top: number }> = [];
-  for (let tx = minTileX; tx <= maxTileX; tx++) {
-    for (let ty = minTileY; ty <= maxTileY; ty++) {
-      if (ty < 0 || ty > maxTileIndex) continue;
-      const wrappedTx = ((tx % (maxTileIndex + 1)) + (maxTileIndex + 1)) % (maxTileIndex + 1);
-      tiles.push({
-        key: `${mapStyle}-${zoom}-${tx}-${ty}`,
-        url: buildCleanTileUrl(mapStyle, wrappedTx, ty, zoom),
-        left: tx * 256 - topLeftWorldX,
-        top: ty * 256 - topLeftWorldY,
-      });
-    }
-  }
+  const tileGrid = computeVisibleTileGrid(activeLat, activeLon, zoom, width, height);
+  const { worldCenterX: centerWorldX, worldCenterY: centerWorldY, topLeftWorldX, topLeftWorldY } =
+    tileGrid;
+  const tileStyle = mapStyle === 'satellite' ? 'satellite' : 'street_clean';
+  const tiles = tileGrid.tiles.map((t) => ({
+    ...t,
+    key: `${mapStyle}-${t.key}`,
+    url: slippyTileUrl(t.z, t.wrappedX, t.y, tileStyle, 'vi'),
+  }));
 
   const handleMouseDown = (event: MouseEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;

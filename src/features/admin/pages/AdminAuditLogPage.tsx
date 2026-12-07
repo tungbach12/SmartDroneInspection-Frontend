@@ -1,4 +1,5 @@
 import { useMemo, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Box,
   Button,
@@ -36,6 +37,17 @@ const TIME_RANGE_OPTIONS = [
 ];
 
 const KNOWN_ACTIONS = [
+  'FLIGHT_SESSION_STARTED',
+  'FLIGHT_SESSION_COMPLETED',
+  'FLIGHT_SESSION_ABORTED',
+  'FLIGHT_LOG_IMPORTED',
+  'AIRSPACE_PROXIMITY_50M',
+  'AIRSPACE_ZONE_BREACH',
+  'PAYMENT_SETTLED',
+  'DEPOSIT_SETTLED',
+  'PAYOUT_SETTLED',
+  'REFUND_INITIATED',
+  'REFUND_COMPLETED',
   'INSPECTOR_PROFILE_UPDATED',
   'PLATFORM_SETTINGS_UPDATED',
   'AUDIT_LOG_RETENTION_PURGED',
@@ -101,14 +113,25 @@ export default function AdminAuditLogPage() {
           { label: t('Activity log') },
         ]}
         actions={
-          <Button
-            variant="outlined"
-            startIcon={<RefreshRounded />}
-            onClick={() => void query.refetch()}
-            disabled={query.isFetching}
-          >
-            {t('Refresh')}
-          </Button>
+          <Stack direction="row" spacing={1}>
+            <Button
+              component={Link}
+              to="/admin/flight-logs"
+              size="small"
+              variant="outlined"
+              sx={{ textTransform: 'none', fontWeight: 600 }}
+            >
+              {t('Flight logs')}
+            </Button>
+            <Button
+              variant="outlined"
+              startIcon={<RefreshRounded />}
+              onClick={() => void query.refetch()}
+              disabled={query.isFetching}
+            >
+              {t('Refresh')}
+            </Button>
+          </Stack>
         }
       />
 
