@@ -39,6 +39,26 @@ const DEFAULT_FORM_VALUES: UpdatePlatformMediaSettingsPayload = {
   videoAudioBitrateKbps: 128,
 };
 
+type NumericFieldKey =
+  | 'imageMaxLongEdge'
+  | 'imageJpegQuality'
+  | 'imageReencodeThresholdKb'
+  | 'thumbnailLongEdge'
+  | 'thumbnailJpegQuality'
+  | 'pdfImageMaxLongEdge'
+  | 'pdfImageJpegQuality'
+  | 'videoMaxWidth'
+  | 'videoMaxHeight'
+  | 'videoCrf'
+  | 'videoAudioBitrateKbps';
+
+interface MediaSettingsDraft {
+  imageCompressionEnabled?: boolean;
+  videoCompressionEnabled?: boolean;
+  videoPreset?: string;
+  numeric?: Partial<Record<NumericFieldKey, string>>;
+}
+
 const IMAGE_RESOLUTION_PRESETS = [
   { labelEn: 'HD (1280 px)', labelVi: 'HD (1280 px)', value: 1280 },
   { labelEn: 'Full HD (1920 px · Default)', labelVi: 'Full HD (1920 px · Mặc định)', value: 1920 },
@@ -68,6 +88,14 @@ const FFMPEG_PRESETS = [
   'slow',
 ] as const;
 
+function parseWholeNumber(raw: string): number {
+  const trimmed = raw.trim();
+  if (trimmed === '') {
+    return Number.NaN;
+  }
+  return Number(trimmed);
+}
+
 function isIntInRange(value: number, min: number, max: number): boolean {
   return Number.isInteger(value) && value >= min && value <= max;
 }
@@ -95,100 +123,127 @@ export default function PlatformMediaSettingsPage({
     },
   });
 
-  const [draft, setDraft] = useState<Partial<UpdatePlatformMediaSettingsPayload>>({});
+  const [draft, setDraft] = useState<MediaSettingsDraft>({});
+  const [hasAttemptedSave, setHasAttemptedSave] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const serverData = settingsQuery.data;
-  const effective: UpdatePlatformMediaSettingsPayload = {
-    imageCompressionEnabled:
-      draft.imageCompressionEnabled ??
-      serverData?.imageCompressionEnabled ??
-      DEFAULT_FORM_VALUES.imageCompressionEnabled,
-    imageMaxLongEdge:
-      draft.imageMaxLongEdge ?? serverData?.imageMaxLongEdge ?? DEFAULT_FORM_VALUES.imageMaxLongEdge,
-    imageJpegQuality:
-      draft.imageJpegQuality ?? serverData?.imageJpegQuality ?? DEFAULT_FORM_VALUES.imageJpegQuality,
-    imageReencodeThresholdKb:
-      draft.imageReencodeThresholdKb ??
-      serverData?.imageReencodeThresholdKb ??
-      DEFAULT_FORM_VALUES.imageReencodeThresholdKb,
-    thumbnailLongEdge:
-      draft.thumbnailLongEdge ?? serverData?.thumbnailLongEdge ?? DEFAULT_FORM_VALUES.thumbnailLongEdge,
-    thumbnailJpegQuality:
-      draft.thumbnailJpegQuality ??
-      serverData?.thumbnailJpegQuality ??
-      DEFAULT_FORM_VALUES.thumbnailJpegQuality,
-    pdfImageMaxLongEdge:
-      draft.pdfImageMaxLongEdge ??
-      serverData?.pdfImageMaxLongEdge ??
-      DEFAULT_FORM_VALUES.pdfImageMaxLongEdge,
-    pdfImageJpegQuality:
-      draft.pdfImageJpegQuality ??
-      serverData?.pdfImageJpegQuality ??
-      DEFAULT_FORM_VALUES.pdfImageJpegQuality,
-    videoCompressionEnabled:
-      draft.videoCompressionEnabled ??
-      serverData?.videoCompressionEnabled ??
-      DEFAULT_FORM_VALUES.videoCompressionEnabled,
-    videoMaxWidth:
-      draft.videoMaxWidth ?? serverData?.videoMaxWidth ?? DEFAULT_FORM_VALUES.videoMaxWidth,
-    videoMaxHeight:
-      draft.videoMaxHeight ?? serverData?.videoMaxHeight ?? DEFAULT_FORM_VALUES.videoMaxHeight,
-    videoCrf: draft.videoCrf ?? serverData?.videoCrf ?? DEFAULT_FORM_VALUES.videoCrf,
-    videoPreset: draft.videoPreset ?? serverData?.videoPreset ?? DEFAULT_FORM_VALUES.videoPreset,
-    videoAudioBitrateKbps:
-      draft.videoAudioBitrateKbps ??
-      serverData?.videoAudioBitrateKbps ??
-      DEFAULT_FORM_VALUES.videoAudioBitrateKbps,
+
+  const numericText = (key: NumericFieldKey): string =>
+    draft.numeric?.[key] ?? String(serverData?.[key] ?? DEFAULT_FORM_VALUES[key]);
+
+  const numericValue = (key: NumericFieldKey): number => parseWholeNumber(numericText(key));
+
+  const isFieldInvalid = (key: NumericFieldKey, min: number, max: number): boolean => {
+    const raw = numericText(key).trim();
+    if (raw === '') {
+      return hasAttemptedSave;
+    }
+    return !isIntInRange(Number(raw), min, max);
   };
 
-  const invalidImageMaxEdge = !isIntInRange(effective.imageMaxLongEdge, 720, 4096);
-  const invalidImageQuality = !isIntInRange(effective.imageJpegQuality, 40, 95);
-  const invalidThresholdKb = !isIntInRange(effective.imageReencodeThresholdKb, 50, 10240);
-  const invalidThumbEdge = !isIntInRange(effective.thumbnailLongEdge, 160, 1080);
-  const invalidThumbQuality = !isIntInRange(effective.thumbnailJpegQuality, 40, 95);
-  const invalidPdfEdge = !isIntInRange(effective.pdfImageMaxLongEdge, 480, 1920);
-  const invalidPdfQuality = !isIntInRange(effective.pdfImageJpegQuality, 40, 95);
-  const invalidVideoWidth = !isIntInRange(effective.videoMaxWidth, 640, 3840);
-  const invalidVideoHeight = !isIntInRange(effective.videoMaxHeight, 360, 2160);
-  const invalidVideoCrf = !isIntInRange(effective.videoCrf, 18, 35);
-  const invalidAudioBitrate = !isIntInRange(effective.videoAudioBitrateKbps, 64, 320);
+  const imageCompressionEnabled =
+    draft.imageCompressionEnabled ??
+    serverData?.imageCompressionEnabled ??
+    DEFAULT_FORM_VALUES.imageCompressionEnabled;
+  const videoCompressionEnabled =
+    draft.videoCompressionEnabled ??
+    serverData?.videoCompressionEnabled ??
+    DEFAULT_FORM_VALUES.videoCompressionEnabled;
+  const videoPreset = draft.videoPreset ?? serverData?.videoPreset ?? DEFAULT_FORM_VALUES.videoPreset;
 
-  const hasInvalid =
-    invalidImageMaxEdge ||
-    invalidImageQuality ||
-    invalidThresholdKb ||
-    invalidThumbEdge ||
-    invalidThumbQuality ||
-    invalidPdfEdge ||
-    invalidPdfQuality ||
-    invalidVideoWidth ||
-    invalidVideoHeight ||
-    invalidVideoCrf ||
-    invalidAudioBitrate;
+  const imageMaxLongEdge = numericValue('imageMaxLongEdge');
+  const imageJpegQuality = numericValue('imageJpegQuality');
+  const imageReencodeThresholdKb = numericValue('imageReencodeThresholdKb');
+  const thumbnailLongEdge = numericValue('thumbnailLongEdge');
+  const thumbnailJpegQuality = numericValue('thumbnailJpegQuality');
+  const pdfImageMaxLongEdge = numericValue('pdfImageMaxLongEdge');
+  const pdfImageJpegQuality = numericValue('pdfImageJpegQuality');
+  const videoMaxWidth = numericValue('videoMaxWidth');
+  const videoMaxHeight = numericValue('videoMaxHeight');
+  const videoCrf = numericValue('videoCrf');
+  const videoAudioBitrateKbps = numericValue('videoAudioBitrateKbps');
 
-  const setField = <K extends keyof UpdatePlatformMediaSettingsPayload>(
-    key: K,
-    value: UpdatePlatformMediaSettingsPayload[K],
-  ) => {
+  const thumbnailExceedsPrimary =
+    Number.isInteger(thumbnailLongEdge) &&
+    Number.isInteger(imageMaxLongEdge) &&
+    thumbnailLongEdge > imageMaxLongEdge;
+
+  const invalidImageMaxEdge = isFieldInvalid('imageMaxLongEdge', 720, 4096);
+  const invalidImageQuality = isFieldInvalid('imageJpegQuality', 40, 95);
+  const invalidThresholdKb = isFieldInvalid('imageReencodeThresholdKb', 50, 10240);
+  const invalidThumbEdge = isFieldInvalid('thumbnailLongEdge', 160, 1080);
+  const invalidThumbQuality = isFieldInvalid('thumbnailJpegQuality', 40, 95);
+  const invalidPdfEdge = isFieldInvalid('pdfImageMaxLongEdge', 480, 1920);
+  const invalidPdfQuality = isFieldInvalid('pdfImageJpegQuality', 40, 95);
+  const invalidVideoWidth = isFieldInvalid('videoMaxWidth', 640, 3840);
+  const invalidVideoHeight = isFieldInvalid('videoMaxHeight', 360, 2160);
+  const invalidVideoCrf = isFieldInvalid('videoCrf', 18, 35);
+  const invalidAudioBitrate = isFieldInvalid('videoAudioBitrateKbps', 64, 320);
+
+  const hasRangeOrEmptyInvalid =
+    !isIntInRange(imageMaxLongEdge, 720, 4096) ||
+    !isIntInRange(imageJpegQuality, 40, 95) ||
+    !isIntInRange(imageReencodeThresholdKb, 50, 10240) ||
+    !isIntInRange(thumbnailLongEdge, 160, 1080) ||
+    !isIntInRange(thumbnailJpegQuality, 40, 95) ||
+    !isIntInRange(pdfImageMaxLongEdge, 480, 1920) ||
+    !isIntInRange(pdfImageJpegQuality, 40, 95) ||
+    !isIntInRange(videoMaxWidth, 640, 3840) ||
+    !isIntInRange(videoMaxHeight, 360, 2160) ||
+    !isIntInRange(videoCrf, 18, 35) ||
+    !isIntInRange(videoAudioBitrateKbps, 64, 320);
+
+  const setNumericField = (key: NumericFieldKey, value: string) => {
     setSaveSuccess(false);
     setValidationError(null);
-    setDraft((prev) => ({ ...prev, [key]: value }));
+    setDraft((prev) => ({
+      ...prev,
+      numeric: { ...prev.numeric, [key]: value },
+    }));
   };
 
   const handleResetDefaults = () => {
     setSaveSuccess(false);
+    setHasAttemptedSave(false);
     setValidationError(null);
-    setDraft({ ...DEFAULT_FORM_VALUES });
+    setDraft({
+      imageCompressionEnabled: DEFAULT_FORM_VALUES.imageCompressionEnabled,
+      videoCompressionEnabled: DEFAULT_FORM_VALUES.videoCompressionEnabled,
+      videoPreset: DEFAULT_FORM_VALUES.videoPreset,
+      numeric: {
+        imageMaxLongEdge: String(DEFAULT_FORM_VALUES.imageMaxLongEdge),
+        imageJpegQuality: String(DEFAULT_FORM_VALUES.imageJpegQuality),
+        imageReencodeThresholdKb: String(DEFAULT_FORM_VALUES.imageReencodeThresholdKb),
+        thumbnailLongEdge: String(DEFAULT_FORM_VALUES.thumbnailLongEdge),
+        thumbnailJpegQuality: String(DEFAULT_FORM_VALUES.thumbnailJpegQuality),
+        pdfImageMaxLongEdge: String(DEFAULT_FORM_VALUES.pdfImageMaxLongEdge),
+        pdfImageJpegQuality: String(DEFAULT_FORM_VALUES.pdfImageJpegQuality),
+        videoMaxWidth: String(DEFAULT_FORM_VALUES.videoMaxWidth),
+        videoMaxHeight: String(DEFAULT_FORM_VALUES.videoMaxHeight),
+        videoCrf: String(DEFAULT_FORM_VALUES.videoCrf),
+        videoAudioBitrateKbps: String(DEFAULT_FORM_VALUES.videoAudioBitrateKbps),
+      },
+    });
   };
 
   const handleSave = async (event: React.FormEvent) => {
     event.preventDefault();
     setSaveSuccess(false);
+    setHasAttemptedSave(true);
     setValidationError(null);
 
-    if (hasInvalid) {
+    if (thumbnailExceedsPrimary) {
+      setValidationError(
+        locale === 'vi'
+          ? 'Cạnh dài thumbnail không được lớn hơn cạnh dài tối đa ảnh chính.'
+          : 'Thumbnail max long edge must be less than or equal to the primary image max long edge.',
+      );
+      return;
+    }
+
+    if (hasRangeOrEmptyInvalid) {
       setValidationError(
         locale === 'vi'
           ? 'Vui lòng kiểm tra lại các thông số nén ảnh và video nằm trong giới hạn hợp lệ.'
@@ -197,8 +252,24 @@ export default function PlatformMediaSettingsPage({
       return;
     }
 
-    await updateMutation.mutateAsync(effective);
+    await updateMutation.mutateAsync({
+      imageCompressionEnabled,
+      imageMaxLongEdge,
+      imageJpegQuality,
+      imageReencodeThresholdKb,
+      thumbnailLongEdge,
+      thumbnailJpegQuality,
+      pdfImageMaxLongEdge,
+      pdfImageJpegQuality,
+      videoCompressionEnabled,
+      videoMaxWidth,
+      videoMaxHeight,
+      videoCrf,
+      videoPreset,
+      videoAudioBitrateKbps,
+    });
     setDraft({});
+    setHasAttemptedSave(false);
     setSaveSuccess(true);
   };
 
@@ -237,6 +308,7 @@ export default function PlatformMediaSettingsPage({
           <Paper
             variant="outlined"
             component="form"
+            noValidate
             onSubmit={(e) => void handleSave(e)}
             sx={{ p: { xs: 2, sm: 3 }, borderRadius: '8px' }}
           >
@@ -265,13 +337,18 @@ export default function PlatformMediaSettingsPage({
                   <FormControlLabel
                     control={
                       <Switch
-                        checked={effective.imageCompressionEnabled}
-                        onChange={(e) => setField('imageCompressionEnabled', e.target.checked)}
+                        checked={imageCompressionEnabled}
+                        onChange={(e) => {
+                          setSaveSuccess(false);
+                          setValidationError(null);
+                          setDraft((prev) => ({
+                            ...prev,
+                            imageCompressionEnabled: e.target.checked,
+                          }));
+                        }}
                       />
                     }
-                    label={
-                      locale === 'vi' ? 'Bật nén ảnh' : 'Enable image compression'
-                    }
+                    label={locale === 'vi' ? 'Bật nén ảnh' : 'Enable image compression'}
                   />
                 </Stack>
 
@@ -281,9 +358,9 @@ export default function PlatformMediaSettingsPage({
                       key={preset.value}
                       size="small"
                       label={locale === 'vi' ? preset.labelVi : preset.labelEn}
-                      color={effective.imageMaxLongEdge === preset.value ? 'primary' : 'default'}
-                      variant={effective.imageMaxLongEdge === preset.value ? 'filled' : 'outlined'}
-                      onClick={() => setField('imageMaxLongEdge', preset.value)}
+                      color={imageMaxLongEdge === preset.value ? 'primary' : 'default'}
+                      variant={imageMaxLongEdge === preset.value ? 'filled' : 'outlined'}
+                      onClick={() => setNumericField('imageMaxLongEdge', String(preset.value))}
                     />
                   ))}
                 </Stack>
@@ -303,8 +380,8 @@ export default function PlatformMediaSettingsPage({
                       : 'Primary image max long edge (px)'
                   }
                   type="number"
-                  value={effective.imageMaxLongEdge}
-                  onChange={(e) => setField('imageMaxLongEdge', Number(e.target.value))}
+                  value={numericText('imageMaxLongEdge')}
+                  onChange={(e) => setNumericField('imageMaxLongEdge', e.target.value)}
                   error={invalidImageMaxEdge}
                   helperText={
                     locale === 'vi'
@@ -321,8 +398,8 @@ export default function PlatformMediaSettingsPage({
                       : 'Primary JPEG quality (%)'
                   }
                   type="number"
-                  value={effective.imageJpegQuality}
-                  onChange={(e) => setField('imageJpegQuality', Number(e.target.value))}
+                  value={numericText('imageJpegQuality')}
+                  onChange={(e) => setNumericField('imageJpegQuality', e.target.value)}
                   error={invalidImageQuality}
                   helperText={locale === 'vi' ? '40–95% (mặc định 85%)' : '40–95% (default 85%)'}
                   slotProps={{ htmlInput: { min: 40, max: 95, step: 1 } }}
@@ -335,8 +412,8 @@ export default function PlatformMediaSettingsPage({
                       : 'Re-encode size threshold (KB)'
                   }
                   type="number"
-                  value={effective.imageReencodeThresholdKb}
-                  onChange={(e) => setField('imageReencodeThresholdKb', Number(e.target.value))}
+                  value={numericText('imageReencodeThresholdKb')}
+                  onChange={(e) => setNumericField('imageReencodeThresholdKb', e.target.value)}
                   error={invalidThresholdKb}
                   helperText={
                     locale === 'vi'
@@ -353,11 +430,17 @@ export default function PlatformMediaSettingsPage({
                       : 'Thumbnail max long edge (px)'
                   }
                   type="number"
-                  value={effective.thumbnailLongEdge}
-                  onChange={(e) => setField('thumbnailLongEdge', Number(e.target.value))}
-                  error={invalidThumbEdge}
+                  value={numericText('thumbnailLongEdge')}
+                  onChange={(e) => setNumericField('thumbnailLongEdge', e.target.value)}
+                  error={invalidThumbEdge || thumbnailExceedsPrimary}
                   helperText={
-                    locale === 'vi' ? '160–1080 px (mặc định 480 px)' : '160–1080 px (default 480 px)'
+                    thumbnailExceedsPrimary
+                      ? locale === 'vi'
+                        ? 'Không được lớn hơn cạnh dài tối đa ảnh chính'
+                        : 'Must be ≤ primary image max long edge'
+                      : locale === 'vi'
+                        ? '160–1080 px (mặc định 480 px)'
+                        : '160–1080 px (default 480 px)'
                   }
                   slotProps={{ htmlInput: { min: 160, max: 1080, step: 1 } }}
                 />
@@ -369,8 +452,8 @@ export default function PlatformMediaSettingsPage({
                       : 'Thumbnail JPEG quality (%)'
                   }
                   type="number"
-                  value={effective.thumbnailJpegQuality}
-                  onChange={(e) => setField('thumbnailJpegQuality', Number(e.target.value))}
+                  value={numericText('thumbnailJpegQuality')}
+                  onChange={(e) => setNumericField('thumbnailJpegQuality', e.target.value)}
                   error={invalidThumbQuality}
                   helperText={locale === 'vi' ? '40–95% (mặc định 80%)' : '40–95% (default 80%)'}
                   slotProps={{ htmlInput: { min: 40, max: 95, step: 1 } }}
@@ -383,8 +466,8 @@ export default function PlatformMediaSettingsPage({
                       : 'PDF report image max edge (px)'
                   }
                   type="number"
-                  value={effective.pdfImageMaxLongEdge}
-                  onChange={(e) => setField('pdfImageMaxLongEdge', Number(e.target.value))}
+                  value={numericText('pdfImageMaxLongEdge')}
+                  onChange={(e) => setNumericField('pdfImageMaxLongEdge', e.target.value)}
                   error={invalidPdfEdge}
                   helperText={
                     locale === 'vi' ? '480–1920 px (mặc định 1024 px)' : '480–1920 px (default 1024 px)'
@@ -399,8 +482,8 @@ export default function PlatformMediaSettingsPage({
                       : 'PDF report JPEG quality (%)'
                   }
                   type="number"
-                  value={effective.pdfImageJpegQuality}
-                  onChange={(e) => setField('pdfImageJpegQuality', Number(e.target.value))}
+                  value={numericText('pdfImageJpegQuality')}
+                  onChange={(e) => setNumericField('pdfImageJpegQuality', e.target.value)}
                   error={invalidPdfQuality}
                   helperText={locale === 'vi' ? '40–95% (mặc định 80%)' : '40–95% (default 80%)'}
                   slotProps={{ htmlInput: { min: 40, max: 95, step: 1 } }}
@@ -433,21 +516,24 @@ export default function PlatformMediaSettingsPage({
                   <FormControlLabel
                     control={
                       <Switch
-                        checked={effective.videoCompressionEnabled}
-                        onChange={(e) => setField('videoCompressionEnabled', e.target.checked)}
+                        checked={videoCompressionEnabled}
+                        onChange={(e) => {
+                          setSaveSuccess(false);
+                          setValidationError(null);
+                          setDraft((prev) => ({
+                            ...prev,
+                            videoCompressionEnabled: e.target.checked,
+                          }));
+                        }}
                       />
                     }
-                    label={
-                      locale === 'vi' ? 'Bật nén video' : 'Enable video compression'
-                    }
+                    label={locale === 'vi' ? 'Bật nén video' : 'Enable video compression'}
                   />
                 </Stack>
 
                 <Stack direction="row" spacing={1} useFlexGap sx={{ mt: 1.5, flexWrap: 'wrap' }}>
                   {VIDEO_RESOLUTION_PRESETS.map((preset) => {
-                    const active =
-                      effective.videoMaxWidth === preset.width &&
-                      effective.videoMaxHeight === preset.height;
+                    const active = videoMaxWidth === preset.width && videoMaxHeight === preset.height;
                     return (
                       <Chip
                         key={preset.labelEn}
@@ -456,8 +542,16 @@ export default function PlatformMediaSettingsPage({
                         color={active ? 'primary' : 'default'}
                         variant={active ? 'filled' : 'outlined'}
                         onClick={() => {
-                          setField('videoMaxWidth', preset.width);
-                          setField('videoMaxHeight', preset.height);
+                          setSaveSuccess(false);
+                          setValidationError(null);
+                          setDraft((prev) => ({
+                            ...prev,
+                            numeric: {
+                              ...prev.numeric,
+                              videoMaxWidth: String(preset.width),
+                              videoMaxHeight: String(preset.height),
+                            },
+                          }));
                         }}
                       />
                     );
@@ -477,8 +571,8 @@ export default function PlatformMediaSettingsPage({
                     locale === 'vi' ? 'Chiều rộng video tối đa (px)' : 'Video max width (px)'
                   }
                   type="number"
-                  value={effective.videoMaxWidth}
-                  onChange={(e) => setField('videoMaxWidth', Number(e.target.value))}
+                  value={numericText('videoMaxWidth')}
+                  onChange={(e) => setNumericField('videoMaxWidth', e.target.value)}
                   error={invalidVideoWidth}
                   helperText={
                     locale === 'vi' ? '640–3840 px (mặc định 1920 px)' : '640–3840 px (default 1920 px)'
@@ -491,8 +585,8 @@ export default function PlatformMediaSettingsPage({
                     locale === 'vi' ? 'Chiều cao video tối đa (px)' : 'Video max height (px)'
                   }
                   type="number"
-                  value={effective.videoMaxHeight}
-                  onChange={(e) => setField('videoMaxHeight', Number(e.target.value))}
+                  value={numericText('videoMaxHeight')}
+                  onChange={(e) => setNumericField('videoMaxHeight', e.target.value)}
                   error={invalidVideoHeight}
                   helperText={
                     locale === 'vi' ? '360–2160 px (mặc định 1080 px)' : '360–2160 px (default 1080 px)'
@@ -505,8 +599,8 @@ export default function PlatformMediaSettingsPage({
                     locale === 'vi' ? 'Hệ số nén CRF (H.264)' : 'H.264 CRF quality factor'
                   }
                   type="number"
-                  value={effective.videoCrf}
-                  onChange={(e) => setField('videoCrf', Number(e.target.value))}
+                  value={numericText('videoCrf')}
+                  onChange={(e) => setNumericField('videoCrf', e.target.value)}
                   error={invalidVideoCrf}
                   helperText={
                     locale === 'vi'
@@ -519,8 +613,12 @@ export default function PlatformMediaSettingsPage({
                 <TextField
                   select
                   label={locale === 'vi' ? 'FFmpeg encoding preset' : 'FFmpeg encoding preset'}
-                  value={effective.videoPreset}
-                  onChange={(e) => setField('videoPreset', e.target.value)}
+                  value={videoPreset}
+                  onChange={(e) => {
+                    setSaveSuccess(false);
+                    setValidationError(null);
+                    setDraft((prev) => ({ ...prev, videoPreset: e.target.value }));
+                  }}
                   helperText={
                     locale === 'vi'
                       ? 'Nhanh hơn = tốn ít CPU hơn; chậm hơn = nén tốt hơn'
@@ -539,8 +637,8 @@ export default function PlatformMediaSettingsPage({
                     locale === 'vi' ? 'Bitrate âm thanh AAC (kbps)' : 'AAC audio bitrate (kbps)'
                   }
                   type="number"
-                  value={effective.videoAudioBitrateKbps}
-                  onChange={(e) => setField('videoAudioBitrateKbps', Number(e.target.value))}
+                  value={numericText('videoAudioBitrateKbps')}
+                  onChange={(e) => setNumericField('videoAudioBitrateKbps', e.target.value)}
                   error={invalidAudioBitrate}
                   helperText={
                     locale === 'vi' ? '64–320 kbps (mặc định 128 kbps)' : '64–320 kbps (default 128 kbps)'
@@ -560,7 +658,7 @@ export default function PlatformMediaSettingsPage({
                 <Button
                   type="submit"
                   variant="contained"
-                  disabled={updateMutation.isPending || hasInvalid}
+                  disabled={updateMutation.isPending}
                   sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 700, boxShadow: 'none' }}
                 >
                   {updateMutation.isPending

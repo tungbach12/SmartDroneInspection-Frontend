@@ -106,4 +106,60 @@ describe('PlatformMediaSettingsPage', () => {
       await screen.findByText(/Media compression settings updated successfully\./i),
     ).toBeTruthy();
   });
+
+  it('keeps cleared numeric inputs blank cleanly and blocks thumbnail edge above primary limit', async () => {
+    vi.spyOn(mediaSettingsApi, 'getSettings').mockResolvedValue({
+      imageCompressionEnabled: true,
+      imageMaxLongEdge: 1920,
+      imageJpegQuality: 85,
+      imageReencodeThresholdKb: 500,
+      thumbnailLongEdge: 480,
+      thumbnailJpegQuality: 80,
+      pdfImageMaxLongEdge: 1024,
+      pdfImageJpegQuality: 80,
+      videoCompressionEnabled: true,
+      videoMaxWidth: 1920,
+      videoMaxHeight: 1080,
+      videoCrf: 23,
+      videoPreset: 'veryfast',
+      videoAudioBitrateKbps: 128,
+      updatedByUserId: null,
+      updatedAt: null,
+    });
+    const updateSpy = vi.spyOn(mediaSettingsApi, 'updateSettings');
+
+    renderPage();
+
+    const qualityInput = (await screen.findByLabelText(
+      /Primary JPEG quality \(%\)/i,
+    )) as HTMLInputElement;
+    fireEvent.change(qualityInput, { target: { value: '' } });
+    expect(qualityInput.value).toBe('');
+
+    fireEvent.click(screen.getByRole('button', { name: /Save settings/i }));
+    expect(
+      await screen.findByText(/Please check that all image and video compression values/i),
+    ).toBeTruthy();
+    expect(updateSpy).not.toHaveBeenCalled();
+
+    fireEvent.change(qualityInput, { target: { value: '82' } });
+    const primaryEdgeInput = screen.getByLabelText(
+      /Primary image max long edge \(px\)/i,
+    ) as HTMLInputElement;
+    const thumbEdgeInput = screen.getByLabelText(
+      /Thumbnail max long edge \(px\)/i,
+    ) as HTMLInputElement;
+    fireEvent.change(primaryEdgeInput, { target: { value: '720' } });
+    fireEvent.change(thumbEdgeInput, { target: { value: '900' } });
+
+    expect(screen.getByText(/Must be ≤ primary image max long edge/i)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Save settings/i }));
+    expect(
+      await screen.findByText(
+        /Thumbnail max long edge must be less than or equal to the primary image max long edge\./i,
+      ),
+    ).toBeTruthy();
+    expect(updateSpy).not.toHaveBeenCalled();
+  });
 });
