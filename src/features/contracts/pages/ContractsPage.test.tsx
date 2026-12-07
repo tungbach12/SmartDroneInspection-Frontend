@@ -446,11 +446,7 @@ describe('ContractsPage', () => {
 
     await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith('req-claim'));
     await waitFor(() =>
-      expect(
-        screen.getByText(
-          'You may move the first inspection later. The Customer must accept the revised quote before it takes effect.',
-        ),
-      ).toBeTruthy(),
+      expect(screen.getByRole('button', { name: 'Save quote' })).toBeTruthy(),
     );
   });
 
@@ -1262,7 +1258,7 @@ describe('ContractsPage', () => {
     expect(dialog.textContent).toContain('Waiting for a Service Manager to claim this request.');
   });
 
-  it('lets a manager configure inspection checkpoints from asset suggestions, category templates, and custom items', async () => {
+  it('lets a manager pick checkpoints from catalog, category templates, and custom items directly into the itemized quote', async () => {
     useAuthStore.setState({
       status: 'authenticated',
       roles: ['MANAGER'],
@@ -1272,17 +1268,25 @@ describe('ContractsPage', () => {
     });
     const saveCheckpoints = vi.fn().mockResolvedValue({
       id: 'req-1',
-      inspectionItems: ['Deck joints', 'Anchor bolts', 'Thermal roof sweep'],
+      inspectionItems: ['Deck joints'],
     });
     vi.spyOn(contractsHook, 'useUpdateServiceRequestInspectionItems').mockReturnValue({
       mutateAsync: saveCheckpoints,
       isPending: false,
     } as any);
+    const saveQuote = vi.fn().mockResolvedValue({
+      id: 'req-1',
+      status: 'QUOTED',
+    });
+    vi.spyOn(contractsHook, 'useIssueServiceQuote').mockReturnValue({
+      mutateAsync: saveQuote,
+      isPending: false,
+    } as any);
     vi.spyOn(assetsHook, 'useAsset').mockReturnValue({
       data: {
         id: 'asset-1',
-        name: 'Bridge 1',
-        code: 'BR-1',
+        name: 'Skyline Office Tower',
+        code: 'BLD-1',
         status: 'ACTIVE',
         categoryId: 'cat-1',
         inspectionItems: ['Deck joints', 'Drainage channels'],
@@ -1301,6 +1305,7 @@ describe('ContractsPage', () => {
           sortOrder: 1,
           active: true,
           required: true,
+          defaultUnitPriceVnd: 1500000,
         },
         {
           id: 'tpl-2',
@@ -1310,6 +1315,7 @@ describe('ContractsPage', () => {
           sortOrder: 2,
           active: false,
           required: false,
+          defaultUnitPriceVnd: 900000,
         },
         {
           id: 'tpl-3',
@@ -1319,6 +1325,7 @@ describe('ContractsPage', () => {
           sortOrder: 3,
           active: true,
           required: false,
+          defaultUnitPriceVnd: 1200000,
         },
       ],
       isPending: false,
@@ -1328,7 +1335,7 @@ describe('ContractsPage', () => {
       id: 'req-1',
       ownerCustomerId: 'org-1',
       assetId: 'asset-1',
-      description: 'Bridge survey',
+      description: 'Building exterior survey',
       requestedFrom: '2027-02-01',
       requestedUntil: '2027-02-01',
       timezone: 'Asia/Ho_Chi_Minh',
@@ -1370,26 +1377,45 @@ describe('ContractsPage', () => {
     renderPage();
     openTrackProgress();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Configure checkpoints' }));
+    expect(screen.queryByRole('button', { name: 'Configure checkpoints' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Pick from catalog' }));
     expect(await screen.findAllByRole('button', { name: /^deck joints$/i })).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Deck joints' }));
-    expect(screen.getAllByText('Deck joints')).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Anchor bolts' }));
+    expect(screen.getByText('1,200,000 ₫')).toBeTruthy();
+    expect(screen.getByText('1,500,000 ₫')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Retired template' })).toBeNull();
 
-    fireEvent.change(screen.getByLabelText('Add custom checkpoint'), {
+    fireEvent.click(screen.getByRole('button', { name: 'Deck joints' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Anchor bolts' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+
+    fireEvent.change(await screen.findByLabelText('Add custom checkpoint'), {
       target: { value: 'Thermal roof sweep' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save checkpoints' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add item' }));
+
+    const unitPriceInputs = screen.getAllByLabelText('Unit price (VND)') as HTMLInputElement[];
+    expect(unitPriceInputs).toHaveLength(3);
+    expect(unitPriceInputs[0]!.value).toBe('1200000');
+    expect(unitPriceInputs[1]!.value).toBe('1500000');
+    expect(unitPriceInputs[2]!.value).toBe('');
+
+    fireEvent.change(unitPriceInputs[2]!, { target: { value: '800000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save quote' }));
 
     await waitFor(() =>
-      expect(saveCheckpoints).toHaveBeenCalledWith([
-        'Deck joints',
-        'Anchor bolts',
-        'Thermal roof sweep',
-      ]),
+      expect(saveQuote).toHaveBeenCalledWith(
+        expect.objectContaining({
+          pricePerOccurrenceVnd: 3500000,
+          inspectionItems: ['Deck joints', 'Anchor bolts', 'Thermal roof sweep'],
+          lineItems: [
+            { itemLabel: 'Deck joints', quantity: 1, unitPriceVnd: 1200000 },
+            { itemLabel: 'Anchor bolts', quantity: 1, unitPriceVnd: 1500000 },
+            { itemLabel: 'Thermal roof sweep', quantity: 1, unitPriceVnd: 800000 },
+          ],
+        }),
+      ),
     );
+    expect(saveCheckpoints).not.toHaveBeenCalled();
   });
 
   it('opens inspector profile and partner drone detail dialogs when clicked on an assigned flight', async () => {
@@ -2280,5 +2306,320 @@ describe('ContractsPage', () => {
     expect(await screen.findByText('Deposit 30% settled.')).toBeTruthy();
     expect(screen.getByText('Deposit 30% settled')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Receipt PDF' })).toBeTruthy();
+  });
+
+  it('applies quick flight slot chips and itemized checkpoint pricing in the Bento quote workspace', async () => {
+    useAuthStore.setState({
+      status: 'authenticated',
+      roles: ['MANAGER'],
+      userId: 'manager-1',
+      userName: 'Platform Manager',
+      email: 'manager@test.local',
+    });
+    const mutateAsync = vi.fn().mockResolvedValue({ id: 'req-bento', status: 'QUOTED' });
+    vi.spyOn(contractsHook, 'useServiceRequests').mockReturnValue({
+      data: [
+        {
+          id: 'req-bento',
+          ownerCustomerId: 'org-1',
+          assetId: 'asset-1',
+          assetName: 'Skyline Office Tower',
+          description: 'Facade glass curtain-wall inspection',
+          requestedFrom: '2026-12-31',
+          requestedUntil: '2026-12-31',
+          timezone: 'Asia/Ho_Chi_Minh',
+          windowStart: '07:00',
+          windowEnd: '17:00',
+          requestType: 'ONE_TIME',
+          recurrenceUnit: null,
+          recurrenceInterval: null,
+          occurrenceCount: null,
+          recurrenceEndDate: null,
+          status: 'OPEN',
+          inspectionItems: ['Curtain wall panels', 'Rooftop waterproofing'],
+          acceptedQuoteId: null,
+          acceptedAt: null,
+          acceptedByUserId: null,
+          acceptedTermsSnapshot: null,
+          contractFileName: null,
+          contractContentType: null,
+          contractSizeBytes: null,
+          contractUploadedAt: null,
+          createdAt: '2026-12-01T00:00:00Z',
+          currentQuote: null,
+          assignedManagerId: 'manager-1',
+          occurrences: [],
+          messages: [],
+        },
+      ],
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as any);
+    vi.spyOn(contractsHook, 'useServiceRequest').mockReturnValue({
+      data: undefined,
+      isFetching: false,
+    } as any);
+    vi.spyOn(contractsHook, 'useIssueServiceQuote').mockReturnValue({
+      mutateAsync,
+      isPending: false,
+    } as any);
+
+    renderPage();
+    openTrackProgress();
+
+    fireEvent.click(screen.getByRole('button', { name: '14:00 – 16:00' }));
+    expect((screen.getByLabelText('First occurrence start') as HTMLInputElement).value).toBe(
+      '2026-12-31T14:00',
+    );
+    expect((screen.getByLabelText('First occurrence end') as HTMLInputElement).value).toBe(
+      '2026-12-31T16:00',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pick from catalog' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add all' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    const unitPriceInputs = (await screen.findAllByLabelText('Unit price (VND)')) as HTMLInputElement[];
+    expect(unitPriceInputs).toHaveLength(2);
+    fireEvent.change(unitPriceInputs[0]!, { target: { value: '6000000' } });
+    fireEvent.change(unitPriceInputs[1]!, { target: { value: '4000000' } });
+
+    expect(screen.getByText('10,000,000 ₫')).toBeTruthy();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Save quote' }));
+    await waitFor(() =>
+      expect(mutateAsync).toHaveBeenCalledWith({
+        scopeSnapshot: 'Facade glass curtain-wall inspection',
+        firstOccurrenceStartAt: '2026-12-31T07:00:00.000Z',
+        firstOccurrenceEndAt: '2026-12-31T09:00:00.000Z',
+        pricePerOccurrenceVnd: 10000000,
+        requiredDroneFeatureCodes: [],
+        inspectionItems: ['Curtain wall panels', 'Rooftop waterproofing'],
+        lineItems: [
+          { itemLabel: 'Curtain wall panels', quantity: 1, unitPriceVnd: 6000000 },
+          { itemLabel: 'Rooftop waterproofing', quantity: 1, unitPriceVnd: 4000000 },
+        ],
+      }),
+    );
+  });
+
+  it('does not show weather suitability indicators on Manager service request occurrences', () => {
+    useAuthStore.setState({
+      status: 'authenticated',
+      roles: ['MANAGER'],
+      userId: 'manager-1',
+      userName: 'Platform Manager',
+      email: 'manager@test.local',
+    });
+    const assignedReq = {
+      id: 'req-no-weather',
+      ownerCustomerId: 'org-1',
+      assignedManagerId: 'manager-1',
+      assetId: 'asset-1',
+      assetName: 'Skyline Office Tower',
+      description: 'High-rise facade inspection',
+      requestedFrom: '2026-12-27',
+      requestedUntil: '2026-12-27',
+      timezone: 'Asia/Ho_Chi_Minh',
+      windowStart: '08:00',
+      windowEnd: '17:00',
+      requestType: 'ONE_TIME',
+      recurrenceUnit: null,
+      recurrenceInterval: null,
+      occurrenceCount: null,
+      recurrenceEndDate: null,
+      status: 'ASSIGNED',
+      acceptedQuoteId: 'quote-1',
+      acceptedAt: '2026-12-10T00:00:00Z',
+      acceptedByUserId: 'cust-1',
+      acceptedTermsSnapshot: { pricePerOccurrenceVnd: 15000000 },
+      contractFileName: 'contract.pdf',
+      contractContentType: 'application/pdf',
+      contractSizeBytes: 1024,
+      contractUploadedAt: '2026-12-10T01:00:00Z',
+      createdAt: '2026-12-05T00:00:00Z',
+      currentQuote: null,
+      occurrences: [
+        {
+          id: 'occ-1',
+          occurrenceIndex: 1,
+          plannedStartAt: '2026-12-27T01:00:00Z',
+          plannedEndAt: '2026-12-27T03:00:00Z',
+          status: 'ASSIGNED',
+          inspectorId: 'p-insp-1',
+          droneId: 'p-drone-1',
+          inspectionId: 'insp-1',
+          assignedAt: '2026-12-10T02:00:00Z',
+          assignmentStatus: 'ACCEPTED',
+          paymentStatus: 'PAID',
+          totalPrice: 15000000,
+        },
+      ],
+      messages: [],
+    };
+    vi.spyOn(contractsHook, 'useServiceRequests').mockReturnValue({
+      data: [assignedReq],
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as any);
+    vi.spyOn(contractsHook, 'useServiceRequest').mockReturnValue({
+      data: assignedReq,
+      isFetching: false,
+    } as any);
+    vi.spyOn(inspectionsHook, 'useInspectionWeatherCheck').mockReturnValue({
+      data: {
+        verdict: 'SAFE',
+        reasons: [],
+        droneMaxWindResistanceMps: 12,
+        current: {
+          liveAvailable: true,
+          windSpeedMs: 1.7,
+          precipitationMm: 0,
+          temperatureC: 27,
+          wmoWeatherCode: 1,
+          conditionLabel: 'Mainly clear',
+        },
+      },
+      isLoading: false,
+      isFetching: false,
+      refetch: vi.fn(),
+    } as any);
+
+    renderPage();
+    openTrackProgress();
+
+    expect(screen.getByText('Scheduled flight & assignment')).toBeTruthy();
+    expect(screen.queryByTestId('weather-suitability-compact')).toBeNull();
+    expect(screen.queryByTestId('weather-suitability-card')).toBeNull();
+    expect(screen.queryByText('Safe to fly')).toBeNull();
+  });
+
+  it('auto-fills Admin-configured unit prices on Import checklist while letting Manager edit by default', async () => {
+    useAuthStore.setState({
+      status: 'authenticated',
+      roles: ['MANAGER'],
+      userId: 'manager-1',
+      userName: 'Platform Manager',
+      email: 'manager@test.local',
+    });
+    const mutateAsync = vi.fn().mockResolvedValue({ id: 'req-prefill', status: 'QUOTED' });
+    vi.spyOn(assetsHook, 'useAsset').mockReturnValue({
+      data: {
+        id: 'asset-prefill',
+        categoryId: 'cat-office',
+        name: 'Skyline Office Tower',
+        code: 'OF-014',
+        status: 'ACTIVE',
+        inspectionItems: ['Curtain wall panels', 'Rooftop waterproofing'],
+      },
+      isPending: false,
+      isError: false,
+      error: null,
+    } as any);
+    vi.spyOn(catalogHook, 'useChecklistTemplates').mockReturnValue({
+      data: [
+        {
+          id: 'tpl-1',
+          templateType: 'CATEGORY_INSPECTION_ITEM',
+          categoryId: 'cat-office',
+          label: 'Curtain wall panels',
+          sortOrder: 1,
+          active: true,
+          required: true,
+          defaultUnitPriceVnd: 2500000,
+        },
+        {
+          id: 'tpl-2',
+          templateType: 'CATEGORY_INSPECTION_ITEM',
+          categoryId: 'cat-office',
+          label: 'Rooftop waterproofing',
+          sortOrder: 2,
+          active: true,
+          required: true,
+          defaultUnitPriceVnd: 1800000,
+        },
+      ],
+      isPending: false,
+    } as any);
+    const reqPrefill = {
+      id: 'req-prefill',
+      ownerCustomerId: 'org-1',
+      assetId: 'asset-prefill',
+      assetName: 'Skyline Office Tower',
+      description: 'Annual tower inspection',
+      requestedFrom: '2026-12-31',
+      requestedUntil: '2026-12-31',
+      timezone: 'Asia/Ho_Chi_Minh',
+      windowStart: '08:00',
+      windowEnd: '17:00',
+      requestType: 'ONE_TIME',
+      recurrenceUnit: null,
+      recurrenceInterval: null,
+      occurrenceCount: null,
+      recurrenceEndDate: null,
+      status: 'OPEN',
+      inspectionItems: ['Curtain wall panels', 'Rooftop waterproofing'],
+      acceptedQuoteId: null,
+      acceptedAt: null,
+      acceptedByUserId: null,
+      acceptedTermsSnapshot: null,
+      contractFileName: null,
+      contractContentType: null,
+      contractSizeBytes: null,
+      contractUploadedAt: null,
+      createdAt: '2026-12-01T00:00:00Z',
+      currentQuote: null,
+      assignedManagerId: 'manager-1',
+      occurrences: [],
+      messages: [],
+    };
+    vi.spyOn(contractsHook, 'useServiceRequests').mockReturnValue({
+      data: [reqPrefill],
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as any);
+    vi.spyOn(contractsHook, 'useServiceRequest').mockReturnValue({
+      data: reqPrefill,
+      isFetching: false,
+    } as any);
+    vi.spyOn(contractsHook, 'useIssueServiceQuote').mockReturnValue({
+      mutateAsync,
+      isPending: false,
+    } as any);
+
+    renderPage();
+    openTrackProgress();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pick from catalog' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add all' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    const unitInputs = (await screen.findAllByLabelText('Unit price (VND)')) as HTMLInputElement[];
+    expect(unitInputs[0]!.value).toBe('2500000');
+    expect(unitInputs[1]!.value).toBe('1800000');
+    expect(unitInputs[0]!.disabled).toBe(false);
+    expect(screen.getByText('4,300,000 ₫')).toBeTruthy();
+
+    // Manager can edit the Admin-prefilled unit price directly if needed
+    fireEvent.change(unitInputs[0]!, { target: { value: '3000000' } });
+    expect(screen.getByText('4,800,000 ₫')).toBeTruthy();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Save quote' }));
+    await waitFor(() =>
+      expect(mutateAsync).toHaveBeenCalledWith(
+        expect.objectContaining({
+          pricePerOccurrenceVnd: 4800000,
+          inspectionItems: ['Curtain wall panels', 'Rooftop waterproofing'],
+          lineItems: [
+            { itemLabel: 'Curtain wall panels', quantity: 1, unitPriceVnd: 3000000 },
+            { itemLabel: 'Rooftop waterproofing', quantity: 1, unitPriceVnd: 1800000 },
+          ],
+        }),
+      ),
+    );
   });
 });

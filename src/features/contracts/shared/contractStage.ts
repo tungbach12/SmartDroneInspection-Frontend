@@ -396,3 +396,21 @@ export function summarizeDispatchProgress(
 
   return partnerLabel || t('Assigned');
 }
+
+/**
+ * Deduplicates inspection checkpoint labels case-insensitively while preserving order.
+ */
+export function normalizeCheckpointLabels(items: string[] | undefined): string[] {
+  if (!items || items.length === 0) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const raw of items) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(trimmed);
+  }
+  return result;
+}

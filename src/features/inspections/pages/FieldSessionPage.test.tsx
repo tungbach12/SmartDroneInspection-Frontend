@@ -1434,4 +1434,59 @@ describe('FieldSessionPage', () => {
     expect(screen.queryByRole('button', { name: 'Replace permit' })).toBeNull();
     expect((screen.getByLabelText(/Permit number/i) as HTMLInputElement).value).toBe('245/GP-TC-2026');
   });
+
+  it('hides live weather card on Manager reviewer route while rendering it for Inspector workspace', async () => {
+    mocks.getById.mockResolvedValue({
+      ...INSPECTION,
+      status: 'SCHEDULED',
+      flightPermitVerificationStatus: 'APPROVED',
+      flightPermitFileName: 'permit.pdf',
+      flightPermitValidFrom: futureUtcIso(1, 0, 0),
+      flightPermitValidTo: futureUtcIso(30, 0, 0),
+    });
+    mocks.list.mockResolvedValue([]);
+    mocks.weatherCheck.mockResolvedValue({
+      inspectionId: 'inspection-1',
+      verdict: 'SAFE',
+      reasons: [],
+      droneMaxWindResistanceMps: 12,
+      current: {
+        liveAvailable: true,
+        temperatureC: 27,
+        windSpeedMs: 2.1,
+        precipitationMm: 0,
+        wmoWeatherCode: 1,
+        conditionLabel: 'Clear sky',
+        fetchedAt: '2026-10-20T01:00:00Z',
+      },
+      hourlyForecast: [],
+    });
+
+    useAuthStore.setState({ roles: ['MANAGER'] });
+    const managerClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    const managerRender = render(
+      <QueryClientProvider client={managerClient}>
+        <MemoryRouter initialEntries={['/manager/inspections/inspection-1/pre-flight']}>
+          <Routes>
+            <Route
+              path="/manager/inspections/:inspectionId/pre-flight"
+              element={<FieldSessionPage stage="pre-flight" />}
+            />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText('Pre-flight safety checklist')).toBeTruthy();
+    expect(screen.queryByTestId('weather-suitability-card')).toBeNull();
+    expect(mocks.weatherCheck).not.toHaveBeenCalled();
+    managerRender.unmount();
+
+    useAuthStore.setState({ roles: ['INSPECTOR'] });
+    renderWithClient('pre-flight');
+    expect(await screen.findByTestId('weather-suitability-card')).toBeTruthy();
+    expect(mocks.weatherCheck).toHaveBeenCalledWith('inspection-1');
+  });
 });

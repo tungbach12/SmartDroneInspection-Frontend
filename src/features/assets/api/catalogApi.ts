@@ -30,6 +30,7 @@ export interface ChecklistTemplate {
   sortOrder: number;
   active: boolean;
   required: boolean;
+  defaultUnitPriceVnd?: number | null;
 }
 
 export interface CreateChecklistTemplateInput {
@@ -44,6 +45,7 @@ export interface CreateChecklistTemplateInput {
   safetyCritical?: boolean;
   sortOrder?: number;
   required?: boolean;
+  defaultUnitPriceVnd?: number | null;
 }
 
 export interface UpdateChecklistTemplateInput {
@@ -57,6 +59,8 @@ export interface UpdateChecklistTemplateInput {
   sortOrder?: number;
   active?: boolean;
   required?: boolean;
+  defaultUnitPriceVnd?: number | null;
+  clearDefaultUnitPrice?: boolean;
 }
 
 export const catalogKeys = {

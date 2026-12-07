@@ -705,7 +705,7 @@ export function AirspaceNoFlyMap({
                       variant="standard"
                       fullWidth
                       value={searchQuery}
-                      placeholder="Tìm kiếm công trình, địa chỉ (VD: Cầu Phú Mỹ, Cầu Ba Son, Cảng Cát Lái, Landmark 81...)"
+                      placeholder="Tìm kiếm công trình, địa chỉ (VD: Landmark 81, Bitexco Financial Tower, Saigon Centre, Cảng Cát Lái...)"
                       onChange={(e) => {
                         setSearchQuery(e.target.value);
                         setShowSearchDropdown(true);

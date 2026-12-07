@@ -596,7 +596,10 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
     location.pathname.startsWith('/manager/') || location.pathname.startsWith('/admin/');
   const canOperateSession = !isReviewerRoute && (!isManagerOrAdmin || isInspector);
   const flightsQuery = useInspectionFlights(inspectionId);
-  const weatherCheckQuery = useInspectionWeatherCheck(inspectionId, Boolean(inspectionId));
+  const weatherCheckQuery = useInspectionWeatherCheck(
+    inspectionId,
+    canOperateSession && Boolean(inspectionId),
+  );
   const preFlightWeatherConditions = weatherToPreFlightConditions(weatherCheckQuery.data);
   const startSession = useStartFieldSession(inspectionId);
   const outcome = useFieldSessionOutcome(inspectionId);
@@ -1994,10 +1997,10 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                       </Alert>
                     )}
 
-                    {!isCompletedPreFlight && inspection && (
+                    {!isCompletedPreFlight && canOperateSession && inspection && (
                       <WeatherSuitabilityCard
                         inspectionId={inspectionId}
-                        enabled={Boolean(inspectionId)}
+                        enabled={canOperateSession && Boolean(inspectionId)}
                       />
                     )}
 
@@ -3513,7 +3516,12 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
           <DialogTitle sx={{ fontWeight: 700 }}>{t('Start a field session')}</DialogTitle>
           <DialogContent>
             <Stack spacing={1.75} sx={{ mt: 0.5 }}>
-              <WeatherSuitabilityCard inspectionId={inspectionId} enabled={startOpen} />
+              {canOperateSession && (
+                <WeatherSuitabilityCard
+                  inspectionId={inspectionId}
+                  enabled={canOperateSession && startOpen}
+                />
+              )}
               <Paper variant="outlined" sx={{ p: 1.5, borderRadius: '10px' }}>
                 <Stack
                   direction="row"

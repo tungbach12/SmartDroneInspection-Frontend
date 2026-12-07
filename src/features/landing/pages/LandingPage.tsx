@@ -16,7 +16,7 @@ const services = [
     number: '01',
     title: 'Inspect hard-to-reach areas',
     description:
-      'Check roofs, high walls, bridge underdecks, and tall towers safely without stopping your daily operations.',
+      'Check rooftops, high-rise facades, curtain walls, and mechanical penthouses safely without stopping your daily operations.',
     Icon: FlightTakeoffIcon,
   },
   {
@@ -284,7 +284,7 @@ export default function LandingPage({ audience }: { audience?: LandingAudience }
               lineHeight: 1.7,
             }}
           >
-            {t('Inspect your roofs, bridges, and tall structures without dangerous climbing or costly scaffolding. Receive detailed photo reports and certified defect findings in days, not weeks.')}
+            {t('Inspect your building rooftops, facades, and high-rise structures without dangerous climbing or costly scaffolding. Receive detailed photo reports and certified defect findings in days, not weeks.')}
           </Typography>
           <Stack direction="row" spacing={3} sx={{ alignItems: 'center', mt: 3.5, flexWrap: 'wrap', rowGap: 2 }}>
             <Box component="a" href="/register" sx={actionSx}>

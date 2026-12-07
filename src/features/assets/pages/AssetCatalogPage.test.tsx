@@ -257,4 +257,58 @@ describe('AssetCatalogPage', () => {
     expect(screen.getByText('Category 11')).toBeTruthy();
     expect(screen.queryByText('Category 01')).toBeNull();
   });
+
+  it('hides inactive legacy categories from the catalog table', () => {
+    mocks.useCategories.mockReturnValue({
+      data: [
+        ...categories,
+        {
+          id: 'cat-bridge',
+          code: 'BRIDGE',
+          name: 'Bridge & Highway Infrastructure',
+          description: null,
+          active: false,
+        },
+      ],
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+
+    renderPage();
+
+    expect(screen.getByText('High-rise office')).toBeTruthy();
+    expect(screen.queryByText('Bridge & Highway Infrastructure')).toBeNull();
+    expect(screen.queryByText('BRIDGE')).toBeNull();
+  });
+
+  it('lets Admin configure default unit price on category checkpoints', async () => {
+    const createChecklistMutation = createMutation();
+    mocks.useCreateChecklistTemplate.mockReturnValue(createChecklistMutation);
+
+    renderPage();
+
+    fireEvent.click(screen.getByText('High-rise office'));
+    fireEvent.click(await screen.findByRole('button', { name: '+ Add checkpoint' }));
+
+    fireEvent.change(screen.getByPlaceholderText('Add standard inspection checkpoint...'), {
+      target: { value: 'Roof cooling tower mount' },
+    });
+    fireEvent.change(screen.getByLabelText('Default unit price (VND)'), {
+      target: { value: '2500000' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
+
+    await waitFor(() => {
+      expect(createChecklistMutation.mutate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          templateType: 'CATEGORY_INSPECTION_ITEM',
+          categoryId: 'cat-1',
+          label: 'Roof cooling tower mount',
+          defaultUnitPriceVnd: 2500000,
+        }),
+        expect.anything(),
+      );
+    });
+  });
 });
