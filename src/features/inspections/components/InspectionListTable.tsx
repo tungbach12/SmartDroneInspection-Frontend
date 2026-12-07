@@ -29,7 +29,10 @@ import SearchIcon from '@mui/icons-material/Search';
 import SwapVertRounded from '@mui/icons-material/SwapVertRounded';
 import type { InspectionListItem, PendingAction } from '../api/inspectionApi';
 import { resolveInspectionMetadata, resolveInspectorFinanceBreakdown } from '../utils/inspectorFinance';
-import { resolveRowStageSubtitle } from '../utils/workflowStepResolver';
+import {
+  resolveRowStageSubtitle,
+  type InspectionRoleView,
+} from '../utils/workflowStepResolver';
 import { StatusChip } from '@/shared/ui/StatusChip';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 
@@ -67,7 +70,7 @@ interface InspectionListTableProps {
   acceptingId?: string | null;
   showReportColumn?: boolean;
   reviewerMode?: boolean;
-  roleView?: 'inspector' | 'manager' | 'customer';
+  roleView?: InspectionRoleView;
   getActionLabel?: (row: InspectionListItem) => string | undefined;
   searchQuery?: string;
   onSearchChange?: (query: string) => void;
@@ -209,7 +212,7 @@ export function InspectionListTable({
   const theme = useTheme();
   const isCompactViewport = useMediaQuery(theme.breakpoints.down('md'));
   const isInspector = roleView === 'inspector';
-  const isManager = roleView === 'manager';
+  const isManager = roleView === 'manager' || roleView === 'admin';
   const isCustomer = roleView === 'customer';
   const counterpartHeaderLabel = isManager
     ? t('Inspector & Drone')

@@ -603,7 +603,7 @@ describe('ReportDerivedSections confirmed findings', () => {
     expect(northRow).toBeTruthy();
     expect(within(northRow).getByText(/North parapet crack/)).toBeTruthy();
     expect(within(northRow).getByText(/Inject epoxy/)).toBeTruthy();
-    expect(within(northRow).queryByText(/10\.875333/)).toBeNull();
+    expect(within(northRow).getByText(/10\.875333, 106\.800525/)).toBeTruthy();
 
     // Clicking the single "View on map" chip (next to filename, outside findings box) switches the map back to northPhoto
     const northMapButtons = within(northRow).getAllByRole('button', { name: /View on map/i });

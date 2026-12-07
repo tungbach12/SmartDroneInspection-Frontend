@@ -56,4 +56,113 @@ describe('AssetLocationPickerModal localization', () => {
     const firstTile = document.querySelector('img[src*="mt1.google.com"]') as HTMLImageElement | null;
     expect(firstTile?.getAttribute('src')).toContain('&hl=vi&');
   });
+
+  it('supports polygon boundary drawing with area/perimeter metrics and confirm output', async () => {
+    const { fireEvent } = await import('@testing-library/react');
+    const onApply = vi.fn();
+    window.localStorage.setItem('sdi-locale', 'en');
+    render(
+      <LocaleProvider>
+        <ThemeProvider theme={theme}>
+          <AssetLocationPickerModal
+            open
+            onClose={vi.fn()}
+            initialLatitude={10.5505}
+            initialLongitude={106.8505}
+            onApplyCoordinates={onApply}
+          />
+        </ThemeProvider>
+      </LocaleProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Polygon Boundary' }));
+    expect(screen.getByText('0 pts')).toBeTruthy();
+
+    const confirmBtn = screen.getByRole('button', { name: 'Confirm this location' }) as HTMLButtonElement;
+    expect(confirmBtn.disabled).toBe(true);
+
+    const tileImg = document.querySelector('img[src*="mt1.google.com"]');
+    const mapBox = tileImg?.parentElement as HTMLDivElement;
+    expect(mapBox).toBeTruthy();
+
+    Object.defineProperty(mapBox, 'getBoundingClientRect', {
+      value: () => ({ left: 0, top: 0, width: 700, height: 420, right: 700, bottom: 420 }),
+    });
+
+    const clicks = [
+      { x: 250, y: 150 },
+      { x: 420, y: 150 },
+      { x: 420, y: 290 },
+      { x: 250, y: 290 },
+    ];
+    for (const pt of clicks) {
+      fireEvent.mouseDown(mapBox, { button: 0, clientX: pt.x, clientY: pt.y });
+      fireEvent.mouseUp(mapBox, { button: 0, clientX: pt.x, clientY: pt.y });
+    }
+
+    expect(screen.getByText('4 pts')).toBeTruthy();
+    expect(confirmBtn.disabled).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getByText('3 pts')).toBeTruthy();
+
+    fireEvent.click(confirmBtn);
+    expect(onApply).toHaveBeenCalledTimes(1);
+    const meta = onApply.mock.calls[0]?.[3];
+    expect(meta?.boundaryPolygon).toHaveLength(3);
+    expect(meta?.footprintAreaSquareMeters).toBeGreaterThan(0);
+  });
+
+  it('preserves both explicit Point GPS pin and drawn Polygon Boundary across mode switches', async () => {
+    const { fireEvent } = await import('@testing-library/react');
+    const onApply = vi.fn();
+    window.localStorage.setItem('sdi-locale', 'en');
+    render(
+      <LocaleProvider>
+        <ThemeProvider theme={theme}>
+          <AssetLocationPickerModal
+            open
+            onClose={vi.fn()}
+            initialLatitude={10.5505}
+            initialLongitude={106.8505}
+            onApplyCoordinates={onApply}
+          />
+        </ThemeProvider>
+      </LocaleProvider>,
+    );
+
+    const tileImg = document.querySelector('img[src*="mt1.google.com"]');
+    const mapBox = tileImg?.parentElement as HTMLDivElement;
+    Object.defineProperty(mapBox, 'getBoundingClientRect', {
+      value: () => ({ left: 0, top: 0, width: 700, height: 420, right: 700, bottom: 420 }),
+    });
+
+    // 1. Pick Point GPS pin cleanly away from map center
+    fireEvent.mouseDown(mapBox, { button: 0, clientX: 200, clientY: 140 });
+    fireEvent.mouseUp(mapBox, { button: 0, clientX: 200, clientY: 140 });
+
+    // 2. Switch to Polygon Boundary and draw 3 vertices
+    fireEvent.click(screen.getByRole('button', { name: 'Polygon Boundary' }));
+    for (const pt of [
+      { x: 320, y: 180 },
+      { x: 460, y: 180 },
+      { x: 460, y: 310 },
+    ]) {
+      fireEvent.mouseDown(mapBox, { button: 0, clientX: pt.x, clientY: pt.y });
+      fireEvent.mouseUp(mapBox, { button: 0, clientX: pt.x, clientY: pt.y });
+    }
+
+    // 3. Switch back to Point GPS without losing the polygon
+    fireEvent.click(screen.getByRole('button', { name: 'Point GPS' }));
+    expect(screen.getByText('3 pts')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm this location' }));
+    expect(onApply).toHaveBeenCalledTimes(1);
+    const [savedLat, savedLon, , meta] = onApply.mock.calls[0]!;
+    // Pin must stay near the explicit click (upper-left of 10.5505,106.8505), NOT overwritten by lower-right centroid
+    expect(savedLat).toBeGreaterThan(10.5505);
+    expect(savedLon).toBeLessThan(106.8505);
+    expect(meta?.boundaryPolygon).toHaveLength(3);
+    expect(meta?.footprintAreaSquareMeters).toBeGreaterThan(0);
+  });
 });

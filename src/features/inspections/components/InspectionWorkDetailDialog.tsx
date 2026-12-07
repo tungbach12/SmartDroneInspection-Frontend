@@ -66,13 +66,16 @@ export function InspectionWorkDetailDialog({
 
   const roles = useAuthStore((state) => state.roles);
   const portal = (location.pathname.split('/').filter(Boolean)[0] ?? PORTAL_IDS[0]) as PortalId;
+  const isAdminPortal = portal === 'admin' && roles.includes('ADMIN');
   const isManagerPortal = portal === 'manager' && roles.includes('MANAGER');
   const isClientPortal = portal === 'client';
-  const roleView: InspectionRoleView = isManagerPortal
-    ? 'manager'
-    : isClientPortal
-      ? 'customer'
-      : 'inspector';
+  const roleView: InspectionRoleView = isAdminPortal
+    ? 'admin'
+    : isManagerPortal
+      ? 'manager'
+      : isClientPortal
+        ? 'customer'
+        : 'inspector';
 
 
   const inspectionQuery = useInspection(inspectionId, open && Boolean(inspectionId));
@@ -299,7 +302,7 @@ export function InspectionWorkDetailDialog({
             )}
 
             {/* Mission Stakeholders (Partner Inspector & Customer Account) for Manager / Admin */}
-            {roleView === 'manager' && (
+            {(roleView === 'manager' || roleView === 'admin') && (
               <OverviewStakeholdersSection
                 inspection={inspection}
                 portal={portal}

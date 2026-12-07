@@ -25,7 +25,13 @@ export function QuoteTermsSummary({ request, quote, partnerSummary }: QuoteTerms
           maxOccurrences: 100,
         })
       : [];
-  const occurrenceTotal = request.requestType === 'RECURRING' ? recurringDates.length : 1;
+  const buildingCount = Math.max(
+    1,
+    request.requestAssets?.length ?? request.assetIds?.length ?? 1,
+  );
+  const cycleCount = request.requestType === 'RECURRING' ? recurringDates.length : 1;
+  const occurrenceTotal = cycleCount * buildingCount;
+  const lineItems = quote.lineItems ?? [];
   const dateFormatter = new Intl.DateTimeFormat(locale === 'vi' ? 'vi-VN' : 'en-US', {
     timeZone: request.timezone,
     year: 'numeric',
@@ -73,13 +79,57 @@ export function QuoteTermsSummary({ request, quote, partnerSummary }: QuoteTerms
               {formatVndPerOccurrence(unitPrice, locale)}
               {occurrenceTotal > 1 && (
                 <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 1 }}>
-                  ({occurrenceTotal} {locale === 'vi' ? 'đợt' : 'occurrences'} ·{' '}
-                  {(unitPrice * occurrenceTotal).toLocaleString(locale === 'vi' ? 'vi-VN' : 'en-US')}{' '}
+                  ({buildingCount > 1 ? `${buildingCount} bldg × ${cycleCount}` : `${occurrenceTotal} ${locale === 'vi' ? 'đợt' : 'occurrences'}`}{' '}
+                  · {(unitPrice * occurrenceTotal).toLocaleString(locale === 'vi' ? 'vi-VN' : 'en-US')}{' '}
                   VND)
                 </Typography>
               )}
             </TableCell>
           </TableRow>
+          {request.requestAssets && request.requestAssets.length > 1 && (
+            <TableRow>
+              <TableCell sx={{ fontWeight: 600, color: 'text.secondary', verticalAlign: 'top', pr: 1 }}>
+                {locale === 'vi' ? 'Công trình' : 'Buildings'} ({request.requestAssets.length})
+              </TableCell>
+              <TableCell>
+                {request.requestAssets
+                  .map((b) => (b.assetCode ? `${b.assetCode} ${b.assetName ?? ''}`.trim() : b.assetName ?? b.assetId))
+                  .join(' · ')}
+              </TableCell>
+            </TableRow>
+          )}
+          {lineItems.length > 0 && (
+            <TableRow>
+              <TableCell sx={{ fontWeight: 600, color: 'text.secondary', verticalAlign: 'top', pr: 1 }}>
+                {locale === 'vi' ? 'Chi tiết hạng mục' : 'Itemized checkpoints'}
+              </TableCell>
+              <TableCell sx={{ py: 0.75 }}>
+                {lineItems.map((item, idx) => (
+                  <Box
+                    key={item.id ?? `${item.itemLabel}-${idx}`}
+                    sx={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      gap: 1.5,
+                      fontSize: '0.8125rem',
+                      fontVariantNumeric: 'tabular-nums',
+                      py: 0.25,
+                    }}
+                  >
+                    <span>
+                      {item.itemLabel} {item.quantity > 1 ? `×${item.quantity}` : ''}
+                    </span>
+                    <span style={{ fontWeight: 600 }}>
+                      {Number(item.lineTotalVnd ?? item.unitPriceVnd * item.quantity).toLocaleString(
+                        locale === 'vi' ? 'vi-VN' : 'en-US',
+                      )}{' '}
+                      VND
+                    </span>
+                  </Box>
+                ))}
+              </TableCell>
+            </TableRow>
+          )}
           <TableRow>
             <TableCell
               sx={{ fontWeight: 600, color: 'text.secondary', verticalAlign: 'top', pr: 1 }}

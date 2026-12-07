@@ -58,6 +58,7 @@ function useContractMutation<TInput, TOutput = ServiceRequest>(
   mutationFn: (input: TInput) => Promise<TOutput>,
   successMessage?: string,
   requestId?: string,
+  extraInvalidateKeys?: readonly (readonly unknown[])[],
 ) {
   const queryClient = useQueryClient();
   const showToast = useToastStore((state) => state.showToast);
@@ -68,6 +69,11 @@ function useContractMutation<TInput, TOutput = ServiceRequest>(
         await queryClient.invalidateQueries({ queryKey: contractQueryKeys.request(requestId) });
       }
       await queryClient.invalidateQueries({ queryKey: contractQueryKeys.requests() });
+      if (extraInvalidateKeys?.length) {
+        await Promise.all(
+          extraInvalidateKeys.map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+        );
+      }
       if (successMessage) {
         showToast(successMessage, 'success');
       }
@@ -248,6 +254,7 @@ export function useMockConfirmDepositSepay(requestId: string) {
     () => contractApi.mockConfirmDepositSepayPayment(requestId),
     'Contract deposit confirmed.',
     requestId,
+    [['finance-history'], ['dashboard']],
   );
 }
 

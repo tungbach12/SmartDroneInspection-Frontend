@@ -690,4 +690,45 @@ describe('InspectionsPage', () => {
       status: 'SESSION_ABORTED',
     });
   });
+
+  it('routes Admin rows to review or audit and never to settlement or payout', async () => {
+    signInAs(['ADMIN']);
+    mocks.listQuery = {
+      data: {
+        items: [
+          {
+            ...listedInspection(),
+            id: 'adm-pub-1',
+            assetName: 'Admin Published Tower',
+            status: 'COMPLETED',
+            reportStatus: 'PUBLISHED',
+            paymentStatus: 'PAID',
+          },
+          {
+            ...listedInspection(),
+            id: 'adm-live-1',
+            assetName: 'Admin Active Span',
+            status: 'IN_PROGRESS',
+            reportStatus: null,
+          },
+        ],
+        page: 1,
+        pageSize: 10,
+        totalCount: 2,
+        totalPages: 1,
+      },
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    renderPage('/admin/inspections');
+    expect(await screen.findByText('Admin Published Tower')).toBeTruthy();
+
+    fireEvent.click(screen.getByText('Admin Published Tower'));
+    expect(screen.getByTestId('location').textContent).toBe('/admin/inspections/adm-pub-1/review');
+
+    fireEvent.click(screen.getByText('Admin Active Span'));
+    expect(screen.getByTestId('location').textContent).toBe('/admin/inspections/adm-live-1/audit');
+  });
 });

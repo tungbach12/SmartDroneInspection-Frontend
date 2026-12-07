@@ -1,9 +1,15 @@
+import { useQuery } from '@tanstack/react-query';
+import { useAuthStore } from '@/features/auth/store/authStore';
 import { api, setApiRequestTimeoutMs } from '@/shared/api/client';
+
+export const DEFAULT_GEOFENCE_PROXIMITY_BUFFER_METERS = 50;
+export const GEOCODING_BUFFER_QUERY_KEY = ['platform', 'airspace-safety-policy'] as const;
 
 export interface PlatformOperationsSettings {
   assignmentAcceptanceTimeoutHours: number;
   serviceRequestLeadDays: number;
   apiRequestTimeoutSeconds: number;
+  geofenceProximityBufferMeters?: number;
   updatedByUserId: string | null;
   updatedAt: string | null;
 }
@@ -12,10 +18,12 @@ export interface UpdatePlatformOperationsSettingsPayload {
   assignmentAcceptanceTimeoutHours: number;
   serviceRequestLeadDays: number;
   apiRequestTimeoutSeconds: number;
+  geofenceProximityBufferMeters?: number;
 }
 
 export interface ClientTimeoutPolicy {
   apiRequestTimeoutSeconds: number;
+  geofenceProximityBufferMeters?: number;
 }
 
 export const operationsSettingsApi = {
@@ -42,3 +50,20 @@ export const operationsSettingsApi = {
     return data;
   },
 };
+
+export function useGeofenceProximityBufferMeters(): number {
+  const isAuthenticated = useAuthStore(
+    (state) => state.status === 'authenticated' && Boolean(state.accessToken),
+  );
+  const { data } = useQuery({
+    queryKey: GEOCODING_BUFFER_QUERY_KEY,
+    queryFn: () => operationsSettingsApi.getClientTimeout(),
+    enabled: isAuthenticated,
+    staleTime: 60_000,
+    retry: false,
+  });
+  const value = data?.geofenceProximityBufferMeters;
+  return typeof value === 'number' && Number.isFinite(value) && value >= 10
+    ? value
+    : DEFAULT_GEOFENCE_PROXIMITY_BUFFER_METERS;
+}

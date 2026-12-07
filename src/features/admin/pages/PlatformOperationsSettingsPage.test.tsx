@@ -32,6 +32,7 @@ describe('PlatformOperationsSettingsPage', () => {
       assignmentAcceptanceTimeoutHours: 24,
       serviceRequestLeadDays: 20,
       apiRequestTimeoutSeconds: 120,
+      geofenceProximityBufferMeters: 50,
       updatedByUserId: null,
       updatedAt: null,
     });
@@ -39,6 +40,7 @@ describe('PlatformOperationsSettingsPage', () => {
       assignmentAcceptanceTimeoutHours: 36,
       serviceRequestLeadDays: 10,
       apiRequestTimeoutSeconds: 240,
+      geofenceProximityBufferMeters: 120,
       updatedByUserId: 'admin-1',
       updatedAt: '2026-11-27T10:00:00Z',
     });
@@ -54,14 +56,19 @@ describe('PlatformOperationsSettingsPage', () => {
     const apiTimeoutInput = screen.getByLabelText(
       /API request timeout \(seconds\)/i,
     ) as HTMLInputElement;
+    const geofenceInput = screen.getByLabelText(
+      /No-fly zone proximity threshold \(meters\)/i,
+    ) as HTMLInputElement;
 
     expect(hoursInput.value).toBe('24');
     expect(leadDaysInput.value).toBe('20');
     expect(apiTimeoutInput.value).toBe('120');
+    expect(geofenceInput.value).toBe('50');
 
     fireEvent.change(hoursInput, { target: { value: '36' } });
     fireEvent.change(leadDaysInput, { target: { value: '10' } });
     fireEvent.change(apiTimeoutInput, { target: { value: '240' } });
+    fireEvent.change(geofenceInput, { target: { value: '120' } });
     fireEvent.click(screen.getByRole('button', { name: /Save settings/i }));
 
     await waitFor(() => {
@@ -69,6 +76,7 @@ describe('PlatformOperationsSettingsPage', () => {
         assignmentAcceptanceTimeoutHours: 36,
         serviceRequestLeadDays: 10,
         apiRequestTimeoutSeconds: 240,
+        geofenceProximityBufferMeters: 120,
       });
     });
 

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Alert,
   Box,
@@ -432,18 +433,32 @@ export default function PlatformUsersPage() {
                       <StatusChip status={user.status ?? 'ACTIVE'} />
                     </TableCell>
                     <TableCell align="right">
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        aria-label={`${t('Manage')} ${user.fullName}`}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          openAccount(user);
-                        }}
-                        sx={{ borderColor: 'divider' }}
-                      >
-                        {t('Manage')}
-                      </Button>
+                      <Stack direction="row" spacing={0.75} sx={{ justifyContent: 'flex-end', alignItems: 'center' }}>
+                        {!isManager && user.roles.includes('INSPECTOR') && (
+                          <Button
+                            component={Link}
+                            to={`/admin/flight-logs?inspectorId=${user.id}`}
+                            size="small"
+                            variant="text"
+                            onClick={(event) => event.stopPropagation()}
+                            sx={{ textTransform: 'none', fontWeight: 600, whiteSpace: 'nowrap' }}
+                          >
+                            {t('Flight logs')}
+                          </Button>
+                        )}
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          aria-label={`${t('Manage')} ${user.fullName}`}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            openAccount(user);
+                          }}
+                          sx={{ borderColor: 'divider' }}
+                        >
+                          {t('Manage')}
+                        </Button>
+                      </Stack>
                     </TableCell>
                   </TableRow>
                 ))}

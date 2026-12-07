@@ -1,7 +1,12 @@
-import { useContext, useEffect, useRef } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { QueryClientContext } from '@tanstack/react-query';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { inspectionApi } from '../api/inspectionApi';
+import type {
+  SmartDroneHubAirspaceProximity,
+  SmartDroneHubMissionState,
+  SmartDroneHubSource,
+} from '../api/smartDroneHubApi';
 import { inspectionKeys } from './useInspections';
 
 export type InspectionRealtimeEventName =
@@ -11,12 +16,16 @@ export type InspectionRealtimeEventName =
   | 'REPORT_PUBLISHED'
   | 'REPORT_SUBMITTED'
   | 'REPORT_RETURNED'
+  | 'AIRSPACE_PROXIMITY_ALERT'
+  | 'TELEMETRY_UPDATED'
   | string;
 
 export interface InspectionRealtimeEventPayload {
   type: 'INSPECTION_EVENT';
   event: InspectionRealtimeEventName;
   inspectionId: string;
+  fieldSessionId?: string;
+  flightId?: string;
   timestamp?: string;
   paymentMethod?: string;
   paymentReference?: string;
@@ -25,6 +34,31 @@ export interface InspectionRealtimeEventPayload {
   payoutReference?: string;
   netPayoutAmount?: number;
   paymentDueAt?: string;
+  violationId?: string;
+  zoneCode?: string;
+  zoneName?: string;
+  zoneType?: string;
+  violationSeverity?: 'PROXIMITY_50M' | 'NO_FLY_BREACH' | 'RESTRICTED_ENTRY' | string;
+  distanceToZoneMeters?: number;
+  missionState?: SmartDroneHubMissionState;
+  telemetrySource?: SmartDroneHubSource;
+  connected?: boolean;
+  signalState?: string;
+  lastUpdateAt?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  altitudeMeters?: number | null;
+  groundSpeedMps?: number | null;
+  headingDeg?: number | null;
+  batteryPercent?: number | null;
+  gpsFixType?: number | null;
+  satellitesVisible?: number | null;
+  flightMode?: string | null;
+  armed?: boolean | null;
+  currentWaypoint?: number | null;
+  distanceFlownMeters?: number;
+  airspaceProximity?: SmartDroneHubAirspaceProximity | null;
+  geofenceProximityBufferMeters?: number | null;
 }
 
 export interface UseInspectionRealtimeOptions {
@@ -49,26 +83,30 @@ export function useInspectionRealtime({
   managerFeed = false,
   enabled = true,
   onEvent,
-}: UseInspectionRealtimeOptions) {
+}: UseInspectionRealtimeOptions): { connected: boolean } {
   const queryClient = useContext(QueryClientContext);
+  const [socketOpen, setSocketOpen] = useState(false);
   const isAuthenticated = useAuthStore(
     (state) => state.status === 'authenticated' && Boolean(state.accessToken),
   );
   const onEventRef = useRef(onEvent);
-  onEventRef.current = onEvent;
+  useEffect(() => {
+    onEventRef.current = onEvent;
+  }, [onEvent]);
+
+  const canConnect =
+    enabled &&
+    isAuthenticated &&
+    (Boolean(inspectionId) || managerFeed) &&
+    typeof window !== 'undefined' &&
+    typeof WebSocket !== 'undefined' &&
+    typeof inspectionApi?.issueRealtimeWsTicket === 'function';
 
   useEffect(() => {
+    if (!canConnect) {
+      return undefined;
+    }
     const wantsInspection = Boolean(inspectionId);
-    if (!enabled || !isAuthenticated || (!wantsInspection && !managerFeed)) {
-      return undefined;
-    }
-    if (
-      typeof window === 'undefined' ||
-      typeof WebSocket === 'undefined' ||
-      typeof inspectionApi?.issueRealtimeWsTicket !== 'function'
-    ) {
-      return undefined;
-    }
 
     let disposed = false;
     let socket: WebSocket | null = null;
@@ -113,6 +151,7 @@ export function useInspectionRealtime({
             return;
           }
           retryAttempt = 0;
+          setSocketOpen(true);
           if (wantsInspection && inspectionId) {
             ws.send(JSON.stringify({ type: 'SUBSCRIBE_INSPECTION', inspectionId }));
           }
@@ -143,6 +182,19 @@ export function useInspectionRealtime({
           }
           const payload = parsed as InspectionRealtimeEventPayload;
           const targetId = payload.inspectionId || inspectionId || '';
+          if (payload.event === 'TELEMETRY_UPDATED') {
+            if (
+              queryClient &&
+              targetId &&
+              (payload.airspaceProximity?.insideNoFlyZone || payload.airspaceProximity?.withinBuffer)
+            ) {
+              void queryClient.invalidateQueries({
+                queryKey: ['smartdronehub', 'violations', targetId],
+              });
+            }
+            onEventRef.current?.(payload);
+            return;
+          }
           if (queryClient) {
             if (targetId) {
               void queryClient.invalidateQueries({
@@ -157,6 +209,11 @@ export function useInspectionRealtime({
             void queryClient.invalidateQueries({ queryKey: ['contracts', 'requests'] });
             void queryClient.invalidateQueries({ queryKey: ['finance-history'] });
             void queryClient.invalidateQueries({ queryKey: ['notifications'] });
+            if (payload.event === 'AIRSPACE_PROXIMITY_ALERT' && targetId) {
+              void queryClient.invalidateQueries({
+                queryKey: ['smartdronehub', 'violations', targetId],
+              });
+            }
           }
           onEventRef.current?.(payload);
         });
@@ -165,6 +222,7 @@ export function useInspectionRealtime({
           if (socket === ws) {
             socket = null;
           }
+          setSocketOpen(false);
           scheduleReconnect();
         });
 
@@ -182,6 +240,7 @@ export function useInspectionRealtime({
 
     return () => {
       disposed = true;
+      setSocketOpen(false);
       clearTimers();
       if (socket) {
         if (
@@ -193,5 +252,7 @@ export function useInspectionRealtime({
         socket = null;
       }
     };
-  }, [enabled, isAuthenticated, inspectionId, managerFeed, queryClient]);
+  }, [canConnect, inspectionId, managerFeed, queryClient]);
+
+  return { connected: canConnect && socketOpen };
 }

@@ -2,7 +2,6 @@ import DownloadRounded from '@mui/icons-material/DownloadRounded';
 import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded';
 import RefreshRounded from '@mui/icons-material/RefreshRounded';
 import {
-  Alert,
   Box,
   Button,
   Chip,
@@ -46,11 +45,6 @@ export function ProfileTelemetryBridgeTab() {
         <Box>
           <Typography variant="h6" component="h2" sx={{ fontWeight: 700 }}>
             {isVi ? 'Cầu nối Telemetry (Windows Tray Bridge)' : 'Flight Telemetry Bridge'}
-          </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
-            {isVi
-              ? 'Cài một lần trên Windows để stream MAVLink trực tiếp từ Mission Planner hoặc radio mặt đất về hệ thống — nhiều Inspector bay cùng lúc mà không cần mở cổng hay nhập IP.'
-              : 'Install once on Windows to stream live MAVLink telemetry from Mission Planner or your ground radio — supports concurrent inspectors without port or IP setup.'}
           </Typography>
         </Box>
 
@@ -114,11 +108,26 @@ export function ProfileTelemetryBridgeTab() {
 
           {bridge?.installed && bridge.mavlinkConnected && (
             <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap' }}>
+              {bridge.signalState === 'DEGRADED' && (
+                <Chip
+                  size="small"
+                  color="warning"
+                  variant="filled"
+                  label={isVi ? 'Tín hiệu yếu' : 'Weak signal'}
+                />
+              )}
               {bridge.flightMode && (
                 <Chip size="small" variant="outlined" label={`${isVi ? 'Chế độ' : 'Mode'}: ${bridge.flightMode}`} />
               )}
               {typeof bridge.batteryPercent === 'number' && (
                 <Chip size="small" variant="outlined" label={`${isVi ? 'Pin' : 'Battery'}: ${bridge.batteryPercent}%`} />
+              )}
+              {typeof bridge.gpsFixType === 'number' && (
+                <Chip
+                  size="small"
+                  variant="outlined"
+                  label={`GPS: ${bridge.gpsFixType >= 3 ? `${bridge.gpsFixType}D` : 'No 3D'}${typeof bridge.satellitesVisible === 'number' ? ` · ${bridge.satellitesVisible} sat` : ''}`}
+                />
               )}
               {typeof bridge.armed === 'boolean' && (
                 <Chip
@@ -156,37 +165,38 @@ export function ProfileTelemetryBridgeTab() {
               {isVi ? 'Mở cầu nối cục bộ' : 'Open Local Bridge'}
             </Button>
           </Stack>
+          {!bridge?.installed && typeof window !== 'undefined' && window.location.protocol === 'https:' && (
+            <Typography variant="caption" color="text.secondary">
+              {isVi
+                ? 'Trên trang HTTPS, trình duyệt chặn kiểm tra cổng 127.0.0.1:18551; bấm "Mở cầu nối cục bộ" để kiểm tra khay hệ thống hoặc kết nối trực tiếp ở Bước 3 qua liên kết smartdronehub://.'
+                : 'On HTTPS origins, the browser blocks localhost checks on 127.0.0.1:18551; click "Open Local Bridge" to test the tray app or connect directly in Step 3 via the smartdronehub:// link.'}
+            </Typography>
+          )}
         </Stack>
       </Box>
 
       <Divider sx={{ my: 2 }} />
 
       <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1 }}>
-        {isVi ? 'Hướng dẫn sử dụng nhanh' : 'Quick setup steps'}
+        {isVi ? 'Thiết lập nhanh' : 'Quick setup'}
       </Typography>
-      <Stack spacing={0.75} sx={{ mb: 2 }}>
+      <Stack spacing={0.5} sx={{ mb: 1.5 }}>
         <Typography variant="body2" color="text.secondary">
           {isVi
-            ? '1. Tải và mở SmartDroneHubBridge.exe một lần trên Windows (ứng dụng sẽ chạy gọn ở khay hệ thống).'
-            : '1. Download and run SmartDroneHubBridge.exe once on Windows (it stays ready in the System Tray).'}
+            ? '1. Chạy SmartDroneHubBridge.exe trên Windows.'
+            : '1. Run SmartDroneHubBridge.exe on Windows.'}
         </Typography>
         <Typography variant="body2" color="text.secondary">
           {isVi
-            ? '2. Mở Mission Planner / GCS (hoặc gắn Telemetry Radio COM / UDP 14551) để phát MAVLink.'
-            : '2. Connect your drone via Mission Planner / GCS (UDP 14551 or Telemetry Radio COM port).'}
+            ? '2. Kết nối Mission Planner / COM (UDP 14551), tránh chạy trùng container smartdronehub trên cổng 14551.'
+            : '2. Connect Mission Planner / COM (UDP 14551); avoid binding a duplicate smartdronehub container on port 14551.'}
         </Typography>
         <Typography variant="body2" color="text.secondary">
           {isVi
-            ? '3. Trong phiên bay của từng đợt kiểm định, bạn chỉ cần bấm Connect Flight Operations để tự động stream dữ liệu.'
-            : '3. Inside an active inspection Field Operation step, simply click Connect Flight Operations.'}
+            ? '3. Mở phiên bay và bấm Connect Flight Operations.'
+            : '3. Open Field Operation and click Connect Flight Operations.'}
         </Typography>
       </Stack>
-
-      <Alert severity="info" sx={{ borderRadius: '8px' }}>
-        {isVi
-          ? 'Khi ứng dụng khay hệ thống đang bật, màn hình Flight Operation sẽ tự nhận cầu nối cục bộ ngay lập tức mà không cần thiết lập thêm.'
-          : 'Once the Windows Tray Bridge is running, Flight Operation automatically pairs over secure WebSocket with zero extra configuration.'}
-      </Alert>
     </Box>
   );
 }

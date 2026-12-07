@@ -31,12 +31,24 @@ export interface SmartDroneHubFlightTracePoint {
   recordedAt: string | null;
 }
 
+export interface SmartDroneHubAirspaceProximity {
+  insideNoFlyZone: boolean;
+  withinBuffer: boolean;
+  insideRestrictedZone: boolean;
+  distanceToNearestNoFlyMeters: number | null;
+  zoneCode: string | null;
+  zoneName: string | null;
+  zoneType: string | null;
+  authority: string | null;
+}
+
 export interface SmartDroneHubTelemetry {
   inspectionId: string;
   fieldSessionId: string;
   missionState: SmartDroneHubMissionState;
   telemetrySource: SmartDroneHubSource;
   connected: boolean;
+  signalState?: 'CONNECTED' | 'DEGRADED' | 'DISCONNECTED' | string | null;
   lastUpdateAt: string | null;
   latitude: number | null;
   longitude: number | null;
@@ -44,10 +56,15 @@ export interface SmartDroneHubTelemetry {
   groundSpeedMps: number | null;
   headingDeg: number | null;
   batteryPercent: number | null;
+  gpsFixType?: number | null;
+  satellitesVisible?: number | null;
   flightMode: string | null;
   armed: boolean | null;
   currentWaypoint: number | null;
   distanceFlownMeters: number;
+  flightTrace?: SmartDroneHubFlightTracePoint[];
+  airspaceProximity?: SmartDroneHubAirspaceProximity | null;
+  geofenceProximityBufferMeters?: number | null;
 }
 
 export interface SmartDroneHubFlightReport {
@@ -77,11 +94,36 @@ export interface LocalDroneHubBridgeStatus {
   installed: boolean;
   version?: string;
   mavlinkConnected: boolean;
+  signalState?: 'CONNECTED' | 'DEGRADED' | 'DISCONNECTED' | string | null;
   mavlinkSource?: string | null;
   streaming: boolean;
   flightMode?: string | null;
   armed?: boolean | null;
   batteryPercent?: number | null;
+  gpsFixType?: number | null;
+  satellitesVisible?: number | null;
+  lastError?: string | null;
+}
+
+export interface FlightAirspaceViolation {
+  id: string;
+  inspectionId: string;
+  fieldSessionId: string;
+  flightId: string | null;
+  inspectorId: string;
+  droneId: string | null;
+  zoneCode: string;
+  zoneName: string;
+  zoneType: string;
+  violationSeverity: 'PROXIMITY_50M' | 'NO_FLY_BREACH' | 'RESTRICTED_ENTRY' | string;
+  distanceToZoneMeters: number;
+  latitude: number;
+  longitude: number;
+  altitudeMeters: number | null;
+  detectionSource: 'LIVE_TELEMETRY' | 'IMPORTED_LOG' | string;
+  detectedAt: string;
+  acknowledgedAt: string | null;
+  acknowledgedByUserId: string | null;
 }
 
 const LOCAL_BRIDGE_BASE_URL = 'http://127.0.0.1:18551';
@@ -123,7 +165,7 @@ export const smartDroneHubApi = {
       return null;
     }
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 450);
+    const timer = window.setTimeout(() => controller.abort(), 1200);
     try {
       const response = await fetch(`${LOCAL_BRIDGE_BASE_URL}/status`, {
         method: 'GET',
@@ -143,7 +185,7 @@ export const smartDroneHubApi = {
       return false;
     }
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 1200);
+    const timer = window.setTimeout(() => controller.abort(), 2500);
     try {
       const response = await fetch(`${LOCAL_BRIDGE_BASE_URL}/connect`, {
         method: 'POST',
@@ -226,6 +268,18 @@ export const smartDroneHubApi = {
       .get<SmartDroneHubFlightReport>(
         `/inspections/${inspectionId}/field-sessions/${sessionId}/drone-hub/flight-report`,
         flightId ? { params: { flightId } } : undefined,
+      )
+      .then((response) => response.data),
+  listAirspaceViolations: (inspectionId: string, sessionId: string) =>
+    api
+      .get<FlightAirspaceViolation[]>(
+        `/inspections/${inspectionId}/field-sessions/${sessionId}/violations`,
+      )
+      .then((response) => response.data),
+  acknowledgeAirspaceViolation: (inspectionId: string, sessionId: string, violationId: string) =>
+    api
+      .post<FlightAirspaceViolation>(
+        `/inspections/${inspectionId}/field-sessions/${sessionId}/violations/${violationId}/acknowledge`,
       )
       .then((response) => response.data),
   syncVideo: (inspectionId: string, sessionId: string, flightId?: string) =>

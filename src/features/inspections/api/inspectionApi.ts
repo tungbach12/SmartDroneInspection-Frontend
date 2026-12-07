@@ -1,4 +1,5 @@
 import { api } from '@/shared/api/client';
+import type { GeoPointDto } from '@/shared/airspace/airspaceZones';
 import type { PartnerCandidate } from '@/features/contracts/api/contractApi';
 import type {
   ChecklistItemSnapshot,
@@ -258,6 +259,10 @@ export interface Finding {
   modelName: string | null;
   confidence: number | null;
   isDeleted: boolean;
+  evidenceLatitude?: number | null;
+  evidenceLongitude?: number | null;
+  evidenceCaptureTime?: string | null;
+  evidenceFileName?: string | null;
 }
 
 export interface ReportReviewResult {
@@ -574,6 +579,7 @@ export interface InspectionDetail {
   locationText?: string | null | undefined;
   assetLatitude?: number | null | undefined;
   assetLongitude?: number | null | undefined;
+  assetBoundaryPolygon?: GeoPointDto[] | null | undefined;
   inspectorId: string;
   inspectorName: string | null;
   inspectorAvatarUrl?: string | null;
@@ -1210,6 +1216,15 @@ export const inspectionApi = {
         `/inspections/${inspectionId}/findings/${findingId}/recommendations`,
         { params: { limit } },
       )
+      .then((response) => response.data),
+
+  /** Download non-destructive PNG copy stamped with GPS coordinates, capture timestamp, and box. */
+  downloadStampedFindingImage: (inspectionId: string, findingId: string) =>
+    api
+      .get<Blob>(`/inspections/${inspectionId}/findings/${findingId}/stamped-image`, {
+        params: { download: true },
+        responseType: 'blob',
+      })
       .then((response) => response.data),
 
   /**

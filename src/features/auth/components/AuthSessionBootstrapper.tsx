@@ -1,9 +1,13 @@
 import { useEffect, type PropsWithChildren } from 'react';
 import { Navigate, useLocation, useSearchParams } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { BrandLoadingScreen } from '@/shared/components/BrandLoadingScreen';
 import { setApiRequestTimeoutMs } from '@/shared/api/client';
 import { mediaSettingsApi } from '@/features/admin/api/mediaSettingsApi';
-import { operationsSettingsApi } from '@/features/admin/api/operationsSettingsApi';
+import {
+  GEOCODING_BUFFER_QUERY_KEY,
+  operationsSettingsApi,
+} from '@/features/admin/api/operationsSettingsApi';
 import { getAuthRedirectTarget, getLoginReturnTo } from '../utils/authRedirect';
 import { initializeBrowserSession } from '../api/sessionBootstrap';
 import { useAuthStore } from '../store/authStore';
@@ -11,6 +15,7 @@ import { useLocale } from '@/shared/i18n/LocaleProvider';
 
 export function AuthSessionBootstrapper() {
   const status = useAuthStore((state) => state.status);
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     void initializeBrowserSession();
@@ -22,9 +27,11 @@ export function AuthSessionBootstrapper() {
     void operationsSettingsApi
       .getClientTimeout()
       .then((res) => {
-        if (active && typeof res?.apiRequestTimeoutSeconds === 'number') {
+        if (!active || !res) return;
+        if (typeof res.apiRequestTimeoutSeconds === 'number') {
           setApiRequestTimeoutMs(res.apiRequestTimeoutSeconds * 1000);
         }
+        queryClient.setQueryData(GEOCODING_BUFFER_QUERY_KEY, res);
       })
       .catch(() => {
         // Keep default client timeout when the policy endpoint is unavailable.
@@ -35,7 +42,7 @@ export function AuthSessionBootstrapper() {
     return () => {
       active = false;
     };
-  }, [status]);
+  }, [status, queryClient]);
 
   return null;
 }
