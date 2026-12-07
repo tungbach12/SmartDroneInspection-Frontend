@@ -27,6 +27,7 @@ import PlayArrowRounded from '@mui/icons-material/PlayArrowRounded';
 import PlayCircleOutlineRounded from '@mui/icons-material/PlayCircleOutlineRounded';
 import RefreshRounded from '@mui/icons-material/RefreshRounded';
 import { useAuthStore } from '@/features/auth/store/authStore';
+import { getClientMediaPolicy } from '@/features/admin/api/mediaSettingsApi';
 import { getErrorMessage } from '@/shared/api/errorMessage';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
 import { useToastStore } from '@/shared/ui/Toast';
@@ -701,7 +702,8 @@ export default function InspectionEvidencePage() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.drawImage(videoEl, 0, 0, w, h);
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
+    const jpegQuality = Math.max(0.4, Math.min(0.95, getClientMediaPolicy().imageJpegQuality / 100));
+    const dataUrl = canvas.toDataURL('image/jpeg', jpegQuality);
     setCropDialogState({
       open: true,
       frameDataUrl: dataUrl,

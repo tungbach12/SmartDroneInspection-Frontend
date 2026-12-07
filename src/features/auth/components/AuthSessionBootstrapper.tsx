@@ -2,6 +2,7 @@ import { useEffect, type PropsWithChildren } from 'react';
 import { Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { BrandLoadingScreen } from '@/shared/components/BrandLoadingScreen';
 import { setApiRequestTimeoutMs } from '@/shared/api/client';
+import { mediaSettingsApi } from '@/features/admin/api/mediaSettingsApi';
 import { operationsSettingsApi } from '@/features/admin/api/operationsSettingsApi';
 import { getAuthRedirectTarget, getLoginReturnTo } from '../utils/authRedirect';
 import { initializeBrowserSession } from '../api/sessionBootstrap';
@@ -28,6 +29,9 @@ export function AuthSessionBootstrapper() {
       .catch(() => {
         // Keep default client timeout when the policy endpoint is unavailable.
       });
+    void mediaSettingsApi.getClientPolicy().catch(() => {
+      // Keep default client media policy when the endpoint is unavailable.
+    });
     return () => {
       active = false;
     };

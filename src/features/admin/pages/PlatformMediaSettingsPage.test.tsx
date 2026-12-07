@@ -1,0 +1,109 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
+import PlatformMediaSettingsPage from './PlatformMediaSettingsPage';
+import { mediaSettingsApi } from '../api/mediaSettingsApi';
+
+function renderPage() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>
+        <PlatformMediaSettingsPage embedded />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+describe('PlatformMediaSettingsPage', () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('loads Full HD defaults and saves custom image and video compression settings', async () => {
+    vi.spyOn(mediaSettingsApi, 'getSettings').mockResolvedValue({
+      imageCompressionEnabled: true,
+      imageMaxLongEdge: 1920,
+      imageJpegQuality: 85,
+      imageReencodeThresholdKb: 500,
+      thumbnailLongEdge: 480,
+      thumbnailJpegQuality: 80,
+      pdfImageMaxLongEdge: 1024,
+      pdfImageJpegQuality: 80,
+      videoCompressionEnabled: true,
+      videoMaxWidth: 1920,
+      videoMaxHeight: 1080,
+      videoCrf: 23,
+      videoPreset: 'veryfast',
+      videoAudioBitrateKbps: 128,
+      updatedByUserId: null,
+      updatedAt: null,
+    });
+
+    const updateSpy = vi.spyOn(mediaSettingsApi, 'updateSettings').mockResolvedValue({
+      imageCompressionEnabled: true,
+      imageMaxLongEdge: 1280,
+      imageJpegQuality: 80,
+      imageReencodeThresholdKb: 500,
+      thumbnailLongEdge: 480,
+      thumbnailJpegQuality: 80,
+      pdfImageMaxLongEdge: 1024,
+      pdfImageJpegQuality: 80,
+      videoCompressionEnabled: true,
+      videoMaxWidth: 1280,
+      videoMaxHeight: 720,
+      videoCrf: 26,
+      videoPreset: 'veryfast',
+      videoAudioBitrateKbps: 128,
+      updatedByUserId: 'admin-1',
+      updatedAt: '2026-12-07T05:30:00Z',
+    });
+
+    renderPage();
+
+    const imageEdgeInput = (await screen.findByLabelText(
+      /Primary image max long edge \(px\)/i,
+    )) as HTMLInputElement;
+    expect(imageEdgeInput.value).toBe('1920');
+
+    fireEvent.click(screen.getByRole('button', { name: /HD \(1280 px\)/i }));
+    fireEvent.click(screen.getByRole('button', { name: /HD 720p \(1280×720\)/i }));
+
+    const qualityInput = screen.getByLabelText(/Primary JPEG quality \(%\)/i) as HTMLInputElement;
+    const crfInput = screen.getByLabelText(/H\.264 CRF quality factor/i) as HTMLInputElement;
+    fireEvent.change(qualityInput, { target: { value: '80' } });
+    fireEvent.change(crfInput, { target: { value: '26' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /Save settings/i }));
+
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith({
+        imageCompressionEnabled: true,
+        imageMaxLongEdge: 1280,
+        imageJpegQuality: 80,
+        imageReencodeThresholdKb: 500,
+        thumbnailLongEdge: 480,
+        thumbnailJpegQuality: 80,
+        pdfImageMaxLongEdge: 1024,
+        pdfImageJpegQuality: 80,
+        videoCompressionEnabled: true,
+        videoMaxWidth: 1280,
+        videoMaxHeight: 720,
+        videoCrf: 26,
+        videoPreset: 'veryfast',
+        videoAudioBitrateKbps: 128,
+      });
+    });
+
+    expect(
+      await screen.findByText(/Media compression settings updated successfully\./i),
+    ).toBeTruthy();
+  });
+});
