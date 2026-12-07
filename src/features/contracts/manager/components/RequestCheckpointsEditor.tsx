@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type ReactNode, useState } from 'react';
+import { type KeyboardEvent, useState } from 'react';
 import {
   Box,
   Button,
@@ -26,37 +26,13 @@ import { LoadingButton } from '@/shared/ui/LoadingButton';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import type { ServiceRequest } from '../../api/contractApi';
 import { useUpdateServiceRequestInspectionItems } from '../../hooks/useContracts';
-import { extractContractErrorText } from '../../shared/contractStage';
-
-export interface RequestCheckpointsTriggerProps {
-  openDialog: () => void;
-  savedCount: number;
-  summaryCount: number;
-  hasSavedItems: boolean;
-  readOnly: boolean;
-}
+import { extractContractErrorText, normalizeCheckpointLabels } from '../../shared/contractStage';
 
 interface RequestCheckpointsEditorProps {
   request: ServiceRequest;
   readOnly?: boolean;
   onChanged?: () => void;
   onError: (message: string) => void;
-  renderTrigger?: (trigger: RequestCheckpointsTriggerProps) => ReactNode;
-}
-
-function normalizeItems(items: string[] | undefined): string[] {
-  if (!items || items.length === 0) return [];
-  const seen = new Set<string>();
-  const result: string[] = [];
-  for (const raw of items) {
-    const trimmed = raw.trim();
-    if (!trimmed) continue;
-    const key = trimmed.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    result.push(trimmed);
-  }
-  return result;
 }
 
 function RequestCheckpointsForm({
@@ -64,16 +40,15 @@ function RequestCheckpointsForm({
   readOnly = false,
   onChanged,
   onError,
-  renderTrigger,
 }: RequestCheckpointsEditorProps) {
   const { t } = useLocale();
-  const savedItems = normalizeItems(request.inspectionItems);
+  const savedItems = normalizeCheckpointLabels(request.inspectionItems);
   const [open, setOpen] = useState(false);
   const [draftItems, setDraftItems] = useState<string[]>(savedItems);
   const [customInput, setCustomInput] = useState('');
 
   const assetQuery = useAsset(request.assetId);
-  const assetSuggestions = normalizeItems(assetQuery.data?.inspectionItems);
+  const assetSuggestions = normalizeCheckpointLabels(assetQuery.data?.inspectionItems);
   const categoryId = assetQuery.data?.categoryId ?? null;
 
   const templatesQuery = useChecklistTemplates(
@@ -81,7 +56,7 @@ function RequestCheckpointsForm({
     Boolean(categoryId),
   );
   const assetSuggestionKeys = new Set(assetSuggestions.map((item) => item.toLowerCase()));
-  const categoryTemplates = normalizeItems(
+  const categoryTemplates = normalizeCheckpointLabels(
     (templatesQuery.data ?? [])
       .filter((item) => item.active)
       .sort((a, b) => a.sortOrder - b.sortOrder)
@@ -96,7 +71,7 @@ function RequestCheckpointsForm({
     draftItems.some((item, index) => item !== savedItems[index]);
 
   const addItems = (candidates: string[]) => {
-    setDraftItems((prev) => normalizeItems([...prev, ...candidates]));
+    setDraftItems((prev) => normalizeCheckpointLabels([...prev, ...candidates]));
   };
 
   const removeItem = (label: string) => {
@@ -158,84 +133,74 @@ function RequestCheckpointsForm({
 
   return (
     <>
-      {renderTrigger ? (
-        renderTrigger({
-          openDialog: handleOpenDialog,
-          savedCount: savedItems.length,
-          summaryCount,
-          hasSavedItems: savedItems.length > 0,
-          readOnly,
-        })
-      ) : (
-        <Box
-          sx={{
-            px: 1.5,
-            py: 1.25,
-            borderRadius: '8px',
-            border: '1px solid',
-            borderColor: 'divider',
-            bgcolor: 'background.default',
-          }}
+      <Box
+        sx={{
+          px: 1.5,
+          py: 1.25,
+          borderRadius: '8px',
+          border: '1px solid',
+          borderColor: 'divider',
+          bgcolor: 'background.default',
+        }}
+      >
+        <Stack
+          direction={{ xs: 'column', sm: 'row' }}
+          spacing={1.25}
+          sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
         >
-          <Stack
-            direction={{ xs: 'column', sm: 'row' }}
-            spacing={1.25}
-            sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
-          >
-            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-              <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                {t('Inspection Checkpoints')}
-              </Typography>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+            <Typography variant="body2" sx={{ fontWeight: 700 }}>
+              {t('Inspection Checkpoints')}
+            </Typography>
+            <Chip
+              size="small"
+              variant="outlined"
+              color={savedItems.length > 0 ? 'primary' : 'default'}
+              label={
+                savedItems.length > 0
+                  ? `${savedItems.length} ${savedItems.length === 1 ? t('checkpoint') : t('checkpoints')}`
+                  : summaryCount > 0
+                    ? `${summaryCount} · ${t('Asset suggested')}`
+                    : '0'
+              }
+              sx={{ borderRadius: '6px', fontWeight: 600 }}
+            />
+            {readOnly && (
               <Chip
                 size="small"
                 variant="outlined"
-                color={savedItems.length > 0 ? 'primary' : 'default'}
-                label={
-                  savedItems.length > 0
-                    ? `${savedItems.length} ${savedItems.length === 1 ? t('checkpoint') : t('checkpoints')}`
-                    : summaryCount > 0
-                      ? `${summaryCount} · ${t('Asset suggested')}`
-                      : '0'
-                }
+                icon={<LockOutlinedIcon sx={{ fontSize: 13 }} />}
+                label={t('Locked')}
                 sx={{ borderRadius: '6px', fontWeight: 600 }}
               />
-              {readOnly && (
-                <Chip
-                  size="small"
-                  variant="outlined"
-                  icon={<LockOutlinedIcon sx={{ fontSize: 13 }} />}
-                  label={t('Locked')}
-                  sx={{ borderRadius: '6px', fontWeight: 600 }}
-                />
-              )}
-            </Stack>
-
-            {!readOnly && (
-              <Button
-                size="small"
-                variant="outlined"
-                startIcon={
-                  savedItems.length > 0 ? (
-                    <EditOutlinedIcon fontSize="small" />
-                  ) : (
-                    <TuneOutlinedIcon fontSize="small" />
-                  )
-                }
-                onClick={handleOpenDialog}
-                sx={{
-                  borderRadius: '8px',
-                  textTransform: 'none',
-                  fontWeight: 600,
-                  flexShrink: 0,
-                  alignSelf: { xs: 'flex-start', sm: 'center' },
-                }}
-              >
-                {savedItems.length > 0 ? t('Edit checkpoints') : t('Configure checkpoints')}
-              </Button>
             )}
           </Stack>
-        </Box>
-      )}
+
+          {!readOnly && (
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={
+                savedItems.length > 0 ? (
+                  <EditOutlinedIcon fontSize="small" />
+                ) : (
+                  <TuneOutlinedIcon fontSize="small" />
+                )
+              }
+              onClick={handleOpenDialog}
+              sx={{
+                borderRadius: '8px',
+                textTransform: 'none',
+                fontWeight: 600,
+                flexShrink: 0,
+                alignSelf: { xs: 'flex-start', sm: 'center' },
+              }}
+            >
+              {savedItems.length > 0 ? t('Edit checkpoints') : t('Configure checkpoints')}
+            </Button>
+          )}
+        </Stack>
+      </Box>
 
       <Dialog
         open={open}
@@ -471,6 +436,6 @@ function RequestCheckpointsForm({
 }
 
 export function RequestCheckpointsEditor(props: RequestCheckpointsEditorProps) {
-  const serverKey = normalizeItems(props.request.inspectionItems).join('\u0001');
+  const serverKey = normalizeCheckpointLabels(props.request.inspectionItems).join('\u0001');
   return <RequestCheckpointsForm key={`${props.request.id}:${serverKey}`} {...props} />;
 }

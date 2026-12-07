@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type KeyboardEvent, useState } from 'react';
 import {
   Alert,
   Box,
@@ -10,8 +10,12 @@ import {
   DialogTitle,
   IconButton,
   LinearProgress,
+  List,
+  ListItem,
+  ListItemButton,
   Stack,
   TextField,
+  type Theme,
   Typography,
 } from '@mui/material';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
@@ -21,6 +25,7 @@ import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import TaskAltOutlinedIcon from '@mui/icons-material/TaskAltOutlined';
 import TuneOutlinedIcon from '@mui/icons-material/TuneOutlined';
 import { useAsset } from '@/features/assets/hooks/useAssets';
+import { useChecklistTemplates } from '@/features/assets/hooks/useCatalog';
 import { NoFlyFootprintAlert } from '@/shared/airspace/RestrictedAirspaceNotice';
 import { LoadingButton } from '@/shared/ui/LoadingButton';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
@@ -34,8 +39,7 @@ import {
 } from '../../hooks/useContracts';
 import {
   extractContractErrorText,
-  formatFlightTimeRange,
-  resolveAssetDisplay,
+  normalizeCheckpointLabels,
   resolveCurrentQuote,
 } from '../../shared/contractStage';
 import { QuoteTermsSummary } from '../../shared/QuoteTermsSummary';
@@ -63,13 +67,16 @@ const BREAKDOWN_COLORS = [
   '#EC4899',
 ] as const;
 
-const bentoTileSx = {
-  border: '1px solid',
-  borderColor: 'divider',
+const bentoTileSx = (muiTheme: Theme) => ({
+  border: 'none',
   borderRadius: '12px',
   bgcolor: 'background.paper',
   p: { xs: 1.75, sm: 2.25 },
-} as const;
+  boxShadow:
+    muiTheme.palette.mode === 'dark'
+      ? '0 0 0 1px rgba(255, 255, 255, 0.08)'
+      : '0 2px 10px rgba(15, 23, 42, 0.05)',
+});
 
 function parseTimeToMinutes(value?: string | null): number | null {
   if (!value) return null;
@@ -159,10 +166,17 @@ export function ManagerQuoteWorkspace({
   const cancelRequest = useCancelServiceRequest(request.id);
   const depositPolicy = useContractDepositPolicy?.();
   const assetQuery = useAsset(request.assetId);
-  const assetDisplay = resolveAssetDisplay(request, assetQuery?.data);
+  const categoryId = assetQuery?.data?.categoryId ?? null;
+  const categoryTemplatesQuery = useChecklistTemplates?.(
+    { type: 'CATEGORY_INSPECTION_ITEM', categoryId },
+    Boolean(categoryId),
+  );
+  const categoryTemplates = categoryTemplatesQuery?.data ?? [];
 
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
+  const [catalogPickerOpen, setCatalogPickerOpen] = useState(false);
+  const [customCheckpointInput, setCustomCheckpointInput] = useState('');
 
   const [scope, setScope] = useState(currentQuote?.scopeSnapshot ?? request.description);
   const [start, setStart] = useState(() =>
@@ -219,13 +233,64 @@ export function ManagerQuoteWorkspace({
   });
   const maxBreakdownValue = Math.max(1, ...lineBreakdown.map((item) => item.subtotal));
 
-  const importableCheckpoints = (
-    (request.inspectionItems?.length ?? 0) > 0
-      ? (request.inspectionItems ?? [])
-      : (assetQuery?.data?.inspectionItems ?? [])
-  )
-    .map((label) => label.trim())
-    .filter(Boolean);
+  const requestSuggestions = normalizeCheckpointLabels(request.inspectionItems);
+  const requestSuggestionKeys = new Set(requestSuggestions.map((label) => label.toLowerCase()));
+  const assetSuggestions = normalizeCheckpointLabels(assetQuery?.data?.inspectionItems).filter(
+    (label) => !requestSuggestionKeys.has(label.toLowerCase()),
+  );
+  const assetSuggestionKeys = new Set([
+    ...requestSuggestionKeys,
+    ...assetSuggestions.map((label) => label.toLowerCase()),
+  ]);
+  const activeTemplates = categoryTemplates
+    .filter((item) => item.active)
+    .sort((a, b) => a.sortOrder - b.sortOrder);
+  const activeTemplateLabels = normalizeCheckpointLabels(activeTemplates.map((item) => item.label));
+  const categorySuggestionLabels = activeTemplateLabels.filter(
+    (label) => !assetSuggestionKeys.has(label.toLowerCase()),
+  );
+
+  const defaultPriceByLabel = new Map(
+    activeTemplates.map((item) => [
+      item.label.trim().toLowerCase(),
+      item.defaultUnitPriceVnd ?? null,
+    ]),
+  );
+
+  const resolveDefaultUnitPriceInput = (label: string): string => {
+    const configuredPrice = defaultPriceByLabel.get(label.trim().toLowerCase());
+    return configuredPrice != null && configuredPrice > 0
+      ? String(Math.round(configuredPrice))
+      : '';
+  };
+
+  const allCatalogSuggestions = normalizeCheckpointLabels([
+    ...requestSuggestions,
+    ...assetSuggestions,
+    ...categorySuggestionLabels,
+  ]);
+
+  const selectedItemKeys = new Set(
+    lineItems.map((row) => row.itemLabel.trim().toLowerCase()).filter(Boolean),
+  );
+
+  const catalogSuggestionGroups = [
+    {
+      title: locale === 'vi' ? 'Hạng mục từ yêu cầu' : 'Requested checklist',
+      items: requestSuggestions.filter((item) => !selectedItemKeys.has(item.toLowerCase())),
+      loading: false,
+    },
+    {
+      title: t('Suggested from asset'),
+      items: assetSuggestions.filter((item) => !selectedItemKeys.has(item.toLowerCase())),
+      loading: false,
+    },
+    {
+      title: t('Category templates'),
+      items: categorySuggestionLabels.filter((item) => !selectedItemKeys.has(item.toLowerCase())),
+      loading: Boolean(categoryId && categoryTemplatesQuery?.isPending),
+    },
+  ].filter((group) => group.items.length > 0 || group.loading);
 
   const syncLineItems = (next: QuoteLineDraft[]) => {
     setLineItems(next);
@@ -284,16 +349,41 @@ export function ManagerQuoteWorkspace({
     setEnd(`${activeDate}T${slotEnd}`);
   };
 
-  const importChecklistToLineItems = () => {
-    if (importableCheckpoints.length === 0) return;
-    const existingMap = new Map(
-      lineItems.map((row) => [row.itemLabel.trim().toLowerCase(), row]),
+  const addCheckpointsToQuote = (candidates: string[]) => {
+    const additions = normalizeCheckpointLabels(candidates).filter(
+      (label) => !selectedItemKeys.has(label.toLowerCase()),
     );
-    const populated = importableCheckpoints.map((label) => {
-      const match = existingMap.get(label.toLowerCase());
-      return match ?? { itemLabel: label, quantity: '1', unitPriceVnd: '' };
-    });
-    syncLineItems(populated);
+    if (additions.length === 0) return;
+    syncLineItems([
+      ...lineItems,
+      ...additions.map((label) => ({
+        itemLabel: label,
+        quantity: '1',
+        unitPriceVnd: resolveDefaultUnitPriceInput(label),
+      })),
+    ]);
+  };
+
+  const handleAddCustomCheckpoint = () => {
+    const trimmed = customCheckpointInput.trim();
+    if (!trimmed) {
+      syncLineItems([
+        ...lineItems,
+        { itemLabel: '', quantity: '1', unitPriceVnd: '' },
+      ]);
+      return;
+    }
+    addCheckpointsToQuote([trimmed]);
+    setCustomCheckpointInput('');
+  };
+
+  const handleCustomCheckpointKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      if (customCheckpointInput.trim()) {
+        handleAddCustomCheckpoint();
+      }
+    }
   };
 
   const cycles =
@@ -378,7 +468,12 @@ export function ManagerQuoteWorkspace({
         firstOccurrenceEndAt: endAt,
         pricePerOccurrenceVnd: amount,
         requiredDroneFeatureCodes: [],
-        ...(parsedLineItems && parsedLineItems.length > 0 ? { lineItems: parsedLineItems } : {}),
+        ...(parsedLineItems && parsedLineItems.length > 0
+          ? {
+              inspectionItems: parsedLineItems.map((item) => item.itemLabel),
+              lineItems: parsedLineItems,
+            }
+          : {}),
       } satisfies IssueServiceQuoteInput);
       setQuoteEditing(false);
       onChanged();
@@ -389,21 +484,17 @@ export function ManagerQuoteWorkspace({
 
   // A saved quote is locked: the Manager must click "Edit quote" to unlock the form again.
   const showQuoteForm = currentQuote === null || quoteEditing;
-  const headerKickerParts = [
-    request.requestType === 'RECURRING' ? t('Recurring inspection') : t('One-time'),
-    ...(assetDisplay.code ? [assetDisplay.code] : []),
-    ...(assetDisplay.name !== '—' ? [assetDisplay.name] : []),
-  ];
 
   return (
     <Box
-      sx={{
-        border: '1px solid',
-        borderColor: 'divider',
+      sx={(muiTheme) => ({
         borderRadius: '14px',
-        bgcolor: 'background.default',
-        p: { xs: 1.5, sm: 2 },
-      }}
+        bgcolor:
+          muiTheme.palette.mode === 'dark'
+            ? 'rgba(255, 255, 255, 0.03)'
+            : '#EDF2F7',
+        p: { xs: 1.5, sm: 2.25 },
+      })}
     >
       <Stack spacing={1.75}>
         <NoFlyFootprintAlert
@@ -419,35 +510,18 @@ export function ManagerQuoteWorkspace({
             spacing={1.5}
             sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}
           >
-            <Box sx={{ minWidth: 0 }}>
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', minWidth: 0 }}>
               <Typography
-                variant="caption"
-                noWrap
-                sx={{
-                  display: 'block',
-                  color: 'primary.main',
-                  fontWeight: 700,
-                  fontSize: '0.72rem',
-                  letterSpacing: '0.06em',
-                  textTransform: 'uppercase',
-                  mb: 0.25,
-                }}
+                variant="subtitle1"
+                component="h2"
+                sx={{ fontWeight: 700, fontSize: '1.125rem', lineHeight: 1.3 }}
               >
-                {headerKickerParts.join(' · ')}
+                {currentQuote ? t('Current quote') : t('Request review')}
               </Typography>
-              <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-                <Typography
-                  variant="subtitle1"
-                  component="h2"
-                  sx={{ fontWeight: 700, fontSize: '1.1rem', lineHeight: 1.3 }}
-                >
-                  {currentQuote ? t('Current quote') : t('Request review')}
-                </Typography>
-                {currentQuote && (
-                  <Chip size="small" label={t('Current terms')} sx={{ borderRadius: '6px' }} />
-                )}
-              </Stack>
-            </Box>
+              {currentQuote && (
+                <Chip size="small" label={t('Current terms')} sx={{ borderRadius: '6px' }} />
+              )}
+            </Stack>
 
             <Stack
               direction="row"
@@ -464,6 +538,10 @@ export function ManagerQuoteWorkspace({
                   textTransform: 'none',
                   fontWeight: 600,
                   whiteSpace: 'nowrap',
+                  borderColor: 'divider',
+                  color: 'text.primary',
+                  bgcolor: 'background.default',
+                  '&:hover': { bgcolor: 'action.hover', borderColor: 'text.secondary' },
                 }}
               >
                 {t('Messages')}
@@ -481,6 +559,8 @@ export function ManagerQuoteWorkspace({
                   textTransform: 'none',
                   fontWeight: 600,
                   whiteSpace: 'nowrap',
+                  bgcolor: 'rgba(220, 38, 38, 0.06)',
+                  '&:hover': { bgcolor: 'rgba(220, 38, 38, 0.13)' },
                 }}
               >
                 {t('Cancel request')}
@@ -511,9 +591,10 @@ export function ManagerQuoteWorkspace({
                     sx={{
                       borderRadius: '8px',
                       fontWeight: 700,
-                      px: 2,
+                      px: 2.25,
                       textTransform: 'none',
-                      boxShadow: 'none',
+                      boxShadow:
+                        '0 4px 12px color-mix(in srgb, var(--mui-palette-primary-main) 28%, transparent)',
                       whiteSpace: 'nowrap',
                     }}
                   >
@@ -530,8 +611,9 @@ export function ManagerQuoteWorkspace({
                     borderRadius: '8px',
                     textTransform: 'none',
                     fontWeight: 700,
-                    px: 2,
-                    boxShadow: 'none',
+                    px: 2.25,
+                    boxShadow:
+                      '0 4px 12px color-mix(in srgb, var(--mui-palette-primary-main) 28%, transparent)',
                   }}
                 >
                   {t('Edit quote')}
@@ -554,13 +636,15 @@ export function ManagerQuoteWorkspace({
                 <QuoteTermsSummary request={request} quote={currentQuote} />
               </Stack>
             </Box>
-            <Box sx={bentoTileSx}>
-              <RequestCheckpointsEditor
-                request={request}
-                onChanged={onChanged}
-                onError={onError}
-              />
-            </Box>
+            {(currentQuote.lineItems?.length ?? 0) === 0 && (
+              <Box sx={bentoTileSx}>
+                <RequestCheckpointsEditor
+                  request={request}
+                  onChanged={onChanged}
+                  onError={onError}
+                />
+              </Box>
+            )}
           </>
         )}
 
@@ -649,14 +733,6 @@ export function ManagerQuoteWorkspace({
                         />
                       );
                     })}
-                    <Typography
-                      variant="caption"
-                      color="text.secondary"
-                      sx={{ ml: { sm: 'auto' }, fontVariantNumeric: 'tabular-nums' }}
-                    >
-                      {t('Flight window')}:{' '}
-                      {formatFlightTimeRange(request.windowStart, request.windowEnd)}
-                    </Typography>
                   </Stack>
                 </Box>
 
@@ -672,46 +748,59 @@ export function ManagerQuoteWorkspace({
 
             {/* Middle-Right Tile: Live Per-Occurrence Summary & Cost Allocation Bars */}
             <Box
-              sx={{
-                ...bentoTileSx,
+              sx={(muiTheme) => ({
+                ...bentoTileSx(muiTheme),
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between',
                 gap: 1.5,
-              }}
+              })}
             >
               <Box>
-                <Typography
-                  variant="caption"
-                  color="text.secondary"
+                <Box
                   sx={{
-                    display: 'block',
-                    fontWeight: 700,
-                    letterSpacing: '0.06em',
-                    textTransform: 'uppercase',
+                    background:
+                      'linear-gradient(135deg, #0F172A 0%, #1E293B 58%, #1E3A8A 100%)',
+                    color: '#FFFFFF',
+                    borderRadius: '10px',
+                    px: 2,
+                    py: 1.5,
                   }}
                 >
-                  {locale === 'vi' ? 'Đơn giá mỗi đợt bay' : 'Per occurrence'}
-                </Typography>
-                <Typography
-                  variant="h4"
-                  sx={{
-                    fontWeight: 800,
-                    fontSize: { xs: '1.65rem', sm: '1.95rem' },
-                    letterSpacing: '-0.02em',
-                    lineHeight: 1.15,
-                    mt: 0.25,
-                    fontVariantNumeric: 'tabular-nums',
-                  }}
-                >
-                  {effectivePriceValue.toLocaleString(localeTag)} ₫
-                </Typography>
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      display: 'block',
+                      fontWeight: 700,
+                      letterSpacing: '0.08em',
+                      textTransform: 'uppercase',
+                      color: '#7DD3FC',
+                      fontSize: '0.6875rem',
+                    }}
+                  >
+                    {locale === 'vi' ? 'Đơn giá mỗi đợt bay' : 'Per occurrence'}
+                  </Typography>
+                  <Typography
+                    variant="h4"
+                    sx={{
+                      fontWeight: 800,
+                      fontSize: { xs: '1.65rem', sm: '1.9rem' },
+                      letterSpacing: '-0.02em',
+                      lineHeight: 1.15,
+                      mt: 0.25,
+                      color: '#FFFFFF',
+                      fontVariantNumeric: 'tabular-nums',
+                    }}
+                  >
+                    {effectivePriceValue.toLocaleString(localeTag)} ₫
+                  </Typography>
+                </Box>
 
                 {hasLineItems ? (
                   <Stack
-                    spacing={1}
+                    spacing={1.1}
                     sx={{
-                      mt: 1.5,
+                      mt: 1.75,
                       maxHeight: 205,
                       overflowY: 'auto',
                       pr: lineBreakdown.length > 5 ? 0.5 : 0,
@@ -725,17 +814,32 @@ export function ManagerQuoteWorkspace({
                           sx={{
                             justifyContent: 'space-between',
                             alignItems: 'baseline',
-                            mb: 0.35,
+                            mb: 0.4,
                           }}
                         >
-                          <Typography
-                            variant="caption"
-                            noWrap
-                            title={item.label}
-                            sx={{ color: 'text.secondary', fontWeight: 500, minWidth: 0 }}
+                          <Stack
+                            direction="row"
+                            spacing={0.75}
+                            sx={{ alignItems: 'center', minWidth: 0 }}
                           >
-                            {item.label}
-                          </Typography>
+                            <Box
+                              sx={{
+                                width: 7,
+                                height: 7,
+                                borderRadius: '50%',
+                                bgcolor: item.color,
+                                flexShrink: 0,
+                              }}
+                            />
+                            <Typography
+                              variant="caption"
+                              noWrap
+                              title={item.label}
+                              sx={{ color: 'text.primary', fontWeight: 500, minWidth: 0 }}
+                            >
+                              {item.label}
+                            </Typography>
+                          </Stack>
                           <Typography
                             variant="caption"
                             sx={{
@@ -752,9 +856,9 @@ export function ManagerQuoteWorkspace({
                           variant="determinate"
                           value={Math.min(100, Math.round((item.subtotal / maxBreakdownValue) * 100))}
                           sx={{
-                            height: 5,
+                            height: 6,
                             borderRadius: 99,
-                            bgcolor: 'action.hover',
+                            bgcolor: `color-mix(in srgb, ${item.color} 15%, transparent)`,
                             '& .MuiLinearProgress-bar': {
                               borderRadius: 99,
                               bgcolor: item.color,
@@ -777,9 +881,6 @@ export function ManagerQuoteWorkspace({
                       size="small"
                       value={price}
                       onChange={(event) => setPrice(event.target.value)}
-                      helperText={t(
-                        'You may move the first inspection later. The Customer must accept the revised quote before it takes effect.',
-                      )}
                       slotProps={{
                         htmlInput: {
                           inputMode: 'decimal',
@@ -863,132 +964,76 @@ export function ManagerQuoteWorkspace({
             </Box>
 
             {/* Bottom Full-Width Tile: Itemized Checkpoints & Breakdown Table */}
-            <Box sx={{ ...bentoTileSx, gridColumn: '1 / -1' }}>
-              <RequestCheckpointsEditor
-                request={request}
-                onChanged={onChanged}
-                onError={onError}
-                renderTrigger={({ openDialog, savedCount, summaryCount, hasSavedItems, readOnly }) => (
-                  <Stack
-                    direction={{ xs: 'column', sm: 'row' }}
-                    spacing={1.25}
-                    sx={{
-                      alignItems: { sm: 'center' },
-                      justifyContent: 'space-between',
-                      mb: hasLineItems ? 1.5 : 1.25,
-                    }}
-                  >
-                    <Stack
-                      direction="row"
-                      spacing={1}
-                      sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.75 }}
-                    >
-                      <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-                        {locale === 'vi'
-                          ? 'Bảng giá theo hạng mục (VND)'
-                          : 'Itemized checkpoints (VND)'}
-                      </Typography>
+            <Box sx={(muiTheme) => ({ ...bentoTileSx(muiTheme), gridColumn: '1 / -1' })}>
+              <Stack
+                direction={{ xs: 'column', sm: 'row' }}
+                spacing={1.25}
+                sx={{
+                  alignItems: { sm: 'center' },
+                  justifyContent: 'space-between',
+                  mb: hasLineItems ? 1.5 : 1.25,
+                }}
+              >
+                <Stack
+                  direction="row"
+                  spacing={1}
+                  sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.75 }}
+                >
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                    {locale === 'vi'
+                      ? 'Bảng giá theo hạng mục (VND)'
+                      : 'Itemized checkpoints (VND)'}
+                  </Typography>
+                  {lineItems.length > 0 ? (
+                    <Chip
+                      size="small"
+                      color="primary"
+                      label={lineItems.length}
+                      sx={{ borderRadius: '6px', fontWeight: 700, minWidth: 28 }}
+                    />
+                  ) : (
+                    allCatalogSuggestions.length > 0 && (
                       <Chip
                         size="small"
                         variant="outlined"
-                        color={savedCount > 0 ? 'primary' : 'default'}
-                        label={
-                          savedCount > 0
-                            ? `${savedCount} ${savedCount === 1 ? t('checkpoint') : t('checkpoints')}`
-                            : summaryCount > 0
-                              ? `${summaryCount} · ${t('Asset suggested')}`
-                              : '0'
-                        }
+                        label={`${allCatalogSuggestions.length} · ${t('Asset suggested')}`}
                         sx={{ borderRadius: '6px', fontWeight: 600 }}
                       />
-                    </Stack>
+                    )
+                  )}
+                </Stack>
 
-                    <Stack
-                      direction="row"
-                      spacing={0.75}
-                      sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.75 }}
-                    >
-                      {!readOnly && (
-                        <Button
-                          size="small"
-                          variant="outlined"
-                          startIcon={
-                            hasSavedItems ? (
-                              <EditOutlinedIcon fontSize="small" />
-                            ) : (
-                              <TuneOutlinedIcon fontSize="small" />
-                            )
-                          }
-                          onClick={openDialog}
-                          sx={{
-                            borderRadius: '8px',
-                            textTransform: 'none',
-                            fontWeight: 600,
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {hasSavedItems ? t('Edit checkpoints') : t('Configure checkpoints')}
-                        </Button>
-                      )}
-                      {importableCheckpoints.length > 0 && (
-                        <Button
-                          size="small"
-                          variant="outlined"
-                          onClick={importChecklistToLineItems}
-                          sx={{
-                            borderRadius: '8px',
-                            textTransform: 'none',
-                            fontWeight: 600,
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {locale === 'vi' ? 'Lấy từ checklist' : 'Import checklist'}
-                        </Button>
-                      )}
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        startIcon={<AddRoundedIcon fontSize="small" />}
-                        onClick={() =>
-                          syncLineItems([
-                            ...lineItems,
-                            { itemLabel: '', quantity: '1', unitPriceVnd: '' },
-                          ])
-                        }
-                        sx={{
-                          borderRadius: '8px',
-                          textTransform: 'none',
-                          fontWeight: 600,
-                          whiteSpace: 'nowrap',
-                          bgcolor:
-                            'color-mix(in srgb, var(--mui-palette-primary-main) 10%, transparent)',
-                          borderColor:
-                            'color-mix(in srgb, var(--mui-palette-primary-main) 30%, transparent)',
-                          '&:hover': {
-                            bgcolor:
-                              'color-mix(in srgb, var(--mui-palette-primary-main) 16%, transparent)',
-                          },
-                        }}
-                      >
-                        {locale === 'vi' ? 'Thêm hạng mục' : 'Add item'}
-                      </Button>
-                    </Stack>
-                  </Stack>
-                )}
-              />
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<TuneOutlinedIcon fontSize="small" />}
+                  onClick={() => setCatalogPickerOpen(true)}
+                  sx={{
+                    borderRadius: '8px',
+                    textTransform: 'none',
+                    fontWeight: 600,
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {locale === 'vi' ? 'Chọn từ danh mục' : 'Pick from catalog'}
+                </Button>
+              </Stack>
 
-              {hasLineItems ? (
+              {hasLineItems && (
                 <Stack spacing={1}>
                   <Box
-                    sx={{
+                    sx={(muiTheme) => ({
                       display: { xs: 'none', sm: 'grid' },
                       gridTemplateColumns: 'minmax(0, 1fr) 76px 168px 132px 36px',
                       gap: 1,
-                      px: 0.5,
-                      pb: 0.75,
-                      borderBottom: '1px solid',
-                      borderColor: 'divider',
-                    }}
+                      px: 1,
+                      py: 0.9,
+                      borderRadius: '8px',
+                      bgcolor:
+                        muiTheme.palette.mode === 'dark'
+                          ? 'rgba(255, 255, 255, 0.04)'
+                          : '#F1F5F9',
+                    })}
                   >
                     <Typography
                       variant="caption"
@@ -1054,17 +1099,19 @@ export function ManagerQuoteWorkspace({
                           gap: 1,
                           alignItems: 'center',
                           py: 0.75,
-                          px: 0.5,
+                          px: 0.75,
+                          borderRadius: '8px',
                           borderBottom: idx < lineItems.length - 1 ? '1px solid' : 'none',
                           borderColor: 'divider',
+                          '&:hover': { bgcolor: 'action.hover' },
                         }}
                       >
                         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
                           <Box
                             sx={{
-                              width: 8,
-                              height: 8,
-                              borderRadius: '2px',
+                              width: 9,
+                              height: 9,
+                              borderRadius: '3px',
                               bgcolor: swatchColor,
                               flexShrink: 0,
                             }}
@@ -1144,34 +1191,214 @@ export function ManagerQuoteWorkspace({
                       </Box>
                     );
                   })}
-
-                  <Typography variant="caption" color="text.secondary" sx={{ pt: 0.5 }}>
-                    {t(
-                      'You may move the first inspection later. The Customer must accept the revised quote before it takes effect.',
-                    )}
-                  </Typography>
                 </Stack>
-              ) : (
-                <Box
+              )}
+
+              <Stack
+                direction={{ xs: 'column', sm: 'row' }}
+                spacing={1}
+                sx={(muiTheme) => ({
+                  mt: hasLineItems ? 1.25 : 0,
+                  p: 1,
+                  borderRadius: '10px',
+                  bgcolor:
+                    muiTheme.palette.mode === 'dark'
+                      ? 'rgba(255, 255, 255, 0.03)'
+                      : '#F8FAFC',
+                })}
+              >
+                <TextField
+                  fullWidth
+                  size="small"
+                  label={t('Add custom checkpoint')}
+                  placeholder={t('Add custom checkpoint...')}
+                  value={customCheckpointInput}
+                  onChange={(event) => setCustomCheckpointInput(event.target.value)}
+                  onKeyDown={handleCustomCheckpointKeyDown}
+                  slotProps={{ htmlInput: { maxLength: 160 } }}
+                />
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<AddRoundedIcon fontSize="small" />}
+                  onClick={handleAddCustomCheckpoint}
                   sx={{
-                    p: 1.75,
-                    borderRadius: '10px',
-                    border: '1px dashed',
-                    borderColor: 'divider',
-                    bgcolor: 'background.default',
+                    borderRadius: '8px',
+                    textTransform: 'none',
+                    fontWeight: 600,
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0,
+                    bgcolor:
+                      'color-mix(in srgb, var(--mui-palette-primary-main) 10%, transparent)',
+                    borderColor:
+                      'color-mix(in srgb, var(--mui-palette-primary-main) 30%, transparent)',
+                    '&:hover': {
+                      bgcolor:
+                        'color-mix(in srgb, var(--mui-palette-primary-main) 16%, transparent)',
+                    },
                   }}
                 >
-                  <Typography variant="body2" color="text.secondary">
-                    {locale === 'vi'
-                      ? 'Chưa tách bảng giá theo hạng mục — bạn có thể nhập giá trọn gói ở thẻ bên trên hoặc bấm Lấy từ checklist / Thêm hạng mục để báo giá chi tiết.'
-                      : 'No itemized rows yet — enter a flat price per occurrence above, or import checkpoints / add items to price line by line.'}
-                  </Typography>
-                </Box>
-              )}
+                  {locale === 'vi' ? 'Thêm hạng mục' : 'Add item'}
+                </Button>
+              </Stack>
             </Box>
           </Box>
         )}
       </Stack>
+
+      <Dialog
+        open={catalogPickerOpen}
+        onClose={() => setCatalogPickerOpen(false)}
+        fullWidth
+        maxWidth="md"
+        aria-labelledby="quote-catalog-checkpoints-dialog-title"
+        slotProps={{
+          paper: {
+            sx: {
+              borderRadius: '12px',
+              maxHeight: '90vh',
+              display: 'flex',
+              flexDirection: 'column',
+            },
+          },
+        }}
+      >
+        <DialogTitle
+          id="quote-catalog-checkpoints-dialog-title"
+          sx={{
+            px: { xs: 2, sm: 3 },
+            py: 1.75,
+            borderBottom: '1px solid',
+            borderColor: 'divider',
+          }}
+        >
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+            <Box sx={{ minWidth: 0, flex: 1 }}>
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+                  {t('Inspection Checkpoints')}
+                </Typography>
+                <Chip
+                  size="small"
+                  variant="outlined"
+                  label={lineItems.length}
+                  sx={{ borderRadius: '6px', fontWeight: 700 }}
+                />
+              </Stack>
+            </Box>
+            <IconButton
+              aria-label={t('Close')}
+              onClick={() => setCatalogPickerOpen(false)}
+              size="small"
+            >
+              <CloseRoundedIcon fontSize="small" />
+            </IconButton>
+          </Stack>
+        </DialogTitle>
+
+        <DialogContent dividers sx={{ px: { xs: 2, sm: 3 }, py: 2, bgcolor: 'background.paper' }}>
+          <Stack spacing={2}>
+            {catalogSuggestionGroups.length === 0 ? (
+              <Typography variant="body2" color="text.secondary">
+                {locale === 'vi'
+                  ? 'Tất cả hạng mục từ tài sản và mẫu công trình đã có trong bảng báo giá.'
+                  : 'All asset and category template checkpoints are already in the quote table.'}
+              </Typography>
+            ) : (
+              catalogSuggestionGroups.map((group) => (
+                <Box key={group.title}>
+                  <Stack
+                    direction="row"
+                    sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 0.75 }}
+                  >
+                    <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700 }}>
+                      {group.title}
+                    </Typography>
+                    {group.items.length > 0 && (
+                      <Button
+                        size="small"
+                        variant="text"
+                        onClick={() => addCheckpointsToQuote(group.items)}
+                        sx={{ textTransform: 'none', fontWeight: 600, py: 0 }}
+                      >
+                        {t('Add all')}
+                      </Button>
+                    )}
+                  </Stack>
+
+                  {group.loading && group.items.length === 0 ? (
+                    <Typography variant="body2" color="text.secondary">
+                      {t('Loading templates…')}
+                    </Typography>
+                  ) : (
+                    <List
+                      disablePadding
+                      sx={{
+                        border: '1px solid',
+                        borderColor: 'divider',
+                        borderRadius: '8px',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      {group.items.map((item, idx) => {
+                        const defaultPrice = defaultPriceByLabel.get(item.toLowerCase());
+                        return (
+                          <ListItem
+                            key={item}
+                            disablePadding
+                            divider={idx < group.items.length - 1}
+                          >
+                            <ListItemButton
+                              aria-label={item}
+                              onClick={() => addCheckpointsToQuote([item])}
+                              sx={{ py: 0.9, px: 1.5, gap: 1.25 }}
+                            >
+                              <AddRoundedIcon
+                                fontSize="small"
+                                color="primary"
+                                sx={{ flexShrink: 0 }}
+                              />
+                              <Typography
+                                variant="body2"
+                                sx={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}
+                              >
+                                {item}
+                              </Typography>
+                              {defaultPrice != null && defaultPrice > 0 && (
+                                <Chip
+                                  size="small"
+                                  variant="outlined"
+                                  label={`${Math.round(defaultPrice).toLocaleString(localeTag)} ₫`}
+                                  sx={{
+                                    borderRadius: '6px',
+                                    fontWeight: 600,
+                                    fontVariantNumeric: 'tabular-nums',
+                                    flexShrink: 0,
+                                  }}
+                                />
+                              )}
+                            </ListItemButton>
+                          </ListItem>
+                        );
+                      })}
+                    </List>
+                  )}
+                </Box>
+              ))
+            )}
+          </Stack>
+        </DialogContent>
+
+        <DialogActions sx={{ px: { xs: 2, sm: 3 }, py: 1.5 }}>
+          <Button
+            variant="contained"
+            onClick={() => setCatalogPickerOpen(false)}
+            sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}
+          >
+            {t('Done')}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Dialog open={cancelOpen} onClose={() => setCancelOpen(false)} maxWidth="xs" fullWidth>
         <form

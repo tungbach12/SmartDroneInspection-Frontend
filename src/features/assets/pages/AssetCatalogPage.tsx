@@ -65,7 +65,10 @@ export default function AssetCatalogPage() {
   const [editName, setEditName] = useState('');
   const [editDescription, setEditDescription] = useState('');
 
-  const categoryList = useMemo(() => categoriesQuery.data ?? [], [categoriesQuery.data]);
+  const categoryList = useMemo(
+    () => (categoriesQuery.data ?? []).filter((category) => category.active),
+    [categoriesQuery.data],
+  );
 
   const checkpointCounts = useMemo(() => {
     const counts = new Map<string, number>();

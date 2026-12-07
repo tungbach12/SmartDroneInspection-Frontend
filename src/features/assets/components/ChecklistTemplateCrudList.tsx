@@ -58,7 +58,8 @@ export function ChecklistTemplateCrudList({
   collapsibleAdd = false,
   addButtonLabel,
 }: ChecklistTemplateCrudListProps) {
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
+  const isVi = locale === 'vi';
   const templatesQuery = useChecklistTemplates(
     { type: templateType, categoryId },
     templateType !== 'CATEGORY_INSPECTION_ITEM' || Boolean(categoryId),
@@ -67,12 +68,15 @@ export function ChecklistTemplateCrudList({
   const updateTemplate = useUpdateChecklistTemplate();
   const deleteTemplate = useDeleteChecklistTemplate();
 
-  const showRequiredToggle = templateType !== 'CATEGORY_INSPECTION_ITEM';
+  const isCategoryCheckpoint = templateType === 'CATEGORY_INSPECTION_ITEM';
+  const showRequiredToggle = !isCategoryCheckpoint;
   const [addOpen, setAddOpen] = useState(!collapsibleAdd);
   const [newLabel, setNewLabel] = useState('');
+  const [newUnitPriceVnd, setNewUnitPriceVnd] = useState('');
   const [newRequired, setNewRequired] = useState(templateType !== 'POST_FLIGHT');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingLabel, setEditingLabel] = useState('');
+  const [editingUnitPriceVnd, setEditingUnitPriceVnd] = useState('');
   const [deletingItem, setDeletingItem] = useState<ChecklistTemplate | null>(null);
 
   const items = useMemo(
@@ -84,11 +88,22 @@ export function ChecklistTemplateCrudList({
     [templatesQuery.data],
   );
 
+  const parseOptionalUnitPrice = (raw: string): number | null => {
+    const cleaned = raw.trim().replaceAll(',', '').replaceAll('.', '');
+    if (!cleaned) return null;
+    if (!/^\d+$/.test(cleaned)) return null;
+    const parsed = Number(cleaned);
+    return Number.isFinite(parsed) ? parsed : null;
+  };
+
   const buildInput = (item: ChecklistTemplate) => ({
     label: item.label,
     sortOrder: item.sortOrder,
     active: item.active,
     ...(showRequiredToggle ? { required: item.required } : {}),
+    ...(isCategoryCheckpoint && item.defaultUnitPriceVnd !== undefined
+      ? { defaultUnitPriceVnd: item.defaultUnitPriceVnd }
+      : {}),
   });
 
   const handleCreate = (event: FormEvent) => {
@@ -99,6 +114,7 @@ export function ChecklistTemplateCrudList({
       (highest, item) => Math.max(highest, item.sortOrder),
       0,
     ) + 1;
+    const parsedPrice = isCategoryCheckpoint ? parseOptionalUnitPrice(newUnitPriceVnd) : null;
     createTemplate.mutate(
       {
         templateType,
@@ -106,9 +122,15 @@ export function ChecklistTemplateCrudList({
         label: trimmed,
         sortOrder: nextSortOrder,
         ...(showRequiredToggle ? { required: newRequired } : {}),
+        ...(isCategoryCheckpoint && parsedPrice !== null
+          ? { defaultUnitPriceVnd: parsedPrice }
+          : {}),
       },
       {
-        onSuccess: () => setNewLabel(''),
+        onSuccess: () => {
+          setNewLabel('');
+          setNewUnitPriceVnd('');
+        },
       },
     );
   };
@@ -150,20 +172,35 @@ export function ChecklistTemplateCrudList({
   const startEdit = (item: ChecklistTemplate) => {
     setEditingId(item.id);
     setEditingLabel(item.label);
+    setEditingUnitPriceVnd(
+      item.defaultUnitPriceVnd != null && item.defaultUnitPriceVnd > 0
+        ? String(Math.round(item.defaultUnitPriceVnd))
+        : '',
+    );
   };
 
   const cancelEdit = () => {
     setEditingId(null);
     setEditingLabel('');
+    setEditingUnitPriceVnd('');
   };
 
   const saveEdit = (item: ChecklistTemplate) => {
     const trimmed = editingLabel.trim();
     if (!trimmed) return;
+    const parsedPrice = isCategoryCheckpoint ? parseOptionalUnitPrice(editingUnitPriceVnd) : null;
     updateTemplate.mutate(
       {
         id: item.id,
-        input: { ...buildInput(item), label: trimmed },
+        input: {
+          ...buildInput(item),
+          label: trimmed,
+          ...(isCategoryCheckpoint
+            ? parsedPrice !== null
+              ? { defaultUnitPriceVnd: parsedPrice, clearDefaultUnitPrice: false }
+              : { defaultUnitPriceVnd: null, clearDefaultUnitPrice: true }
+            : {}),
+        },
       },
       {
         onSuccess: cancelEdit,
@@ -253,6 +290,28 @@ export function ChecklistTemplateCrudList({
               },
             }}
           />
+          {isCategoryCheckpoint && (
+            <TextField
+              size="small"
+              placeholder={isVi ? 'Đơn giá (VND)' : 'Unit price (VND)'}
+              value={newUnitPriceVnd}
+              onChange={(event) => setNewUnitPriceVnd(event.target.value.replace(/[^\d]/g, ''))}
+              slotProps={{
+                htmlInput: {
+                  inputMode: 'numeric',
+                  'aria-label': isVi ? 'Đơn giá mặc định (VND)' : 'Default unit price (VND)',
+                },
+              }}
+              sx={{
+                width: { xs: '100%', sm: 165 },
+                flexShrink: 0,
+                '& .MuiOutlinedInput-root': {
+                  height: 38,
+                  bgcolor: 'background.paper',
+                },
+              }}
+            />
+          )}
           {showRequiredToggle && (
             <Button
               type="button"
@@ -352,7 +411,11 @@ export function ChecklistTemplateCrudList({
                     </Box>
 
                     {isEditing ? (
-                      <Stack direction="row" spacing={1} sx={{ flex: 1, alignItems: 'center' }}>
+                      <Stack
+                        direction={{ xs: 'column', sm: 'row' }}
+                        spacing={1}
+                        sx={{ flex: 1, alignItems: { sm: 'center' } }}
+                      >
                         <TextField
                           size="small"
                           fullWidth
@@ -370,24 +433,49 @@ export function ChecklistTemplateCrudList({
                           slotProps={{ htmlInput: { 'aria-label': t('Edit item') } }}
                           sx={{ '& .MuiOutlinedInput-root': { height: 36 } }}
                         />
-                        <Tooltip title={t('Save item')}>
-                          <span>
-                            <IconButton
-                              size="small"
-                              color="primary"
-                              onClick={() => saveEdit(item)}
-                              disabled={updateTemplate.isPending || !editingLabel.trim()}
-                              aria-label={t('Save item')}
-                            >
-                              <CheckRounded fontSize="small" />
+                        {isCategoryCheckpoint && (
+                          <TextField
+                            size="small"
+                            placeholder={isVi ? 'Đơn giá (VND)' : 'Unit price (VND)'}
+                            value={editingUnitPriceVnd}
+                            onChange={(event) =>
+                              setEditingUnitPriceVnd(event.target.value.replace(/[^\d]/g, ''))
+                            }
+                            slotProps={{
+                              htmlInput: {
+                                inputMode: 'numeric',
+                                'aria-label': isVi
+                                  ? 'Chỉnh đơn giá mặc định (VND)'
+                                  : 'Edit default unit price (VND)',
+                              },
+                            }}
+                            sx={{
+                              width: { xs: '100%', sm: 155 },
+                              flexShrink: 0,
+                              '& .MuiOutlinedInput-root': { height: 36 },
+                            }}
+                          />
+                        )}
+                        <Stack direction="row" spacing={0.5} sx={{ flexShrink: 0 }}>
+                          <Tooltip title={t('Save item')}>
+                            <span>
+                              <IconButton
+                                size="small"
+                                color="primary"
+                                onClick={() => saveEdit(item)}
+                                disabled={updateTemplate.isPending || !editingLabel.trim()}
+                                aria-label={t('Save item')}
+                              >
+                                <CheckRounded fontSize="small" />
+                              </IconButton>
+                            </span>
+                          </Tooltip>
+                          <Tooltip title={t('Cancel edit')}>
+                            <IconButton size="small" onClick={cancelEdit} aria-label={t('Cancel edit')}>
+                              <CloseRounded fontSize="small" />
                             </IconButton>
-                          </span>
-                        </Tooltip>
-                        <Tooltip title={t('Cancel edit')}>
-                          <IconButton size="small" onClick={cancelEdit} aria-label={t('Cancel edit')}>
-                            <CloseRounded fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
+                          </Tooltip>
+                        </Stack>
                       </Stack>
                     ) : (
                       <>
@@ -402,6 +490,25 @@ export function ChecklistTemplateCrudList({
                         >
                           {item.label}
                         </Typography>
+                        {isCategoryCheckpoint &&
+                          item.defaultUnitPriceVnd != null &&
+                          item.defaultUnitPriceVnd > 0 && (
+                            <Chip
+                              size="small"
+                              label={`${Number(item.defaultUnitPriceVnd).toLocaleString(
+                                isVi ? 'vi-VN' : 'en-US',
+                              )} ₫`}
+                              sx={{
+                                borderRadius: '6px',
+                                fontWeight: 700,
+                                fontVariantNumeric: 'tabular-nums',
+                                bgcolor:
+                                  'color-mix(in srgb, var(--mui-palette-primary-main) 10%, transparent)',
+                                color: 'primary.main',
+                                flexShrink: 0,
+                              }}
+                            />
+                          )}
                         <Stack
                           direction="row"
                           spacing={0.5}
