@@ -1,7 +1,6 @@
 import { type MouseEvent, useRef, useState } from 'react';
 import {
   Alert,
-  Autocomplete,
   Box,
   Button,
   Chip,
@@ -24,6 +23,7 @@ import {
   formatEvidenceCategoryLabel,
   normalizeEvidenceCategory,
 } from '../utils/evidenceCategory';
+import { CategorySelectField } from './CategorySelectField';
 
 interface CropRect {
   x: number;
@@ -363,7 +363,8 @@ export function VideoFrameCropDialog({
                       top: `${crop.y * 100}%`,
                       width: `${crop.width * 100}%`,
                       height: `${crop.height * 100}%`,
-                      border: '2px solid #00e5ff',
+                      border: '2px solid',
+                      borderColor: 'primary.light',
                       boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.56)',
                       cursor: 'move',
                     }}
@@ -383,9 +384,10 @@ export function VideoFrameCropDialog({
                           position: 'absolute',
                           width: 11,
                           height: 11,
-                          bgcolor: '#00e5ff',
-                          border: '1.5px solid #0b0f17',
-                          borderRadius: '2px',
+                          bgcolor: 'primary.light',
+                          border: '1.5px solid',
+                          borderColor: 'text.primary',
+                          borderRadius: '0px',
                           cursor: h.cursor,
                           ...('top' in h ? { top: h.top } : {}),
                           ...('bottom' in h ? { bottom: h.bottom } : {}),
@@ -457,29 +459,18 @@ export function VideoFrameCropDialog({
               value={fileName}
               onChange={(e) => setFileName(e.target.value)}
             />
-            <Autocomplete
-              freeSolo
-              size="small"
-              options={categoryOptions}
+            <CategorySelectField
+              fullWidth
+              label={t('Inspection category')}
               value={categoryValue}
-              inputValue={categoryValue}
-              onInputChange={(_event, val) => setCategoryValue(val)}
-              onChange={(_event, val) => setCategoryValue(typeof val === 'string' ? val : '')}
-              getOptionLabel={(option) =>
-                option ? formatEvidenceCategoryLabel(option, locale, t) : ''
+              categoryOptions={categoryOptions}
+              extraOptions={[defaultCategory]}
+              helperText={
+                defaultCategory
+                  ? `${t('Inherited from source video')}: ${formatEvidenceCategoryLabel(defaultCategory, locale, t)}`
+                  : undefined
               }
-              renderInput={(params) => (
-                <TextField
-                  {...params}
-                  label={t('Inspection category')}
-                  placeholder={t('Uncategorized / General')}
-                  helperText={
-                    defaultCategory
-                      ? `${t('Inherited from source video')}: ${formatEvidenceCategoryLabel(defaultCategory, locale, t)}`
-                      : t('Leave blank for Uncategorized / General')
-                  }
-                />
-              )}
+              onChange={(nextCategory) => setCategoryValue(nextCategory ?? '')}
             />
             <TextField
               size="small"

@@ -4,26 +4,15 @@ import {
   AccordionDetails,
   AccordionSummary,
   Alert,
-  Box,
   Button,
-  Checkbox,
-  Chip,
-  FormControlLabel,
-  InputAdornment,
-  MenuItem,
   Paper,
   Stack,
   TablePagination,
-  TextField,
   Typography,
 } from '@mui/material';
 import ExpandMore from '@mui/icons-material/ExpandMore';
 import FactCheckOutlined from '@mui/icons-material/FactCheckOutlined';
-import ImageOutlined from '@mui/icons-material/ImageOutlined';
-import PlaceOutlined from '@mui/icons-material/PlaceOutlined';
 import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded';
-import RestartAltRounded from '@mui/icons-material/RestartAltRounded';
-import SearchRounded from '@mui/icons-material/SearchRounded';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { getErrorMessage } from '@/shared/api/errorMessage';
@@ -34,13 +23,17 @@ import {
   type Finding,
   type FindingSeverity,
 } from '../api/inspectionApi';
-import { BatchProgressButton } from '../components/BatchProgressButton';
 import { BoundingBoxEditorDialog } from '../components/BoundingBoxEditorDialog';
 import { EvidenceCaptureGroup } from '../components/EvidenceCaptureGroup';
-import { EvidenceGpsMapDialog } from '../components/EvidenceGpsMapDialog';
+import {
+  FindingsFilterBar,
+  type FindingsStatusFilter,
+} from '../components/FindingsFilterBar';
+import { OrganizationFindingsOverview } from '../components/OrganizationFindingsOverview';
 import { ReinspectionVerificationSection } from '../components/ReinspectionVerificationSection';
 import { StepActionBar } from '../components/StepActionBar';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
+import { EmptyState } from '@/shared/ui/EmptyState';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { parseBoundingBox, type BoundingBoxCoords } from '../utils/boundingBox';
 import {
@@ -72,8 +65,6 @@ import {
   groupAndSortByCategory,
   resolveCategoryMatch,
 } from '../utils/evidenceCategory';
-
-const SEVERITIES: FindingSeverity[] = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
 
 export default function InspectionFindingsPage() {
   const { t, locale } = useLocale();
@@ -136,9 +127,8 @@ export default function InspectionFindingsPage() {
     ['UNDER_REVIEW', 'COMPLETED'].includes(workflow.data?.status ?? '');
 
   // Filter & Search states
-  const [evidenceQuery, setEvidenceQuery] = useState('');
-  const [defectQuery, setDefectQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'ACTIVE' | 'PENDING' | 'CONFIRMED' | 'REMOVED' | 'ALL'>('ACTIVE');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<FindingsStatusFilter>('ACTIVE');
   const [severityFilter, setSeverityFilter] = useState<string>('ALL');
   const [sourceFilter, setSourceFilter] = useState<'ALL' | 'AI' | 'MANUAL'>('ALL');
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
@@ -147,7 +137,7 @@ export default function InspectionFindingsPage() {
 
   // Pagination states (capture-level)
   const [page, setPage] = useState(0);
-  const [pageSize, setPageSize] = useState(5);
+  const [pageSize, setPageSize] = useState(10);
 
   const [severities, setSeverities] = useState<Record<string, FindingSeverity>>({});
   const [locationDrafts, setLocationDrafts] = useState<Record<string, string>>({});
@@ -207,6 +197,9 @@ export default function InspectionFindingsPage() {
 
   const pendingFindings = activeFindings.filter((finding) => finding.status === 'PENDING').length;
   const confirmedFindingsCount = activeFindings.filter((finding) => finding.status === 'CONFIRMED').length;
+  const removedFindingsCount = allFindingsRaw.filter(
+    (finding) => finding.isDeleted && finding.evidenceId && activeEvidenceIds.has(finding.evidenceId),
+  ).length;
   const noFindings = activeFindings.length === 0;
   const hasActiveEvidence = activeEvidenceItems.length > 0;
   const isReturnedRevision = latestReportVersion?.status === 'RETURNED';
@@ -327,12 +320,22 @@ export default function InspectionFindingsPage() {
     [inspectionQuery?.data, activeEvidenceItems],
   );
 
-  // Multi-tier Hierarchical Filter
-  const filteredCaptureGroups = useMemo(() => {
-    const cleanDefect = defectQuery.trim().toLowerCase();
-    const cleanEvidence = evidenceQuery.trim().toLowerCase();
+  // Filter captures & findings (compute pre-category groups so CategoryScopeBar always reflects true totals)
+  const preCategoryCaptureGroups = useMemo(() => {
+    const cleanSearch = searchQuery.trim().toLowerCase();
 
-    // 1. Filter findings according to finding-level criteria
+    const evidenceMatchingSearch = new Set<string>();
+    for (const item of activeEvidenceItems) {
+      if (!cleanSearch) continue;
+      const matchesFile = item.fileName.toLowerCase().includes(cleanSearch);
+      const matchesLocation =
+        Boolean(item.locationDescription) &&
+        item.locationDescription!.toLowerCase().includes(cleanSearch);
+      if (matchesFile || matchesLocation) {
+        evidenceMatchingSearch.add(item.id);
+      }
+    }
+
     const matchingFindingsByEvidence = new Map<string, Finding[]>();
     for (const item of activeEvidenceItems) {
       matchingFindingsByEvidence.set(item.id, []);
@@ -341,26 +344,21 @@ export default function InspectionFindingsPage() {
     for (const f of allFindingsRaw) {
       if (!f.evidenceId || !activeEvidenceIds.has(f.evidenceId)) continue;
 
-      // Status Filter
       if (statusFilter === 'ACTIVE' && f.isDeleted) continue;
       if (statusFilter === 'PENDING' && (f.isDeleted || f.status !== 'PENDING')) continue;
       if (statusFilter === 'CONFIRMED' && (f.isDeleted || f.status !== 'CONFIRMED')) continue;
       if (statusFilter === 'REMOVED' && !f.isDeleted) continue;
 
-      // Severity Filter
       if (severityFilter !== 'ALL' && f.severity !== severityFilter) continue;
-
-      // Source Filter
       if (sourceFilter === 'AI' && f.modelName == null) continue;
       if (sourceFilter === 'MANUAL' && f.modelName != null) continue;
 
-      // Defect Text Search
-      if (cleanDefect) {
+      if (cleanSearch && !evidenceMatchingSearch.has(f.evidenceId)) {
         const match =
-          f.defectLabel.toLowerCase().includes(cleanDefect) ||
-          f.findingCode.toLowerCase().includes(cleanDefect) ||
-          (f.technicalNotes && f.technicalNotes.toLowerCase().includes(cleanDefect)) ||
-          (f.modelName && f.modelName.toLowerCase().includes(cleanDefect));
+          f.defectLabel.toLowerCase().includes(cleanSearch) ||
+          f.findingCode.toLowerCase().includes(cleanSearch) ||
+          (f.technicalNotes && f.technicalNotes.toLowerCase().includes(cleanSearch)) ||
+          (f.modelName && f.modelName.toLowerCase().includes(cleanSearch));
         if (!match) continue;
       }
 
@@ -368,22 +366,14 @@ export default function InspectionFindingsPage() {
       if (list) list.push(f);
     }
 
-    // 2. Filter evidence items according to evidence criteria and defect existence
     const result: Array<{ evidenceId: string; evidence: EvidenceItem; findings: Finding[] }> = [];
 
     for (const item of activeEvidenceItems) {
       const groupFindings = matchingFindingsByEvidence.get(item.id) ?? [];
 
-      // Evidence Query match
-      if (cleanEvidence) {
-        const matchesFile = item.fileName.toLowerCase().includes(cleanEvidence);
-        const matchesLocation =
-          item.locationDescription && item.locationDescription.toLowerCase().includes(cleanEvidence);
-        if (!matchesFile && !matchesLocation) continue;
+      if (cleanSearch && !evidenceMatchingSearch.has(item.id) && groupFindings.length === 0) {
+        continue;
       }
-
-      // If user typed defect query or filtered strictly for defects, only show captures containing matching defects
-      if (cleanDefect && groupFindings.length === 0) continue;
       if (
         (statusFilter === 'PENDING' ||
           statusFilter === 'CONFIRMED' ||
@@ -395,14 +385,6 @@ export default function InspectionFindingsPage() {
         continue;
       }
       if (onlyWithDefects && groupFindings.length === 0) continue;
-      if (categoryFilter !== 'ALL') {
-        const expectedKey =
-          categoryFilter === UNCATEGORIZED_CATEGORY
-            ? UNCATEGORIZED_CATEGORY
-            : resolveCategoryMatch(categoryFilter, categoryOptions).compareKey;
-        const actualKey = resolveCategoryMatch(item.inspectionItem, categoryOptions).compareKey;
-        if (actualKey !== expectedKey) continue;
-      }
 
       result.push({
         evidenceId: item.id,
@@ -423,18 +405,73 @@ export default function InspectionFindingsPage() {
     activeEvidenceItems,
     allFindingsRaw,
     activeEvidenceIds,
-    defectQuery,
-    evidenceQuery,
+    searchQuery,
     statusFilter,
     severityFilter,
     sourceFilter,
     onlyWithDefects,
-    categoryFilter,
-    categoryOptions,
     inspectionQuery?.data?.inspectionItems,
     locale,
     t,
   ]);
+
+  const categoryScopeOptions = useMemo(() => {
+    if (categoryOptions.length === 0) return [];
+    const uncategorizedCount = preCategoryCaptureGroups.filter(
+      (g) =>
+        resolveCategoryMatch(g.evidence.inspectionItem, categoryOptions).compareKey ===
+        UNCATEGORIZED_CATEGORY,
+    ).length;
+
+    return [
+      { key: 'ALL', label: t('All'), count: preCategoryCaptureGroups.length },
+      ...categoryOptions.map((option) => {
+        const targetKey = resolveCategoryMatch(option, categoryOptions).compareKey;
+        const count = preCategoryCaptureGroups.filter(
+          (g) =>
+            resolveCategoryMatch(g.evidence.inspectionItem, categoryOptions).compareKey ===
+            targetKey,
+        ).length;
+        return {
+          key: option,
+          label: formatEvidenceCategoryLabel(option, locale, t),
+          count,
+        };
+      }),
+      ...(uncategorizedCount > 0 || categoryFilter === UNCATEGORIZED_CATEGORY
+        ? [
+            {
+              key: UNCATEGORIZED_CATEGORY,
+              label: t('Others'),
+              count: uncategorizedCount,
+            },
+          ]
+        : []),
+    ];
+  }, [categoryOptions, preCategoryCaptureGroups, categoryFilter, locale, t]);
+
+  const filteredCaptureGroups = useMemo(() => {
+    if (categoryFilter === 'ALL') return preCategoryCaptureGroups;
+    const expectedKey =
+      categoryFilter === UNCATEGORIZED_CATEGORY
+        ? UNCATEGORIZED_CATEGORY
+        : resolveCategoryMatch(categoryFilter, categoryOptions).compareKey;
+    return preCategoryCaptureGroups.filter(
+      (g) =>
+        resolveCategoryMatch(g.evidence.inspectionItem, categoryOptions).compareKey === expectedKey,
+    );
+  }, [preCategoryCaptureGroups, categoryFilter, categoryOptions]);
+
+  const totalCountByCategoryKey = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const g of filteredCaptureGroups) {
+      const key =
+        resolveCategoryMatch(g.evidence.inspectionItem, categoryOptions).rawValue ??
+        UNCATEGORIZED_CATEGORY;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return counts;
+  }, [filteredCaptureGroups, categoryOptions]);
 
   const totalMatchingCaptures = filteredCaptureGroups.length;
   const totalMatchingFindings = useMemo(
@@ -460,23 +497,19 @@ export default function InspectionFindingsPage() {
   );
 
   const hasActiveFilters =
-    Boolean(evidenceQuery) ||
-    Boolean(defectQuery) ||
+    Boolean(searchQuery) ||
     statusFilter !== 'ACTIVE' ||
     severityFilter !== 'ALL' ||
     sourceFilter !== 'ALL' ||
     categoryFilter !== 'ALL' ||
     onlyWithDefects;
   const advancedFilterCount =
-    Number(statusFilter !== 'ACTIVE') +
     Number(severityFilter !== 'ALL') +
     Number(sourceFilter !== 'ALL') +
-    Number(categoryFilter !== 'ALL') +
     Number(onlyWithDefects);
 
   const resetFilters = () => {
-    setEvidenceQuery('');
-    setDefectQuery('');
+    setSearchQuery('');
     setStatusFilter('ACTIVE');
     setSeverityFilter('ALL');
     setSourceFilter('ALL');
@@ -674,9 +707,9 @@ export default function InspectionFindingsPage() {
   }
 
   const defectDiscoveryWorkspace = (
-    <Stack spacing={2.5}>
+    <Stack spacing={2}>
       {isInspector && isFindingsLocked && (
-        <Alert severity="info" sx={{ borderRadius: '10px' }}>
+        <Alert severity="info" sx={{ borderRadius: '8px' }}>
           <Typography variant="body2" sx={{ fontWeight: 600 }}>
             {latestReportVersion?.status === 'SUBMITTED'
               ? t(
@@ -690,18 +723,22 @@ export default function InspectionFindingsPage() {
       )}
 
       {isInspector && isReturnedRevision && (
-        <Alert severity="info" sx={{ borderRadius: '10px' }}>
+        <Alert severity="info" sx={{ borderRadius: '8px' }}>
           {t('Returned for revision. Update findings and resubmit the report.')}
         </Alert>
       )}
-      {isInspector && workflow.data?.status === 'FIELD_COMPLETED' && Boolean(workflow.data?.findingsConfirmedAt) && latestReportVersion && !isReturnedRevision && (
-        <Alert severity="info" sx={{ borderRadius: '10px' }}>
-          {t('Findings remain editable while authoring the report.')}
-        </Alert>
-      )}
+      {isInspector &&
+        workflow.data?.status === 'FIELD_COMPLETED' &&
+        Boolean(workflow.data?.findingsConfirmedAt) &&
+        latestReportVersion &&
+        !isReturnedRevision && (
+          <Alert severity="info" sx={{ borderRadius: '8px' }}>
+            {t('Findings remain editable while authoring the report.')}
+          </Alert>
+        )}
 
       {isInspector && isAnalysisError && (
-        <Alert severity="warning" sx={{ borderRadius: '10px' }}>
+        <Alert severity="warning" sx={{ borderRadius: '8px' }}>
           {getErrorMessage(
             analysisError,
             'AI analysis is unavailable; existing evidence remains available.',
@@ -709,299 +746,82 @@ export default function InspectionFindingsPage() {
         </Alert>
       )}
       {isInspector && analysableImageIds.length === 0 && (
-        <Alert severity="info" sx={{ borderRadius: '10px' }}>
+        <Alert severity="info" sx={{ borderRadius: '8px' }}>
           {t('Upload current image captures before running advisory detection.')}
         </Alert>
       )}
 
-      <Paper
-        variant="outlined"
-        className="trace-filter-panel"
-        sx={{
-          p: { xs: 1.5, sm: 2 },
-          borderRadius: '8px',
-          bgcolor: 'background.paper',
-          borderColor: 'divider',
+      <FindingsFilterBar
+        searchQuery={searchQuery}
+        onSearchChange={(val) => {
+          setSearchQuery(val);
+          setPage(0);
         }}
-      >
-        <Stack spacing={1.5}>
-          <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.25}>
-            <TextField
-              size="small"
-              fullWidth
-              label={t('Evidence search')}
-              placeholder={t('File name or capture location')}
-              value={evidenceQuery}
-              onChange={(e) => {
-                setEvidenceQuery(e.target.value);
-                setPage(0);
-              }}
-              slotProps={{
-                input: {
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <ImageOutlined sx={{ fontSize: 20, color: 'text.secondary' }} />
-                    </InputAdornment>
-                  ),
-                  sx: { borderRadius: '8px' },
-                },
-              }}
-            />
-            <TextField
-              size="small"
-              fullWidth
-              label={t('Finding search')}
-              placeholder={t('Defect, code, or technical note')}
-              value={defectQuery}
-              onChange={(e) => {
-                setDefectQuery(e.target.value);
-                setPage(0);
-              }}
-              slotProps={{
-                input: {
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <SearchRounded sx={{ fontSize: 20, color: 'text.secondary' }} />
-                    </InputAdornment>
-                  ),
-                  sx: { borderRadius: '8px' },
-                },
-              }}
-            />
-          </Stack>
-          <Stack
-            direction="row"
-            spacing={1}
-            sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}
-          >
-            <Stack
-              direction="row"
-              spacing={1}
-              sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.75 }}
-            >
-              <Chip
-                clickable
-                size="small"
-                color={statusFilter === 'ACTIVE' ? 'primary' : 'default'}
-                variant={statusFilter === 'ACTIVE' ? 'filled' : 'outlined'}
-                label={`${t('All active')} (${activeFindings.length})`}
-                onClick={() => {
-                  setStatusFilter('ACTIVE');
-                  setPage(0);
-                }}
-                sx={{ fontWeight: 600 }}
-              />
-              <Chip
-                clickable
-                size="small"
-                color={statusFilter === 'PENDING' ? 'warning' : 'default'}
-                variant={statusFilter === 'PENDING' ? 'filled' : 'outlined'}
-                label={`${t('Unconfirmed')} (${pendingFindings})`}
-                onClick={() => {
-                  setStatusFilter('PENDING');
-                  setPage(0);
-                }}
-                sx={{ fontWeight: 600 }}
-              />
-              <Chip
-                clickable
-                size="small"
-                color={statusFilter === 'CONFIRMED' ? 'success' : 'default'}
-                variant={statusFilter === 'CONFIRMED' ? 'filled' : 'outlined'}
-                label={`${t('Confirmed')} (${confirmedFindingsCount})`}
-                onClick={() => {
-                  setStatusFilter('CONFIRMED');
-                  setPage(0);
-                }}
-                sx={{ fontWeight: 600 }}
-              />
-              <Button
-                size="small"
-                variant="outlined"
-                aria-expanded={filtersOpen}
-                onClick={() => setFiltersOpen((open) => !open)}
-                sx={{ borderRadius: '5px', textTransform: 'none' }}
-              >
-                {filtersOpen ? t('Hide filters') : t('More filters')}
-                {advancedFilterCount > 0 ? ` · ${advancedFilterCount}` : ''}
-              </Button>
-              {hasActiveFilters && (
-                <Button
-                  size="small"
-                  startIcon={<RestartAltRounded />}
-                  onClick={resetFilters}
-                  sx={{ textTransform: 'none', color: 'text.secondary' }}
-                >
-                  {t('Clear filters')}
-                </Button>
-              )}
-            </Stack>
-            {isInspector && analysisUnlocked && (
-              <Stack
-                direction="row"
-                spacing={1}
-                sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1 }}
-              >
-                <BatchProgressButton
-                  kind="draft"
-                  variant="outlined"
-                  busy={isBatchDrafting}
-                  done={draftDoneCount !== null}
-                  completed={draftCompleted}
-                  total={draftTotal}
-                  disabled={
-                    isAnalysisPending ||
-                    isAnyDrafting ||
-                    draftDoneCount !== null ||
-                    activeFindings.length === 0
-                  }
-                  label={draftButtonLabel}
-                  onClick={() => void draftAllNotes()}
-                />
-                <BatchProgressButton
-                  kind="analyze"
-                  variant="contained"
-                  busy={isAnalysisPending}
-                  done={analyzeDoneCount !== null}
-                  completed={analyzeBatchIds ? analyzingBatchCompleted : 0}
-                  total={analyzeBatchIds ? analyzingBatchTotal : 1}
-                  disabled={
-                    isAnalysisPending ||
-                    isAnyDrafting ||
-                    analyzeDoneCount !== null ||
-                    analysableImageIds.length === 0
-                  }
-                  label={analyzeButtonLabel}
-                  onClick={analyzeAllImages}
-                />
-              </Stack>
-            )}
-          </Stack>
-          {filtersOpen && (
-            <Box
-              className="trace-advanced-filters"
-              sx={{
-                pt: 1.5,
-                borderTop: '1px solid',
-                borderColor: 'divider',
-                display: 'grid',
-                gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' },
-                gap: 1.25,
-                alignItems: 'center',
-              }}
-            >
-              <TextField
-                select
-                size="small"
-                label={t('Finding status')}
-                value={statusFilter}
-                onChange={(e) => {
-                  setStatusFilter(e.target.value as typeof statusFilter);
-                  setPage(0);
-                }}
-              >
-                <MenuItem value="ACTIVE">{`${t('Active only (default)')} (${activeFindings.length})`}</MenuItem>
-                <MenuItem value="PENDING">{`${t('Unconfirmed')} (${pendingFindings})`}</MenuItem>
-                <MenuItem value="CONFIRMED">{`${t('Confirmed only')} (${confirmedFindingsCount})`}</MenuItem>
-                <MenuItem value="REMOVED">{t('Removed')}</MenuItem>
-                <MenuItem value="ALL">{t('All findings')}</MenuItem>
-              </TextField>
-              <TextField
-                select
-                size="small"
-                label={t('Severity')}
-                value={severityFilter}
-                onChange={(e) => {
-                  setSeverityFilter(e.target.value);
-                  setPage(0);
-                }}
-              >
-                <MenuItem value="ALL">{t('All Severities')}</MenuItem>
-                {SEVERITIES.map((sev) => (
-                  <MenuItem key={sev} value={sev}>{sev}</MenuItem>
-                ))}
-              </TextField>
-              <TextField
-                select
-                size="small"
-                label={t('Detection source')}
-                value={sourceFilter}
-                onChange={(e) => {
-                  setSourceFilter(e.target.value as typeof sourceFilter);
-                  setPage(0);
-                }}
-              >
-                <MenuItem value="ALL">{t('All Sources')}</MenuItem>
-                <MenuItem value="AI">{t('AI Detection')}</MenuItem>
-                <MenuItem value="MANUAL">{t('Manual Entry')}</MenuItem>
-              </TextField>
-              <TextField
-                select
-                size="small"
-                label={t('Category')}
-                value={categoryFilter}
-                onChange={(e) => {
-                  setCategoryFilter(e.target.value);
-                  setPage(0);
-                }}
-              >
-                <MenuItem value="ALL">{t('All categories')}</MenuItem>
-                {categoryOptions.map((option) => (
-                  <MenuItem key={option} value={option}>
-                    {formatEvidenceCategoryLabel(option, locale, t)}
-                  </MenuItem>
-                ))}
-                <MenuItem value={UNCATEGORIZED_CATEGORY}>
-                  {t('Uncategorized / General')}
-                </MenuItem>
-              </TextField>
-              <FormControlLabel
-                sx={{ ml: 0, minHeight: 42 }}
-                control={
-                  <Checkbox
-                    size="small"
-                    checked={onlyWithDefects}
-                    onChange={(e) => {
-                      setOnlyWithDefects(e.target.checked);
-                      setPage(0);
-                    }}
-                  />
-                }
-                label={t('Only photos with defects')}
-              />
-            </Box>
-          )}
-        </Stack>
-      </Paper>
+        categoryFilter={categoryFilter}
+        onCategoryChange={(key) => {
+          setCategoryFilter(key);
+          setPage(0);
+        }}
+        categoryScopeOptions={categoryScopeOptions}
+        statusFilter={statusFilter}
+        onStatusChange={(next) => {
+          setStatusFilter(next);
+          setPage(0);
+        }}
+        activeCount={activeFindings.length}
+        pendingCount={pendingFindings}
+        confirmedCount={confirmedFindingsCount}
+        removedCount={removedFindingsCount}
+        totalMatchingCaptures={totalMatchingCaptures}
+        totalMatchingFindings={totalMatchingFindings}
+        filtersOpen={filtersOpen}
+        onToggleFilters={() => setFiltersOpen((open) => !open)}
+        advancedFilterCount={advancedFilterCount}
+        hasActiveFilters={hasActiveFilters}
+        onResetFilters={resetFilters}
+        severityFilter={severityFilter}
+        onSeverityChange={(sev) => {
+          setSeverityFilter(sev);
+          setPage(0);
+        }}
+        sourceFilter={sourceFilter}
+        onSourceChange={(src) => {
+          setSourceFilter(src);
+          setPage(0);
+        }}
+        onlyWithDefects={onlyWithDefects}
+        onOnlyWithDefectsChange={(val) => {
+          setOnlyWithDefects(val);
+          setPage(0);
+        }}
+        isInspector={isInspector}
+        analysisUnlocked={analysisUnlocked}
+        isAnalysisPending={isAnalysisPending}
+        isAnyDrafting={isAnyDrafting}
+        isBatchDrafting={isBatchDrafting}
+        draftDoneCount={draftDoneCount}
+        draftCompleted={draftCompleted}
+        draftTotal={draftTotal}
+        draftButtonLabel={draftButtonLabel}
+        onDraftAll={() => void draftAllNotes()}
+        analyzeDoneCount={analyzeDoneCount}
+        analyzingBatchCompleted={analyzingBatchCompleted}
+        analyzingBatchTotal={analyzingBatchTotal}
+        hasAnalyzeBatchIds={Boolean(analyzeBatchIds)}
+        analysableCount={analysableImageIds.length}
+        analyzeButtonLabel={analyzeButtonLabel}
+        onAnalyzeAll={analyzeAllImages}
+      />
 
-      {/* 3. Result Metric Bar */}
-      <Stack
-        direction={{ xs: 'column', sm: 'row' }}
-        sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between', gap: 1, px: 0.25 }}
-      >
-        <Typography variant="body2" sx={{ fontWeight: 650, color: 'text.primary' }}>
-          {totalMatchingCaptures} {t('captures in view')} · {totalMatchingFindings} {t('findings')}
-        </Typography>
-        {statusFilter === 'REMOVED' && (
-          <Chip
-            size="small"
-            color="error"
-            variant="outlined"
-            label={t('Viewing Removed Findings')}
-            sx={{ fontWeight: 600 }}
-          />
-        )}
-      </Stack>
-
-      {/* 4. Hierarchical Capture List */}
+      {/* Capture Ledger List */}
       {findings.isLoading ? (
-        <Paper variant="outlined" sx={{ p: 4, textAlign: 'center', borderRadius: '10px' }}>
+        <Paper variant="outlined" sx={{ p: 4, textAlign: 'center', borderRadius: '10px', boxShadow: 'none' }}>
           <Typography color="text.secondary">{t('Loading findings…')}</Typography>
         </Paper>
       ) : findings.isError ? (
         <Alert
           severity="error"
-          sx={{ borderRadius: '10px' }}
+          sx={{ borderRadius: '8px' }}
           action={
             <Button color="inherit" onClick={() => void findings.refetch()}>
               {t('Retry')}
@@ -1011,214 +831,213 @@ export default function InspectionFindingsPage() {
           {t('Could not load findings.')}
         </Alert>
       ) : paginatedCaptureGroups.length === 0 ? (
-        <Paper
-          variant="outlined"
-          sx={{
-            p: 5,
-            textAlign: 'center',
-            borderRadius: '10px',
-            bgcolor: 'background.paper',
-            borderColor: 'divider',
-          }}
-        >
-          <Typography variant="subtitle1" sx={{ fontWeight: 700, color: 'text.primary' }}>
-            {hasActiveFilters
+        <EmptyState
+          title={
+            hasActiveFilters
               ? t('No captures match your filters.')
-              : t('No captures to display.')}
-          </Typography>
-          {hasActiveFilters && (
-            <Button
-              variant="outlined"
-              size="small"
-              onClick={resetFilters}
-              sx={{ mt: 1.5, borderRadius: '8px', textTransform: 'none' }}
-            >
-              {t('Clear all filters')}
-            </Button>
-          )}
-        </Paper>
+              : t('No captures to display.')
+          }
+          description=""
+          action={
+            hasActiveFilters ? (
+              <Button
+                variant="outlined"
+                size="small"
+                onClick={resetFilters}
+                sx={{ borderRadius: '8px', textTransform: 'none' }}
+              >
+                {t('Clear all filters')}
+              </Button>
+            ) : undefined
+          }
+        />
       ) : (
-        <Stack spacing={3}>
-          {paginatedCategorySections.map((section) => (
-            <Stack key={section.key} spacing={2}>
-              <Stack direction="row" spacing={1} sx={{ alignItems: 'center', px: 0.5 }}>
-                <Typography
-                  variant="overline"
-                  sx={{ fontWeight: 700, color: 'text.secondary', letterSpacing: 0.6 }}
-                >
-                  {section.label}
-                </Typography>
-                <Chip
-                  size="small"
-                  variant="outlined"
-                  label={`${section.items.length}`}
-                  sx={{ height: 20, fontSize: '0.72rem', fontWeight: 700 }}
-                />
-              </Stack>
-              {section.items.map((group) => {
-                const isAnalysing = analysingEvidenceIds.has(group.evidenceId);
-                const isAnalysed = analysedEvidenceIds.has(group.evidenceId);
-                const isNoDetection = noDetectionEvidenceIds.has(group.evidenceId);
+        <Stack spacing={2.5}>
+          {paginatedCategorySections.map((section) => {
+            const totalForCategory = totalCountByCategoryKey.get(section.key) ?? section.items.length;
+            const showSectionHeading = totalCountByCategoryKey.size > 1;
+            return (
+              <Stack key={section.key} spacing={1.5}>
+                {showSectionHeading && (
+                  <Typography
+                    component="h2"
+                    variant="subtitle2"
+                    sx={{ fontWeight: 700, color: 'text.primary', px: 0.25 }}
+                  >
+                    {`${section.label} (${totalForCategory})`}
+                  </Typography>
+                )}
+                {section.items.map((group) => {
+                  const isAnalysing = analysingEvidenceIds.has(group.evidenceId);
+                  const isAnalysed = analysedEvidenceIds.has(group.evidenceId);
+                  const isNoDetection = noDetectionEvidenceIds.has(group.evidenceId);
 
-                return (
-                  <EvidenceCaptureGroup
-                    key={group.evidenceId}
-                    inspectionId={inspectionId}
-                    evidenceId={group.evidenceId}
-                    evidence={group.evidence}
-                    findings={group.findings}
-                    isInspector={isInspector}
-                    analysisUnlocked={analysisUnlocked}
-                    isAnalysing={isAnalysing}
-                    isAnalysed={isAnalysed}
-                    isNoDetection={isNoDetection}
-                    onAnalyze={(id, replace) => void analyzeMany([id], { replace })}
-                    categoryOptions={categoryOptions}
-                    isUpdatingCategory={updateEvidenceCategory?.isPending}
-                    onCategoryChange={(nextCategory) =>
-                      updateEvidenceCategory?.mutate({
-                        evidenceId: group.evidenceId,
-                        inspectionItem: nextCategory,
-                      })
-                    }
-                    locationDraft={locationDrafts[group.evidenceId] ?? group.evidence?.locationDescription ?? ''}
-                onLocationChange={(val) =>
-                  setLocationDrafts((prev) => ({ ...prev, [group.evidenceId]: val }))
-                }
-                onLocationBlur={() => {
-                  if (group.evidence) {
-                    const value =
-                      locationDrafts[group.evidenceId] ?? group.evidence.locationDescription ?? '';
-                    if (value !== (group.evidence.locationDescription ?? '')) {
-                      updateEvidenceLocation.mutate(
-                        { evidenceId: group.evidenceId, locationDescription: value },
-                        {
-                          onError: (err) =>
-                            setLocationErrors((prev) => ({
-                              ...prev,
-                              [group.evidenceId]: getErrorMessage(
-                                err,
-                                'Evidence location was not saved.',
-                              ),
-                            })),
-                        },
-                      );
-                    }
-                  }
-                }}
-                locationError={locationErrors[group.evidenceId]}
-                severityFor={severityFor}
-                onSeverityChange={(fid, sev) =>
-                  setSeverities((prev) => ({ ...prev, [fid]: sev }))
-                }
-                editingCandidateId={editingCandidateId}
-                onStartEdit={startEditingCandidate}
-                onCancelEdit={() => cancelCandidateEdit(editingCandidateId)}
-                onSaveCorrection={saveCandidateCorrection}
-                activeEvidence={activeEvidenceItems}
-                revisedEvidenceId={revisedEvidenceId}
-                onEvidenceChange={(finding, evidenceId) => {
-                  setRevisedEvidenceId(evidenceId);
-                  setRevisedBoundingBoxes((prev) => ({
-                    ...prev,
-                    [finding.id]: evidenceId === finding.evidenceId ? finding.boundingBox ?? null : null,
-                  }));
-                }}
-                draftingNoteId={draftingNoteId}
-                draftingNoteIds={draftingNoteIds}
-                draftedNotes={noteDraftResults}
-                onDraftNote={draftNote}
-                revisedDefectLabels={revisedDefectLabels}
-                onDefectLabelChange={(fid, val) =>
-                  setRevisedDefectLabels((prev) => ({ ...prev, [fid]: val }))
-                }
-                revisedTechnicalNotes={revisedTechnicalNotes}
-                onTechnicalNotesChange={(fid, val) =>
-                  setRevisedTechnicalNotes((prev) => ({ ...prev, [fid]: val }))
-                }
-                revisedBoundingBoxes={revisedBoundingBoxes}
-                onEditBoundingBox={(finding) => {
-                  const evidenceId = revisedEvidenceId ?? finding.evidenceId;
-                  if (!evidenceId) return;
-                  const currentRaw =
-                    finding.id in revisedBoundingBoxes
-                      ? revisedBoundingBoxes[finding.id]
-                      : finding.boundingBox;
-                  setBoxEditorState({
-                    open: true,
-                    evidenceId,
-                    initialBox: parseBoundingBox(currentRaw),
-                    defectLabel: revisedDefectLabels[finding.id] ?? finding.defectLabel,
-                    target: { kind: 'candidate', findingId: finding.id },
-                  });
-                }}
-                onClearBoundingBox={(fid) =>
-                  setRevisedBoundingBoxes((prev) => ({ ...prev, [fid]: null }))
-                }
-                onConfirmFinding={(finding) =>
-                  confirmFinding.mutate({
-                    findingId: finding.id,
-                    input: {
-                      severity: severityFor(finding),
-                      technicalNotes:
-                        revisedTechnicalNotes[finding.id] ??
-                        finding.technicalNotes ??
-                        'Confirmed by assigned Inspector',
-                    },
-                  })
-                }
-                onDeleteFinding={(fid) => setFindingToDeleteId(fid)}
-                onRestoreFinding={(fid) => restoreFinding.mutate(fid)}
-                isRestorePending={restoreFinding.isPending}
-                isConfirmPending={confirmFinding.isPending}
-                isDeletePending={deleteFinding.isPending}
-                isUpdatePending={updateFinding.isPending}
-                updateError={updateFinding.error}
-                isReportLocked={isFindingsLocked}
-                manualFindingOpen={manualFindingEvidenceId === group.evidenceId}
-                onOpenManualFinding={() => setManualFindingEvidenceId(group.evidenceId)}
-                onCloseManualFinding={() => setManualFindingEvidenceId(null)}
-                onSubmitManualFinding={(e) => {
-                  submitManualFinding(e);
-                  setManualFindingEvidenceId(null);
-                }}
-                manualBoundingBox={manualBoundingBoxes[group.evidenceId] ?? null}
-                onEditManualBoundingBox={(evId) =>
-                  setBoxEditorState({
-                    open: true,
-                    evidenceId: evId,
-                    initialBox: parseBoundingBox(manualBoundingBoxes[evId]),
-                    target: { kind: 'manual-group', evidenceId: evId },
-                  })
-                }
-                onClearManualBoundingBox={() =>
-                  setManualBoundingBoxes((prev) => ({ ...prev, [group.evidenceId]: null }))
-                }
-                isCreateManualPending={createManualFinding.isPending}
-                createManualError={createManualFinding.error}
-              />
-                );
-              })}
-            </Stack>
-          ))}
+                  return (
+                    <EvidenceCaptureGroup
+                      key={group.evidenceId}
+                      inspectionId={inspectionId}
+                      evidenceId={group.evidenceId}
+                      evidence={group.evidence}
+                      findings={group.findings}
+                      titleComponent={showSectionHeading ? 'h3' : 'h2'}
+                      isInspector={isInspector}
+                      analysisUnlocked={analysisUnlocked}
+                      isAnalysing={isAnalysing}
+                      isAnalysed={isAnalysed}
+                      isNoDetection={isNoDetection}
+                      onAnalyze={(id, replace) => void analyzeMany([id], { replace })}
+                      categoryOptions={categoryOptions}
+                      isUpdatingCategory={updateEvidenceCategory?.isPending}
+                      onCategoryChange={(nextCategory) =>
+                        updateEvidenceCategory?.mutate({
+                          evidenceId: group.evidenceId,
+                          inspectionItem: nextCategory,
+                        })
+                      }
+                      locationDraft={
+                        locationDrafts[group.evidenceId] ??
+                        group.evidence?.locationDescription ??
+                        ''
+                      }
+                      onLocationChange={(val) =>
+                        setLocationDrafts((prev) => ({ ...prev, [group.evidenceId]: val }))
+                      }
+                      onLocationBlur={() => {
+                        if (group.evidence) {
+                          const value =
+                            locationDrafts[group.evidenceId] ??
+                            group.evidence.locationDescription ??
+                            '';
+                          if (value !== (group.evidence.locationDescription ?? '')) {
+                            updateEvidenceLocation.mutate(
+                              { evidenceId: group.evidenceId, locationDescription: value },
+                              {
+                                onError: (err) =>
+                                  setLocationErrors((prev) => ({
+                                    ...prev,
+                                    [group.evidenceId]: getErrorMessage(
+                                      err,
+                                      'Evidence location was not saved.',
+                                    ),
+                                  })),
+                              },
+                            );
+                          }
+                        }
+                      }}
+                      locationError={locationErrors[group.evidenceId]}
+                      severityFor={severityFor}
+                      onSeverityChange={(fid, sev) =>
+                        setSeverities((prev) => ({ ...prev, [fid]: sev }))
+                      }
+                      editingCandidateId={editingCandidateId}
+                      onStartEdit={startEditingCandidate}
+                      onCancelEdit={() => cancelCandidateEdit(editingCandidateId)}
+                      onSaveCorrection={saveCandidateCorrection}
+                      activeEvidence={activeEvidenceItems}
+                      revisedEvidenceId={revisedEvidenceId}
+                      onEvidenceChange={(finding, evidenceId) => {
+                        setRevisedEvidenceId(evidenceId);
+                        setRevisedBoundingBoxes((prev) => ({
+                          ...prev,
+                          [finding.id]:
+                            evidenceId === finding.evidenceId ? finding.boundingBox ?? null : null,
+                        }));
+                      }}
+                      draftingNoteId={draftingNoteId}
+                      draftingNoteIds={draftingNoteIds}
+                      draftedNotes={noteDraftResults}
+                      onDraftNote={draftNote}
+                      revisedDefectLabels={revisedDefectLabels}
+                      onDefectLabelChange={(fid, val) =>
+                        setRevisedDefectLabels((prev) => ({ ...prev, [fid]: val }))
+                      }
+                      revisedTechnicalNotes={revisedTechnicalNotes}
+                      onTechnicalNotesChange={(fid, val) =>
+                        setRevisedTechnicalNotes((prev) => ({ ...prev, [fid]: val }))
+                      }
+                      revisedBoundingBoxes={revisedBoundingBoxes}
+                      onEditBoundingBox={(finding) => {
+                        const evidenceId = revisedEvidenceId ?? finding.evidenceId;
+                        if (!evidenceId) return;
+                        const currentRaw =
+                          finding.id in revisedBoundingBoxes
+                            ? revisedBoundingBoxes[finding.id]
+                            : finding.boundingBox;
+                        setBoxEditorState({
+                          open: true,
+                          evidenceId,
+                          initialBox: parseBoundingBox(currentRaw),
+                          defectLabel: revisedDefectLabels[finding.id] ?? finding.defectLabel,
+                          target: { kind: 'candidate', findingId: finding.id },
+                        });
+                      }}
+                      onClearBoundingBox={(fid) =>
+                        setRevisedBoundingBoxes((prev) => ({ ...prev, [fid]: null }))
+                      }
+                      onConfirmFinding={(finding) =>
+                        confirmFinding.mutate({
+                          findingId: finding.id,
+                          input: {
+                            severity: severityFor(finding),
+                            technicalNotes:
+                              revisedTechnicalNotes[finding.id] ??
+                              finding.technicalNotes ??
+                              'Confirmed by assigned Inspector',
+                          },
+                        })
+                      }
+                      onDeleteFinding={(fid) => setFindingToDeleteId(fid)}
+                      onRestoreFinding={(fid) => restoreFinding.mutate(fid)}
+                      isRestorePending={restoreFinding.isPending}
+                      isConfirmPending={confirmFinding.isPending}
+                      isDeletePending={deleteFinding.isPending}
+                      isUpdatePending={updateFinding.isPending}
+                      updateError={updateFinding.error}
+                      isReportLocked={isFindingsLocked}
+                      manualFindingOpen={manualFindingEvidenceId === group.evidenceId}
+                      onOpenManualFinding={() => setManualFindingEvidenceId(group.evidenceId)}
+                      onCloseManualFinding={() => setManualFindingEvidenceId(null)}
+                      onSubmitManualFinding={(e) => {
+                        submitManualFinding(e);
+                        setManualFindingEvidenceId(null);
+                      }}
+                      manualBoundingBox={manualBoundingBoxes[group.evidenceId] ?? null}
+                      onEditManualBoundingBox={(evId) =>
+                        setBoxEditorState({
+                          open: true,
+                          evidenceId: evId,
+                          initialBox: parseBoundingBox(manualBoundingBoxes[evId]),
+                          target: { kind: 'manual-group', evidenceId: evId },
+                        })
+                      }
+                      onClearManualBoundingBox={() =>
+                        setManualBoundingBoxes((prev) => ({ ...prev, [group.evidenceId]: null }))
+                      }
+                      isCreateManualPending={createManualFinding.isPending}
+                      createManualError={createManualFinding.error}
+                    />
+                  );
+                })}
+              </Stack>
+            );
+          })}
 
           {confirmFinding.isError && (
-            <Alert severity="error" sx={{ borderRadius: '10px' }}>
+            <Alert severity="error" sx={{ borderRadius: '8px' }}>
               {getErrorMessage(confirmFinding.error, 'The finding was not confirmed.')}
             </Alert>
           )}
 
-          {/* 5. Capture-Level Pagination Controls */}
           {totalMatchingCaptures > 0 && (
             <Paper
               variant="outlined"
               sx={{
-                p: 0.5,
                 borderRadius: '10px',
                 bgcolor: 'background.paper',
                 borderColor: 'divider',
-                display: 'flex',
-                justifyContent: 'flex-end',
+                boxShadow: 'none',
+                overflow: 'hidden',
               }}
             >
               <TablePagination
@@ -1231,8 +1050,20 @@ export default function InspectionFindingsPage() {
                   setPageSize(parseInt(e.target.value, 10));
                   setPage(0);
                 }}
-                rowsPerPageOptions={[5, 10, 25]}
+                rowsPerPageOptions={[10, 25, 50]}
                 labelRowsPerPage={t('Photos per page:')}
+                sx={{
+                  '& .MuiTablePagination-toolbar': {
+                    flexWrap: 'wrap',
+                    justifyContent: { xs: 'space-between', sm: 'flex-end' },
+                    gap: 0.5,
+                    px: { xs: 1.5, sm: 2 },
+                    minHeight: 48,
+                  },
+                  '& .MuiTablePagination-spacer': {
+                    display: { xs: 'none', sm: 'block' },
+                  },
+                }}
               />
             </Paper>
           )}
@@ -1273,16 +1104,11 @@ export default function InspectionFindingsPage() {
           }}
         >
           <AccordionSummary expandIcon={<ExpandMore />}>
-            <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+            <Stack direction="row" useFlexGap spacing={1.5} sx={{ alignItems: 'center' }}>
               <FactCheckOutlined color="action" />
-              <Box>
-                <Typography variant="subtitle2" sx={{ fontWeight: 750 }}>
-                  {t('Additional New Defect Scanning (Optional)')}
-                </Typography>
-                <Typography variant="caption" color="text.secondary">
-                  {t('Only needed if fresh captures revealed unexpected defects outside the target re-inspection scope')}
-                </Typography>
-              </Box>
+              <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                {t('Additional New Defect Scanning (Optional)')}
+              </Typography>
             </Stack>
           </AccordionSummary>
           <AccordionDetails sx={{ p: { xs: 1.5, sm: 2 }, pt: 0 }}>
@@ -1306,6 +1132,26 @@ export default function InspectionFindingsPage() {
           <StepActionBar
             backTo={isReinspection ? '../post-flight' : '../evidence'}
             backLabel={isReinspection ? t('Post-flight & Items') : t('Field Evidence')}
+            leftSlot={
+              pendingFindings > 0 && !isFindingsLocked ? (
+                <Stack direction="row" useFlexGap spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                  <Typography variant="body2" color="warning.main" sx={{ fontWeight: 600 }}>
+                    {`${pendingFindings} ${t('awaiting review')}`}
+                  </Typography>
+                  <Button
+                    size="small"
+                    variant="text"
+                    onClick={() => {
+                      setStatusFilter('PENDING');
+                      setPage(0);
+                    }}
+                    sx={{ textTransform: 'none', fontWeight: 600, minHeight: 28, px: 0.75 }}
+                  >
+                    {t('Show unconfirmed')}
+                  </Button>
+                </Stack>
+              ) : undefined
+            }
             primaryAction={
               <Button
                 variant="contained"
@@ -1397,152 +1243,6 @@ export default function InspectionFindingsPage() {
           </Alert>
         )}
       </ConfirmDialog>
-    </Stack>
-  );
-}
-
-function OrganizationFindingsOverview({
-  findings,
-  inspectionId,
-}: {
-  findings: Finding[];
-  inspectionId: string;
-}) {
-  const { t } = useLocale();
-
-  const evidence = useInspectionEvidence(inspectionId);
-  const [mapEvidence, setMapEvidence] = useState<EvidenceItem | null>(null);
-  const officialFindings = findings.filter((finding) => finding.status === 'CONFIRMED');
-  const pendingFindings = findings.filter((finding) => finding.status === 'PENDING');
-  const severityOrder: FindingSeverity[] = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
-  const severitySummary = severityOrder
-    .map((severity) => ({ severity, count: officialFindings.filter((finding) => finding.severity === severity).length }))
-    .filter((item) => item.count > 0);
-
-  return (
-    <Stack spacing={2}>
-      <Alert severity="info">
-        This is the Inspector’s findings overview, not a reviewer decision screen. A finding the
-        Inspector has not confirmed is not official; the submitted report is reviewed as a whole on
-        the Review report tab.
-      </Alert>
-      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
-        <Chip label={`${officialFindings.length} Inspector-confirmed finding(s)`} color="primary" variant="outlined" />
-        <Chip label={`${pendingFindings.length} awaiting Inspector review`} color={pendingFindings.length ? 'warning' : 'default'} variant="outlined" />
-        {severitySummary.map(({ severity, count }) => <Chip key={severity} label={`${severity}: ${count}`} size="small" />)}
-      </Stack>
-      <Paper variant="outlined" sx={{ p: { xs: 2, sm: 2.5 }, borderRadius: '10px' }}>
-        <Typography variant="h6" component="h2" sx={{ fontWeight: 800, mb: 0.5 }}>{t('Inspector findings')}</Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          Only findings the Inspector confirmed are presented as official report findings. The rest
-          are shown separately and cannot be accepted or edited here.
-        </Typography>
-        {officialFindings.length === 0 ? (
-          <Alert severity="info">{t('The Inspector has not confirmed any report findings for this inspection.')}</Alert>
-        ) : (
-          <Stack spacing={1.5}>
-            {officialFindings.map((finding) => {
-              const linkedEvidence = (evidence.data ?? []).find((item) => item.id === finding.evidenceId);
-              const hasGps =
-                linkedEvidence?.latitude != null &&
-                linkedEvidence?.longitude != null &&
-                Number.isFinite(Number(linkedEvidence.latitude)) &&
-                Number.isFinite(Number(linkedEvidence.longitude));
-              return (
-              <Box key={finding.id} sx={{ pt: 1.5, borderTop: '1px solid', borderColor: 'divider' }}>
-                <Stack spacing={1}>
-                  <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-                    <Typography sx={{ fontWeight: 700 }}>{finding.defectLabel}</Typography>
-                    <Chip size="small" label={finding.severity} />
-                    <Chip size="small" color="success" label={t('Inspector-confirmed')} />
-                    {hasGps && linkedEvidence && (
-                      <Chip
-                        size="small"
-                        variant="outlined"
-                        color="primary"
-                        icon={<PlaceOutlined sx={{ fontSize: 14 }} />}
-                        label={t('View on map')}
-                        onClick={() => setMapEvidence(linkedEvidence)}
-                        sx={{ fontWeight: 600, fontSize: '0.72rem', cursor: 'pointer' }}
-                      />
-                    )}
-                  </Stack>
-                  <Typography variant="body2" color="text.secondary">
-                    {linkedEvidence?.locationDescription ?? 'Location not recorded'}
-                  </Typography>
-                  {finding.technicalNotes?.trim() && (
-                    <Typography variant="body2" color="text.secondary">
-                      <strong>{t('Note')}:</strong> {finding.technicalNotes.trim()}
-                    </Typography>
-                  )}
-                  {finding.evidenceId && <Typography variant="caption" color="text.secondary">{t('Linked evidence ·')} {finding.evidenceId.slice(0, 8)}…</Typography>}
-                </Stack>
-              </Box>
-              );
-            })}
-          </Stack>
-        )}
-      </Paper>
-      {pendingFindings.length > 0 && (
-        <Paper variant="outlined" sx={{ p: { xs: 2, sm: 2.5 }, borderRadius: '10px' }}>
-          <Typography variant="h6" component="h2" sx={{ fontWeight: 800, mb: 0.5 }}>{t('Awaiting Inspector review')}</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-            {t('These are not official findings. The assigned Inspector confirms or removes them.')}
-          </Typography>
-          <Stack spacing={1}>
-            {pendingFindings.map((finding) => {
-              const linkedEvidence = (evidence.data ?? []).find((item) => item.id === finding.evidenceId);
-              const hasGps =
-                linkedEvidence?.latitude != null &&
-                linkedEvidence?.longitude != null &&
-                Number.isFinite(Number(linkedEvidence.latitude)) &&
-                Number.isFinite(Number(linkedEvidence.longitude));
-              return (
-              <Box key={finding.id} sx={{ pt: 1.5, borderTop: '1px solid', borderColor: 'divider' }}>
-                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-                  <Typography sx={{ fontWeight: 600 }}>{finding.defectLabel}</Typography>
-                  {finding.confidence !== null && (
-                    <Chip
-                      size="small"
-                      label={`${Math.round(finding.confidence * 100)}% confidence`}
-                      sx={{ fontSize: '0.75rem', color: 'text.primary', fontWeight: 600 }}
-                    />
-                  )}
-                  <Chip size="small" color="warning" label={t('Pending Inspector review')} />
-                  {hasGps && linkedEvidence && (
-                    <Chip
-                      size="small"
-                      variant="outlined"
-                      color="primary"
-                      icon={<PlaceOutlined sx={{ fontSize: 14 }} />}
-                      label={t('View on map')}
-                      onClick={() => setMapEvidence(linkedEvidence)}
-                      sx={{ fontWeight: 600, fontSize: '0.72rem', cursor: 'pointer' }}
-                    />
-                  )}
-                  {finding.modelName && (
-                    <Typography variant="caption" color="text.secondary">
-                      {finding.modelName}
-                    </Typography>
-                  )}
-                </Stack>
-              </Box>
-              );
-            })}
-          </Stack>
-        </Paper>
-      )}
-      {mapEvidence && mapEvidence.latitude != null && mapEvidence.longitude != null && (
-        <EvidenceGpsMapDialog
-          open
-          onClose={() => setMapEvidence(null)}
-          fileName={mapEvidence.fileName}
-          latitude={Number(mapEvidence.latitude)}
-          longitude={Number(mapEvidence.longitude)}
-          captureTime={mapEvidence.captureTime}
-          locationDescription={mapEvidence.locationDescription}
-        />
-      )}
     </Stack>
   );
 }

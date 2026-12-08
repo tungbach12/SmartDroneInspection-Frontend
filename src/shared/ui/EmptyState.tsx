@@ -28,10 +28,12 @@ export function EmptyState({
         <GlassIconBadge size={44} borderRadius="12px" tone="blue">
           <GlassInboxIcon size={21} />
         </GlassIconBadge>
-        <Typography variant="h6">{title}</Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 440 }}>
-          {description}
-        </Typography>
+        <Typography variant="h6" component="p">{title}</Typography>
+        {description ? (
+          <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 440 }}>
+            {description}
+          </Typography>
+        ) : null}
         {action && <Box sx={{ mt: 0.75 }}>{action}</Box>}
       </Stack>
     </Paper>

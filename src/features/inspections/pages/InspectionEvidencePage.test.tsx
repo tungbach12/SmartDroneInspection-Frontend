@@ -200,9 +200,7 @@ describe('InspectionEvidencePage', () => {
     };
     mocks.workflowQuery = { data: { status: 'FIELD_COMPLETED' }, isLoading: false, error: null, refetch: vi.fn() };
     rerender(<InspectionEvidencePage />);
-    expect(
-      (screen.getByRole('button', { name: 'Choose files (locked)' }) as HTMLButtonElement).disabled,
-    ).toBe(true);
+    expect(screen.queryByRole('button', { name: /Choose files/i })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Delete evidence' })).toBeNull();
     expect(screen.getByRole('alert').textContent).toContain('Withdraw the unreviewed submission or ask the reviewer to return it');
 
@@ -441,7 +439,7 @@ describe('InspectionEvidencePage', () => {
     renderWithRouter(<InspectionEvidencePage />);
 
     expect(screen.getByText('Evidence register')).toBeTruthy();
-    expect(screen.getByText('Showing 1 of 1 matching captures')).toBeTruthy();
+    expect(screen.getByText('1–1 of 1')).toBeTruthy();
     expect(screen.getAllByText('span.png').length).toBeGreaterThan(0);
     expect(screen.queryByText(/abcdef1234567890/)).toBeNull();
     expect(screen.queryByText(/WEB_UPLOAD/)).toBeNull();
@@ -456,7 +454,7 @@ describe('InspectionEvidencePage', () => {
     renderWithRouter(<InspectionEvidencePage />);
 
     expect(screen.getByText(/no evidence recorded/i)).toBeTruthy();
-    expect(screen.getByText('Upload captures above to review them here.')).toBeTruthy();
+    expect(screen.queryByText(/Upload captures above/i)).toBeNull();
   });
 
   it('shows concise video tools when an active video is selected', () => {
@@ -1002,9 +1000,28 @@ describe('InspectionEvidencePage', () => {
       curtainHeading.compareDocumentPosition(uncatHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
 
-    // Select category before choosing and uploading file
-    const categoryInput = screen.getByLabelText('Upload category');
-    fireEvent.change(categoryInput, { target: { value: 'Curtain Wall' } });
+    // Scope tab click syncs upload category automatically when staged queue is empty.
+    const scopeGroup = screen.getByRole('group', { name: 'Inspection items' });
+    const curtainScopeBtn = Array.from(scopeGroup.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Curtain Wall'),
+    )!;
+    fireEvent.click(curtainScopeBtn);
+    expect(screen.getByRole('combobox', { name: 'Upload category' }).textContent).toContain(
+      'Curtain Wall',
+    );
+
+    const othersScopeBtn = Array.from(scopeGroup.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Others'),
+    )!;
+    fireEvent.click(othersScopeBtn);
+    expect(screen.getByRole('combobox', { name: 'Upload category' }).textContent).toContain(
+      'Others (Uncategorized)',
+    );
+
+    // Explicitly re-select Curtain Wall from dropdown (including Others option) before uploading
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Upload category' }));
+    expect(screen.getByRole('option', { name: 'Others (Uncategorized)' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('option', { name: 'Curtain Wall' }));
 
     const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
     fireEvent.change(fileInput, { target: { files: [file] } });
