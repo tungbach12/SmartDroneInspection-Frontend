@@ -495,6 +495,24 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
       expect(mocks.start).toHaveBeenCalledWith('inspection-1', 'session-1', 'AUTO'),
     );
     expect(await screen.findByRole('button', { name: 'Complete flight' })).toBeTruthy();
+    expect(screen.queryByText(/BQP/)).toBeNull();
+    expect(screen.queryByText(/50m|Clear|Safety halo/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Mute' })).toBeNull();
+
+    // Turning off follow and dragging the map keeps the UAV marker locked to ground coordinates
+    const mapSurface = screen.getByTestId('live-drone-telemetry-map').firstElementChild as HTMLElement;
+    const markerBefore = screen.getByTestId('live-drone-marker');
+    const leftBefore = parseFloat(markerBefore.style.left);
+    const topBefore = parseFloat(markerBefore.style.top);
+    fireEvent.click(screen.getByRole('button', { name: 'Following' }));
+    expect(screen.getByRole('button', { name: 'Recenter' })).toBeTruthy();
+    fireEvent.mouseDown(mapSurface, { button: 0, clientX: 200, clientY: 200 });
+    fireEvent.mouseMove(mapSurface, { button: 0, clientX: 280, clientY: 240 });
+    fireEvent.mouseUp(mapSurface, { button: 0, clientX: 280, clientY: 240 });
+    const markerAfter = screen.getByTestId('live-drone-marker');
+    expect(parseFloat(markerAfter.style.left)).toBeCloseTo(leftBefore + 80, 0);
+    expect(parseFloat(markerAfter.style.top)).toBeCloseTo(topBefore + 40, 0);
+    expect(markerAfter.style.transition).toBe('');
   });
 
   it('shows safe animated connecting progress while waiting for initial MAVLink packets', async () => {
@@ -592,9 +610,13 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Connect Flight Operations' }));
 
     expect(await screen.findByText(/No-Fly Proximity ≤ 50m/)).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    const mapBox = screen.getByTestId('live-drone-telemetry-map');
     const muteBtn = screen.getByRole('button', { name: 'Mute' });
+    expect(mapBox.contains(muteBtn)).toBe(true);
+    expect(mapBox.querySelector('svg circle')).toBeTruthy();
     fireEvent.click(muteBtn);
-    expect(screen.getByRole('button', { name: 'Unmute' })).toBeTruthy();
+    expect(mapBox.contains(screen.getByRole('button', { name: 'Unmute' }))).toBe(true);
   });
 
   it('renders live drone map with configurable buffer alert and accumulates flight trace', async () => {
