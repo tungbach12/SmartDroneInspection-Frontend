@@ -21,9 +21,6 @@ import DownloadRounded from '@mui/icons-material/DownloadRounded';
 import ExpandLessRounded from '@mui/icons-material/ExpandLessRounded';
 import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded';
 import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded';
-import VolumeOffOutlinedIcon from '@mui/icons-material/VolumeOffOutlined';
-import VolumeUpOutlinedIcon from '@mui/icons-material/VolumeUpOutlined';
-import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useGeofenceProximityBufferMeters } from '@/features/admin/api/operationsSettingsApi';
 import { useAuthStore } from '@/features/auth/store/authStore';
@@ -136,7 +133,7 @@ export function SmartDroneHubTelemetryPanel({
   onTelemetryChange,
   onFlightCompleted,
 }: Props) {
-  const { locale, t } = useLocale();
+  const { t } = useLocale();
   const queryClient = useQueryClient();
   const isInspector = useAuthStore((state) => state.roles.includes('INSPECTOR'));
   const configuredProximityBufferMeters = useGeofenceProximityBufferMeters();
@@ -912,36 +909,6 @@ export function SmartDroneHubTelemetryPanel({
                 )}
               </Stack>
             </Stack>
-            {geofenceSeverity !== 'NONE' && (
-              <Alert
-                severity={geofenceSeverity === 'NO_FLY_BREACH' ? 'error' : 'warning'}
-                icon={<WarningAmberRoundedIcon fontSize="small" />}
-                action={
-                  <Button
-                    size="small"
-                    color="inherit"
-                    startIcon={
-                      geofenceMuted ? (
-                        <VolumeOffOutlinedIcon fontSize="small" />
-                      ) : (
-                        <VolumeUpOutlinedIcon fontSize="small" />
-                      )
-                    }
-                    onClick={() => setGeofenceMuted((m) => !m)}
-                    sx={{ textTransform: 'none', fontWeight: 600 }}
-                  >
-                    {geofenceMuted ? t('Unmute') : t('Mute')}
-                  </Button>
-                }
-                sx={{ borderRadius: '8px', fontWeight: 600 }}
-              >
-                {geofenceSeverity === 'NO_FLY_BREACH'
-                  ? `${t('NO-FLY ZONE BREACH')}: ${proximityAlert?.zoneName ?? latestUnackedViolation?.zoneName ?? ''}`
-                  : proximityBufferMeters === 50
-                    ? `${t('No-Fly Proximity ≤ 50m')} (${proximityAlert?.distanceMeters ?? latestUnackedViolation?.distanceToZoneMeters ?? '≤50'} m): ${proximityAlert?.zoneName ?? latestUnackedViolation?.zoneName ?? ''}`
-                    : `${locale === 'vi' ? 'Cận vùng cấm bay ≤' : 'No-Fly Proximity ≤'} ${proximityBufferMeters}m (${proximityAlert?.distanceMeters ?? latestUnackedViolation?.distanceToZoneMeters ?? `≤${proximityBufferMeters}`} m): ${proximityAlert?.zoneName ?? latestUnackedViolation?.zoneName ?? ''}`}
-              </Alert>
-            )}
             {telemetry.isError && !isConnected && (
               <Alert severity="warning" icon={false}>
                 {t('Flight data unavailable. Check your flight connection.')}
@@ -1034,6 +1001,8 @@ export function SmartDroneHubTelemetryPanel({
               distanceToNoFlyMeters={proximityAlert?.distanceMeters ?? null}
               nearestZoneName={proximityAlert?.zoneName ?? latestUnackedViolation?.zoneName ?? null}
               realtimeConnected={wsConnected}
+              geofenceMuted={geofenceMuted}
+              onToggleGeofenceMute={() => setGeofenceMuted((m) => !m)}
             />
           </>
         ) : null}

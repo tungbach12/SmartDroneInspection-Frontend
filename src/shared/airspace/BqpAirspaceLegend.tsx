@@ -33,17 +33,19 @@ export function BqpAirspaceLegend({
         display: 'flex',
         flexWrap: 'wrap',
         alignItems: 'center',
-        gap: 1.25,
-        px: 1.25,
-        py: 0.65,
+        gap: darkSurface ? 1.25 : 1,
+        px: darkSurface ? 1.25 : 1,
+        py: darkSurface ? 0.65 : 0.45,
         borderRadius: 1.5,
-        bgcolor: darkSurface ? 'rgba(15, 23, 42, 0.86)' : 'rgba(255, 255, 255, 0.94)',
-        color: darkSurface ? '#f8fafc' : '#0f172a',
+        bgcolor: darkSurface ? 'rgba(15, 23, 42, 0.86)' : 'rgba(255, 255, 255, 0.90)',
+        color: darkSurface ? '#f8fafc' : '#18181b',
         border: darkSurface
           ? '1px solid rgba(255,255,255,0.14)'
-          : '1px solid rgba(15, 23, 42, 0.12)',
-        backdropFilter: 'blur(6px)',
-        boxShadow: '0 4px 12px rgba(0, 0, 0, 0.22)',
+          : '1px solid rgba(15, 23, 42, 0.10)',
+        backdropFilter: 'blur(8px)',
+        boxShadow: darkSurface
+          ? '0 4px 12px rgba(0, 0, 0, 0.22)'
+          : '0 2px 8px rgba(15, 23, 42, 0.12)',
       }}
     >
       {entries.map((entry) => (

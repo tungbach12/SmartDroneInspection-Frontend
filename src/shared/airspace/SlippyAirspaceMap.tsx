@@ -40,6 +40,7 @@ export interface SlippyAirspaceMapProps {
   wheelZoom?: boolean;
   showLegend?: boolean;
   legendDarkSurface?: boolean;
+  controlsLight?: boolean;
   legendItems?: AirspaceLegendItem[] | undefined;
   height?: number | string | undefined;
   fallbackWidth?: number | undefined;
@@ -80,6 +81,7 @@ export function SlippyAirspaceMap({
   wheelZoom = true,
   showLegend = true,
   legendDarkSurface = true,
+  controlsLight = false,
   legendItems,
   height = 380,
   fallbackWidth = 680,
@@ -247,17 +249,22 @@ export function SlippyAirspaceMap({
               size="small"
               variant="contained"
               sx={{
-                bgcolor: 'rgba(15, 23, 42, 0.88)',
+                bgcolor: controlsLight ? 'rgba(255, 255, 255, 0.90)' : 'rgba(15, 23, 42, 0.88)',
+                backdropFilter: controlsLight ? 'blur(8px)' : undefined,
+                border: controlsLight ? '1px solid rgba(15, 23, 42, 0.10)' : undefined,
                 borderRadius: 1.5,
-                boxShadow: '0 4px 12px rgba(0,0,0,0.28)',
+                boxShadow: controlsLight
+                  ? '0 2px 8px rgba(15, 23, 42, 0.12)'
+                  : '0 4px 12px rgba(0,0,0,0.28)',
                 '& .MuiButton-root': {
                   textTransform: 'none',
                   fontSize: '0.72rem',
                   fontWeight: 700,
-                  px: 1.1,
-                  py: 0.4,
+                  px: 1,
+                  py: 0.35,
                   minWidth: 'auto',
-                  borderColor: 'rgba(255,255,255,0.16)',
+                  boxShadow: 'none',
+                  borderColor: controlsLight ? 'rgba(15, 23, 42, 0.10)' : 'rgba(255,255,255,0.16)',
                 },
               }}
             >
@@ -268,11 +275,24 @@ export function SlippyAirspaceMap({
                   startIcon={opt.value === 'roadmap' ? undefined : <LayersIcon sx={{ fontSize: 13 }} />}
                   sx={{
                     bgcolor:
-                      tileStyle === opt.value ? 'primary.main' : 'rgba(15, 23, 42, 0.72)',
-                    color: '#ffffff',
+                      tileStyle === opt.value
+                        ? 'primary.main'
+                        : controlsLight
+                          ? 'transparent'
+                          : 'rgba(15, 23, 42, 0.72)',
+                    color:
+                      tileStyle === opt.value
+                        ? '#ffffff'
+                        : controlsLight
+                          ? '#1e293b'
+                          : '#ffffff',
                     '&:hover': {
                       bgcolor:
-                        tileStyle === opt.value ? 'primary.dark' : 'rgba(30, 41, 59, 0.92)',
+                        tileStyle === opt.value
+                          ? 'primary.dark'
+                          : controlsLight
+                            ? 'rgba(15, 23, 42, 0.06)'
+                            : 'rgba(30, 41, 59, 0.92)',
                     },
                   }}
                 >
@@ -287,10 +307,15 @@ export function SlippyAirspaceMap({
               sx={{
                 display: 'flex',
                 flexDirection: 'column',
-                bgcolor: 'rgba(15, 23, 42, 0.88)',
+                bgcolor: controlsLight ? 'rgba(255, 255, 255, 0.90)' : 'rgba(15, 23, 42, 0.88)',
+                backdropFilter: controlsLight ? 'blur(8px)' : undefined,
                 borderRadius: 1.5,
-                border: '1px solid rgba(255,255,255,0.14)',
-                boxShadow: '0 4px 12px rgba(0,0,0,0.28)',
+                border: controlsLight
+                  ? '1px solid rgba(15, 23, 42, 0.10)'
+                  : '1px solid rgba(255,255,255,0.14)',
+                boxShadow: controlsLight
+                  ? '0 2px 8px rgba(15, 23, 42, 0.12)'
+                  : '0 4px 12px rgba(0,0,0,0.28)',
               }}
             >
               <Tooltip title={zoomInLabel} placement="left">
@@ -301,8 +326,8 @@ export function SlippyAirspaceMap({
                     disabled={zoom >= maxZoom}
                     onClick={zoomIn}
                     sx={{
-                      color: '#f8fafc',
-                      '& .MuiSvgIcon-root': { color: '#f8fafc' },
+                      color: controlsLight ? '#1e293b' : '#f8fafc',
+                      '& .MuiSvgIcon-root': { color: controlsLight ? '#1e293b' : '#f8fafc' },
                       '&.Mui-disabled': { opacity: 0.38 },
                       borderRadius: '6px 6px 0 0',
                     }}
@@ -311,7 +336,12 @@ export function SlippyAirspaceMap({
                   </IconButton>
                 </span>
               </Tooltip>
-              <Box sx={{ height: '1px', bgcolor: 'rgba(255,255,255,0.14)' }} />
+              <Box
+                sx={{
+                  height: '1px',
+                  bgcolor: controlsLight ? 'rgba(15, 23, 42, 0.10)' : 'rgba(255,255,255,0.14)',
+                }}
+              />
               <Tooltip title={zoomOutLabel} placement="left">
                 <span>
                   <IconButton
@@ -320,8 +350,8 @@ export function SlippyAirspaceMap({
                     disabled={zoom <= minZoom}
                     onClick={zoomOut}
                     sx={{
-                      color: '#f8fafc',
-                      '& .MuiSvgIcon-root': { color: '#f8fafc' },
+                      color: controlsLight ? '#1e293b' : '#f8fafc',
+                      '& .MuiSvgIcon-root': { color: controlsLight ? '#1e293b' : '#f8fafc' },
                       '&.Mui-disabled': { opacity: 0.38 },
                       borderRadius: '0 0 6px 6px',
                     }}
