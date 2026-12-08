@@ -5,7 +5,7 @@ import { renderWithRouter } from '@/test/renderWithRouter';
 import { TargetFlightShotList } from './TargetFlightShotList';
 import { ReinspectionVerificationSection } from './ReinspectionVerificationSection';
 import { VerdictExpiryBanner } from './VerdictExpiryBanner';
-import type { EvidenceItem, ReinspectionVerificationItem } from '../api/inspectionApi';
+import { inspectionApi, type EvidenceItem, type ReinspectionVerificationItem } from '../api/inspectionApi';
 
 vi.mock('@/shared/ui/AuthenticatedImage', () => ({
   AuthenticatedImage: ({ alt }: { alt: string }) => <img alt={alt} />,
@@ -50,6 +50,42 @@ const freshEvidence: EvidenceItem[] = [
 ];
 
 describe('Standalone Re-inspection components', () => {
+  it('links a direct upload to its completed flight and keeps it selected if saving fails', async () => {
+    const capture = freshEvidence[0]!;
+    const upload = vi.spyOn(inspectionApi, 'uploadEvidence').mockResolvedValue(capture);
+    const onUpdate = vi.fn().mockRejectedValueOnce(new Error('Capture time could not be verified'))
+      .mockResolvedValueOnce(undefined);
+    try {
+      const { container } = renderWithRouter(
+        <QueryClientProvider client={new QueryClient()}>
+          <ReinspectionVerificationSection
+            inspectionId="reinsp-1"
+            items={[baseVerification]}
+            evidenceList={[]}
+            completedSessions={[{
+              id: 'flight-1', inspectionId: 'reinsp-1', status: 'FIELD_COMPLETED',
+              startedAt: '2026-11-15T09:00:00Z', endedAt: '2026-11-15T10:05:00Z',
+              preFlightChecklistNote: null, postponementReason: null, abortReason: null, outcomeNotes: null,
+            }]}
+            onUpdate={onUpdate}
+          />
+        </QueryClientProvider>,
+      );
+      const file = new File(['photo'], 'capture.jpg', { type: 'image/jpeg' });
+      fireEvent.change(container.querySelector('input[type=file]')!, { target: { files: [file] } });
+      expect(await screen.findByAltText('Re-inspection capture')).toBeTruthy();
+      expect(upload).toHaveBeenCalledWith('reinsp-1', file, 'flight-1');
+      expect(onUpdate).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Save verification' }));
+      expect(await screen.findByText('Capture time could not be verified')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Save verification' }));
+      await waitFor(() => expect(onUpdate).toHaveBeenLastCalledWith('verif-1', expect.objectContaining({ newEvidenceId: capture.id })));
+      expect(upload).toHaveBeenCalledTimes(1);
+    } finally {
+      upload.mockRestore();
+    }
+  });
+
   it('renders TargetFlightShotList in flight-guidance and evidence-assignment modes', async () => {
     const onLinkEvidence = vi.fn().mockResolvedValue(undefined);
 

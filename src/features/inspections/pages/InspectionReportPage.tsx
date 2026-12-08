@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { Link as RouterLink, useParams } from 'react-router-dom';
 import {
@@ -10,6 +10,7 @@ import {
   Stack,
   Tab,
   Tabs,
+  TextField,
   Typography,
 } from '@mui/material';
 import FlightTakeoffRounded from '@mui/icons-material/FlightTakeoffRounded';
@@ -40,12 +41,12 @@ import { readStoredRemoteAiSummary } from '@/features/reports/components/ReportA
 import { ReportAuthoringPanel } from '@/features/reports/components/ReportAuthoringPanel';
 import { ReportDerivedSections } from '@/features/reports/components/ReportDerivedSections';
 import { FlightOperationsReportView } from '@/features/reports/components/FlightOperationsReportView';
+import { parseReportReturnReason, REPORT_REVISION_LABELS } from '@/features/reports/reportRevision';
 import type { InspectionReport } from '../api/inspectionApi';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 
 const NEXT_STEP: Record<string, string> = {
   SUBMITTED: 'Submitted for Manager review. Report sections and sources are locked while awaiting review.',
-  RETURNED: 'Returned for revision. Re-evaluate findings and submit again.',
   PUBLISHED: 'Published. This report version and its PDF are immutable.',
   SUPERSEDED: 'Superseded by a newer published version.',
 };
@@ -80,6 +81,8 @@ export default function InspectionReportPage() {
   const [openVersionId, setOpenVersionId] = useState<string | null>(null);
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
   const [activeDocTab, setActiveDocTab] = useState<'inspection' | 'flight'>('inspection');
+  const [revisionDraft, setRevisionDraft] = useState<{ versionId: string; summary: string } | null>(null);
+  const revisionSummaryRef = useRef<HTMLTextAreaElement>(null);
 
   const versionList = versions.data ?? [];
   const openVersion =
@@ -124,6 +127,22 @@ export default function InspectionReportPage() {
 
   const inspectionQuery = useInspection?.(inspectionId);
   const inspectionData = inspectionQuery?.data;
+  const isReinspection = inspectionData?.inspectionType === 'RE_INSPECTION';
+  const revision = parseReportReturnReason(openVersion?.returnReason);
+  const revisionStep = isReinspection && revision.step === 'evidence' ? 'findings' : revision.step;
+  const canOpenRevisionStep = canEditReturnedText && openVersion?.id === versionList[0]?.id;
+  const canReviseSummary = canOpenRevisionStep && canEditOpenVersion && findingsConfirmed;
+  const originalSummary = openVersion?.summary ?? '';
+  const revisedSummary = revisionDraft && revisionDraft.versionId === openVersion?.id
+    ? revisionDraft.summary
+    : originalSummary;
+  const hasEditedSummary = canReviseSummary && revisedSummary.trim() !== originalSummary.trim();
+  const summaryRequired = hasEditedSummary && !revisedSummary.trim();
+
+  useEffect(() => {
+    onReportDirtyChange?.(hasEditedSummary);
+    return () => onReportDirtyChange?.(false);
+  }, [hasEditedSummary, onReportDirtyChange]);
   const fieldSessionItems = fieldSessionsQuery?.data ?? [];
   const latestFieldSessionId =
     openVersion?.reportContext?.fieldSessions?.at(-1)?.id ??
@@ -137,8 +156,7 @@ export default function InspectionReportPage() {
 
   const draftPreviewVersion: InspectionReport = useMemo(() => {
     const verifications = reinspectionVerifications?.data ?? [];
-    const isReinspection =
-      inspectionData?.inspectionType === 'RE_INSPECTION' || verifications.length > 0;
+    const isReinspectionReport = isReinspection || verifications.length > 0;
     const resolvedCount = verifications.filter((v) => v.resolutionStatus === 'RESOLVED').length;
     const unresolvedCount = verifications.filter((v) => v.resolutionStatus === 'UNRESOLVED').length;
     const inconclusiveCount = verifications.filter((v) => v.resolutionStatus === 'INCONCLUSIVE').length;
@@ -160,7 +178,7 @@ export default function InspectionReportPage() {
       returnReason: null,
       publishedAt: null,
       createdAt: new Date().toISOString(),
-      summary: isReinspection ? reinspectionSummary : null,
+      summary: isReinspectionReport ? reinspectionSummary : null,
       omissionDisclosure: null,
       reportContext: {
         organizationName: null,
@@ -197,6 +215,7 @@ export default function InspectionReportPage() {
     };
   }, [
     inspectionId,
+    isReinspection,
     userId,
     findings.data,
     activeEvidenceList,
@@ -299,15 +318,58 @@ export default function InspectionReportPage() {
               </Box>
             </Stack>
 
+            {openVersion.status === 'RETURNED' && (
+              <Alert
+                severity="warning"
+                sx={{ borderRadius: '10px', '& .MuiAlert-message': { minWidth: 0 } }}
+                action={canOpenRevisionStep && (
+                  revisionStep && revisionStep !== 'report' ? (
+                    <Button
+                      component={RouterLink}
+                      to={`../${revisionStep}`}
+                      color="inherit"
+                      size="small"
+                    >
+                      {t('Open {step}').replace(
+                        '{step}',
+                        t(isReinspection ? 'Defect Verification' : REPORT_REVISION_LABELS[revisionStep]),
+                      )}
+                    </Button>
+                  ) : canReviseSummary ? (
+                    <Button
+                      color="inherit"
+                      size="small"
+                      onClick={() => revisionSummaryRef.current?.focus()}
+                    >
+                      {t('Open report editor')}
+                    </Button>
+                  ) : null
+                )}
+              >
+                {t(
+                  revision.step === 'evidence'
+                    ? 'Returned for revision. Update evidence, then reconfirm findings and resubmit the report.'
+                    : revision.step === 'findings'
+                      ? 'Returned for revision. Update findings, reconfirm, and resubmit the report.'
+                      : 'Returned for revision. Apply the requested changes and resubmit the report.',
+                )}
+                {revision.reason && (
+                  <Typography variant="body2" sx={{ mt: 0.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                    <strong>{t('Reason for return')}</strong>{' · '}{revision.reason}
+                  </Typography>
+                )}
+              </Alert>
+            )}
+
             {openVersion.status === 'PUBLISHED' ? null : !findingsConfirmed ? (
               <Alert
                 severity="info"
                 sx={{ borderRadius: '10px' }}
-                action={
+                action={!(canOpenRevisionStep && revisionStep === 'findings') && (
                   <Button component={RouterLink} to="../findings" color="inherit" size="small">
                     {t('Go to Findings')}
                   </Button>
-                }
+                )}
               >
                 {t('Confirm the reviewed findings before compiling the report.')}
               </Alert>
@@ -319,13 +381,12 @@ export default function InspectionReportPage() {
                     ' was created. A new report version will be compiled to include your latest changes.',
                 )}
               </Alert>
-            ) : openVersion.status !== 'APPROVED' && (
+            ) : openVersion.status !== 'APPROVED' && openVersion.status !== 'RETURNED' && (
               <Alert
-                severity={openVersion.status === 'RETURNED' ? 'warning' : 'info'}
+                severity="info"
                 sx={{ borderRadius: '10px' }}
               >
                 {t(NEXT_STEP[openVersion.status] ?? openVersion.status)}
-                {openVersion.returnReason ? ` — ${t('Reason:')} ${openVersion.returnReason}` : ''}
               </Alert>
             )}
 
@@ -482,91 +543,113 @@ export default function InspectionReportPage() {
         </Stack>
       ) : (
         openVersion && (
-          <Paper
-            variant="outlined"
-            sx={{
-              borderRadius: '12px',
-              borderColor: 'divider',
-              bgcolor: 'background.paper',
-            }}
-          >
-            <Box
+          <Box>
+            {canReviseSummary && (
+              <TextField
+                fullWidth
+                multiline
+                minRows={4}
+                maxRows={10}
+                label={t('Report summary')}
+                inputRef={revisionSummaryRef}
+                value={revisedSummary}
+                error={summaryRequired}
+                helperText={
+                  summaryRequired
+                    ? t('Enter a summary before submitting the revision.')
+                    : t('Editing the summary creates a new report version.')
+                }
+                disabled={isSubmitting}
+                onChange={(event) => setRevisionDraft({ versionId: openVersion.id, summary: event.target.value })}
+                sx={{ mb: 2 }}
+              />
+            )}
+            <Paper
+              variant="outlined"
               sx={{
-                px: { xs: 2, sm: 2.5 },
-                pt: 0.75,
-                borderBottom: '1px solid',
+                borderRadius: '12px',
                 borderColor: 'divider',
+                bgcolor: 'background.paper',
               }}
             >
-              <Tabs
-                value={activeDocTab}
-                onChange={(_, val: 'inspection' | 'flight') => setActiveDocTab(val)}
+              <Box
+                sx={{
+                  px: { xs: 2, sm: 2.5 },
+                  pt: 0.75,
+                  borderBottom: '1px solid',
+                  borderColor: 'divider',
+                }}
               >
-                <Tab
-                  value="inspection"
-                  icon={<PictureAsPdfRounded fontSize="small" />}
-                  iconPosition="start"
-                  label={t('Findings report')}
-                  sx={{ textTransform: 'none', fontWeight: 700 }}
-                />
-                <Tab
-                  value="flight"
-                  icon={<FlightTakeoffRounded fontSize="small" />}
-                  iconPosition="start"
-                  label={t('Flight operations')}
-                  sx={{ textTransform: 'none', fontWeight: 700 }}
-                />
-              </Tabs>
-            </Box>
+                <Tabs
+                  value={activeDocTab}
+                  onChange={(_, val: 'inspection' | 'flight') => setActiveDocTab(val)}
+                >
+                  <Tab
+                    value="inspection"
+                    icon={<PictureAsPdfRounded fontSize="small" />}
+                    iconPosition="start"
+                    label={t('Findings report')}
+                    sx={{ textTransform: 'none', fontWeight: 700 }}
+                  />
+                  <Tab
+                    value="flight"
+                    icon={<FlightTakeoffRounded fontSize="small" />}
+                    iconPosition="start"
+                    label={t('Flight operations')}
+                    sx={{ textTransform: 'none', fontWeight: 700 }}
+                  />
+                </Tabs>
+              </Box>
 
-            <Box sx={{ p: { xs: 2, sm: 2.5 } }}>
-              {activeDocTab === 'inspection' ? (
-                <ReportAuthoringPanel
-                  embedded
-                  key={openVersion.id}
-                  version={openVersion}
-                  findings={findings.data ?? []}
-                  evidenceList={activeEvidenceList}
-                  fieldSessions={fieldSessionsQuery?.data}
-                  inspectionId={inspectionId}
-                  reinspectionVerifications={reinspectionVerifications?.data}
-                  canEdit={canEditOpenVersion}
-                  onDirtyChange={onReportDirtyChange}
-                  droneSummary={
-                    [inspectionData?.droneModel, inspectionData?.droneSerialNumber]
-                      .filter(Boolean)
-                      .join(' · ') || null
-                  }
-                  flightPermitFileName={
-                    openVersion.reportContext?.flightPermitFileName ??
-                    inspectionData?.flightPermitFileName
-                  }
-                />
-              ) : (
-                <FlightOperationsReportView
-                  inspectionId={inspectionId}
-                  fieldSessionId={latestFieldSessionId}
-                  flights={
-                    openVersion.reportContext?.flights ??
-                    fieldSessionsQuery?.data?.flatMap((s) => s.flights ?? [])
-                  }
-                  sessions={fieldSessionsQuery?.data}
-                  version={openVersion}
-                  evidenceList={activeEvidenceList}
-                  assetName={openVersion.reportContext?.assetName ?? inspectionData?.assetName}
-                  droneSummary={
-                    [inspectionData?.droneModel, inspectionData?.droneSerialNumber]
-                      .filter(Boolean)
-                      .join(' · ') || null
-                  }
-                  flightPermitFileName={
-                    openVersion.reportContext?.flightPermitFileName ??
-                    inspectionData?.flightPermitFileName
-                  }
-                />
-              )}
-            </Box>
-          </Paper>
+              <Box sx={{ p: { xs: 2, sm: 2.5 } }}>
+                {activeDocTab === 'inspection' ? (
+                  <ReportAuthoringPanel
+                    embedded
+                    key={openVersion.id}
+                    version={openVersion}
+                    findings={findings.data ?? []}
+                    evidenceList={activeEvidenceList}
+                    fieldSessions={fieldSessionsQuery?.data}
+                    inspectionId={inspectionId}
+                    reinspectionVerifications={reinspectionVerifications?.data}
+                    canEdit={canEditOpenVersion}
+                    onDirtyChange={onReportDirtyChange}
+                    droneSummary={
+                      [inspectionData?.droneModel, inspectionData?.droneSerialNumber]
+                        .filter(Boolean)
+                        .join(' · ') || null
+                    }
+                    flightPermitFileName={
+                      openVersion.reportContext?.flightPermitFileName ??
+                      inspectionData?.flightPermitFileName
+                    }
+                  />
+                ) : (
+                  <FlightOperationsReportView
+                    inspectionId={inspectionId}
+                    fieldSessionId={latestFieldSessionId}
+                    flights={
+                      openVersion.reportContext?.flights ??
+                      fieldSessionsQuery?.data?.flatMap((s) => s.flights ?? [])
+                    }
+                    sessions={fieldSessionsQuery?.data}
+                    version={openVersion}
+                    evidenceList={activeEvidenceList}
+                    assetName={openVersion.reportContext?.assetName ?? inspectionData?.assetName}
+                    droneSummary={
+                      [inspectionData?.droneModel, inspectionData?.droneSerialNumber]
+                        .filter(Boolean)
+                        .join(' · ') || null
+                    }
+                    flightPermitFileName={
+                      openVersion.reportContext?.flightPermitFileName ??
+                      inspectionData?.flightPermitFileName
+                    }
+                  />
+                )}
+              </Box>
+            </Paper>
+          </Box>
         )
       )}
 
@@ -606,12 +689,12 @@ export default function InspectionReportPage() {
               >
                 {isSubmitting ? t('Submitting…') : t('Submit for review')}
               </Button>
-            ) : openVersion && isAuthor && canEditReturnedText ? (
+            ) : openVersion && canOpenRevisionStep ? (
               <Button
                 variant="contained"
                 color="primary"
                 size="medium"
-                disabled={isSubmitting}
+                disabled={isSubmitting || summaryRequired}
                 onClick={() => setConfirmSubmitOpen(true)}
                 sx={{
                   borderRadius: '8px',
@@ -624,7 +707,7 @@ export default function InspectionReportPage() {
               >
                 {isSubmitting
                   ? t('Submitting…')
-                  : sourcesChangedAfterVersion
+                  : sourcesChangedAfterVersion || hasEditedSummary
                     ? t('Compile & submit new version')
                     : t('Submit for review')}
               </Button>
@@ -644,8 +727,9 @@ export default function InspectionReportPage() {
         onConfirm={() => {
           if (
             openVersion &&
-            openVersion.status === 'RETURNED' &&
-            !sourcesChangedAfterVersion
+            canOpenRevisionStep &&
+            !sourcesChangedAfterVersion &&
+            !hasEditedSummary
           ) {
             submit.mutate(openVersion.id, {
               onSuccess: () => setConfirmSubmitOpen(false),
@@ -659,10 +743,14 @@ export default function InspectionReportPage() {
                 undefined
               : undefined;
             createDraft.mutate(
-              isReinspection ? draftPreviewVersion.summary : cachedRemoteSummary,
+              hasEditedSummary
+                ? revisedSummary.trim()
+                : isReinspection ? draftPreviewVersion.summary : cachedRemoteSummary,
               {
-                onSuccess: () => {
+                onSuccess: (version) => {
                   setConfirmSubmitOpen(false);
+                  setRevisionDraft(null);
+                  setOpenVersionId(version.id);
                   showToast(t('Report compiled successfully. Review the sections below.'));
                 },
               },

@@ -89,8 +89,6 @@ export default function ManagerReportReviewPage({
   const showSettlementStage = !stage || stage === 'settlement';
 
   const [openVersionId, setOpenVersionId] = useState<string | null>(null);
-  const [reviewReason, setReviewReason] = useState('');
-  const [showReturnBox, setShowReturnBox] = useState(false);
   const [permitPreviewOpen, setPermitPreviewOpen] = useState(false);
   const [payoutQrDetails, setPayoutQrDetails] = useState<SepayCheckoutDetails | undefined>(
     undefined,
@@ -805,13 +803,10 @@ export default function ManagerReportReviewPage({
             {showReviewStage && openVersion.status === 'SUBMITTED' && !isAuthor && (
               canReviewAndPublish ? (
                 <ReportReviewDecisionBar
+                  key={openVersion.id}
                   isPending={review.isPending}
                   reportReadLoading={reportReadLoading}
                   hasReadError={Boolean(findings.error || evidence.error)}
-                  showReturnBox={showReturnBox}
-                  reviewReason={reviewReason}
-                  onReviewReasonChange={setReviewReason}
-                  onShowReturnBox={setShowReturnBox}
                   onApprove={() =>
                     review.mutate(
                       { versionId: openVersion.id },
@@ -824,10 +819,10 @@ export default function ManagerReportReviewPage({
                       },
                     )
                   }
-                  onReturn={() =>
+                  onReturn={(reason) =>
                     review.mutate({
                       versionId: openVersion.id,
-                      reason: reviewReason.trim(),
+                      reason,
                     })
                   }
                   reviewError={review.error}

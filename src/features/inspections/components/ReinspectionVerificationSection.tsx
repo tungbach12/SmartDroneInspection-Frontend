@@ -32,12 +32,14 @@ import type {
   ReinspectionVerificationItem,
   UpdateDefectVerificationPayload,
 } from '../api/inspectionApi';
+import type { FieldSession } from '../api/fieldSessionApi';
 
 interface ReinspectionVerificationSectionProps {
   inspectionId: string;
   sourceInspectionId?: string | null | undefined;
   items: ReinspectionVerificationItem[];
   evidenceList: EvidenceItem[];
+  completedSessions?: FieldSession[] | undefined;
   onUpdate: (
     verificationId: string,
     payload: UpdateDefectVerificationPayload,
@@ -50,6 +52,7 @@ export function ReinspectionVerificationSection({
   sourceInspectionId,
   items,
   evidenceList,
+  completedSessions = [],
   onUpdate,
   readOnly = false,
 }: ReinspectionVerificationSectionProps) {
@@ -158,6 +161,7 @@ export function ReinspectionVerificationSection({
             inspectionId={inspectionId}
             sourceInspectionId={sourceInspectionId}
             evidenceList={evidenceList}
+            completedSessions={completedSessions}
             onUpdate={onUpdate}
             readOnly={readOnly}
           />
@@ -257,6 +261,7 @@ function DefectVerificationCard({
   inspectionId,
   sourceInspectionId,
   evidenceList,
+  completedSessions,
   onUpdate,
   readOnly,
 }: {
@@ -264,13 +269,15 @@ function DefectVerificationCard({
   inspectionId: string;
   sourceInspectionId?: string | null | undefined;
   evidenceList: EvidenceItem[];
+  completedSessions: FieldSession[];
   onUpdate: (
     verificationId: string,
     payload: UpdateDefectVerificationPayload,
   ) => Promise<unknown>;
   readOnly?: boolean | undefined;
 }) {
-  const { t } = useLocale();
+  const { t, formatDateTime } = useLocale();
+  const queryClient = useQueryClient();
   const [status, setStatus] = useState<'RESOLVED' | 'UNRESOLVED' | 'INCONCLUSIVE'>(
     item.resolutionStatus,
   );
@@ -283,6 +290,12 @@ function DefectVerificationCard({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadedEvidence, setUploadedEvidence] = useState<EvidenceItem | null>(null);
+  const [selectedSessionId, setSelectedSessionId] = useState('');
+  const fieldSessionId = completedSessions.length === 1 ? completedSessions[0]?.id
+    : completedSessions.find((session) => session.id === selectedSessionId)?.id;
+  const captures = uploadedEvidence && !evidenceList.some((capture) => capture.id === uploadedEvidence.id)
+    ? [...evidenceList, uploadedEvidence] : evidenceList;
 
   const handleSave = async () => {
     setSaveError(null);
@@ -312,19 +325,15 @@ function DefectVerificationCard({
 
   const handleDirectUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || !fieldSessionId) return;
     setUploading(true);
     setUploadError(null);
     try {
-      const uploaded = await inspectionApi.uploadEvidence(inspectionId, file);
+      const uploaded = await inspectionApi.uploadEvidence(inspectionId, file, fieldSessionId);
+      setUploadedEvidence(uploaded);
       setSelectedEvidenceId(uploaded.id);
-      await onUpdate(item.id, {
-        resolutionStatus: status,
-        newEvidenceId: uploaded.id,
-        inspectorNotes: notes,
-      });
-      setSavedSuccess(true);
-      setTimeout(() => setSavedSuccess(false), 3000);
+      setSaveError(null);
+      void queryClient.invalidateQueries({ queryKey: ['inspections', inspectionId, 'evidence'] });
     } catch (err) {
       setUploadError(getErrorMessage(err, t('Could not upload evidence photo.')));
     } finally {
@@ -553,12 +562,27 @@ function DefectVerificationCard({
                   </Alert>
                 )}
 
+                {completedSessions.length > 1 && (
+                  <TextField
+                    select
+                    size="small"
+                    label={t('Capture flight session')}
+                    value={fieldSessionId ?? ''}
+                    onChange={(e) => setSelectedSessionId(e.target.value)}
+                  >
+                    {completedSessions.map((session) => (
+                      <MenuItem key={session.id} value={session.id}>
+                        {session.startedAt ? formatDateTime(session.startedAt) : session.sessionDate ?? session.id}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                )}
                 <Button
                   component="label"
                   size="small"
                   variant="outlined"
                   startIcon={<CloudUploadOutlined />}
-                  disabled={uploading}
+                  disabled={uploading || !fieldSessionId}
                   sx={{
                     textTransform: 'none',
                     fontWeight: 600,
@@ -572,6 +596,7 @@ function DefectVerificationCard({
                     type="file"
                     accept="image/*"
                     hidden
+                    disabled={uploading || !fieldSessionId}
                     onChange={handleDirectUpload}
                   />
                 </Button>
@@ -587,7 +612,7 @@ function DefectVerificationCard({
                   <MenuItem value="">
                     <em>{t('None')}</em>
                   </MenuItem>
-                  {evidenceList.map((ev) => (
+                  {captures.map((ev) => (
                     <MenuItem key={ev.id} value={ev.id} sx={{ fontSize: '0.82rem' }}>
                       {ev.fileName}
                     </MenuItem>
@@ -663,7 +688,7 @@ function DefectVerificationCard({
                 variant="contained"
                 size="small"
                 startIcon={<SaveRounded />}
-                disabled={saving}
+                disabled={saving || uploading}
                 onClick={handleSave}
                 sx={{
                   textTransform: 'none',

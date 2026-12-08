@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import {
   Alert,
   Button,
+  MenuItem,
   Paper,
   Stack,
   TextField,
@@ -11,17 +12,20 @@ import { isConflict } from '@/shared/api/problem';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { MutationProblemAlert, RefusalNotice } from '@/shared/ui/MutationProblemAlert';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
+import {
+  formatReportReturnReason,
+  REPORT_REVISION_LABELS,
+  REPORT_REVISION_STEPS,
+  reportReturnReasonLimit,
+  type ReportRevisionStep,
+} from '../reportRevision';
 
 export interface ReportReviewDecisionBarProps {
   isPending: boolean;
   reportReadLoading: boolean;
   hasReadError: boolean;
-  showReturnBox: boolean;
-  reviewReason: string;
-  onReviewReasonChange: (value: string) => void;
-  onShowReturnBox: (show: boolean) => void;
   onApprove: () => void;
-  onReturn: () => void;
+  onReturn: (reason: string) => void;
   reviewError: unknown;
   isReviewError: boolean;
   approveLabel?: string | undefined;
@@ -38,10 +42,6 @@ export function ReportReviewDecisionBar({
   isPending,
   reportReadLoading,
   hasReadError,
-  showReturnBox,
-  reviewReason,
-  onReviewReasonChange,
-  onShowReturnBox,
   onApprove,
   onReturn,
   reviewError,
@@ -53,7 +53,13 @@ export function ReportReviewDecisionBar({
   confirmLabel,
 }: ReportReviewDecisionBarProps) {
   const { t } = useLocale();
+  const fieldId = useId();
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [showReturnBox, setShowReturnBox] = useState(false);
+  const [reviewReason, setReviewReason] = useState('');
+  const [revisionStep, setRevisionStep] = useState<ReportRevisionStep>('report');
+  const reasonLimit = reportReturnReasonLimit(revisionStep);
+  const reasonTooLong = reviewReason.trim().length > reasonLimit;
 
   return (
     <Paper
@@ -79,6 +85,25 @@ export function ReportReviewDecisionBar({
         {showReturnBox ? (
           <Stack spacing={1.5}>
             <TextField
+              id={`${fieldId}-step`}
+              select
+              size="small"
+              label={t('What needs revision?')}
+              value={revisionStep}
+              disabled={isPending}
+              onChange={(event) => {
+                const selected = REPORT_REVISION_STEPS.find((step) => step === event.target.value);
+                if (selected) setRevisionStep(selected);
+              }}
+            >
+              {REPORT_REVISION_STEPS.map((step) => (
+                <MenuItem key={step} value={step}>
+                  {t(REPORT_REVISION_LABELS[step])}
+                </MenuItem>
+              ))}
+            </TextField>
+            <TextField
+              id={`${fieldId}-reason`}
               label={t('Reason for return')}
               placeholder={t('Required when returning for author revisions')}
               multiline
@@ -86,13 +111,13 @@ export function ReportReviewDecisionBar({
               autoFocus
               required
               value={reviewReason}
-              error={reviewReason.length > 0 && !reviewReason.trim()}
+              error={reasonTooLong || (reviewReason.length > 0 && !reviewReason.trim())}
               helperText={
-                !reviewReason.trim()
-                  ? t('Enter a reason before submitting.')
-                  : undefined
+                reasonTooLong
+                  ? t('Keep the return reason within {limit} characters.').replace('{limit}', String(reasonLimit))
+                  : t('Include the finding code when applicable, what is wrong, and what to change.')
               }
-              onChange={(e) => onReviewReasonChange(e.target.value)}
+              onChange={(e) => setReviewReason(e.target.value)}
               sx={{ '& .MuiOutlinedInput-root': { borderRadius: '10px' } }}
             />
             <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', justifyContent: 'flex-end' }}>
@@ -100,13 +125,14 @@ export function ReportReviewDecisionBar({
                 variant="text"
                 size="small"
                 disabled={isPending}
-                onClick={() =>
-                  onReviewReasonChange(
+                onClick={() => {
+                  setRevisionStep('evidence');
+                  setReviewReason(
                     t(
                       'Please attach clearer close-up evidence for Defect #1 and verify severity rating before resubmitting.',
                     ),
-                  )
-                }
+                  );
+                }}
                 sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600, mr: 'auto' }}
               >
                 {t('Quick fill')}
@@ -116,8 +142,9 @@ export function ReportReviewDecisionBar({
                 color="inherit"
                 disabled={isPending}
                 onClick={() => {
-                  onShowReturnBox(false);
-                  onReviewReasonChange('');
+                  setShowReturnBox(false);
+                  setReviewReason('');
+                  setRevisionStep('report');
                 }}
                 sx={{ borderRadius: '8px', px: 2, textTransform: 'none', fontWeight: 600 }}
               >
@@ -126,8 +153,8 @@ export function ReportReviewDecisionBar({
               <Button
                 variant="contained"
                 color="error"
-                disabled={isPending || reportReadLoading || !reviewReason.trim()}
-                onClick={onReturn}
+                disabled={isPending || reportReadLoading || !reviewReason.trim() || reasonTooLong}
+                onClick={() => onReturn(formatReportReturnReason(revisionStep, reviewReason))}
                 sx={{ borderRadius: '8px', px: 2.5, textTransform: 'none', fontWeight: 600 }}
               >
                 {t('Return with reason')}
@@ -140,7 +167,7 @@ export function ReportReviewDecisionBar({
               variant="outlined"
               color="error"
               disabled={isPending || reportReadLoading}
-              onClick={() => onShowReturnBox(true)}
+              onClick={() => setShowReturnBox(true)}
               sx={{ borderRadius: '8px', px: 2.5, minHeight: 44, textTransform: 'none', fontWeight: 600 }}
             >
               {t('Return with reason')}

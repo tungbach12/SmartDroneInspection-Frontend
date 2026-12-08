@@ -76,8 +76,6 @@ export default function ReportDetailPage() {
   const userId = useAuthStore((state) => state.userId);
 
   const [openVersionId, setOpenVersionId] = useState<string | null>(null);
-  const [reviewReason, setReviewReason] = useState('');
-  const [showReturnBox, setShowReturnBox] = useState(false);
   const [disputeOpen, setDisputeOpen] = useState(false);
   const [disputeReason, setDisputeReason] = useState('');
   const [disputeSubmitted, setDisputeSubmitted] = useState(false);
@@ -155,7 +153,7 @@ export default function ReportDetailPage() {
       openVersion.reviewerUserId == null && openVersion.reviewedAt == null,
   );
   const canEditReturnedText =
-    canAuthor && isAuthor && openVersion?.status === 'RETURNED';
+    canAuthor && isAuthor && openVersion?.status === 'RETURNED' && openVersion.id === versions.data?.[0]?.id;
   const currentFindingsConfirmationAt =
     workflowState.data?.findingsConfirmedAt ?? openVersion?.reportContext?.findingsConfirmedAt;
   const sourcesNeedFreshDraft = Boolean(
@@ -438,7 +436,7 @@ export default function ReportDetailPage() {
                   );
                 }}
                 onMockPay={
-                  inspectionId && sepayLink.data
+                  import.meta.env.DEV && inspectionId && sepayLink.data
                     ? async () => {
                         await mockConfirmSepay.mutateAsync();
                         await paymentStatusQuery.refetch();
@@ -470,18 +468,15 @@ export default function ReportDetailPage() {
               />
               {canReviewReport && !isAuthor && openVersion.status === 'SUBMITTED' && (
                 <ReportReviewDecisionBar
+                  key={openVersion.id}
                   isPending={review.isPending}
                   reportReadLoading={reportReadLoading}
                   hasReadError={Boolean(findings.error || evidence.error)}
-                  showReturnBox={showReturnBox}
-                  reviewReason={reviewReason}
-                  onReviewReasonChange={setReviewReason}
-                  onShowReturnBox={setShowReturnBox}
                   onApprove={() => review.mutate({ versionId: openVersion.id })}
-                  onReturn={() =>
+                  onReturn={(reason) =>
                     review.mutate({
                       versionId: openVersion.id,
-                      reason: reviewReason.trim(),
+                      reason,
                     })
                   }
                   reviewError={review.error}
