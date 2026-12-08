@@ -55,8 +55,9 @@
   max-width: none;
 }
 
-.trace-stage-panel--findings .MuiChip-root {
-  border-radius: 4px;
+.trace-stage-panel .MuiChip-root,
+.trace-filter-panel .MuiChip-root {
+  border-radius: 6px;
 }
 
 .trace-advanced-filters {

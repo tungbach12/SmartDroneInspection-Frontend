@@ -3781,4 +3781,18 @@
     "Để trống để chuyển các bằng chứng đã chọn về Chưa phân loại / Chung",
   "Inherited from source video": "Kế thừa từ video nguồn",
   "Leave blank for Uncategorized / General": "Để trống nếu thuộc Chưa phân loại / Chung",
+  "Uncategorized": "Chưa phân loại",
+  "Move to category": "Chuyển sang hạng mục",
+  "Others (Uncategorized)": "Khác (Chưa phân loại)",
+  "Others": "Khác",
+  "staged": "đã chọn tải lên",
+  "Edit defect": "Sửa lỗi",
+  "Saving finding…": "Đang lưu phát hiện…",
+  "Search captures & findings": "Tìm bằng chứng & phát hiện",
+  "File, location, defect, code, or note": "Tên tệp, vị trí, lỗi, mã hoặc ghi chú",
+  "Show unconfirmed": "Xem chưa xác nhận",
+  "Review captures below. Editing belongs to the assigned Inspector.":
+    "Xem danh sách bằng chứng bên dưới. Quyền chỉnh sửa thuộc về Kiểm định viên được phân công.",
+  "Could not download stamped image.": "Không thể tải xuống ảnh gắn nhãn.",
+  "e.g., Main span Pier T1, 12m": "VD: Nhịp chính Trụ T1, cao độ 12m",
 };

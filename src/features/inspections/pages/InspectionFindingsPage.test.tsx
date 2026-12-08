@@ -233,10 +233,10 @@ describe('InspectionFindingsPage', () => {
   it('keeps advanced finding filters behind a disclosure and allows them to be revealed', () => {
     renderWithRouter(<InspectionFindingsPage />);
 
+    expect(screen.getByRole('group', { name: 'Finding status' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'More filters' })).toBeTruthy();
-    expect(screen.queryByRole('combobox', { name: 'Finding status' })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Severity' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'More filters' }));
-    expect(screen.getByRole('combobox', { name: 'Finding status' })).toBeTruthy();
     expect(screen.getByRole('combobox', { name: 'Severity' })).toBeTruthy();
     expect(screen.getByRole('combobox', { name: 'Detection source' })).toBeTruthy();
     expect(screen.getByRole('checkbox', { name: /Only photos with defects/i })).toBeTruthy();
@@ -614,7 +614,9 @@ describe('InspectionFindingsPage', () => {
 
     const { rerender } = renderWithRouter(<InspectionFindingsPage />);
     expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy();
-    expect(screen.getByLabelText('Location description (optional)').hasAttribute('disabled')).toBe(false);
+    expect(screen.getByRole('button', { name: '+ Location' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '+ Location' }));
+    expect(screen.getByLabelText('Location').hasAttribute('disabled')).toBe(false);
 
     mocks.reportVersionsQuery = {
       data: [reportVersion('SUBMITTED')],
@@ -624,7 +626,8 @@ describe('InspectionFindingsPage', () => {
     };
     rerender(<InspectionFindingsPage />);
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
-    expect(screen.getByLabelText('Location description (optional)').hasAttribute('disabled')).toBe(true);
+    expect(screen.queryByRole('button', { name: '+ Location' })).toBeNull();
+    expect(screen.queryByLabelText('Location')).toBeNull();
     expect(screen.getByText(/Withdraw the submission on the Report tab/i)).toBeTruthy();
 
     mocks.reportVersionsQuery = {
@@ -664,7 +667,8 @@ describe('InspectionFindingsPage', () => {
       refetch: vi.fn(),
     };
     renderWithRouter(<InspectionFindingsPage />);
-    const sharedLocation = screen.getByLabelText('Location description (optional)');
+    fireEvent.click(screen.getByRole('button', { name: '+ Location' }));
+    const sharedLocation = screen.getByLabelText('Location');
     fireEvent.change(sharedLocation, { target: { value: 'Girder G4, east face' } });
     fireEvent.blur(sharedLocation);
     fireEvent.mouseDown(screen.getAllByLabelText('Severity')[0]!);
@@ -1332,5 +1336,45 @@ describe('InspectionFindingsPage', () => {
     view.rerender(<InspectionFindingsPage />);
     expect(await screen.findByRole('button', { name: 'Drafted 2/2' })).toBeTruthy();
     expect(screen.getByTestId('batch-progress-fill-draft').style.width).toBe('100%');
+  });
+
+  it('matches both capture filenames and finding fields in unified search and hides empty Location behind + Location', () => {
+    mocks.evidenceQuery = {
+      data: [
+        imageEvidence(),
+        { ...imageEvidence(), id: 'evidence-2', fileName: 'east-pier.png' },
+      ],
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+    mocks.findingsQuery = {
+      data: [
+        { ...pendingFinding(), id: 'f-1', evidenceId: 'evidence-1', defectLabel: 'Spalling' },
+        { ...pendingFinding(), id: 'f-2', evidenceId: 'evidence-2', defectLabel: 'Rust streak' },
+      ],
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+    renderWithRouter(<InspectionFindingsPage />);
+
+    // Empty location stays collapsed until user toggles + Location and collapses back on empty blur.
+    expect(screen.queryByLabelText('Location')).toBeNull();
+    fireEvent.click(screen.getAllByRole('button', { name: '+ Location' })[0]!);
+    const locInput = screen.getByLabelText('Location');
+    fireEvent.blur(locInput);
+    expect(screen.queryByLabelText('Location')).toBeNull();
+
+    // Unified search matches finding defect label or capture filename.
+    const searchInput = screen.getByLabelText('Search captures & findings');
+    fireEvent.change(searchInput, { target: { value: 'Rust streak' } });
+    expect(screen.queryByText('span.png')).toBeNull();
+    expect(screen.getByText('east-pier.png')).toBeTruthy();
+
+    fireEvent.change(searchInput, { target: { value: 'span.png' } });
+    expect(screen.getByText('span.png')).toBeTruthy();
+    expect(screen.queryByText('east-pier.png')).toBeNull();
   });
 });
