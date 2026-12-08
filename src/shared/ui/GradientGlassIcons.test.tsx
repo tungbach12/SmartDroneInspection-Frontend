@@ -18,6 +18,7 @@ import {
   GlassPaymentIcon,
   GlassPermitIcon,
   GlassReportIcon,
+  GlassRestrictedZoneIcon,
   GlassScheduleIcon,
   GlassSecurityIcon,
   GlassSettingsIcon,
@@ -44,6 +45,7 @@ describe('GradientGlassIcons (Style 5)', () => {
         <GlassPaymentIcon />
         <GlassWarningIcon />
         <GlassAirspaceIcon />
+        <GlassRestrictedZoneIcon />
         <GlassAssetIcon />
         <GlassContractIcon />
         <GlassScheduleIcon />
@@ -60,12 +62,12 @@ describe('GradientGlassIcons (Style 5)', () => {
     );
 
     const glassSvgs = container.querySelectorAll('svg[data-glass-icon="true"]');
-    expect(glassSvgs.length).toBe(21);
+    expect(glassSvgs.length).toBe(22);
 
     const gradIds = Array.from(container.querySelectorAll('linearGradient[id^="sdi-glass-"]')).map(
       (node) => node.getAttribute('id'),
     );
-    expect(gradIds.length).toBeGreaterThanOrEqual(21);
+    expect(gradIds.length).toBeGreaterThanOrEqual(22);
     expect(new Set(gradIds).size).toBe(gradIds.length);
   });
 

@@ -14,6 +14,7 @@ import {
   isContractDepositSatisfied,
   resolveActiveStepIndex,
   resolveCurrentQuote,
+  resolveRequestDisplayTitle,
 } from '../shared/contractStage';
 import { CustomerWaitingQuoteStep } from './steps/CustomerWaitingQuoteStep';
 import { CustomerReviewQuoteStep } from './steps/CustomerReviewQuoteStep';
@@ -206,7 +207,7 @@ export function CustomerRequestDetail({
         <PageBreadcrumbs
           items={[
             { label: t('Service requests'), onClick: onBackToList },
-            { label: request.description },
+            { label: resolveRequestDisplayTitle(request, locale) },
           ]}
         />
         {isSyncing && (

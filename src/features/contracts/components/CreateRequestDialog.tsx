@@ -4,6 +4,7 @@ import {
   Box,
   Button,
   ButtonBase,
+  Chip,
   Dialog,
   DialogActions,
   DialogContent,
@@ -13,6 +14,7 @@ import {
   InputAdornment,
   InputLabel,
   MenuItem,
+  Pagination,
   Popover,
   Select,
   Stack,
@@ -25,8 +27,10 @@ import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
 import CloseRounded from '@mui/icons-material/CloseRounded';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
+import { useCategories } from '@/features/assets/hooks/useCatalog';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { LoadingButton } from '@/shared/ui/LoadingButton';
+import { paginateItems } from '@/shared/ui/pagination';
 import { formatLocationLabel } from '@/shared/ui/formatLocation';
 import { getErrorMessage } from '@/shared/api/errorMessage';
 import { NoFlyFootprintAlert } from '@/shared/airspace/RestrictedAirspaceNotice';
@@ -41,12 +45,14 @@ import {
   useCreateServiceRequest,
   useServiceRequestSchedulingPolicy,
 } from '../hooks/useContracts';
+import { AssetPhotoThumbnail } from '../shared/AssetPhotoThumbnail';
 
 interface CreateRequestDialogAsset {
   id: string;
   name: string;
   code: string;
   status?: string;
+  categoryId?: string | null;
   locationText?: string | null;
   latitude?: number | null;
   longitude?: number | null;
@@ -64,6 +70,140 @@ interface CreateRequestDialogProps {
   initialAssetId?: string | undefined;
   sourceInspectionId?: string | undefined;
   sourceInspectionLabel?: string | undefined;
+}
+
+/** Clean selectable card for a single building inside CreateRequestDialog. */
+function AssetOptionCard({
+  asset,
+  isSelected,
+  activeRequest,
+  onToggle,
+}: {
+  asset: CreateRequestDialogAsset;
+  isSelected: boolean;
+  activeRequest: ServiceRequest | undefined;
+  onToggle: () => void;
+}) {
+  const { t } = useLocale();
+  const hasActiveRequest = Boolean(activeRequest);
+  const metaText = formatAssetMeta(asset);
+  const subtitle = [asset.code, metaText].filter(Boolean).join(' · ');
+
+  return (
+    <ButtonBase
+      role="radio"
+      aria-checked={isSelected}
+      disabled={hasActiveRequest}
+      onClick={onToggle}
+      sx={(theme) => ({
+        width: '100%',
+        display: 'flex',
+        alignItems: 'center',
+        gap: 1.5,
+        p: 1.125,
+        textAlign: 'left',
+        borderRadius: '10px',
+        border: '1.5px solid',
+        borderColor: isSelected
+          ? 'primary.main'
+          : theme.palette.mode === 'dark'
+            ? 'rgba(255, 255, 255, 0.08)'
+            : 'rgba(15, 23, 42, 0.08)',
+        bgcolor: isSelected
+          ? 'rgba(55, 88, 249, 0.06)'
+          : hasActiveRequest
+            ? theme.palette.mode === 'dark'
+              ? 'rgba(255, 255, 255, 0.02)'
+              : 'rgba(248, 250, 252, 0.85)'
+            : 'background.paper',
+        opacity: hasActiveRequest ? 0.64 : 1,
+        transition: 'border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease',
+        boxShadow: isSelected
+          ? '0 2px 10px rgba(55, 88, 249, 0.10)'
+          : '0 1px 3px rgba(15, 23, 42, 0.03)',
+        '&:hover': hasActiveRequest
+          ? undefined
+          : {
+              borderColor: isSelected ? 'primary.main' : 'rgba(55, 88, 249, 0.4)',
+              bgcolor: isSelected ? 'rgba(55, 88, 249, 0.08)' : 'background.paper',
+            },
+      })}
+    >
+      <AssetPhotoThumbnail assetId={asset.id} alt={asset.name} size={56} />
+
+      <Box sx={{ minWidth: 0, flex: 1 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            fontWeight: 650,
+            color: hasActiveRequest ? 'text.secondary' : 'text.primary',
+            lineHeight: 1.35,
+            display: '-webkit-box',
+            WebkitLineClamp: 1,
+            WebkitBoxOrient: 'vertical',
+            overflow: 'hidden',
+          }}
+        >
+          {asset.name}
+        </Typography>
+        {subtitle && (
+          <Typography
+            variant="caption"
+            title={subtitle}
+            sx={{
+              display: 'block',
+              color: 'text.secondary',
+              mt: 0.35,
+              lineHeight: 1.35,
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
+            {subtitle}
+          </Typography>
+        )}
+      </Box>
+
+      {hasActiveRequest && activeRequest ? (
+        <Box
+          component="span"
+          sx={{
+            px: 1,
+            py: 0.35,
+            borderRadius: '6px',
+            flexShrink: 0,
+            fontSize: '0.72rem',
+            fontWeight: 650,
+            bgcolor: 'rgba(202, 138, 4, 0.14)',
+            color: 'warning.dark',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {activeRequestBadgeLabel(activeRequest, t)}
+        </Box>
+      ) : (
+        <Box
+          aria-hidden
+          sx={{
+            width: 22,
+            height: 22,
+            borderRadius: '50%',
+            flexShrink: 0,
+            border: '1.5px solid',
+            borderColor: isSelected ? 'primary.main' : 'divider',
+            bgcolor: isSelected ? 'primary.main' : 'background.default',
+            color: 'primary.contrastText',
+            display: 'grid',
+            placeItems: 'center',
+            transition: 'all 140ms ease',
+          }}
+        >
+          {isSelected && <CheckRoundedIcon sx={{ fontSize: 14 }} />}
+        </Box>
+      )}
+    </ButtonBase>
+  );
 }
 
 function formatAssetMeta(asset: CreateRequestDialogAsset): string {
@@ -123,6 +263,7 @@ function isActiveServiceRequest(request: ServiceRequest): boolean {
 const MINIMUM_LEAD_DAYS = MINIMUM_INSPECTION_LEAD_DAYS;
 const MAX_RECURRENCE_MONTHS = 120;
 const MAX_OCCURRENCES = 100;
+const ASSETS_PER_PAGE = 5;
 const RECURRENCE_PRESETS = ['1', '3', '6', '9', '12'];
 
 function toIsoDate(year: number, monthIndex: number, day: number): string {
@@ -342,11 +483,14 @@ export function CreateRequestDialog({
   const { locale, t } = useLocale();
   const create = useCreateServiceRequest();
   const schedulingPolicy = useServiceRequestSchedulingPolicy(open);
+  const categoriesQuery = useCategories?.();
   const minimumLeadDays = schedulingPolicy?.data?.minimumLeadDays ?? MINIMUM_LEAD_DAYS;
   const [selectedAssetIds, setSelectedAssetIds] = useState<string[]>(() =>
     initialAssetId ? [initialAssetId] : [],
   );
   const [assetSearch, setAssetSearch] = useState('');
+  const [readyOnly, setReadyOnly] = useState(false);
+  const [assetPage, setAssetPage] = useState(1);
   const [from, setFrom] = useState('');
   const [requestType, setRequestType] = useState<'ONE_TIME' | 'RECURRING'>('ONE_TIME');
   const [intervalPreset, setIntervalPreset] = useState('1');
@@ -383,9 +527,22 @@ export function CreateRequestDialog({
     [activeRequestByAssetId],
   );
 
+  const inactiveCategoryIds = useMemo(
+    () =>
+      new Set(
+        (categoriesQuery?.data ?? []).filter((cat) => !cat.active).map((cat) => cat.id),
+      ),
+    [categoriesQuery?.data],
+  );
+
   const selectableAssets = useMemo(
-    () => assets.filter((asset) => asset.status !== 'RETIRED'),
-    [assets],
+    () =>
+      assets.filter(
+        (asset) =>
+          asset.status !== 'RETIRED' &&
+          !(asset.categoryId && inactiveCategoryIds.has(asset.categoryId)),
+      ),
+    [assets, inactiveCategoryIds],
   );
   const sortedAssets = useMemo(() => {
     const ready: CreateRequestDialogAsset[] = [];
@@ -401,8 +558,9 @@ export function CreateRequestDialog({
   }, [activeAssetIds, selectableAssets]);
   const filteredAssets = useMemo(() => {
     const q = assetSearch.trim().toLowerCase();
-    if (!q) return sortedAssets;
     return sortedAssets.filter((asset) => {
+      if (readyOnly && activeAssetIds.has(asset.id)) return false;
+      if (!q) return true;
       const location = formatLocationLabel(asset.locationText, '').toLowerCase();
       return (
         asset.code.toLowerCase().includes(q) ||
@@ -410,12 +568,17 @@ export function CreateRequestDialog({
         location.includes(q)
       );
     });
-  }, [assetSearch, sortedAssets]);
-  const availableAssetsCount = selectableAssets.length - activeAssetIds.size;
+  }, [activeAssetIds, assetSearch, readyOnly, sortedAssets]);
+  const readyCount = sortedAssets.length - sortedAssets.filter((a) => activeAssetIds.has(a.id)).length;
+  const busyCount = selectableAssets.length - readyCount;
+  const assetPageSlice = paginateItems(filteredAssets, assetPage, ASSETS_PER_PAGE);
+  const assetRangeStart =
+    assetPageSlice.totalCount > 0 ? (assetPageSlice.page - 1) * ASSETS_PER_PAGE + 1 : 0;
+  const assetRangeEnd = Math.min(assetPageSlice.page * ASSETS_PER_PAGE, assetPageSlice.totalCount);
   const allAssetsBusy =
     !sourceInspectionId &&
     selectableAssets.length > 0 &&
-    selectableAssets.every((asset) => activeAssetIds.has(asset.id));
+    readyCount === 0;
   const effectiveInterval = intervalPreset === 'CUSTOM' ? customInterval : intervalPreset;
   const intervalMonths = Number(effectiveInterval);
   const isValidInterval =
@@ -435,6 +598,8 @@ export function CreateRequestDialog({
   const resetForm = () => {
     setSelectedAssetIds(initialAssetId ? [initialAssetId] : []);
     setAssetSearch('');
+    setReadyOnly(false);
+    setAssetPage(1);
     setFrom('');
     setRequestType('ONE_TIME');
     setIntervalPreset('1');
@@ -552,7 +717,7 @@ export function CreateRequestDialog({
   const selectedAssets = selectableAssets.filter((asset) =>
     activeAssetIdsSelected.includes(asset.id),
   );
-  const selectedAsset = selectedAssets[0];
+  const selectedAsset = selectedAssets[0] ?? assets.find((asset) => asset.id === initialAssetId);
   const readyAssetIds = sortedAssets
     .filter((asset) => !activeAssetIds.has(asset.id))
     .map((asset) => asset.id);
@@ -566,20 +731,224 @@ export function CreateRequestDialog({
     );
   };
 
+  const scheduleControls = (
+    <>
+      {selectedAssets.map((assetItem) => (
+        <NoFlyFootprintAlert
+          key={assetItem.id}
+          latitude={assetItem.latitude}
+          longitude={assetItem.longitude}
+          footprintAreaSquareMeters={assetItem.footprintAreaSquareMeters}
+        />
+      ))}
+
+      <Stack spacing={0.75}>
+        <Typography
+          id="dialog-type-label"
+          variant="body2"
+          sx={{ fontWeight: 650, color: 'text.primary' }}
+        >
+          {t('Inspection frequency')}
+        </Typography>
+        <Box
+          role="radiogroup"
+          aria-labelledby="dialog-type-label"
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
+            gap: 0.75,
+            p: 0.5,
+            borderRadius: '10px',
+            border: '1px solid',
+            borderColor: 'divider',
+            bgcolor: 'background.paper',
+          }}
+        >
+          {(
+            [
+              { value: 'ONE_TIME', label: t('One-time inspection') },
+              { value: 'RECURRING', label: t('Recurring inspection') },
+            ] as const
+          ).map((option) => {
+            const selected = requestType === option.value;
+            return (
+              <ButtonBase
+                key={option.value}
+                role="radio"
+                aria-checked={selected}
+                onClick={() => {
+                  setRequestType(option.value);
+                  if (option.value === 'RECURRING' && from && isValidInterval) {
+                    setRecurrenceEndDate(addAnchoredMonths(from, intervalMonths));
+                  }
+                }}
+                sx={{
+                  px: 1.25,
+                  py: 0.875,
+                  borderRadius: '8px',
+                  fontSize: '0.82rem',
+                  fontWeight: selected ? 650 : 500,
+                  color: selected ? 'primary.main' : 'text.secondary',
+                  bgcolor: selected ? 'rgba(55, 88, 249, 0.08)' : 'transparent',
+                  border: '1px solid',
+                  borderColor: selected ? 'primary.main' : 'transparent',
+                  transition: 'all 150ms ease',
+                }}
+              >
+                {option.label}
+              </ButtonBase>
+            );
+          })}
+        </Box>
+      </Stack>
+
+      <CalendarDateField
+        label={requestType === 'ONE_TIME' ? t('Inspection date') : t('First expected inspection date')}
+        value={from}
+        minDate={minStartDate}
+        leadDays={minimumLeadDays}
+        locale={locale}
+        onChange={changeStartDate}
+      />
+
+      {requestType === 'RECURRING' && (
+        <Box
+          sx={{
+            p: 1.5,
+            borderRadius: '10px',
+            border: '1px solid',
+            borderColor: 'divider',
+            bgcolor: 'background.paper',
+          }}
+        >
+          <Stack spacing={1.5}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'primary.main' }}>
+              {t('Recurring schedule')}
+            </Typography>
+
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.25}>
+              <FormControl fullWidth size="small">
+                <InputLabel id="dialog-interval-label">{t('Repeat every')}</InputLabel>
+                <Select
+                  labelId="dialog-interval-label"
+                  label={t('Repeat every')}
+                  value={intervalPreset}
+                  onChange={(event) => changeIntervalPreset(event.target.value)}
+                >
+                  {RECURRENCE_PRESETS.map((months) => (
+                    <MenuItem key={months} value={months}>
+                      {t('Every N months').replace('N', months)}
+                    </MenuItem>
+                  ))}
+                  <MenuItem value="CUSTOM">{t('Custom monthly interval')}</MenuItem>
+                </Select>
+              </FormControl>
+              {intervalPreset === 'CUSTOM' && (
+                <TextField
+                  fullWidth
+                  size="small"
+                  type="number"
+                  label={t('Months between inspections')}
+                  value={customInterval}
+                  onChange={(event) => {
+                    setCustomInterval(event.target.value);
+                    if (recurrenceLimit === 'END_DATE' && from) {
+                      const value = Number(event.target.value);
+                      if (Number.isInteger(value) && value >= 1 && value <= MAX_RECURRENCE_MONTHS) {
+                        setRecurrenceEndDate(addAnchoredMonths(from, value));
+                      }
+                    }
+                  }}
+                  slotProps={{ htmlInput: { min: 1, max: MAX_RECURRENCE_MONTHS, step: 1 } }}
+                />
+              )}
+            </Stack>
+
+            <FormControl fullWidth size="small">
+              <InputLabel id="dialog-bound-label">{t('Schedule ends')}</InputLabel>
+              <Select
+                labelId="dialog-bound-label"
+                label={t('Schedule ends')}
+                value={recurrenceLimit}
+                onChange={(event) => {
+                  const next = event.target.value as 'COUNT' | 'END_DATE';
+                  setRecurrenceLimit(next);
+                  if (next === 'END_DATE' && from && isValidInterval) {
+                    setRecurrenceEndDate(addAnchoredMonths(from, intervalMonths));
+                  }
+                }}
+              >
+                <MenuItem value="COUNT">{t('Fixed count')}</MenuItem>
+                <MenuItem value="END_DATE">{t('On an end date')}</MenuItem>
+              </Select>
+            </FormControl>
+
+            {recurrenceLimit === 'COUNT' ? (
+              <TextField
+                label={t('Total planned inspections')}
+                type="number"
+                size="small"
+                fullWidth
+                value={count}
+                onChange={(event) => setCount(event.target.value)}
+                slotProps={{ htmlInput: { min: 2, max: MAX_OCCURRENCES, step: 1 } }}
+              />
+            ) : (
+              <TextField
+                label={t('Schedule end date')}
+                type="date"
+                size="small"
+                fullWidth
+                value={recurrenceEndDate}
+                onChange={(event) => setRecurrenceEndDate(event.target.value)}
+                slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: earliestSecondOccurrence } }}
+                helperText={t('The schedule must include at least two inspection dates.')}
+              />
+            )}
+
+            {from && isValidInterval && recurrenceDates.length > 0 ? (
+              <Box sx={{ p: 1.25, borderRadius: '8px', bgcolor: 'action.hover' }}>
+                <Typography variant="caption" sx={{ fontWeight: 700, display: 'block', mb: 0.5 }}>
+                  {t('Estimated schedule')} · {recurrenceDates.length} {t('inspections')}
+                </Typography>
+                <Stack direction="row" sx={{ gap: 0.75, flexWrap: 'wrap' }}>
+                  {previewDates.map((date, index) => (
+                    <Typography key={`${date}-${index}`} variant="caption" color="text.secondary">
+                      {date === '…' ? '…' : formatDate(date ?? '', locale)}
+                      {index < previewDates.length - 1 && date !== '…' ? ' ·' : ''}
+                    </Typography>
+                  ))}
+                </Stack>
+              </Box>
+            ) : requestType === 'RECURRING' && recurrenceLimit === 'END_DATE' && from && recurrenceEndDate ? (
+              <Alert severity="warning" sx={{ py: 0, '& .MuiAlert-message': { fontSize: '0.75rem' } }}>
+                {t('The selected date range must contain at least two inspection dates.')}
+              </Alert>
+            ) : null}
+
+            <Typography variant="caption" color="text.secondary">
+              {t('Each inspection is quoted per occurrence. The Manager will assign a pilot and drone after the agreement is signed.')}
+            </Typography>
+          </Stack>
+        </Box>
+      )}
+    </>
+  );
+
   return (
     <Dialog
       open={open}
       onClose={onClose}
-      maxWidth="sm"
+      maxWidth={lockedReinspectionAsset ? 'sm' : 'md'}
       fullWidth
       slotProps={{
         paper: {
           sx: {
-            maxWidth: 540,
-            borderRadius: '10px',
+            maxWidth: lockedReinspectionAsset ? 540 : 880,
+            borderRadius: '14px',
             border: '1px solid',
             borderColor: 'divider',
-            boxShadow: '0 12px 32px rgba(15, 23, 42, 0.12)',
+            boxShadow: '0 20px 44px rgba(15, 23, 42, 0.14)',
             bgcolor: 'background.paper',
           },
         },
@@ -590,9 +959,8 @@ export function CreateRequestDialog({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          px: 2.5,
-          pt: 2.25,
-          pb: 1.5,
+          px: 3,
+          py: 2,
           borderBottom: '1px solid',
           borderColor: 'divider',
         }}
@@ -600,7 +968,7 @@ export function CreateRequestDialog({
         <DialogTitle
           sx={{
             p: 0,
-            fontSize: '1rem',
+            fontSize: '1.05rem',
             fontWeight: 700,
             letterSpacing: '-0.015em',
             color: 'text.primary',
@@ -618,568 +986,403 @@ export function CreateRequestDialog({
         </IconButton>
       </Box>
 
-      <DialogContent sx={{ px: 2.5, pt: 2, pb: 2.5 }}>
-        <Stack spacing={2.25}>
+      <DialogContent sx={{ px: 3, py: 2.5 }}>
+        <Stack spacing={2}>
           {validationError && (
-            <Alert severity="error" onClose={() => setValidationError('')} sx={{ borderRadius: '8px' }}>
+            <Alert severity="error" onClose={() => setValidationError('')} sx={{ borderRadius: '10px' }}>
               {validationError}
             </Alert>
           )}
 
           {lockedReinspectionAsset ? (
-            <Box
-              sx={{
-                px: 1.5,
-                py: 1.25,
-                borderRadius: '8px',
-                border: '1px solid',
-                borderColor: 'divider',
-                bgcolor: 'background.default',
-              }}
-            >
-              <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
-                {t('Re-inspection linked to source inspection')}
-                {sourceInspectionLabel
-                  ? `: ${sourceInspectionLabel}`
-                  : ` #${sourceInspectionId?.slice(0, 8)}`}
-              </Typography>
-              <Typography variant="body2" sx={{ fontWeight: 650, color: 'text.primary', mt: 0.25 }}>
-                {selectedAsset
-                  ? selectedAsset.code
-                    ? `${selectedAsset.code} — ${selectedAsset.name}`
-                    : selectedAsset.name
-                  : (sourceInspectionLabel ?? t('Inspected structure'))}
-              </Typography>
-            </Box>
-          ) : (
-            <Box>
-              {sourceInspectionId && (
-                <Box
-                  sx={{
-                    mb: 1.5,
-                    px: 1.5,
-                    py: 1,
-                    borderRadius: '8px',
-                    border: '1px solid',
-                    borderColor: 'divider',
-                  }}
-                >
-                  <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+            <Stack spacing={2}>
+              <Box
+                sx={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 1.5,
+                  p: 1.5,
+                  borderRadius: '12px',
+                  border: '1px solid',
+                  borderColor: 'divider',
+                  bgcolor: 'background.default',
+                }}
+              >
+                {initialAssetId && (
+                  <AssetPhotoThumbnail
+                    assetId={initialAssetId}
+                    alt={selectedAsset?.name ?? sourceInspectionLabel ?? 'Asset'}
+                    size={52}
+                  />
+                )}
+                <Box sx={{ minWidth: 0, flex: 1 }}>
+                  <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
                     {t('Re-inspection linked to source inspection')}
                     {sourceInspectionLabel
                       ? `: ${sourceInspectionLabel}`
-                      : ` #${sourceInspectionId.slice(0, 8)}`}
+                      : ` #${sourceInspectionId?.slice(0, 8)}`}
+                  </Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 650, color: 'text.primary', mt: 0.25 }}>
+                    {selectedAsset
+                      ? selectedAsset.code
+                        ? `${selectedAsset.code} — ${selectedAsset.name}`
+                        : selectedAsset.name
+                      : (sourceInspectionLabel ?? t('Inspected structure'))}
                   </Typography>
                 </Box>
-              )}
+              </Box>
 
-              {selectableAssets.length === 0 ? (
-                <Alert severity="info" sx={{ borderRadius: '8px' }}>
-                  {t('No active assets found. Register an asset before submitting a service request.')}
-                </Alert>
-              ) : (
-                <Stack spacing={1}>
-                  <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
-                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                      <Typography
-                        id="dialog-asset-label"
-                        variant="body2"
-                        sx={{ fontWeight: 650, color: 'text.primary' }}
-                      >
-                        {t('Asset / structure')} *
-                      </Typography>
-                      {activeAssetIdsSelected.length > 1 && (
+              {scheduleControls}
+            </Stack>
+          ) : (
+            <Box
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1.35fr) minmax(0, 1fr)' },
+                gap: 2.5,
+                alignItems: 'start',
+              }}
+            >
+              {/* Left Column: Visual Building Picker */}
+              <Box sx={{ minWidth: 0 }}>
+                {sourceInspectionId && (
+                  <Box
+                    sx={{
+                      mb: 1.5,
+                      px: 1.5,
+                      py: 1,
+                      borderRadius: '10px',
+                      border: '1px solid',
+                      borderColor: 'divider',
+                    }}
+                  >
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                      {t('Re-inspection linked to source inspection')}
+                      {sourceInspectionLabel
+                        ? `: ${sourceInspectionLabel}`
+                        : ` #${sourceInspectionId.slice(0, 8)}`}
+                    </Typography>
+                  </Box>
+                )}
+
+                {selectableAssets.length === 0 ? (
+                  <Alert severity="info" sx={{ borderRadius: '10px' }}>
+                    {t('No active assets found. Register an asset before submitting a service request.')}
+                  </Alert>
+                ) : (
+                  <Stack spacing={1.25}>
+                    <Stack
+                      direction="row"
+                      sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}
+                    >
+                      <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                        <Typography
+                          id="dialog-asset-label"
+                          variant="body2"
+                          sx={{ fontWeight: 700, color: 'text.primary' }}
+                        >
+                          {t('Asset / structure')} *
+                        </Typography>
+                        {activeAssetIdsSelected.length > 0 && (
+                          <Chip
+                            size="small"
+                            label={`${activeAssetIdsSelected.length} ${
+                              locale === 'vi'
+                                ? 'tòa nhà'
+                                : activeAssetIdsSelected.length === 1
+                                  ? 'building'
+                                  : 'buildings'
+                            }`}
+                            sx={{
+                              height: 22,
+                              borderRadius: '6px',
+                              bgcolor: 'rgba(55, 88, 249, 0.1)',
+                              color: 'primary.main',
+                              fontWeight: 700,
+                              fontSize: '0.72rem',
+                            }}
+                          />
+                        )}
+                      </Stack>
+
+                      <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
+                        {busyCount > 0 && readyCount > 0 && (
+                          <Chip
+                            size="small"
+                            clickable
+                            variant={readyOnly ? 'filled' : 'outlined'}
+                            color={readyOnly ? 'primary' : 'default'}
+                            label={locale === 'vi' ? 'Chỉ tòa sẵn sàng' : 'Ready only'}
+                            onClick={() => {
+                              setReadyOnly((prev) => !prev);
+                              setAssetPage(1);
+                            }}
+                            sx={{ height: 24, borderRadius: '999px', fontWeight: 600, fontSize: '0.72rem' }}
+                          />
+                        )}
+                        {!sourceInspectionId && readyAssetIds.length > 1 && (
+                          <Button
+                            size="small"
+                            onClick={() =>
+                              setSelectedAssetIds(
+                                activeAssetIdsSelected.length === readyAssetIds.length
+                                  ? []
+                                  : readyAssetIds,
+                              )
+                            }
+                            sx={{ textTransform: 'none', fontWeight: 600, minWidth: 0, px: 0.75, fontSize: '0.78rem' }}
+                          >
+                            {activeAssetIdsSelected.length === readyAssetIds.length
+                              ? locale === 'vi'
+                                ? 'Bỏ chọn'
+                                : 'Clear all'
+                              : locale === 'vi'
+                                ? 'Chọn tất cả'
+                                : 'Select all'}
+                          </Button>
+                        )}
                         <Typography
                           variant="caption"
                           sx={{
-                            px: 0.75,
-                            py: 0.125,
-                            borderRadius: '6px',
-                            bgcolor: 'rgba(55, 88, 249, 0.1)',
-                            color: 'primary.main',
-                            fontWeight: 700,
+                            fontWeight: 600,
+                            color: readyCount > 0 ? '#176B52' : 'text.secondary',
+                            fontVariantNumeric: 'tabular-nums',
                           }}
                         >
-                          {activeAssetIdsSelected.length}{' '}
-                          {locale === 'vi' ? 'tòa nhà' : 'buildings'}
+                          {Math.max(0, readyCount)}/{selectableAssets.length} {t('Ready')}
                         </Typography>
-                      )}
+                      </Stack>
                     </Stack>
-                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                      {!sourceInspectionId && readyAssetIds.length > 1 && (
-                        <Button
-                          size="small"
-                          onClick={() =>
-                            setSelectedAssetIds(
-                              activeAssetIdsSelected.length === readyAssetIds.length
-                                ? []
-                                : readyAssetIds,
-                            )
-                          }
-                          sx={{ textTransform: 'none', fontWeight: 600, minWidth: 0, px: 0.75 }}
-                        >
-                          {activeAssetIdsSelected.length === readyAssetIds.length
-                            ? locale === 'vi'
-                              ? 'Bỏ chọn'
-                              : 'Clear all'
-                            : locale === 'vi'
-                              ? 'Chọn tất cả'
-                              : 'Select all'}
-                        </Button>
-                      )}
-                      <Typography
-                        variant="caption"
-                        sx={{
-                          fontWeight: 600,
-                          color: availableAssetsCount > 0 ? '#176B52' : 'text.secondary',
-                          fontVariantNumeric: 'tabular-nums',
+
+                    {selectableAssets.length > 4 && (
+                      <TextField
+                        size="small"
+                        fullWidth
+                        value={assetSearch}
+                        onChange={(event) => {
+                          setAssetSearch(event.target.value);
+                          setAssetPage(1);
                         }}
-                      >
-                        {Math.max(0, availableAssetsCount)}/{selectableAssets.length} {t('Ready')}
-                      </Typography>
-                    </Stack>
-                  </Stack>
-
-                  {selectableAssets.length > 4 && (
-                    <TextField
-                      size="small"
-                      fullWidth
-                      value={assetSearch}
-                      onChange={(event) => setAssetSearch(event.target.value)}
-                      placeholder={t('Search asset, code, or location…')}
-                      sx={{ '& .MuiOutlinedInput-root': { borderRadius: '8px', bgcolor: 'background.paper' } }}
-                      slotProps={{
-                        input: {
-                          startAdornment: (
-                            <InputAdornment position="start">
-                              <SearchRoundedIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
-                            </InputAdornment>
-                          ),
-                          endAdornment: assetSearch ? (
-                            <InputAdornment position="end">
-                              <IconButton
-                                size="small"
-                                aria-label={t('Clear search')}
-                                onClick={() => setAssetSearch('')}
-                              >
-                                <CloseRounded sx={{ fontSize: 16 }} />
-                              </IconButton>
-                            </InputAdornment>
-                          ) : undefined,
-                        },
-                      }}
-                    />
-                  )}
-
-                  <Box
-                    role="radiogroup"
-                    aria-label={t('Asset / structure')}
-                    sx={{
-                      border: '1px solid',
-                      borderColor: 'divider',
-                      borderRadius: '8px',
-                      bgcolor: 'background.paper',
-                      maxHeight: 248,
-                      overflowY: 'auto',
-                    }}
-                  >
-                    {filteredAssets.length === 0 ? (
-                      <Stack
-                        direction="row"
+                        placeholder={t('Search asset, code, or location…')}
                         sx={{
-                          px: 1.5,
-                          py: 2,
+                          '& .MuiOutlinedInput-root': {
+                            borderRadius: '10px',
+                            bgcolor: 'background.paper',
+                          },
+                        }}
+                        slotProps={{
+                          input: {
+                            startAdornment: (
+                              <InputAdornment position="start">
+                                <SearchRoundedIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
+                              </InputAdornment>
+                            ),
+                            endAdornment: assetSearch ? (
+                              <InputAdornment position="end">
+                                <IconButton
+                                  size="small"
+                                  aria-label={t('Clear search')}
+                                  onClick={() => {
+                                    setAssetSearch('');
+                                    setAssetPage(1);
+                                  }}
+                                >
+                                  <CloseRounded sx={{ fontSize: 16 }} />
+                                </IconButton>
+                              </InputAdornment>
+                            ) : undefined,
+                          },
+                        }}
+                      />
+                    )}
+
+                    <Box
+                      role="radiogroup"
+                      aria-label={t('Asset / structure')}
+                      sx={(theme) => ({
+                        borderRadius: '12px',
+                        p: 1,
+                        bgcolor:
+                          theme.palette.mode === 'dark'
+                            ? 'rgba(255, 255, 255, 0.025)'
+                            : '#F4F7FA',
+                      })}
+                    >
+                      {filteredAssets.length === 0 ? (
+                        <Stack
+                          direction="row"
+                          sx={{
+                            px: 1.5,
+                            py: 2.5,
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 1,
+                          }}
+                        >
+                          <Typography variant="body2" color="text.secondary">
+                            {t('No matching assets found.')}
+                          </Typography>
+                          <Button
+                            size="small"
+                            onClick={() => {
+                              setAssetSearch('');
+                              setReadyOnly(false);
+                              setAssetPage(1);
+                            }}
+                            sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '6px' }}
+                          >
+                            {t('Clear search')}
+                          </Button>
+                        </Stack>
+                      ) : (
+                        <Stack spacing={0.875}>
+                          {assetPageSlice.items.map((asset) => {
+                            const activeReq = activeRequestByAssetId.get(asset.id);
+                            const hasActiveRequest = Boolean(activeReq);
+                            const isSelected =
+                              !hasActiveRequest && activeAssetIdsSelected.includes(asset.id);
+
+                            return (
+                              <AssetOptionCard
+                                key={asset.id}
+                                asset={asset}
+                                isSelected={isSelected}
+                                activeRequest={activeReq}
+                                onToggle={() => toggleAssetSelection(asset.id)}
+                              />
+                            );
+                          })}
+                        </Stack>
+                      )}
+                    </Box>
+
+                    {assetPageSlice.totalPages > 1 && (
+                      <Box
+                        sx={{
+                          display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'space-between',
                           gap: 1,
+                          flexWrap: 'wrap',
+                          px: 0.25,
                         }}
                       >
-                        <Typography variant="body2" color="text.secondary">
-                          {t('No matching assets found.')}
-                        </Typography>
-                        <Button
-                          size="small"
-                          onClick={() => setAssetSearch('')}
-                          sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '6px' }}
+                        <Typography
+                          variant="caption"
+                          color="text.secondary"
+                          sx={{ fontVariantNumeric: 'tabular-nums', fontWeight: 500 }}
                         >
-                          {t('Clear search')}
-                        </Button>
-                      </Stack>
-                    ) : (
-                      filteredAssets.map((asset, index) => {
-                        const activeReq = activeRequestByAssetId.get(asset.id);
-                        const hasActiveRequest = Boolean(activeReq);
-                        const isSelected =
-                          !hasActiveRequest && activeAssetIdsSelected.includes(asset.id);
-                        const metaText = formatAssetMeta(asset);
-                        const isLast = index === filteredAssets.length - 1;
-
-                        return (
-                          <ButtonBase
-                            key={asset.id}
-                            role="radio"
-                            aria-checked={isSelected}
-                            disabled={hasActiveRequest}
-                            onClick={() => toggleAssetSelection(asset.id)}
-                            sx={{
-                              width: '100%',
-                              display: 'flex',
-                              alignItems: 'flex-start',
-                              justifyContent: 'space-between',
-                              gap: 1.25,
-                              px: 1.5,
-                              py: 1.125,
-                              textAlign: 'left',
-                              borderBottom: isLast ? 'none' : '1px solid',
-                              borderColor: 'divider',
-                              bgcolor: isSelected
-                                ? 'rgba(55, 88, 249, 0.06)'
-                                : hasActiveRequest
-                                  ? 'action.hover'
-                                  : 'transparent',
-                              opacity: hasActiveRequest ? 0.72 : 1,
-                              transition: 'background-color 150ms ease',
-                              '&:hover': hasActiveRequest
-                                ? undefined
-                                : {
-                                    bgcolor: isSelected
-                                      ? 'rgba(55, 88, 249, 0.09)'
-                                      : 'action.hover',
-                                  },
-                            }}
-                          >
-                            <Box
-                              aria-hidden
-                              sx={{
-                                mt: '3px',
-                                width: 16,
-                                height: 16,
-                                borderRadius: '50%',
-                                flexShrink: 0,
-                                border: '1.5px solid',
-                                borderColor: isSelected
-                                  ? 'primary.main'
-                                  : hasActiveRequest
-                                    ? 'text.disabled'
-                                    : 'divider',
-                                display: 'grid',
-                                placeItems: 'center',
-                                bgcolor: isSelected ? 'primary.main' : 'background.paper',
-                              }}
-                            >
-                              {isSelected && (
-                                <Box
-                                  sx={{
-                                    width: 6,
-                                    height: 6,
-                                    borderRadius: '50%',
-                                    bgcolor: 'primary.contrastText',
-                                  }}
-                                />
-                              )}
-                            </Box>
-
-                            <Box sx={{ minWidth: 0, flex: 1 }}>
-                              <Stack direction="row" sx={{ alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
-                                {asset.code && (
-                                  <Box
-                                    component="span"
-                                    sx={{
-                                      px: 0.75,
-                                      py: 0.125,
-                                      borderRadius: '6px',
-                                      border: '1px solid',
-                                      borderColor: isSelected ? 'primary.main' : 'divider',
-                                      bgcolor: isSelected ? 'background.paper' : 'background.default',
-                                      fontFamily: 'monospace',
-                                      fontSize: '0.72rem',
-                                      fontWeight: 650,
-                                      color: isSelected ? 'primary.main' : 'text.primary',
-                                      lineHeight: 1.4,
-                                    }}
-                                  >
-                                    {asset.code}
-                                  </Box>
-                                )}
-                                <Typography
-                                  variant="body2"
-                                  sx={{
-                                    fontWeight: 600,
-                                    color: hasActiveRequest ? 'text.secondary' : 'text.primary',
-                                    wordBreak: 'break-word',
-                                  }}
-                                >
-                                  {asset.name}
-                                </Typography>
-                              </Stack>
-                              {metaText && (
-                                <Typography
-                                  variant="caption"
-                                  sx={{
-                                    display: 'block',
-                                    color: 'text.secondary',
-                                    mt: 0.35,
-                                    lineHeight: 1.35,
-                                  }}
-                                >
-                                  {metaText}
-                                </Typography>
-                              )}
-                            </Box>
-
-                            <Box
-                              component="span"
-                              sx={{
-                                px: 0.875,
-                                py: 0.25,
-                                mt: '1px',
-                                borderRadius: '6px',
-                                flexShrink: 0,
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 0.375,
-                                fontSize: '0.72rem',
-                                fontWeight: 600,
-                                lineHeight: 1.4,
-                                ...(isSelected
-                                  ? {
-                                      bgcolor: 'primary.main',
-                                      color: 'primary.contrastText',
-                                    }
-                                  : hasActiveRequest && activeReq
-                                    ? {
-                                        bgcolor: 'rgba(202, 138, 4, 0.12)',
-                                        color: 'warning.dark',
-                                      }
-                                    : {
-                                        bgcolor: 'rgba(23, 107, 82, 0.1)',
-                                        color: '#176B52',
-                                      }),
-                              }}
-                            >
-                              {isSelected ? (
-                                <>
-                                  <CheckRoundedIcon sx={{ fontSize: 13 }} />
-                                  {t('Selected')}
-                                </>
-                              ) : hasActiveRequest && activeReq ? (
-                                activeRequestBadgeLabel(activeReq, t)
-                              ) : (
-                                t('Ready')
-                              )}
-                            </Box>
-                          </ButtonBase>
-                        );
-                      })
+                          {`${t('Showing')} ${assetRangeStart}–${assetRangeEnd} ${t('of')} ${assetPageSlice.totalCount}`}
+                        </Typography>
+                        <Pagination
+                          count={assetPageSlice.totalPages}
+                          page={assetPageSlice.page}
+                          onChange={(_, nextPage) => setAssetPage(nextPage)}
+                          size="small"
+                          shape="rounded"
+                          siblingCount={0}
+                          boundaryCount={1}
+                          aria-label={locale === 'vi' ? 'Phân trang công trình' : 'Asset pagination'}
+                          sx={{
+                            '& .MuiPaginationItem-root': {
+                              borderRadius: '8px',
+                              fontWeight: 600,
+                              fontSize: '0.78rem',
+                            },
+                            '& .MuiPaginationItem-page.Mui-selected': {
+                              bgcolor: 'primary.main',
+                              color: '#FFFFFF',
+                              '&:hover': { bgcolor: 'primary.dark' },
+                            },
+                          }}
+                        />
+                      </Box>
                     )}
-                  </Box>
-                </Stack>
-              )}
-            </Box>
-          )}
-
-          {!lockedReinspectionAsset && allAssetsBusy && (
-            <Alert severity="info" sx={{ borderRadius: '8px' }}>
-              {t('All available assets already have an active service request in progress.')}
-            </Alert>
-          )}
-
-          {selectedAssets.map((assetItem) => (
-            <NoFlyFootprintAlert
-              key={assetItem.id}
-              latitude={assetItem.latitude}
-              longitude={assetItem.longitude}
-              footprintAreaSquareMeters={assetItem.footprintAreaSquareMeters}
-            />
-          ))}
-
-          <Stack spacing={0.75}>
-            <Typography
-              id="dialog-type-label"
-              variant="body2"
-              sx={{ fontWeight: 650, color: 'text.primary' }}
-            >
-              {t('Inspection frequency')}
-            </Typography>
-            <Box
-              role="radiogroup"
-              aria-labelledby="dialog-type-label"
-              sx={{
-                display: 'grid',
-                gridTemplateColumns: '1fr 1fr',
-                gap: 0.75,
-                p: 0.5,
-                borderRadius: '8px',
-                border: '1px solid',
-                borderColor: 'divider',
-                bgcolor: 'background.default',
-              }}
-            >
-              {(
-                [
-                  { value: 'ONE_TIME', label: t('One-time inspection') },
-                  { value: 'RECURRING', label: t('Recurring inspection') },
-                ] as const
-              ).map((option) => {
-                const selected = requestType === option.value;
-                return (
-                  <ButtonBase
-                    key={option.value}
-                    role="radio"
-                    aria-checked={selected}
-                    onClick={() => {
-                      setRequestType(option.value);
-                      if (option.value === 'RECURRING' && from && isValidInterval) {
-                        setRecurrenceEndDate(addAnchoredMonths(from, intervalMonths));
-                      }
-                    }}
-                    sx={{
-                      px: 1.25,
-                      py: 0.875,
-                      borderRadius: '6px',
-                      fontSize: '0.84rem',
-                      fontWeight: selected ? 650 : 500,
-                      color: selected ? 'primary.main' : 'text.secondary',
-                      bgcolor: selected ? 'background.paper' : 'transparent',
-                      border: '1px solid',
-                      borderColor: selected ? 'primary.main' : 'transparent',
-                      transition: 'all 150ms ease',
-                    }}
-                  >
-                    {option.label}
-                  </ButtonBase>
-                );
-              })}
-            </Box>
-          </Stack>
-
-          <CalendarDateField
-            label={requestType === 'ONE_TIME' ? t('Inspection date') : t('First expected inspection date')}
-            value={from}
-            minDate={minStartDate}
-            leadDays={minimumLeadDays}
-            locale={locale}
-            onChange={changeStartDate}
-          />
-          {requestType === 'RECURRING' && (
-            <Box
-              sx={{
-                p: 1.5,
-                borderRadius: '8px',
-                border: '1px solid',
-                borderColor: 'divider',
-                bgcolor: 'background.default',
-              }}
-            >
-              <Stack spacing={1.5}>
-                <Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'primary.main' }}>
-                  {t('Recurring schedule')}
-                </Typography>
-
-                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
-                  <FormControl fullWidth size="small">
-                    <InputLabel id="dialog-interval-label">{t('Repeat every')}</InputLabel>
-                    <Select
-                      labelId="dialog-interval-label"
-                      label={t('Repeat every')}
-                      value={intervalPreset}
-                      onChange={(event) => changeIntervalPreset(event.target.value)}
-                    >
-                      {RECURRENCE_PRESETS.map((months) => (
-                        <MenuItem key={months} value={months}>
-                          {t('Every N months').replace('N', months)}
-                        </MenuItem>
-                      ))}
-                      <MenuItem value="CUSTOM">{t('Custom monthly interval')}</MenuItem>
-                    </Select>
-                  </FormControl>
-                  {intervalPreset === 'CUSTOM' && (
-                    <TextField
-                      fullWidth
-                      size="small"
-                      type="number"
-                      label={t('Months between inspections')}
-                      value={customInterval}
-                      onChange={(event) => {
-                        setCustomInterval(event.target.value);
-                        if (recurrenceLimit === 'END_DATE' && from) {
-                          const value = Number(event.target.value);
-                          if (Number.isInteger(value) && value >= 1 && value <= MAX_RECURRENCE_MONTHS) {
-                            setRecurrenceEndDate(addAnchoredMonths(from, value));
-                          }
-                        }
-                      }}
-                      slotProps={{ htmlInput: { min: 1, max: MAX_RECURRENCE_MONTHS, step: 1 } }}
-                    />
-                  )}
-                </Stack>
-
-                <FormControl fullWidth size="small">
-                  <InputLabel id="dialog-bound-label">{t('Schedule ends')}</InputLabel>
-                  <Select
-                    labelId="dialog-bound-label"
-                    label={t('Schedule ends')}
-                    value={recurrenceLimit}
-                    onChange={(event) => {
-                      const next = event.target.value as 'COUNT' | 'END_DATE';
-                      setRecurrenceLimit(next);
-                      if (next === 'END_DATE' && from && isValidInterval) {
-                        setRecurrenceEndDate(addAnchoredMonths(from, intervalMonths));
-                      }
-                    }}
-                  >
-                    <MenuItem value="COUNT">{t('Fixed count')}</MenuItem>
-                    <MenuItem value="END_DATE">{t('On an end date')}</MenuItem>
-                  </Select>
-                </FormControl>
-
-                {recurrenceLimit === 'COUNT' ? (
-                  <TextField
-                    label={t('Total planned inspections')}
-                    type="number"
-                    size="small"
-                    fullWidth
-                    value={count}
-                    onChange={(event) => setCount(event.target.value)}
-                    slotProps={{ htmlInput: { min: 2, max: MAX_OCCURRENCES, step: 1 } }}
-                  />
-                ) : (
-                  <TextField
-                    label={t('Schedule end date')}
-                    type="date"
-                    size="small"
-                    fullWidth
-                    value={recurrenceEndDate}
-                    onChange={(event) => setRecurrenceEndDate(event.target.value)}
-                    slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: earliestSecondOccurrence } }}
-                    helperText={t('The schedule must include at least two inspection dates.')}
-                  />
+                  </Stack>
                 )}
 
-                {from && isValidInterval && recurrenceDates.length > 0 ? (
-                  <Box sx={{ p: 1.25, borderRadius: '6px', bgcolor: 'action.hover' }}>
-                    <Typography variant="caption" sx={{ fontWeight: 700, display: 'block', mb: 0.5 }}>
-                      {t('Estimated schedule')} · {recurrenceDates.length} {t('inspections')}
-                    </Typography>
-                    <Stack direction="row" sx={{ gap: 0.75, flexWrap: 'wrap' }}>
-                      {previewDates.map((date, index) => (
-                        <Typography key={`${date}-${index}`} variant="caption" color="text.secondary">
-                          {date === '…' ? '…' : formatDate(date ?? '', locale)}
-                          {index < previewDates.length - 1 && date !== '…' ? ' ·' : ''}
-                        </Typography>
-                      ))}
-                    </Stack>
-                  </Box>
-                ) : requestType === 'RECURRING' && recurrenceLimit === 'END_DATE' && from && recurrenceEndDate ? (
-                  <Alert severity="warning" sx={{ py: 0, '& .MuiAlert-message': { fontSize: '0.75rem' } }}>
-                    {t('The selected date range must contain at least two inspection dates.')}
+                {allAssetsBusy && (
+                  <Alert severity="info" sx={{ mt: 1.5, borderRadius: '10px' }}>
+                    {t('All available assets already have an active service request in progress.')}
                   </Alert>
-                ) : null}
+                )}
+              </Box>
 
-                <Typography variant="caption" color="text.secondary">
-                  {t('Each inspection is quoted per occurrence. The Manager will assign a pilot and drone after the agreement is signed.')}
-                </Typography>
-              </Stack>
+              {/* Right Column: Selected Preview, Frequency & Date Schedule */}
+              <Box
+                sx={(theme) => ({
+                  p: 2,
+                  borderRadius: '12px',
+                  border: '1px solid',
+                  borderColor: 'divider',
+                  bgcolor:
+                    theme.palette.mode === 'dark'
+                      ? 'rgba(255, 255, 255, 0.03)'
+                      : '#F8FAFC',
+                })}
+              >
+                <Stack spacing={2}>
+                  {selectedAssets.length > 0 && (
+                    <Box
+                      sx={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 1.25,
+                        p: 1.25,
+                        borderRadius: '10px',
+                        bgcolor: 'background.paper',
+                        border: '1px solid',
+                        borderColor: 'divider',
+                      }}
+                    >
+                      <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', minWidth: 0, flex: 1 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', flexShrink: 0 }}>
+                          {selectedAssets.slice(0, 3).map((item, idx) => (
+                            <Box
+                              key={item.id}
+                              sx={{
+                                ml: idx === 0 ? 0 : -1.25,
+                                zIndex: 3 - idx,
+                                borderRadius: '8px',
+                                bgcolor: 'background.paper',
+                              }}
+                            >
+                              <AssetPhotoThumbnail assetId={item.id} alt={item.name} size={34} />
+                            </Box>
+                          ))}
+                        </Box>
+                        <Box sx={{ minWidth: 0, flex: 1 }}>
+                          <Typography
+                            variant="body2"
+                            noWrap
+                            sx={{ fontWeight: 650, color: 'text.primary' }}
+                          >
+                            {selectedAssets.length === 1
+                              ? selectedAssets[0]!.name
+                              : `${selectedAssets.length} ${locale === 'vi' ? 'tòa nhà đã chọn' : 'buildings selected'}`}
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>
+                            {selectedAssets.length === 1
+                              ? selectedAssets[0]!.code
+                              : selectedAssets.map((item) => item.code).slice(0, 2).join(', ') +
+                                (selectedAssets.length > 2 ? ` +${selectedAssets.length - 2}` : '')}
+                          </Typography>
+                        </Box>
+                      </Stack>
+                      <IconButton
+                        size="small"
+                        aria-label={locale === 'vi' ? 'Bỏ chọn' : 'Clear selection'}
+                        onClick={() => setSelectedAssetIds([])}
+                      >
+                        <CloseRounded sx={{ fontSize: 16 }} />
+                      </IconButton>
+                    </Box>
+                  )}
+
+                  {scheduleControls}
+                </Stack>
+              </Box>
             </Box>
           )}
         </Stack>

@@ -41,6 +41,7 @@ import { StatusChip } from '@/shared/ui/StatusChip';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import type { ServiceRequest } from '../api/contractApi';
+import { RequestBuildingCards, RequestRowSummary } from './AssetPhotoThumbnail';
 import {
   type ContractRole,
   formatFlightTimeRange,
@@ -51,6 +52,8 @@ import {
   getStatusLabel,
   isContractDepositSatisfied,
   resolveAssetDisplay,
+  resolveRequestAssets,
+  resolveRequestDisplayTitle,
   statusTone,
   summarizeDispatchProgress,
 } from './contractStage';
@@ -175,16 +178,27 @@ export function ServiceRequestListView({
     closeActionMenu();
     if (requestCanOpenDetails(request)) onSelectRequest(request.id);
   };
+  const formatRequestCustomerSubtitle = (req: ServiceRequest) =>
+    role === 'MANAGER' ? req.ownerCustomerName?.trim() || null : null;
+
   const filteredRequests = requests.filter((req) => {
     const effectiveStatus = getEffectiveRequestStatus(req);
+    const needle = search.trim().toLowerCase();
+    const assetsList = resolveRequestAssets(req);
+    const matchesAssetList = assetsList.some(
+      (a) =>
+        (a.assetName ?? '').toLowerCase().includes(needle) ||
+        (a.assetCode ?? '').toLowerCase().includes(needle),
+    );
     const matchesSearch =
-      !search.trim() ||
-      req.description.toLowerCase().includes(search.toLowerCase()) ||
-      (req.assetName ?? '').toLowerCase().includes(search.toLowerCase()) ||
-      (req.assetCode ?? '').toLowerCase().includes(search.toLowerCase()) ||
-      (req.ownerCustomerName ?? '').toLowerCase().includes(search.toLowerCase()) ||
-      effectiveStatus.toLowerCase().includes(search.toLowerCase()) ||
-      req.requestType.toLowerCase().includes(search.toLowerCase());
+      !needle ||
+      req.description.toLowerCase().includes(needle) ||
+      (req.assetName ?? '').toLowerCase().includes(needle) ||
+      (req.assetCode ?? '').toLowerCase().includes(needle) ||
+      matchesAssetList ||
+      (req.ownerCustomerName ?? '').toLowerCase().includes(needle) ||
+      effectiveStatus.toLowerCase().includes(needle) ||
+      req.requestType.toLowerCase().includes(needle);
 
     const matchesStatus =
       statusFilter === 'ALL' || effectiveStatus === statusFilter || req.status === statusFilter;
@@ -417,21 +431,19 @@ export function ServiceRequestListView({
                     <Stack spacing={1}>
                       <Stack direction="row" sx={{ alignItems: 'flex-start', justifyContent: 'space-between', gap: 1 }}>
                         <Box sx={{ minWidth: 0, flex: 1 }}>
-                          <Typography
-                            variant="body2"
-                            sx={{ fontWeight: 700, color: 'text.primary', lineHeight: 1.35 }}
-                          >
-                            {req.description}
-                          </Typography>
-                          {(req.assetName || (role === 'MANAGER' && req.ownerCustomerName)) && (
-                            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25 }}>
-                              {[
-                                req.assetName ? [req.assetName, req.assetCode].filter(Boolean).join(' · ') : null,
-                                role === 'MANAGER' ? req.ownerCustomerName : null,
-                              ]
-                                .filter(Boolean)
-                                .join(' · ')}
-                            </Typography>
+                          <RequestRowSummary request={req} />
+                          {formatRequestCustomerSubtitle(req) && (
+                            <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', mt: 0.75 }}>
+                              <Avatar
+                                src={req.ownerCustomerAvatarUrl ?? undefined}
+                                sx={{ width: 20, height: 20, fontSize: '0.68rem', fontWeight: 700 }}
+                              >
+                                {formatRequestCustomerSubtitle(req)!.charAt(0).toUpperCase()}
+                              </Avatar>
+                              <Typography variant="caption" color="text.secondary" noWrap>
+                                {formatRequestCustomerSubtitle(req)}
+                              </Typography>
+                            </Stack>
                           )}
                         </Box>
                         <IconButton
@@ -455,12 +467,6 @@ export function ServiceRequestListView({
                           label={getStatusLabel(effectiveStatus, t)}
                           tone={statusTone(effectiveStatus)}
                         />
-                        <Chip
-                          label={req.requestType === 'ONE_TIME' ? t('One-time') : t('Recurring')}
-                          size="small"
-                          variant="outlined"
-                          sx={{ fontWeight: 600, fontSize: '0.75rem', borderRadius: '6px' }}
-                        />
                         {stageSubtitle && (
                           <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
                             {stageSubtitle}
@@ -473,7 +479,8 @@ export function ServiceRequestListView({
                           {req.requestType === 'ONE_TIME'
                             ? requestDate(req.requestedFrom)
                             : `${requestDate(req.requestedFrom)} – ${requestDate(req.requestedUntil)}`}{' '}
-                          · {formatFlightTimeRange(req.windowStart, req.windowEnd)}
+                          · {formatFlightTimeRange(req.windowStart, req.windowEnd)} ·{' '}
+                          {req.requestType === 'ONE_TIME' ? t('One-time') : t('Recurring')}
                         </Typography>
                         {canClaim && (
                           <Button
@@ -497,21 +504,64 @@ export function ServiceRequestListView({
             </Box>
         ) : (
             <TableContainer>
-              <Table sx={{ minWidth: 700 }}>
+              <Table sx={{ minWidth: 700, tableLayout: 'fixed', width: '100%' }}>
                 <TableHead>
                   <TableRow sx={{ bgcolor: 'action.hover' }}>
-                    <TableCell sx={{ fontWeight: 750, fontSize: '0.75rem', textTransform: 'uppercase' }}>
+                    <TableCell
+                      sx={{
+                        fontWeight: 750,
+                        fontSize: '0.75rem',
+                        textTransform: 'uppercase',
+                        px: 1.5,
+                        width: role === 'MANAGER' ? '35%' : '48%',
+                      }}
+                    >
                       {t('Request & Asset')}
                     </TableCell>
-                    <TableCell sx={{ fontWeight: 750, fontSize: '0.75rem', textTransform: 'uppercase' }}>
+                    {role === 'MANAGER' && (
+                      <TableCell
+                        sx={{
+                          fontWeight: 750,
+                          fontSize: '0.75rem',
+                          textTransform: 'uppercase',
+                          px: 1.5,
+                          width: '17%',
+                        }}
+                      >
+                        {t('Customer')}
+                      </TableCell>
+                    )}
+                    <TableCell
+                      sx={{
+                        fontWeight: 750,
+                        fontSize: '0.75rem',
+                        textTransform: 'uppercase',
+                        px: 1.5,
+                        width: role === 'MANAGER' ? '21%' : '22%',
+                      }}
+                    >
                       {t('Schedule')}
                     </TableCell>
-                    <TableCell sx={{ fontWeight: 750, fontSize: '0.75rem', textTransform: 'uppercase' }}>
+                    <TableCell
+                      sx={{
+                        fontWeight: 750,
+                        fontSize: '0.75rem',
+                        textTransform: 'uppercase',
+                        px: 1.5,
+                        width: role === 'MANAGER' ? '19%' : '22%',
+                      }}
+                    >
                       {t('Stage')}
                     </TableCell>
                     <TableCell
                       align="right"
-                      sx={{ fontWeight: 750, fontSize: '0.75rem', textTransform: 'uppercase' }}
+                      sx={{
+                        fontWeight: 750,
+                        fontSize: '0.75rem',
+                        textTransform: 'uppercase',
+                        px: 1.5,
+                        width: role === 'MANAGER' ? '8%' : '8%',
+                      }}
                     >
                       {t('Action')}
                     </TableCell>
@@ -542,39 +592,43 @@ export function ServiceRequestListView({
                               : 'default',
                         }}
                       >
-                        <TableCell sx={{ py: 1.5 }}>
-                          <Typography
-                            variant="body2"
-                            sx={{ fontWeight: 750, color: 'text.primary', lineHeight: 1.3 }}
-                          >
-                            {req.description}
-                          </Typography>
-                          {(req.assetName || (role === 'MANAGER' && req.ownerCustomerName)) && (
-                            <Typography
-                              variant="caption"
-                              color="text.secondary"
-                              sx={{ display: 'block', mt: 0.25 }}
-                            >
-                              {[
-                                req.assetName ? [req.assetName, req.assetCode].filter(Boolean).join(' · ') : null,
-                                role === 'MANAGER' ? req.ownerCustomerName : null,
-                              ]
-                                .filter(Boolean)
-                                .join(' · ')}
-                            </Typography>
-                          )}
-                          <Chip
-                            label={req.requestType === 'ONE_TIME' ? t('One-time') : t('Recurring')}
-                            size="small"
-                            variant="outlined"
-                            sx={{ mt: 0.75, fontWeight: 600, fontSize: '0.72rem', borderRadius: '6px' }}
-                          />
+                        <TableCell sx={{ py: 1.4, px: 1.5, overflow: 'hidden' }}>
+                          <RequestRowSummary request={req} />
                         </TableCell>
 
-                        <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                        {role === 'MANAGER' && (
+                          <TableCell sx={{ px: 1.5, overflow: 'hidden' }}>
+                            {(() => {
+                              const customerLabel =
+                                formatRequestCustomerSubtitle(req) ||
+                                `#${req.ownerCustomerId.slice(0, 8)}`;
+                              return (
+                                <Stack direction="row" spacing={0.85} sx={{ alignItems: 'center', minWidth: 0 }}>
+                                  <Avatar
+                                    src={req.ownerCustomerAvatarUrl ?? undefined}
+                                    sx={{ width: 22, height: 22, fontSize: '0.7rem', fontWeight: 700, flexShrink: 0 }}
+                                  >
+                                    {customerLabel.charAt(0).toUpperCase()}
+                                  </Avatar>
+                                  <Typography
+                                    variant="body2"
+                                    noWrap
+                                    title={customerLabel}
+                                    sx={{ fontSize: '0.8rem', fontWeight: 550, color: 'text.primary' }}
+                                  >
+                                    {customerLabel}
+                                  </Typography>
+                                </Stack>
+                              );
+                            })()}
+                          </TableCell>
+                        )}
+
+                        <TableCell sx={{ px: 1.5, whiteSpace: 'nowrap' }}>
                           <Typography
                             variant="body2"
-                            sx={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}
+                            noWrap
+                            sx={{ fontWeight: 600, fontSize: '0.82rem', fontVariantNumeric: 'tabular-nums' }}
                           >
                             {req.requestType === 'ONE_TIME'
                               ? requestDate(req.requestedFrom)
@@ -583,14 +637,16 @@ export function ServiceRequestListView({
                           <Typography
                             variant="caption"
                             color="text.secondary"
+                            noWrap
                             sx={{ display: 'block', mt: 0.25 }}
                           >
-                            {formatFlightTimeRange(req.windowStart, req.windowEnd)}
+                            {formatFlightTimeRange(req.windowStart, req.windowEnd)} ·{' '}
+                            {req.requestType === 'ONE_TIME' ? t('One-time') : t('Recurring')}
                           </Typography>
                         </TableCell>
 
-                        <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                          <Stack spacing={0.35} sx={{ alignItems: 'flex-start' }}>
+                        <TableCell sx={{ px: 1.5, overflow: 'hidden' }}>
+                          <Stack spacing={0.35} sx={{ alignItems: 'flex-start', minWidth: 0 }}>
                             <StatusChip
                               status={effectiveStatus}
                               label={getStatusLabel(effectiveStatus, t)}
@@ -599,9 +655,12 @@ export function ServiceRequestListView({
                             {stageSubtitle && (
                               <Typography
                                 variant="caption"
+                                noWrap
+                                title={stageSubtitle}
                                 sx={{
+                                  maxWidth: '100%',
                                   color: 'text.secondary',
-                                  fontSize: '0.75rem',
+                                  fontSize: '0.74rem',
                                   fontWeight: 500,
                                   pl: 0.25,
                                 }}
@@ -612,7 +671,7 @@ export function ServiceRequestListView({
                           </Stack>
                         </TableCell>
 
-                        <TableCell align="right" onClick={(event) => event.stopPropagation()}>
+                        <TableCell align="right" sx={{ px: 1 }} onClick={(event) => event.stopPropagation()}>
                           <Stack direction="row" spacing={0.75} sx={{ justifyContent: 'flex-end', alignItems: 'center' }}>
                             {canClaim && (
                               <Button
@@ -766,7 +825,7 @@ export function ServiceRequestListView({
               <Stack direction="row" sx={{ alignItems: 'center', gap: 1.25 }}>
                 <Box sx={{ minWidth: 0, flex: 1 }}>
                   <Typography variant="subtitle1" sx={{ fontWeight: 700, lineHeight: 1.3 }}>
-                    {activeOverviewRequest.description}
+                    {resolveRequestDisplayTitle(activeOverviewRequest, locale)}
                   </Typography>
                   <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'monospace' }}>
                     #{activeOverviewRequest.id.slice(0, 8)}
@@ -802,6 +861,7 @@ export function ServiceRequestListView({
               {(() => {
                 const effectiveStatus = getEffectiveRequestStatus(activeOverviewRequest);
                 const assetDisplay = resolveAssetDisplay(activeOverviewRequest);
+                const overviewAssets = resolveRequestAssets(activeOverviewRequest);
                 const quotedPriceSummary = formatQuotedPriceSummary(activeOverviewRequest, locale);
                 const scheduleSummary = formatRequestScheduleSummary(
                   activeOverviewRequest,
@@ -830,19 +890,22 @@ export function ServiceRequestListView({
                     ),
                   },
                   {
-                    label: t('Asset'),
-                    value: (
-                      <Box>
-                        <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                          {[assetDisplay.name, assetDisplay.code].filter((v) => v && v !== '—').join(' · ') || '—'}
-                        </Typography>
-                        {assetDisplay.location && (
-                          <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                            {assetDisplay.location}
+                    label: overviewAssets.length > 1 ? `${t('Asset')} (${overviewAssets.length})` : t('Asset'),
+                    value:
+                      overviewAssets.length > 1 ? (
+                        <RequestBuildingCards assets={overviewAssets} />
+                      ) : (
+                        <Box>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                            {[assetDisplay.name, assetDisplay.code].filter((v) => v && v !== '—').join(' · ') || '—'}
                           </Typography>
-                        )}
-                      </Box>
-                    ),
+                          {assetDisplay.location && (
+                            <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                              {assetDisplay.location}
+                            </Typography>
+                          )}
+                        </Box>
+                      ),
                   },
                   ...(role === 'MANAGER'
                     ? [
