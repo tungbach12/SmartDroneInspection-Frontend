@@ -25,6 +25,7 @@ import MyLocationRounded from '@mui/icons-material/MyLocationRounded';
 import AddRounded from '@mui/icons-material/AddRounded';
 import RemoveRounded from '@mui/icons-material/RemoveRounded';
 import PlaceRounded from '@mui/icons-material/PlaceRounded';
+import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded';
 import SearchRounded from '@mui/icons-material/SearchRounded';
 import CheckRounded from '@mui/icons-material/CheckRounded';
 import SatelliteAltOutlined from '@mui/icons-material/SatelliteAltOutlined';
@@ -36,6 +37,7 @@ import PolylineOutlined from '@mui/icons-material/PolylineOutlined';
 import { api } from '@/shared/api/client';
 import { BqpAirspaceLegend } from '@/shared/airspace/BqpAirspaceLegend';
 import { CambayTileCanvasOverlay } from '@/shared/airspace/CambayTileCanvasOverlay';
+import { SlippyAirspaceMap } from '@/shared/airspace/SlippyAirspaceMap';
 import { useRemoteAirspaceEvaluation } from '@/shared/airspace/useRemoteAirspaceEvaluation';
 import {
   MERCATOR_TILE_SIZE,
@@ -45,6 +47,7 @@ import {
   slippyTileUrl,
   worldXToLon,
   worldYToLat,
+  type SlippyMapTileStyle,
 } from '@/shared/airspace/webMercator';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import {
@@ -153,6 +156,110 @@ export function parseGoogleMapsCoordinates(input: string): { lat: number; lon: n
   return null;
 }
 
+let cachedRemoteZones: AirspaceZone[] | null = null;
+let inflightRemoteZones: Promise<AirspaceZone[]> | null = null;
+
+function loadRemoteAirspaceZones(): Promise<AirspaceZone[]> {
+  if (cachedRemoteZones) {
+    return Promise.resolve(cachedRemoteZones);
+  }
+  if (inflightRemoteZones) {
+    return inflightRemoteZones;
+  }
+  const pending: Promise<AirspaceZone[]> = api
+    .get<AirspaceZone[]>('/airspace/zones')
+    .then((res) => {
+      if (Array.isArray(res.data) && res.data.length > 0) {
+        cachedRemoteZones = res.data;
+        return res.data;
+      }
+      return [...VIETNAM_AIRSPACE_ZONES];
+    })
+    .finally(() => {
+      inflightRemoteZones = null;
+    });
+  inflightRemoteZones = pending;
+  return pending;
+}
+
+function LocationPinMarker({
+  left,
+  top,
+  compact = false,
+}: {
+  left: number;
+  top: number;
+  compact?: boolean;
+}) {
+  const width = compact ? 28 : 34;
+  const height = compact ? 35 : 42;
+  return (
+    <Box
+      sx={{
+        position: 'absolute',
+        left: `${left}px`,
+        top: `${top}px`,
+        transform: 'translate(-50%, -100%)',
+        pointerEvents: 'none',
+        zIndex: 20,
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        filter: 'drop-shadow(0 4px 6px rgba(0,0,0,0.35))',
+      }}
+    >
+      <svg width={width} height={height} viewBox="0 0 34 42" fill="none">
+        <path
+          d="M17 0C7.61 0 0 7.61 0 17C0 27.5 14.5 40.5 16.2 41.8C16.7 42.1 17.3 42.1 17.8 41.8C19.5 40.5 34 27.5 34 17C34 7.61 26.39 0 17 0Z"
+          fill="#ef4444"
+        />
+        <circle cx="17" cy="16" r="6.5" fill="#ffffff" />
+        <circle cx="17" cy="16" r="3.5" fill="#ef4444" />
+      </svg>
+    </Box>
+  );
+}
+
+function renderAssetBoundaryShapes(
+  vertices: LatLonPoint[],
+  projectLatLon: (lat: number, lon: number) => { x: number; y: number },
+  classification?: string,
+) {
+  if (vertices.length === 0) return null;
+  const isNoFly = classification === 'NO_FLY_ZONE';
+  const isRestricted = classification === 'RESTRICTED_ZONE';
+  const fillColor = isNoFly
+    ? 'rgba(239, 68, 68, 0.28)'
+    : isRestricted
+      ? 'rgba(245, 158, 11, 0.24)'
+      : 'rgba(2, 132, 199, 0.24)';
+  const strokeColor = isNoFly ? '#dc2626' : isRestricted ? '#d97706' : '#0284c7';
+  const projected = vertices.map((pt) => projectLatLon(pt.lat, pt.lon));
+  const pointsAttr = projected.map((pt) => `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`).join(' ');
+
+  return (
+    <>
+      {vertices.length >= 3 && (
+        <polygon points={pointsAttr} fill={fillColor} stroke={strokeColor} strokeWidth={2.5} />
+      )}
+      {vertices.length === 2 && (
+        <polyline points={pointsAttr} fill="none" stroke="#0284c7" strokeWidth={2} />
+      )}
+      {projected.map((pt, idx) => (
+        <circle
+          key={`vertex-${idx}-${vertices[idx]?.lat}-${vertices[idx]?.lon}`}
+          cx={pt.x}
+          cy={pt.y}
+          r={5}
+          fill="#ffffff"
+          stroke={strokeColor}
+          strokeWidth={2.5}
+        />
+      ))}
+    </>
+  );
+}
+
 export function GoogleMapsLocationCard({
   latitude,
   longitude,
@@ -167,6 +274,22 @@ export function GoogleMapsLocationCard({
   const hasCoordinates = latitude != null && longitude != null;
   const mapLang = locale === 'vi' ? 'vi' : 'en';
   const polyPoints = toLatLonPoints(boundaryPolygon);
+  const coordKey = hasCoordinates ? `${latitude},${longitude}` : '';
+  const [prevCoordKey, setPrevCoordKey] = useState(coordKey);
+  const [previewCenter, setPreviewCenter] = useState(() => ({
+    lat: latitude ?? DEFAULT_CENTER.lat,
+    lon: longitude ?? DEFAULT_CENTER.lon,
+  }));
+  const [previewZoom, setPreviewZoom] = useState(15);
+  const [previewLayer, setPreviewLayer] = useState<SlippyMapTileStyle>('roadmap');
+
+  if (prevCoordKey !== coordKey) {
+    setPrevCoordKey(coordKey);
+    if (hasCoordinates) {
+      setPreviewCenter({ lat: latitude, lon: longitude });
+      setPreviewZoom(15);
+    }
+  }
   const localAirspace =
     polyPoints.length >= 3
       ? evaluateAirspacePolygon(polyPoints)
@@ -295,14 +418,69 @@ export function GoogleMapsLocationCard({
             height: 200,
           }}
         >
-          <iframe
-            title={t('Google Maps preview')}
-            src={`https://maps.google.com/maps?q=${latitude},${longitude}&hl=${mapLang}&z=16&output=embed`}
-            width="100%"
-            height="200"
-            style={{ border: 0, display: 'block' }}
-            loading="lazy"
-            referrerPolicy="no-referrer-when-downgrade"
+          <SlippyAirspaceMap
+            testId="asset-location-preview-map"
+            center={previewCenter}
+            zoom={previewZoom}
+            minZoom={7}
+            maxZoom={19}
+            onCenterChange={setPreviewCenter}
+            onZoomChange={setPreviewZoom}
+            wheelZoom={false}
+            tileStyle={previewLayer}
+            onTileStyleChange={setPreviewLayer}
+            styleOptions={[
+              { value: 'roadmap', label: t('Map view') },
+              { value: 'satellite_hybrid', label: t('Satellite view') },
+            ]}
+            language={mapLang}
+            showBqpOverlay
+            showBqpDefaultLegendItems={false}
+            showControls
+            showLegend
+            legendDarkSurface={previewLayer !== 'roadmap'}
+            legendItems={[
+              { label: locale === 'vi' ? 'Vùng cấm bay' : 'No-fly zone', color: '#dc2626' },
+              { label: locale === 'vi' ? 'Vùng hạn chế bay' : 'Restricted zone', color: '#d97706' },
+            ]}
+            height={200}
+            fallbackWidth={560}
+            fallbackHeight={200}
+            cursor="pointer"
+            onMapClick={() => onOpenMapPicker()}
+            sx={{ borderRadius: 0 }}
+            topLeftOverlay={
+              <Button
+                component="a"
+                size="small"
+                variant="contained"
+                href={buildGoogleMapsExternalUrl(latitude, longitude)}
+                target="_blank"
+                rel="noopener noreferrer"
+                endIcon={<OpenInNewRounded sx={{ fontSize: 13 }} />}
+                sx={{
+                  bgcolor: 'rgba(255, 255, 255, 0.94)',
+                  color: '#1d4ed8',
+                  textTransform: 'none',
+                  fontSize: '0.72rem',
+                  fontWeight: 600,
+                  px: 1.1,
+                  py: 0.35,
+                  minHeight: 'auto',
+                  boxShadow: '0 2px 6px rgba(15, 23, 42, 0.16)',
+                  '&:hover': { bgcolor: '#ffffff' },
+                }}
+              >
+                {t('Open Google Maps')}
+              </Button>
+            }
+            renderSvgLayer={({ projectLatLon }) =>
+              renderAssetBoundaryShapes(polyPoints, projectLatLon, airspace?.classification)
+            }
+            renderMarkers={({ projectLatLon }) => {
+              const pinPx = projectLatLon(latitude, longitude);
+              return <LocationPinMarker left={pinPx.x} top={pinPx.y} compact />;
+            }}
           />
         </Box>
       ) : (
@@ -342,7 +520,9 @@ export function AssetLocationPickerModal({
   const { locale, t } = useLocale();
   const mapLang = locale === 'vi' ? 'vi' : 'en';
 
-  const [zones, setZones] = useState<AirspaceZone[]>(() => [...VIETNAM_AIRSPACE_ZONES]);
+  const [zones, setZones] = useState<AirspaceZone[]>(
+    () => cachedRemoteZones ?? [...VIETNAM_AIRSPACE_ZONES],
+  );
   const [pickMode, setPickMode] = useState<'point' | 'polygon'>(() =>
     (initialBoundaryPolygon?.length ?? 0) >= 3 ? 'polygon' : 'point',
   );
@@ -422,12 +602,9 @@ export function AssetLocationPickerModal({
       setSuggestions([]);
       setSuggestionsOpen(false);
       setHasSearchedOnce(false);
-      void api
-        .get<AirspaceZone[]>('/airspace/zones')
-        .then((res) => {
-          if (Array.isArray(res.data) && res.data.length > 0) {
-            setZones(res.data);
-          }
+      void loadRemoteAirspaceZones()
+        .then((loaded) => {
+          setZones(loaded);
         })
         .catch(() => undefined);
 
@@ -1174,6 +1351,7 @@ export function AssetLocationPickerModal({
                 )}
                 alt=""
                 draggable={false}
+                decoding="async"
                 style={{
                   position: 'absolute',
                   left: `${tile.left}px`,
@@ -1207,91 +1385,15 @@ export function AssetLocationPickerModal({
                 zIndex: 10,
               }}
             >
-
-              {polygonVertices.length >= 3 && (
-                <polygon
-                  points={polygonVertices
-                    .map((pt) => {
-                      const x = lonToWorldX(pt.lon, zoom) - topLeftWorldX;
-                      const y = latToWorldY(pt.lat, zoom) - topLeftWorldY;
-                      return `${x.toFixed(1)},${y.toFixed(1)}`;
-                    })
-                    .join(' ')}
-                  fill={
-                    isPinNoFlyZone
-                      ? 'rgba(239, 68, 68, 0.28)'
-                      : pinAirspace.classification === 'RESTRICTED_ZONE'
-                        ? 'rgba(245, 158, 11, 0.24)'
-                        : 'rgba(2, 132, 199, 0.24)'
-                  }
-                  stroke={
-                    isPinNoFlyZone
-                      ? '#dc2626'
-                      : pinAirspace.classification === 'RESTRICTED_ZONE'
-                        ? '#d97706'
-                        : '#0284c7'
-                  }
-                  strokeWidth={2.5}
-                />
+              {renderAssetBoundaryShapes(
+                polygonVertices,
+                tileGrid.projectLatLon,
+                pinAirspace.classification,
               )}
-
-              {polygonVertices.length === 2 && (
-                <polyline
-                  points={polygonVertices
-                    .map((pt) => {
-                      const x = lonToWorldX(pt.lon, zoom) - topLeftWorldX;
-                      const y = latToWorldY(pt.lat, zoom) - topLeftWorldY;
-                      return `${x.toFixed(1)},${y.toFixed(1)}`;
-                    })
-                    .join(' ')}
-                  fill="none"
-                  stroke="#0284c7"
-                  strokeWidth={2}
-                />
-              )}
-
-              {polygonVertices.map((pt, idx) => {
-                const cx = lonToWorldX(pt.lon, zoom) - topLeftWorldX;
-                const cy = latToWorldY(pt.lat, zoom) - topLeftWorldY;
-                return (
-                  <circle
-                    key={`vertex-${idx}-${pt.lat}-${pt.lon}`}
-                    cx={cx}
-                    cy={cy}
-                    r={5}
-                    fill="#ffffff"
-                    stroke={isPinNoFlyZone ? '#dc2626' : '#0284c7'}
-                    strokeWidth={2.5}
-                  />
-                );
-              })}
             </svg>
 
             {/* THE MOVABLE PIN (KIM ĐỊNH VỊ CÔNG TRÌNH) */}
-            <Box
-              sx={{
-                position: 'absolute',
-                left: `${pinPixelX}px`,
-                top: `${pinPixelY}px`,
-                transform: 'translate(-50%, -100%)',
-                pointerEvents: 'none',
-                zIndex: 20,
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                filter: 'drop-shadow(0 4px 6px rgba(0,0,0,0.35))',
-              }}
-            >
-              {/* Pin Icon SVG with sharp bottom point */}
-              <svg width="34" height="42" viewBox="0 0 34 42" fill="none">
-                <path
-                  d="M17 0C7.61 0 0 7.61 0 17C0 27.5 14.5 40.5 16.2 41.8C16.7 42.1 17.3 42.1 17.8 41.8C19.5 40.5 34 27.5 34 17C34 7.61 26.39 0 17 0Z"
-                  fill="#ef4444"
-                />
-                <circle cx="17" cy="16" r="6.5" fill="#ffffff" />
-                <circle cx="17" cy="16" r="3.5" fill="#ef4444" />
-              </svg>
-            </Box>
+            <LocationPinMarker left={pinPixelX} top={pinPixelY} />
 
             {/* MAP CONTROLS (+ / - ZOOM, SATELLITE TOGGLE, RE-CENTER) */}
             <Stack

@@ -34,9 +34,12 @@ export interface SlippyAirspaceMapProps {
   styleOptions?: Array<{ value: SlippyMapTileStyle; label: string }>;
   language?: string;
   showBqpOverlay?: boolean;
+  showBqpDefaultLegendItems?: boolean;
   bqpVisibleLayerIds?: ReadonlySet<import('./cambayTilesClient').CambayLayerId> | undefined;
   showControls?: boolean;
+  wheelZoom?: boolean;
   showLegend?: boolean;
+  legendDarkSurface?: boolean;
   legendItems?: AirspaceLegendItem[] | undefined;
   height?: number | string | undefined;
   fallbackWidth?: number | undefined;
@@ -71,9 +74,12 @@ export function SlippyAirspaceMap({
   styleOptions = DEFAULT_STYLE_OPTIONS,
   language = 'vi',
   showBqpOverlay = true,
+  showBqpDefaultLegendItems,
   bqpVisibleLayerIds,
   showControls = true,
+  wheelZoom = true,
   showLegend = true,
+  legendDarkSurface = true,
   legendItems,
   height = 380,
   fallbackWidth = 680,
@@ -102,6 +108,7 @@ export function SlippyAirspaceMap({
     zoom,
     minZoom,
     maxZoom,
+    wheelZoom,
     fallbackWidth,
     fallbackHeight,
     onCenterChange,
@@ -109,6 +116,11 @@ export function SlippyAirspaceMap({
     onUserPan,
     onMapClick,
   });
+
+  const isLightTileStyle =
+    tileStyle === 'roadmap' || tileStyle === 'street_clean' || tileStyle === 'osm';
+  const zoomInLabel = language.startsWith('vi') ? 'Phóng to' : 'Zoom in';
+  const zoomOutLabel = language.startsWith('vi') ? 'Thu nhỏ' : 'Zoom out';
 
   const renderContext: SlippyMapRenderContext = {
     width,
@@ -130,7 +142,7 @@ export function SlippyAirspaceMap({
         height,
         overflow: 'hidden',
         borderRadius: 2,
-        bgcolor: '#0f172a',
+        bgcolor: isLightTileStyle ? '#e5e7eb' : '#0f172a',
         userSelect: 'none',
         cursor: cursor ?? (isDragging ? 'grabbing' : onMapClick ? 'crosshair' : 'grab'),
         ...sx,
@@ -143,6 +155,7 @@ export function SlippyAirspaceMap({
           src={slippyTileUrl(tile.z, tile.wrappedX, tile.y, tileStyle, language)}
           alt=""
           draggable={false}
+          decoding="async"
           style={{
             position: 'absolute',
             left: tile.left,
@@ -280,7 +293,7 @@ export function SlippyAirspaceMap({
                 boxShadow: '0 4px 12px rgba(0,0,0,0.28)',
               }}
             >
-              <Tooltip title="Phóng to" placement="left">
+              <Tooltip title={zoomInLabel} placement="left">
                 <span>
                   <IconButton
                     size="small"
@@ -299,7 +312,7 @@ export function SlippyAirspaceMap({
                 </span>
               </Tooltip>
               <Box sx={{ height: '1px', bgcolor: 'rgba(255,255,255,0.14)' }} />
-              <Tooltip title="Thu nhỏ" placement="left">
+              <Tooltip title={zoomOutLabel} placement="left">
                 <span>
                   <IconButton
                     size="small"
@@ -341,7 +354,11 @@ export function SlippyAirspaceMap({
         >
           {bottomLeftOverlay}
           {showLegend && (
-            <BqpAirspaceLegend showBqpDefaultItems={showBqpOverlay} items={legendItems} />
+            <BqpAirspaceLegend
+              showBqpDefaultItems={showBqpDefaultLegendItems ?? showBqpOverlay}
+              darkSurface={legendDarkSurface}
+              items={legendItems}
+            />
           )}
         </Box>
       )}

@@ -8,9 +8,29 @@ interface KeyedEvaluation {
   evaluation: AirspaceEvaluation;
 }
 
+const MAX_EVALUATION_CACHE = 100;
+const evaluationCache = new Map<string, AirspaceEvaluation>();
+const inflightEvaluations = new Map<string, Promise<AirspaceEvaluation>>();
+
+function cacheEvaluation(key: string, evaluation: AirspaceEvaluation): void {
+  if (evaluationCache.size >= MAX_EVALUATION_CACHE) {
+    const oldestKey = evaluationCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      evaluationCache.delete(oldestKey);
+    }
+  }
+  evaluationCache.set(key, evaluation);
+}
+
+/** Clears cached airspace evaluations so unit tests can isolate mocked responses. */
+export function clearRemoteAirspaceEvaluationCacheForTests(): void {
+  evaluationCache.clear();
+  inflightEvaluations.clear();
+}
+
 /**
- * Debounced remote lookup against {@code POST /api/v1/airspace/evaluate} (which checks all
- * 18,716 official {@code cambay.mod.gov.vn} polygons plus curated DB zones), paired with the
+ * Debounced and deduplicated lookup against {@code POST /api/v1/airspace/evaluate} (which checks
+ * all 18,716 official {@code cambay.mod.gov.vn} polygons plus curated DB zones), paired with the
  * caller's synchronous local evaluation fallback.
  */
 export function useRemoteAirspaceEvaluation(
@@ -30,11 +50,12 @@ export function useRemoteAirspaceEvaluation(
       : '';
   const requestKey =
     enabled && validCoords ? `${latitude.toFixed(6)},${longitude.toFixed(6)}|${polyKey}` : '';
+  const cachedResult = requestKey ? evaluationCache.get(requestKey) ?? null : null;
 
   const [state, setState] = useState<KeyedEvaluation | null>(null);
 
   useEffect(() => {
-    if (!requestKey || !validCoords) {
+    if (!requestKey || !validCoords || evaluationCache.has(requestKey)) {
       return;
     }
 
@@ -45,7 +66,26 @@ export function useRemoteAirspaceEvaluation(
         : undefined;
 
     const timer = setTimeout(() => {
-      void evaluateAirspaceRemote(latitude, longitude, polyDtos)
+      const cachedInsideTimer = evaluationCache.get(requestKey);
+      if (cachedInsideTimer) {
+        if (!cancelled) {
+          setState({ key: requestKey, evaluation: cachedInsideTimer });
+        }
+        return;
+      }
+      let pending = inflightEvaluations.get(requestKey);
+      if (!pending) {
+        pending = evaluateAirspaceRemote(latitude, longitude, polyDtos)
+          .then((evaluation) => {
+            cacheEvaluation(requestKey, evaluation);
+            return evaluation;
+          })
+          .finally(() => {
+            inflightEvaluations.delete(requestKey);
+          });
+        inflightEvaluations.set(requestKey, pending);
+      }
+      void pending
         .then((evaluation) => {
           if (!cancelled) {
             setState({ key: requestKey, evaluation });
@@ -60,7 +100,13 @@ export function useRemoteAirspaceEvaluation(
     };
   }, [requestKey, validCoords, latitude, longitude, boundaryPolygon]);
 
-  if (!requestKey || !state || state.key !== requestKey) {
+  if (!requestKey) {
+    return null;
+  }
+  if (cachedResult) {
+    return cachedResult;
+  }
+  if (!state || state.key !== requestKey) {
     return null;
   }
   return state.evaluation;
