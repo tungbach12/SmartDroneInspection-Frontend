@@ -360,23 +360,37 @@ export function useUploadInspectionEvidence(inspectionId: string | null) {
       fieldSessionId,
       sourceVideoEvidenceId,
       sourceTimestampSeconds,
+      locationDescription,
+      inspectionItem,
     }: {
       file: File;
       fieldSessionId?: string;
       sourceVideoEvidenceId?: string;
       sourceTimestampSeconds?: number;
-    }) =>
-      inspectionApi.uploadEvidence(
+      locationDescription?: string;
+      inspectionItem?: string | null;
+    }) => {
+      const hasOptions =
+        sourceVideoEvidenceId !== undefined ||
+        sourceTimestampSeconds !== undefined ||
+        Boolean(locationDescription?.trim()) ||
+        Boolean(inspectionItem?.trim());
+      return inspectionApi.uploadEvidence(
         inspectionId!,
         file,
         fieldSessionId,
-        sourceVideoEvidenceId !== undefined || sourceTimestampSeconds !== undefined
+        hasOptions
           ? {
               ...(sourceVideoEvidenceId ? { sourceVideoEvidenceId } : {}),
               ...(sourceTimestampSeconds !== undefined ? { sourceTimestampSeconds } : {}),
+              ...(locationDescription?.trim()
+                ? { locationDescription: locationDescription.trim() }
+                : {}),
+              ...(inspectionItem?.trim() ? { inspectionItem: inspectionItem.trim() } : {}),
             }
           : undefined,
-      ),
+      );
+    },
     onSuccess: (item, variables) => {
       const displayName = item.fileName || variables.file.name;
       const renamed = Boolean(item.fileName && item.fileName !== variables.file.name);
@@ -448,6 +462,56 @@ export function useUpdateEvidenceLocation(inspectionId: string | null) {
     },
     onError: (error) =>
       showToast(getErrorMessage(error, 'The shared evidence location was not saved.'), 'error'),
+  });
+}
+
+export function useUpdateEvidenceCategory(inspectionId: string | null) {
+  const client = useQueryClient();
+  const showToast = useToastStore((state) => state.showToast);
+  return useMutation({
+    mutationFn: ({
+      evidenceId,
+      inspectionItem,
+    }: {
+      evidenceId: string;
+      inspectionItem: string | null;
+    }) => inspectionApi.updateEvidenceCategory(inspectionId!, evidenceId, inspectionItem),
+    onSuccess: () => {
+      showToast('Evidence category saved.');
+      if (!inspectionId) return;
+      client.invalidateQueries({ queryKey: inspectionKeys.evidence(inspectionId) });
+      client.invalidateQueries({ queryKey: [...inspectionKeys.all, inspectionId, 'evidence-query'] });
+      client.invalidateQueries({ queryKey: inspectionKeys.findings(inspectionId) });
+      client.invalidateQueries({ queryKey: inspectionKeys.workflowState(inspectionId) });
+      client.invalidateQueries({ queryKey: inspectionKeys.reportVersions(inspectionId) });
+    },
+    onError: (error) =>
+      showToast(getErrorMessage(error, 'The evidence category was not saved.'), 'error'),
+  });
+}
+
+export function useBulkUpdateEvidenceCategory(inspectionId: string | null) {
+  const client = useQueryClient();
+  const showToast = useToastStore((state) => state.showToast);
+  return useMutation({
+    mutationFn: ({
+      evidenceIds,
+      inspectionItem,
+    }: {
+      evidenceIds: string[];
+      inspectionItem: string | null;
+    }) => inspectionApi.bulkUpdateEvidenceCategory(inspectionId!, evidenceIds, inspectionItem),
+    onSuccess: (items) => {
+      showToast(`Updated category for ${items.length} capture(s).`);
+      if (!inspectionId) return;
+      client.invalidateQueries({ queryKey: inspectionKeys.evidence(inspectionId) });
+      client.invalidateQueries({ queryKey: [...inspectionKeys.all, inspectionId, 'evidence-query'] });
+      client.invalidateQueries({ queryKey: inspectionKeys.findings(inspectionId) });
+      client.invalidateQueries({ queryKey: inspectionKeys.workflowState(inspectionId) });
+      client.invalidateQueries({ queryKey: inspectionKeys.reportVersions(inspectionId) });
+    },
+    onError: (error) =>
+      showToast(getErrorMessage(error, 'Could not update evidence categories.'), 'error'),
   });
 }
 

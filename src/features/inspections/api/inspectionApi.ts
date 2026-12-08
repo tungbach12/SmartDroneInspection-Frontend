@@ -134,6 +134,7 @@ export interface EvidenceItem {
   deduplicated: boolean;
   sourceVideoEvidenceId?: string | null;
   sourceTimestampSeconds?: number | null;
+  inspectionItem?: string | null;
 }
 
 export interface VideoScanMarkerDetection {
@@ -165,6 +166,7 @@ export interface PromoteVideoKeyframeItem {
   timestampSeconds: number;
   fileName?: string;
   locationDescription?: string;
+  inspectionItem?: string | null;
   imageBase64?: string;
   detections?: Array<{
     modelName?: string;
@@ -192,6 +194,7 @@ export interface EvidenceUploadSession {
   createdAt: string;
   updatedAt?: string;
   completedAt: string | null;
+  inspectionItem?: string | null;
 }
 
 export interface BeginEvidenceUploadInput {
@@ -203,6 +206,7 @@ export interface BeginEvidenceUploadInput {
   latitude?: number;
   longitude?: number;
   locationDescription?: string;
+  inspectionItem?: string | null;
 }
 
 export interface MediaTicket {
@@ -263,6 +267,7 @@ export interface Finding {
   evidenceLongitude?: number | null;
   evidenceCaptureTime?: string | null;
   evidenceFileName?: string | null;
+  evidenceInspectionItem?: string | null;
 }
 
 export interface ReportReviewResult {
@@ -816,6 +821,7 @@ export const inspectionApi = {
       status: 'ACTIVE' | 'RETIRED' | 'ALL';
       mediaType: 'IMAGE' | 'VIDEO' | 'DOCUMENT' | 'ALL';
       search: string;
+      inspectionItem?: string;
       page: number;
       pageSize: number;
     },
@@ -828,16 +834,27 @@ export const inspectionApi = {
     inspectionId: string,
     file: File,
     fieldSessionId?: string,
-    sourceLink?: { sourceVideoEvidenceId?: string; sourceTimestampSeconds?: number },
+    options?: {
+      sourceVideoEvidenceId?: string;
+      sourceTimestampSeconds?: number;
+      locationDescription?: string;
+      inspectionItem?: string | null;
+    },
   ) => {
     const form = new FormData();
     form.append('file', file);
     if (fieldSessionId) form.append('fieldSessionId', fieldSessionId);
-    if (sourceLink?.sourceVideoEvidenceId) {
-      form.append('sourceVideoEvidenceId', sourceLink.sourceVideoEvidenceId);
+    if (options?.sourceVideoEvidenceId) {
+      form.append('sourceVideoEvidenceId', options.sourceVideoEvidenceId);
     }
-    if (typeof sourceLink?.sourceTimestampSeconds === 'number') {
-      form.append('sourceTimestampSeconds', String(sourceLink.sourceTimestampSeconds));
+    if (typeof options?.sourceTimestampSeconds === 'number') {
+      form.append('sourceTimestampSeconds', String(options.sourceTimestampSeconds));
+    }
+    if (options?.locationDescription?.trim()) {
+      form.append('locationDescription', options.locationDescription.trim());
+    }
+    if (options?.inspectionItem?.trim()) {
+      form.append('inspectionItem', options.inspectionItem.trim());
     }
     return api
       .post<EvidenceItem>(`/inspections/${inspectionId}/evidence`, form)
@@ -848,6 +865,29 @@ export const inspectionApi = {
     api
       .put<EvidenceItem>(`/inspections/${inspectionId}/evidence/${evidenceId}/location`, {
         locationDescription,
+      })
+      .then((response) => response.data),
+
+  updateEvidenceCategory: (
+    inspectionId: string,
+    evidenceId: string,
+    inspectionItem: string | null,
+  ) =>
+    api
+      .put<EvidenceItem>(`/inspections/${inspectionId}/evidence/${evidenceId}/category`, {
+        inspectionItem,
+      })
+      .then((response) => response.data),
+
+  bulkUpdateEvidenceCategory: (
+    inspectionId: string,
+    evidenceIds: string[],
+    inspectionItem: string | null,
+  ) =>
+    api
+      .post<EvidenceItem[]>(`/inspections/${inspectionId}/evidence/bulk-category`, {
+        evidenceIds,
+        inspectionItem,
       })
       .then((response) => response.data),
 
@@ -955,6 +995,7 @@ export const inspectionApi = {
       source?: 'ALL' | 'AI' | 'MANUAL';
       defectQuery?: string;
       evidenceQuery?: string;
+      inspectionItem?: string;
       page?: number;
       pageSize?: number;
     },
@@ -1043,6 +1084,7 @@ export const inspectionApi = {
       fileName?: string;
       imageBase64: string;
       locationDescription?: string;
+      inspectionItem?: string | null;
     }>,
   ) =>
     api

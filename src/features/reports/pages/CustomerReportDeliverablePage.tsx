@@ -383,6 +383,7 @@ export default function CustomerReportDeliverablePage({
                 findings={findings.data ?? []}
                 evidenceList={evidence.data ?? []}
                 reinspectionVerifications={reinspectionVerifications?.data}
+                inspectionItems={inspectionQuery.data?.inspectionItems}
                 assetName={inspectionQuery.data?.assetName}
                 droneSummary={resolvedDroneSummary}
                 flightPermitFileName={resolvedPermitFileName}

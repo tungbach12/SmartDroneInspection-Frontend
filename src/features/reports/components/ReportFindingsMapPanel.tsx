@@ -17,6 +17,7 @@ import {
 } from '@/features/inspections/components/EvidenceGpsMapDialog';
 import { parseBoundingBox } from '@/features/inspections/utils/boundingBox';
 import { AuthenticatedImage } from '@/shared/ui/AuthenticatedImage';
+import { formatEvidenceCategoryLabel } from '@/features/inspections/utils/evidenceCategory';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 
 export interface ReportFindingsMapPanelProps {
@@ -79,7 +80,7 @@ export function ReportFindingsMapPanel({
   onJumpToEvidence,
   focusNonce = 0,
 }: ReportFindingsMapPanelProps) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const [mapStyle, setMapStyle] = useState<'satellite' | 'street'>('satellite');
 
   const geotaggedItems = useMemo(
@@ -244,6 +245,14 @@ export function ReportFindingsMapPanel({
                 <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
                   {`${Math.abs(activeLat).toFixed(6)}° ${activeLat >= 0 ? 'N' : 'S'}, ${Math.abs(activeLon).toFixed(6)}° ${activeLon >= 0 ? 'E' : 'W'}`}
                 </Typography>
+                {activeItem.inspectionItem && (
+                  <Chip
+                    size="small"
+                    variant="outlined"
+                    label={formatEvidenceCategoryLabel(activeItem.inspectionItem, locale, t)}
+                    sx={{ mt: 0.5, height: 20, fontSize: '0.7rem', fontWeight: 600 }}
+                  />
+                )}
               </Box>
 
               {activeItem.contentType.startsWith('image/') && (

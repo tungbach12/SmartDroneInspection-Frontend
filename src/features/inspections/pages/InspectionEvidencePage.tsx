@@ -2,11 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 import { Link as RouterLink, useParams } from 'react-router-dom';
 import {
   Alert,
+  Autocomplete,
   Box,
   Button,
   ButtonGroup,
   Checkbox,
   Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   LinearProgress,
   MenuItem,
   Paper,
@@ -43,6 +48,8 @@ import {
   useRetryEvidenceProcessing,
   useBulkRetireEvidence,
   useUploadInspectionEvidence,
+  useUpdateEvidenceCategory,
+  useBulkUpdateEvidenceCategory,
   useInspection,
   useReinspectionVerifications,
   useUpdateReinspectionVerification,
@@ -60,6 +67,14 @@ import {
   resolveUniqueEvidenceFileName,
   type DuplicateFilenameResolution,
 } from '../utils/evidenceFileName';
+import {
+  UNCATEGORIZED_CATEGORY,
+  formatEvidenceCategoryLabel,
+  getCategoryOptionsForInspection,
+  groupAndSortByCategory,
+  normalizeEvidenceCategory,
+  resolveCategoryMatch,
+} from '../utils/evidenceCategory';
 
 const MAX_IMAGE_OR_DOC_BYTES = 10 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 2 * 1024 * 1024 * 1024;
@@ -69,6 +84,7 @@ const MAX_CHUNK_RETRIES = 3;
 interface QueuedUploadFile {
   id: string;
   file: File;
+  inspectionItem?: string | null;
 }
 
 interface DuplicateUploadNotice {
@@ -148,13 +164,14 @@ function hasValidGps(
 }
 
 export default function InspectionEvidencePage() {
-  const { t, formatDateTime } = useLocale();
+  const { t, locale, formatDateTime } = useLocale();
   const showToast = useToastStore((state) => state.showToast);
   const { inspectionId = '' } = useParams();
   const isInspector = useAuthStore((state) => state.roles.includes('INSPECTOR'));
 
   const [filterMode, setFilterMode] = useState<EvidenceQueryFilters['status']>('ACTIVE');
   const [fileTypeFilter, setFileTypeFilter] = useState<EvidenceQueryFilters['mediaType']>('ALL');
+  const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
@@ -162,6 +179,7 @@ export default function InspectionEvidencePage() {
     status: filterMode,
     mediaType: fileTypeFilter,
     search: searchQuery,
+    ...(categoryFilter !== 'ALL' ? { inspectionItem: categoryFilter } : {}),
     page,
     pageSize,
   });
@@ -175,6 +193,8 @@ export default function InspectionEvidencePage() {
   const retire = useRetireEvidence(inspectionId);
   const retryProcessing = useRetryEvidenceProcessing(inspectionId);
   const bulkRetire = useBulkRetireEvidence(inspectionId);
+  const updateEvidenceCategory = useUpdateEvidenceCategory?.(inspectionId);
+  const bulkUpdateEvidenceCategory = useBulkUpdateEvidenceCategory?.(inspectionId);
 
   const inspectionQuery = useInspection?.(inspectionId);
   const inspection = inspectionQuery?.data;
@@ -198,6 +218,9 @@ export default function InspectionEvidencePage() {
   };
 
   const [queue, setQueue] = useState<QueuedUploadFile[]>([]);
+  const [uploadCategory, setUploadCategory] = useState<string | null>(null);
+  const [showBulkCategoryDialog, setShowBulkCategoryDialog] = useState(false);
+  const [bulkCategoryDraft, setBulkCategoryDraft] = useState<string>('');
   const [uploading, setUploading] = useState(false);
   const [fileErrors, setFileErrors] = useState<Record<string, { label: string; message: string }>>({});
   const [fileProgress, setFileProgress] = useState<Record<string, number>>({});
@@ -316,6 +339,12 @@ export default function InspectionEvidencePage() {
     setSelectedBatchIds([]);
     setShowDeleteConfirm(false);
   };
+  const updateCategoryFilter = (value: string) => {
+    setCategoryFilter(value);
+    setPage(1);
+    setSelectedBatchIds([]);
+    setShowDeleteConfirm(false);
+  };
 
   const updateSavedUploadMap = (
     updater: (prev: Record<string, SavedUploadRef>) => Record<string, SavedUploadRef>,
@@ -364,6 +393,7 @@ export default function InspectionEvidencePage() {
       accepted.push({
         id: `${file.name}::${file.size}::${queueCounterRef.current++}`,
         file,
+        inspectionItem: uploadCategory,
       });
     }
 
@@ -425,6 +455,7 @@ export default function InspectionEvidencePage() {
         contentType: file.type || 'video/mp4',
         totalSizeBytes: file.size,
         ...(completedFieldSessionId ? { fieldSessionId: completedFieldSessionId } : {}),
+        ...(item.inspectionItem ? { inspectionItem: item.inspectionItem } : {}),
       });
       updateSavedUploadMap((prev) => ({
         ...prev,
@@ -562,6 +593,7 @@ export default function InspectionEvidencePage() {
           const uploaded = await upload.mutateAsync({
             file,
             ...(completedFieldSessionId ? { fieldSessionId: completedFieldSessionId } : {}),
+            ...(item.inspectionItem ? { inspectionItem: item.inspectionItem } : {}),
           });
           resolvedName = uploaded?.fileName ?? null;
         }
@@ -606,6 +638,17 @@ export default function InspectionEvidencePage() {
     ? allEvidence.data
     : ((allEvidence.data as { items?: typeof displayedEvidenceItems } | undefined)?.items ??
       displayedEvidenceItems);
+  const categoryOptions = getCategoryOptionsForInspection(
+    inspection,
+    knownEvidenceItems.map((item) => item.inspectionItem),
+  );
+  const groupedDisplayedEvidence = groupAndSortByCategory(
+    displayedEvidenceItems,
+    inspection?.inspectionItems,
+    (item) => item.inspectionItem,
+    locale,
+    t,
+  );
   const stagedResolutionById = new Map<string, DuplicateFilenameResolution>();
   const takenLowerNames = new Set(
     knownEvidenceItems
@@ -711,10 +754,19 @@ export default function InspectionEvidencePage() {
     });
   };
 
-  const handleSaveCroppedFrame = async (file: File, locationDescription: string) => {
+  const handleSaveCroppedFrame = async (
+    file: File,
+    locationDescription: string,
+    croppedInspectionItem?: string | null,
+  ) => {
     if (!selectedEvidence) return;
     const sourceVideoId = selectedEvidence.id;
     const capturedTimestamp = Math.round(cropDialogState.timestampSeconds * 10) / 10;
+    const targetCategory = normalizeEvidenceCategory(
+      croppedInspectionItem !== undefined
+        ? croppedInspectionItem
+        : selectedEvidence.inspectionItem,
+    );
     setSavingCropped(true);
     try {
       // Pin selection to the source video so refetching keeps the video and timeline intact.
@@ -725,6 +777,7 @@ export default function InspectionEvidencePage() {
         ...(sessionTarget ? { fieldSessionId: sessionTarget } : {}),
         sourceVideoEvidenceId: sourceVideoId,
         sourceTimestampSeconds: capturedTimestamp,
+        ...(targetCategory ? { inspectionItem: targetCategory } : {}),
       });
       if (locationDescription) {
         await inspectionApi.updateEvidenceLocation(inspectionId, saved.id, locationDescription);
@@ -852,6 +905,33 @@ export default function InspectionEvidencePage() {
             </Box>
 
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
+              <Autocomplete
+                freeSolo
+                size="small"
+                disabled={!canUploadEvidence}
+                options={categoryOptions}
+                value={uploadCategory ?? ''}
+                inputValue={uploadCategory ?? ''}
+                onInputChange={(_event, val) =>
+                  setUploadCategory(normalizeEvidenceCategory(val))
+                }
+                onChange={(_event, val) =>
+                  setUploadCategory(
+                    normalizeEvidenceCategory(typeof val === 'string' ? val : null),
+                  )
+                }
+                getOptionLabel={(option) =>
+                  option ? formatEvidenceCategoryLabel(option, locale, t) : ''
+                }
+                sx={{ minWidth: { xs: '100%', sm: 240 } }}
+                renderInput={(params) => (
+                  <TextField
+                    {...params}
+                    label={t('Upload category')}
+                    placeholder={t('Uncategorized / General')}
+                  />
+                )}
+              />
               <Button
                 component={canUploadEvidence ? 'label' : 'button'}
                 variant="outlined"
@@ -887,6 +967,51 @@ export default function InspectionEvidencePage() {
               </Button>
             </Stack>
           </Stack>
+
+          {categoryOptions.length > 0 && canUploadEvidence && (
+            <Stack
+              direction="row"
+              spacing={0.75}
+              sx={{ mt: 1.5, flexWrap: 'wrap', gap: 0.75, alignItems: 'center' }}
+            >
+              <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                {t('Inspection items')}:
+              </Typography>
+              <Chip
+                size="small"
+                clickable
+                variant={uploadCategory === null ? 'filled' : 'outlined'}
+                color={uploadCategory === null ? 'primary' : 'default'}
+                label={t('Uncategorized / General')}
+                onClick={() => setUploadCategory(null)}
+                sx={{ height: 24, fontSize: '0.75rem' }}
+              />
+              {categoryOptions.map((option) => {
+                const count = knownEvidenceItems.filter(
+                  (ev) =>
+                    !ev.isDeleted &&
+                    resolveCategoryMatch(ev.inspectionItem, categoryOptions).compareKey ===
+                      resolveCategoryMatch(option, categoryOptions).compareKey,
+                ).length;
+                const active =
+                  uploadCategory !== null &&
+                  resolveCategoryMatch(uploadCategory, categoryOptions).compareKey ===
+                    resolveCategoryMatch(option, categoryOptions).compareKey;
+                return (
+                  <Chip
+                    key={option}
+                    size="small"
+                    clickable
+                    variant={active ? 'filled' : 'outlined'}
+                    color={active ? 'primary' : 'default'}
+                    label={`${formatEvidenceCategoryLabel(option, locale, t)} (${count})`}
+                    onClick={() => setUploadCategory(active ? null : option)}
+                    sx={{ height: 24, fontSize: '0.75rem' }}
+                  />
+                );
+              })}
+            </Stack>
+          )}
 
           {evidenceLocked && (
             <Alert severity="info" sx={{ mt: 1.5, borderRadius: '10px' }}>
@@ -1006,6 +1131,37 @@ export default function InspectionEvidencePage() {
                           {hasSavedSession && !isActiveResumable ? ` · ${t('Resumable')}` : ''}
                         </Typography>
                       </Typography>
+                      {!isActiveResumable && (
+                        <TextField
+                          select
+                          size="small"
+                          aria-label={`${t('Category')} ${file.name}`}
+                          value={item.inspectionItem ?? UNCATEGORIZED_CATEGORY}
+                          onChange={(e) => {
+                            const nextCat = normalizeEvidenceCategory(e.target.value);
+                            setQueue((prev) =>
+                              prev.map((q) =>
+                                q.id === item.id ? { ...q, inspectionItem: nextCat } : q,
+                              ),
+                            );
+                          }}
+                          sx={{ minWidth: 180 }}
+                        >
+                          <MenuItem value={UNCATEGORIZED_CATEGORY}>
+                            {t('Uncategorized / General')}
+                          </MenuItem>
+                          {Array.from(
+                            new Set([
+                              ...categoryOptions,
+                              ...(item.inspectionItem ? [item.inspectionItem] : []),
+                            ]),
+                          ).map((option) => (
+                            <MenuItem key={option} value={option}>
+                              {formatEvidenceCategoryLabel(option, locale, t)}
+                            </MenuItem>
+                          ))}
+                        </TextField>
+                      )}
                       {isActiveResumable ? (
                         <Button
                           size="small"
@@ -1080,6 +1236,24 @@ export default function InspectionEvidencePage() {
             <TextField
               select
               size="small"
+              label={t('Category')}
+              value={categoryFilter}
+              onChange={(event) => updateCategoryFilter(event.target.value)}
+              sx={{ minWidth: 170 }}
+            >
+              <MenuItem value="ALL">{t('All categories')}</MenuItem>
+              {categoryOptions.map((option) => (
+                <MenuItem key={option} value={option}>
+                  {formatEvidenceCategoryLabel(option, locale, t)}
+                </MenuItem>
+              ))}
+              <MenuItem value={UNCATEGORIZED_CATEGORY}>
+                {t('Uncategorized / General')}
+              </MenuItem>
+            </TextField>
+            <TextField
+              select
+              size="small"
               label={t('File type')}
               value={fileTypeFilter}
               onChange={(event) => updateMediaType(event.target.value as typeof fileTypeFilter)}
@@ -1141,107 +1315,138 @@ export default function InspectionEvidencePage() {
               }}
             >
               {/* Left Column: Evidence File List */}
-              <Stack spacing={1}>
-                {displayedEvidenceItems.map((item) => {
-                  const isSelected = item.id === selectedEvidence?.id;
-                  const isChecked = selectedBatchIds.includes(item.id);
-                  return (
-                    <Paper
-                      key={item.id}
-                      variant="outlined"
+              <Stack spacing={1.25}>
+                {groupedDisplayedEvidence.map((catGroup) => (
+                  <Stack key={catGroup.key} spacing={0.75}>
+                    <Typography
+                      variant="caption"
                       sx={{
-                        px: 1.5,
-                        py: 1.25,
-                        cursor: 'pointer',
-                        borderRadius: '10px',
-                        border: '1px solid',
-                        borderColor: isSelected ? 'primary.main' : 'divider',
-                        bgcolor: isSelected ? 'action.selected' : 'background.paper',
-                        transition: 'border-color 0.15s ease, background-color 0.15s ease',
-                      }}
-                      onClick={() => {
-                        setVideoActionError(null);
-                        setVideoCaptureNotice(null);
-                        setSelectedEvidenceId(item.id);
+                        fontWeight: 700,
+                        color: 'text.secondary',
+                        textTransform: 'uppercase',
+                        letterSpacing: 0.4,
+                        px: 0.5,
+                        pt: 0.5,
                       }}
                     >
-                      <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                        {canEditEvidence && !item.isDeleted && (
-                          <Checkbox
-                            size="small"
-                            checked={isChecked}
-                            onClick={(e) => e.stopPropagation()}
-                            onChange={(e) => {
-                              setSelectedBatchIds((prev) =>
-                                e.target.checked
-                                  ? [...prev, item.id]
-                                  : prev.filter((id) => id !== item.id),
-                              );
-                            }}
-                            sx={{ p: 0.25 }}
-                          />
-                        )}
-                        <Box sx={{ minWidth: 0, flexGrow: 1 }}>
-                          <Stack
-                            direction="row"
-                            spacing={0.75}
-                            sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 0.5 }}
-                          >
-                            <Typography
-                              variant="body2"
-                              sx={{
-                                fontWeight: isSelected ? 700 : 600,
-                                color: 'text.primary',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                                whiteSpace: 'nowrap',
-                              }}
-                              title={item.fileName}
-                            >
-                              {item.fileName}
-                            </Typography>
-                            {item.isDeleted && (
-                              <Chip size="small" color="error" variant="outlined" label={t('Deleted')} sx={{ height: 22, fontSize: '0.75rem' }} />
-                            )}
-                            {!item.isDeleted &&
-                              (item.processingStatus === 'PENDING' ||
-                                item.processingStatus === 'PROCESSING') && (
-                                <Chip
-                                  size="small"
-                                  color="info"
-                                  variant="outlined"
-                                  label={t('Processing')}
-                                  sx={{ height: 22, fontSize: '0.75rem' }}
-                                />
-                              )}
-                            {!item.isDeleted && item.processingStatus === 'FAILED' && (
-                              <Chip
+                      {`${catGroup.label} (${catGroup.items.length})`}
+                    </Typography>
+                    {catGroup.items.map((item) => {
+                      const isSelected = item.id === selectedEvidence?.id;
+                      const isChecked = selectedBatchIds.includes(item.id);
+                      return (
+                        <Paper
+                          key={item.id}
+                          variant="outlined"
+                          sx={{
+                            px: 1.5,
+                            py: 1.25,
+                            cursor: 'pointer',
+                            borderRadius: '10px',
+                            border: '1px solid',
+                            borderColor: isSelected ? 'primary.main' : 'divider',
+                            bgcolor: isSelected ? 'action.selected' : 'background.paper',
+                            transition: 'border-color 0.15s ease, background-color 0.15s ease',
+                          }}
+                          onClick={() => {
+                            setVideoActionError(null);
+                            setVideoCaptureNotice(null);
+                            setSelectedEvidenceId(item.id);
+                          }}
+                        >
+                          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                            {canEditEvidence && !item.isDeleted && (
+                              <Checkbox
                                 size="small"
-                                color="error"
-                                variant="outlined"
-                                label={t('Failed')}
-                                sx={{ height: 22, fontSize: '0.75rem' }}
+                                checked={isChecked}
+                                onClick={(e) => e.stopPropagation()}
+                                onChange={(e) => {
+                                  setSelectedBatchIds((prev) =>
+                                    e.target.checked
+                                      ? [...prev, item.id]
+                                      : prev.filter((id) => id !== item.id),
+                                  );
+                                }}
+                                sx={{ p: 0.25 }}
                               />
                             )}
-                            {item.sourceVideoEvidenceId && (
-                              <Chip
-                                size="small"
-                                icon={<MovieOutlined sx={{ fontSize: 13 }} />}
-                                label={formatMmSs(item.sourceTimestampSeconds)}
-                                color="secondary"
-                                variant="outlined"
-                                sx={{ height: 22, fontSize: '0.75rem' }}
-                              />
-                            )}
+                            <Box sx={{ minWidth: 0, flexGrow: 1 }}>
+                              <Stack
+                                direction="row"
+                                spacing={0.75}
+                                sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 0.5 }}
+                              >
+                                <Typography
+                                  variant="body2"
+                                  sx={{
+                                    fontWeight: isSelected ? 700 : 600,
+                                    color: 'text.primary',
+                                    overflow: 'hidden',
+                                    textOverflow: 'ellipsis',
+                                    whiteSpace: 'nowrap',
+                                  }}
+                                  title={item.fileName}
+                                >
+                                  {item.fileName}
+                                </Typography>
+                                {item.isDeleted && (
+                                  <Chip size="small" color="error" variant="outlined" label={t('Deleted')} sx={{ height: 22, fontSize: '0.75rem' }} />
+                                )}
+                                {!item.isDeleted &&
+                                  (item.processingStatus === 'PENDING' ||
+                                    item.processingStatus === 'PROCESSING') && (
+                                    <Chip
+                                      size="small"
+                                      color="info"
+                                      variant="outlined"
+                                      label={t('Processing')}
+                                      sx={{ height: 22, fontSize: '0.75rem' }}
+                                    />
+                                  )}
+                                {!item.isDeleted && item.processingStatus === 'FAILED' && (
+                                  <Chip
+                                    size="small"
+                                    color="error"
+                                    variant="outlined"
+                                    label={t('Failed')}
+                                    sx={{ height: 22, fontSize: '0.75rem' }}
+                                  />
+                                )}
+                                {item.sourceVideoEvidenceId && (
+                                  <Chip
+                                    size="small"
+                                    icon={<MovieOutlined sx={{ fontSize: 13 }} />}
+                                    label={formatMmSs(item.sourceTimestampSeconds)}
+                                    color="secondary"
+                                    variant="outlined"
+                                    sx={{ height: 22, fontSize: '0.75rem' }}
+                                  />
+                                )}
+                              </Stack>
+                              <Stack
+                                direction="row"
+                                spacing={0.75}
+                                sx={{ alignItems: 'center', flexWrap: 'wrap', mt: 0.25 }}
+                              >
+                                <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                                  {item.contentType} · {formatBytes(item.sizeBytes)}
+                                </Typography>
+                                {item.inspectionItem && (
+                                  <Chip
+                                    size="small"
+                                    variant="outlined"
+                                    label={formatEvidenceCategoryLabel(item.inspectionItem, locale, t)}
+                                    sx={{ height: 18, fontSize: '0.68rem' }}
+                                  />
+                                )}
+                              </Stack>
+                            </Box>
                           </Stack>
-                          <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 0.25 }}>
-                            {item.contentType} · {formatBytes(item.sizeBytes)}
-                          </Typography>
-                        </Box>
-                      </Stack>
-                    </Paper>
-                  );
-                })}
+                        </Paper>
+                      );
+                    })}
+                  </Stack>
+                ))}
 
                 {/* Select All & Co-located Batch Delete Bar */}
                 {canEditEvidence && currentEvidenceItems.length > 0 && (
@@ -1262,12 +1467,24 @@ export default function InspectionEvidencePage() {
                         : `${t('Select all')} (${currentEvidenceItems.length})`}
                     </Button>
                     {hasBatchSelection && (
-                      <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.75 }}>
                         <Chip
                           size="small"
                           label={`${selectedBatchIds.length} ${t('selected')}`}
                           sx={{ height: 22, fontSize: '0.75rem', fontWeight: 600 }}
                         />
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          disabled={bulkUpdateEvidenceCategory?.isPending}
+                          onClick={() => {
+                            setBulkCategoryDraft('');
+                            setShowBulkCategoryDialog(true);
+                          }}
+                          sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}
+                        >
+                          {t('Assign category')}
+                        </Button>
                         <Button
                           size="small"
                           color="error"
@@ -1635,6 +1852,53 @@ export default function InspectionEvidencePage() {
                             />
                           )}
                         </Stack>
+                        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mt: 1, flexWrap: 'wrap', gap: 0.75 }}>
+                          {canEditEvidence && !selectedEvidence.isDeleted ? (
+                            <Autocomplete
+                              freeSolo
+                              size="small"
+                              disabled={updateEvidenceCategory?.isPending}
+                              options={categoryOptions}
+                              value={selectedEvidence.inspectionItem ?? ''}
+                              onChange={(_event, val) => {
+                                const next = normalizeEvidenceCategory(
+                                  typeof val === 'string' ? val : null,
+                                );
+                                updateEvidenceCategory?.mutate({
+                                  evidenceId: selectedEvidence.id,
+                                  inspectionItem: next,
+                                });
+                              }}
+                              getOptionLabel={(option) =>
+                                formatEvidenceCategoryLabel(option, locale, t)
+                              }
+                              sx={{ minWidth: 230 }}
+                              renderInput={(params) => (
+                                <TextField
+                                  {...params}
+                                  label={t('Inspection category')}
+                                  placeholder={t('Uncategorized / General')}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                      e.preventDefault();
+                                      const inputVal = (e.target as HTMLInputElement).value;
+                                      updateEvidenceCategory?.mutate({
+                                        evidenceId: selectedEvidence.id,
+                                        inspectionItem: normalizeEvidenceCategory(inputVal),
+                                      });
+                                    }
+                                  }}
+                                />
+                              )}
+                            />
+                          ) : (
+                            <Chip
+                              size="small"
+                              variant="outlined"
+                              label={`${t('Inspection category')}: ${formatEvidenceCategoryLabel(selectedEvidence.inspectionItem, locale, t)}`}
+                            />
+                          )}
+                        </Stack>
                       </Box>
 
                       {canEditEvidence && !selectedEvidence.isDeleted && !hasBatchSelection && (
@@ -1790,6 +2054,62 @@ export default function InspectionEvidencePage() {
         )}
       </ConfirmDialog>
 
+      <Dialog
+        open={showBulkCategoryDialog}
+        onClose={() => setShowBulkCategoryDialog(false)}
+        maxWidth="xs"
+        fullWidth
+      >
+        <DialogTitle sx={{ fontWeight: 700 }}>{t('Assign inspection category')}</DialogTitle>
+        <DialogContent dividers>
+          <Stack spacing={1.5} sx={{ pt: 0.5 }}>
+            <Typography variant="body2" color="text.secondary">
+              {`${t('Selected captures')}: ${selectedBatchIds.length}`}
+            </Typography>
+            <Autocomplete
+              freeSolo
+              size="small"
+              options={categoryOptions}
+              value={bulkCategoryDraft}
+              inputValue={bulkCategoryDraft}
+              onInputChange={(_event, val) => setBulkCategoryDraft(val)}
+              onChange={(_event, val) =>
+                setBulkCategoryDraft(typeof val === 'string' ? val : '')
+              }
+              getOptionLabel={(option) =>
+                option ? formatEvidenceCategoryLabel(option, locale, t) : ''
+              }
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  label={t('Inspection category')}
+                  placeholder={t('Uncategorized / General')}
+                  helperText={t('Leave blank to move selected captures to Uncategorized / General')}
+                />
+              )}
+            />
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setShowBulkCategoryDialog(false)}>{t('Cancel')}</Button>
+          <Button
+            variant="contained"
+            disabled={bulkUpdateEvidenceCategory?.isPending}
+            onClick={async () => {
+              if (!bulkUpdateEvidenceCategory) return;
+              await bulkUpdateEvidenceCategory.mutateAsync({
+                evidenceIds: selectedBatchIds,
+                inspectionItem: normalizeEvidenceCategory(bulkCategoryDraft),
+              });
+              setShowBulkCategoryDialog(false);
+              setSelectedBatchIds([]);
+            }}
+          >
+            {t('Apply')}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
       <VideoFrameCropDialog
         key={
           cropDialogState.open
@@ -1803,6 +2123,8 @@ export default function InspectionEvidencePage() {
         timestampSeconds={cropDialogState.timestampSeconds}
         sourceVideoName={selectedEvidence?.fileName ?? 'mission.mp4'}
         existingFileNames={displayedEvidenceItems.map((item) => item.fileName)}
+        categoryOptions={categoryOptions}
+        defaultCategory={selectedEvidence?.inspectionItem ?? null}
         saving={savingCropped}
         onClose={() => setCropDialogState((prev) => ({ ...prev, open: false }))}
         onSaveCroppedFile={handleSaveCroppedFrame}

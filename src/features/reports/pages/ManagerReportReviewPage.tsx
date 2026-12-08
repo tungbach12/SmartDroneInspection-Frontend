@@ -450,6 +450,7 @@ export default function ManagerReportReviewPage({
                 evidenceList={evidence.data ?? []}
                 fieldSessions={fieldSessionsQuery.data}
                 reinspectionVerifications={reinspectionVerifications?.data}
+                inspectionItems={inspectionQuery.data?.inspectionItems}
                 assetName={inspectionQuery.data?.assetName}
                 droneSummary={resolvedDroneSummary}
                 flightPermitFileName={resolvedPermitFileName}

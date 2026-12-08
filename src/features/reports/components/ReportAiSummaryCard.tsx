@@ -134,7 +134,7 @@ const SEVERITY_RANK: Record<string, number> = {
 };
 
 function storageKey(inspectionId: string, locale: string): string {
-  return `sdi:ai-summary:v3:${inspectionId}:${locale}`;
+  return `sdi:ai-summary:v4:${inspectionId}:${locale}`;
 }
 
 function readStoredSummary(key: string): StoredAiSummaryRecord | null {
@@ -166,7 +166,7 @@ function computeConfirmedSignature(confirmed: Finding[]): string {
   return confirmed
     .map(
       (f) =>
-        `${f.id}:${f.findingCode ?? ''}:${f.defectLabel}:${f.severity}:${f.confidence ?? ''}:${f.technicalNotes ?? ''}`,
+        `${f.id}:${f.findingCode ?? ''}:${f.defectLabel}:${f.severity}:${f.confidence ?? ''}:${f.technicalNotes ?? ''}:${f.evidenceInspectionItem ?? ''}`,
     )
     .join('|');
 }

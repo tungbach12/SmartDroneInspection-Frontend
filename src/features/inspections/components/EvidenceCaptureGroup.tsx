@@ -30,6 +30,11 @@ import type {
   FindingSeverity,
 } from '../api/inspectionApi';
 import { parseBoundingBox } from '../utils/boundingBox';
+import {
+  UNCATEGORIZED_CATEGORY,
+  formatEvidenceCategoryLabel,
+  normalizeEvidenceCategory,
+} from '../utils/evidenceCategory';
 
 const SEVERITIES: FindingSeverity[] = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
 
@@ -116,10 +121,13 @@ export interface EvidenceCaptureGroupProps {
   onClearManualBoundingBox?: (() => void) | undefined;
   isCreateManualPending: boolean;
   createManualError: unknown;
+  categoryOptions?: string[] | undefined;
+  onCategoryChange?: ((inspectionItem: string | null) => void) | undefined;
+  isUpdatingCategory?: boolean | undefined;
 }
 
 export function EvidenceCaptureGroup(props: EvidenceCaptureGroupProps) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const [showBoundingBoxes, setShowBoundingBoxes] = useState(true);
   const [hoveredCandidateId, setHoveredCandidateId] = useState<string | null>(null);
   const [mapDialogOpen, setMapDialogOpen] = useState(false);
@@ -224,6 +232,40 @@ export function EvidenceCaptureGroup(props: EvidenceCaptureGroupProps) {
                     sx={{ fontWeight: 600, fontSize: '0.75rem', cursor: 'pointer' }}
                   />
                 )}
+                {props.onCategoryChange && props.isInspector && !props.isReportLocked ? (
+                  <TextField
+                    select
+                    size="small"
+                    aria-label={`${t('Inspection category')} ${props.evidence?.fileName ?? props.evidenceId}`}
+                    disabled={props.isUpdatingCategory}
+                    value={props.evidence?.inspectionItem ?? UNCATEGORIZED_CATEGORY}
+                    onChange={(e) =>
+                      props.onCategoryChange?.(normalizeEvidenceCategory(e.target.value))
+                    }
+                    sx={{ minWidth: 165, '& .MuiInputBase-input': { py: 0.45, fontSize: '0.75rem' } }}
+                  >
+                    <MenuItem value={UNCATEGORIZED_CATEGORY}>
+                      {t('Uncategorized / General')}
+                    </MenuItem>
+                    {Array.from(
+                      new Set([
+                        ...(props.categoryOptions ?? []),
+                        ...(props.evidence?.inspectionItem ? [props.evidence.inspectionItem] : []),
+                      ]),
+                    ).map((option) => (
+                      <MenuItem key={option} value={option}>
+                        {formatEvidenceCategoryLabel(option, locale, t)}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                ) : props.evidence?.inspectionItem ? (
+                  <Chip
+                    size="small"
+                    variant="outlined"
+                    label={formatEvidenceCategoryLabel(props.evidence.inspectionItem, locale, t)}
+                    sx={{ fontWeight: 600, fontSize: '0.75rem', bgcolor: 'background.paper' }}
+                  />
+                ) : null}
               </>
             );
           })()}

@@ -97,6 +97,8 @@ vi.mock('../hooks/useInspections', () => ({
   useRetireEvidence: () => mocks.retire,
   useRetryEvidenceProcessing: () => mocks.retryProcessing,
   useBulkRetireEvidence: () => mocks.bulkRetire,
+  useUpdateEvidenceCategory: () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null }),
+  useBulkUpdateEvidenceCategory: () => ({ mutateAsync: vi.fn(), isPending: false, isError: false, error: null }),
   useInvalidateInspectionEvidence: () => vi.fn().mockResolvedValue(undefined),
   useUploadInspectionEvidence: () => mocks.upload,
   useInspection: () => ({ data: { id: 'inspection-1' }, isLoading: false }),
@@ -957,5 +959,64 @@ describe('InspectionEvidencePage', () => {
 
     const externalLink = screen.getByRole('link', { name: /Open in Google Maps/i }) as HTMLAnchorElement;
     expect(externalLink.href).toContain('https://www.google.com/maps?q=10.875333,106.800525');
+  });
+
+  it('allows uploading evidence tagged with an inspection category and groups the register by category', async () => {
+    const file = new File(['abc'], 'east-facade.png', { type: 'image/png' });
+    mocks.upload.mutateAsync.mockResolvedValueOnce({
+      id: 'ev-cat-1',
+      fileName: 'east-facade.png',
+      contentType: 'image/png',
+      inspectionItem: 'Curtain Wall',
+    });
+    mocks.evidenceQuery = {
+      data: {
+        items: [
+          { ...imageEvidence(), id: 'ev-uncat', fileName: 'overview.png', inspectionItem: null },
+          { ...imageEvidence(), id: 'ev-cat-1', fileName: 'east-facade.png', inspectionItem: 'Curtain Wall' },
+        ],
+        page: 1,
+        pageSize: 50,
+        totalCount: 2,
+        totalPages: 1,
+        activeCount: 2,
+        retiredCount: 0,
+        latestCreatedAt: '2026-10-08T08:15:00Z',
+        latestRetiredAt: null,
+      },
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    const { container } = renderWithRouter(<InspectionEvidencePage />);
+
+    const registerPanel = container.querySelector('.trace-evidence-register') as HTMLElement;
+    const curtainHeading = Array.from(registerPanel.querySelectorAll('*')).find(
+      (el) => el.children.length === 0 && el.textContent === 'Curtain Wall (1)',
+    )!;
+    const uncatHeading = Array.from(registerPanel.querySelectorAll('*')).find(
+      (el) => el.children.length === 0 && el.textContent === 'Uncategorized / General (1)',
+    )!;
+    expect(
+      curtainHeading.compareDocumentPosition(uncatHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    // Select category before choosing and uploading file
+    const categoryInput = screen.getByLabelText('Upload category');
+    fireEvent.change(categoryInput, { target: { value: 'Curtain Wall' } });
+
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(fileInput, { target: { files: [file] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Upload' }));
+
+    await waitFor(() =>
+      expect(mocks.upload.mutateAsync).toHaveBeenCalledWith(
+        expect.objectContaining({
+          file,
+          inspectionItem: 'Curtain Wall',
+        }),
+      ),
+    );
   });
 });

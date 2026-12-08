@@ -3770,4 +3770,15 @@
   "An unexpected error prevented this page from rendering. Reload the page or return to home.":
     "Đã xảy ra lỗi ngoài dự kiến khiến màn hình này không thể hiển thị. Hãy tải lại trang hoặc quay về trang chủ.",
   "Reload page": "Tải lại trang",
+  "Upload category": "Hạng mục tải lên",
+  "All categories": "Tất cả hạng mục",
+  "Uncategorized / General": "Chưa phân loại / Chung",
+  "Inspection category": "Hạng mục kiểm tra",
+  "Assign category": "Gán hạng mục",
+  "Assign inspection category": "Gán hạng mục kiểm tra",
+  "Selected captures": "Bằng chứng đã chọn",
+  "Leave blank to move selected captures to Uncategorized / General":
+    "Để trống để chuyển các bằng chứng đã chọn về Chưa phân loại / Chung",
+  "Inherited from source video": "Kế thừa từ video nguồn",
+  "Leave blank for Uncategorized / General": "Để trống nếu thuộc Chưa phân loại / Chung",
 };
