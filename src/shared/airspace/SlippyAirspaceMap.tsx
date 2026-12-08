@@ -42,6 +42,8 @@ export interface SlippyAirspaceMapProps {
   legendDarkSurface?: boolean;
   controlsLight?: boolean;
   legendItems?: AirspaceLegendItem[] | undefined;
+  legendLeadingNode?: ReactNode;
+  legendBorderTone?: 'error' | 'warning' | 'none' | undefined;
   height?: number | string | undefined;
   fallbackWidth?: number | undefined;
   fallbackHeight?: number | undefined;
@@ -83,6 +85,8 @@ export function SlippyAirspaceMap({
   legendDarkSurface = true,
   controlsLight = false,
   legendItems,
+  legendLeadingNode,
+  legendBorderTone,
   height = 380,
   fallbackWidth = 680,
   fallbackHeight = 360,
@@ -249,10 +253,11 @@ export function SlippyAirspaceMap({
               size="small"
               variant="contained"
               sx={{
-                bgcolor: controlsLight ? 'rgba(255, 255, 255, 0.90)' : 'rgba(15, 23, 42, 0.88)',
+                bgcolor: controlsLight ? 'rgba(255, 255, 255, 0.92)' : 'rgba(15, 23, 42, 0.88)',
                 backdropFilter: controlsLight ? 'blur(8px)' : undefined,
-                border: controlsLight ? '1px solid rgba(15, 23, 42, 0.10)' : undefined,
-                borderRadius: 1.5,
+                border: controlsLight ? '1px solid rgba(15, 23, 42, 0.12)' : undefined,
+                borderRadius: controlsLight ? '8px' : 1.5,
+                overflow: 'hidden',
                 boxShadow: controlsLight
                   ? '0 2px 8px rgba(15, 23, 42, 0.12)'
                   : '0 4px 12px rgba(0,0,0,0.28)',
@@ -262,7 +267,9 @@ export function SlippyAirspaceMap({
                   fontWeight: 700,
                   px: 1,
                   py: 0.35,
+                  height: controlsLight ? 30 : undefined,
                   minWidth: 'auto',
+                  borderRadius: 0,
                   boxShadow: 'none',
                   borderColor: controlsLight ? 'rgba(15, 23, 42, 0.10)' : 'rgba(255,255,255,0.16)',
                 },
@@ -284,7 +291,7 @@ export function SlippyAirspaceMap({
                       tileStyle === opt.value
                         ? '#ffffff'
                         : controlsLight
-                          ? '#1e293b'
+                          ? '#18181b'
                           : '#ffffff',
                     '&:hover': {
                       bgcolor:
@@ -307,11 +314,13 @@ export function SlippyAirspaceMap({
               sx={{
                 display: 'flex',
                 flexDirection: 'column',
-                bgcolor: controlsLight ? 'rgba(255, 255, 255, 0.90)' : 'rgba(15, 23, 42, 0.88)',
+                width: controlsLight ? 34 : undefined,
+                overflow: 'hidden',
+                bgcolor: controlsLight ? 'rgba(255, 255, 255, 0.92)' : 'rgba(15, 23, 42, 0.88)',
                 backdropFilter: controlsLight ? 'blur(8px)' : undefined,
-                borderRadius: 1.5,
+                borderRadius: controlsLight ? '8px' : 1.5,
                 border: controlsLight
-                  ? '1px solid rgba(15, 23, 42, 0.10)'
+                  ? '1px solid rgba(15, 23, 42, 0.12)'
                   : '1px solid rgba(255,255,255,0.14)',
                 boxShadow: controlsLight
                   ? '0 2px 8px rgba(15, 23, 42, 0.12)'
@@ -326,10 +335,12 @@ export function SlippyAirspaceMap({
                     disabled={zoom >= maxZoom}
                     onClick={zoomIn}
                     sx={{
-                      color: controlsLight ? '#1e293b' : '#f8fafc',
-                      '& .MuiSvgIcon-root': { color: controlsLight ? '#1e293b' : '#f8fafc' },
+                      width: controlsLight ? 34 : undefined,
+                      height: controlsLight ? 32 : undefined,
+                      borderRadius: 0,
+                      color: controlsLight ? '#18181b' : '#f8fafc',
+                      '& .MuiSvgIcon-root': { color: controlsLight ? '#18181b' : '#f8fafc' },
                       '&.Mui-disabled': { opacity: 0.38 },
-                      borderRadius: '6px 6px 0 0',
                     }}
                   >
                     <AddIcon fontSize="small" />
@@ -350,10 +361,12 @@ export function SlippyAirspaceMap({
                     disabled={zoom <= minZoom}
                     onClick={zoomOut}
                     sx={{
-                      color: controlsLight ? '#1e293b' : '#f8fafc',
-                      '& .MuiSvgIcon-root': { color: controlsLight ? '#1e293b' : '#f8fafc' },
+                      width: controlsLight ? 34 : undefined,
+                      height: controlsLight ? 32 : undefined,
+                      borderRadius: 0,
+                      color: controlsLight ? '#18181b' : '#f8fafc',
+                      '& .MuiSvgIcon-root': { color: controlsLight ? '#18181b' : '#f8fafc' },
                       '&.Mui-disabled': { opacity: 0.38 },
-                      borderRadius: '0 0 6px 6px',
                     }}
                   >
                     <RemoveIcon fontSize="small" />
@@ -379,7 +392,7 @@ export function SlippyAirspaceMap({
             display: 'flex',
             flexDirection: 'column',
             gap: 0.75,
-            maxWidth: 'calc(100% - 140px)',
+            maxWidth: bottomRightOverlay ? 'calc(100% - 140px)' : 'calc(100% - 20px)',
           }}
         >
           {bottomLeftOverlay}
@@ -388,6 +401,8 @@ export function SlippyAirspaceMap({
               showBqpDefaultItems={showBqpDefaultLegendItems ?? showBqpOverlay}
               darkSurface={legendDarkSurface}
               items={legendItems}
+              leadingNode={legendLeadingNode}
+              borderTone={legendBorderTone}
             />
           )}
         </Box>

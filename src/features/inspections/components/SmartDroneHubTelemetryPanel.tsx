@@ -998,6 +998,7 @@ export function SmartDroneHubTelemetryPanel({
               assetBoundaryPolygon={assetBoundaryPolygon}
               proximityBufferMeters={proximityBufferMeters}
               geofenceSeverity={geofenceSeverity}
+              insideRestrictedZone={Boolean(proximityAlert?.insideRestrictedZone)}
               distanceToNoFlyMeters={proximityAlert?.distanceMeters ?? null}
               nearestZoneName={proximityAlert?.zoneName ?? latestUnackedViolation?.zoneName ?? null}
               realtimeConnected={wsConnected}

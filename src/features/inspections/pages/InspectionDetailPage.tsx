@@ -470,15 +470,6 @@ export default function InspectionDetailPage() {
         showToast(t('Customer payment confirmed — ready for Inspector payout.'), 'success');
       } else if (isReviewerAdmin && evt.event === 'REPORT_ACCEPTED') {
         showToast(t('Customer accepted the official report.'), 'info');
-      } else if (evt.event === 'AIRSPACE_PROXIMITY_ALERT') {
-        const isBreach = evt.violationSeverity === 'NO_FLY_BREACH';
-        const distLabel = evt.distanceToZoneMeters != null ? `${Math.round(evt.distanceToZoneMeters)} m` : '≤ 50 m';
-        showToast(
-          isBreach
-            ? `${t('No-Fly Zone breach')}: ${evt.zoneName ?? evt.zoneCode ?? ''}`
-            : `${t('No-Fly Zone proximity')} (${distLabel}): ${evt.zoneName ?? evt.zoneCode ?? ''}`,
-          isBreach ? 'error' : 'warning',
-        );
       }
     },
   });
