@@ -1,6 +1,6 @@
 import type { Asset } from '@/features/assets/api/assetApi';
 import { formatLocationLabel } from '@/shared/ui/formatLocation';
-import type { ServiceRequest } from '../api/contractApi';
+import type { ServiceRequest, ServiceRequestAssetSummary } from '../api/contractApi';
 
 export type ContractRole = 'CUSTOMER' | 'MANAGER';
 
@@ -413,4 +413,68 @@ export function normalizeCheckpointLabels(items: string[] | undefined): string[]
     result.push(trimmed);
   }
   return result;
+}
+
+/**
+ * Resolves all buildings/assets linked to a service request, falling back to the primary asset
+ * fields when `requestAssets` is absent.
+ */
+export function resolveRequestAssets(request: ServiceRequest): ServiceRequestAssetSummary[] {
+  if (request.requestAssets && request.requestAssets.length > 0) {
+    return request.requestAssets;
+  }
+  if (request.assetIds && request.assetIds.length > 0) {
+    return request.assetIds.map((id) =>
+      id === request.assetId
+        ? {
+            assetId: id,
+            assetName: request.assetName ?? null,
+            assetCode: request.assetCode ?? null,
+            assetLocationText: request.assetLocationText ?? null,
+          }
+        : { assetId: id },
+    );
+  }
+  if (request.assetId) {
+    return [
+      {
+        assetId: request.assetId,
+        assetName: request.assetName ?? null,
+        assetCode: request.assetCode ?? null,
+        assetLocationText: request.assetLocationText ?? null,
+      },
+    ];
+  }
+  return [];
+}
+
+/**
+ * Normalizes multi-building request titles so system-generated descriptions treat all included
+ * buildings equally instead of showcasing only the first building with `(+N)`. Preserves custom
+ * customer-authored descriptions verbatim.
+ */
+export function resolveRequestDisplayTitle(request: ServiceRequest, locale: string): string {
+  const raw = (request.description ?? '').trim();
+  const assets = resolveRequestAssets(request);
+  if (assets.length <= 1) {
+    return raw || request.assetName || '—';
+  }
+  const autoMatch =
+    raw.match(/^.+ \(\+\d+\) · (.+)$/) ?? raw.match(/^\d+ buildings? · (.+)$/i);
+  if (raw && !autoMatch) {
+    return raw;
+  }
+  const cadenceRaw = autoMatch?.[1]?.trim();
+  if (locale === 'vi') {
+    if (cadenceRaw && /^Monthly inspection$/i.test(cadenceRaw)) {
+      return `Kiểm tra định kỳ · ${assets.length} công trình`;
+    }
+    const intervalMatch = cadenceRaw?.match(/^Every (\d+)-month inspection$/i);
+    if (intervalMatch) {
+      return `Kiểm tra mỗi ${intervalMatch[1]} tháng · ${assets.length} công trình`;
+    }
+    return `Kiểm tra ${assets.length} công trình`;
+  }
+  const cadenceLabel = cadenceRaw || 'Inspection';
+  return `${assets.length} buildings · ${cadenceLabel}`;
 }

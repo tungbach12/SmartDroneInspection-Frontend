@@ -6,6 +6,7 @@ import type { ServiceRequest } from '../api/contractApi';
 import {
   formatFlightTimeRange,
   getStatusLabel,
+  resolveRequestDisplayTitle,
   statusTone,
 } from './contractStage';
 
@@ -52,7 +53,7 @@ export function RequestHeaderBar({
         >
           <Box sx={{ minWidth: 0 }}>
             <Typography variant="h5" sx={{ fontWeight: 750, color: 'text.primary' }}>
-              {request.description}
+              {resolveRequestDisplayTitle(request, locale)}
             </Typography>
             <Typography
               variant="body2"

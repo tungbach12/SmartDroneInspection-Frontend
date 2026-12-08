@@ -14,6 +14,7 @@ import {
   isQuoteAccepted,
   resolveActiveStepIndex,
   resolveCurrentQuote,
+  resolveRequestDisplayTitle,
 } from '../shared/contractStage';
 import { ManagerAssetOverview } from './components/ManagerAssetOverview';
 import { ManagerQuoteWorkspace } from './steps/ManagerQuoteWorkspace';
@@ -194,7 +195,7 @@ export function ManagerRequestDetail({
         <PageBreadcrumbs
           items={[
             { label: t('Service requests'), onClick: onBackToList },
-            { label: request.description },
+            { label: resolveRequestDisplayTitle(request, locale) },
           ]}
         />
         {isSyncing && (

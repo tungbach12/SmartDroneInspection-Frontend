@@ -58,6 +58,7 @@ import {
   getInspectionStatusLabel,
   getStatusLabel,
   resolveCurrentQuote,
+  resolveRequestDisplayTitle,
 } from '../shared/contractStage';
 import {
   getHelpUrgencyOption,
@@ -1533,7 +1534,7 @@ export function RequestChatPanel({
         isManagerRole ? request.ownerCustomerAvatarUrl : request.serviceManager?.avatarUrl
       }
       statusLabel={statusLabel}
-      subtitle={request.description}
+      subtitle={resolveRequestDisplayTitle(request, locale)}
       emptyTitle={locale === 'vi' ? 'Chưa có tin nhắn đàm phán nào' : 'No messages yet'}
       emptyDescription={
         locale === 'vi'

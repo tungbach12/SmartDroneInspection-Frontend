@@ -41,6 +41,8 @@ import {
   extractContractErrorText,
   normalizeCheckpointLabels,
   resolveCurrentQuote,
+  resolveRequestAssets,
+  resolveRequestDisplayTitle,
 } from '../../shared/contractStage';
 import { QuoteTermsSummary } from '../../shared/QuoteTermsSummary';
 import { RequestCheckpointsEditor } from '../components/RequestCheckpointsEditor';
@@ -178,7 +180,9 @@ export function ManagerQuoteWorkspace({
   const [catalogPickerOpen, setCatalogPickerOpen] = useState(false);
   const [customCheckpointInput, setCustomCheckpointInput] = useState('');
 
-  const [scope, setScope] = useState(currentQuote?.scopeSnapshot ?? request.description);
+  const [scope, setScope] = useState(
+    currentQuote?.scopeSnapshot ?? resolveRequestDisplayTitle(request, locale),
+  );
   const [start, setStart] = useState(() =>
     currentQuote
       ? instantToDateTimeInput(currentQuote.firstOccurrenceStartAt, request.timezone)
@@ -205,10 +209,8 @@ export function ManagerQuoteWorkspace({
   // explicitly starts a revision, so the default view answers "what happens next?".
   const [quoteEditing, setQuoteEditing] = useState(false);
 
-  const buildingCount = Math.max(
-    1,
-    request.requestAssets?.length ?? request.assetIds?.length ?? 1,
-  );
+  const requestAssets = resolveRequestAssets(request);
+  const buildingCount = Math.max(1, requestAssets.length);
   const hasLineItems = lineItems.length > 0;
   const computedLineItemsTotal = lineItems.reduce((sum, row) => {
     const unit = parsePriceInput(row.unitPriceVnd) ?? 0;
@@ -518,6 +520,18 @@ export function ManagerQuoteWorkspace({
               >
                 {currentQuote ? t('Current quote') : t('Request review')}
               </Typography>
+              {buildingCount > 1 && (
+                <Chip
+                  size="small"
+                  label={`${buildingCount} ${locale === 'vi' ? 'công trình' : 'buildings'}`}
+                  sx={{
+                    borderRadius: '6px',
+                    fontWeight: 700,
+                    bgcolor: 'rgba(55, 88, 249, 0.1)',
+                    color: 'primary.main',
+                  }}
+                />
+              )}
               {currentQuote && (
                 <Chip size="small" label={t('Current terms')} sx={{ borderRadius: '6px' }} />
               )}
@@ -767,19 +781,41 @@ export function ManagerQuoteWorkspace({
                     py: 1.5,
                   }}
                 >
-                  <Typography
-                    variant="caption"
-                    sx={{
-                      display: 'block',
-                      fontWeight: 700,
-                      letterSpacing: '0.08em',
-                      textTransform: 'uppercase',
-                      color: '#7DD3FC',
-                      fontSize: '0.6875rem',
-                    }}
-                  >
-                    {locale === 'vi' ? 'Đơn giá mỗi đợt bay' : 'Per occurrence'}
-                  </Typography>
+                  <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        display: 'block',
+                        fontWeight: 700,
+                        letterSpacing: '0.08em',
+                        textTransform: 'uppercase',
+                        color: '#7DD3FC',
+                        fontSize: '0.6875rem',
+                      }}
+                    >
+                      {buildingCount > 1
+                        ? locale === 'vi'
+                          ? 'Đơn giá mỗi công trình / đợt'
+                          : 'Per building / occurrence'
+                        : locale === 'vi'
+                          ? 'Đơn giá mỗi đợt bay'
+                          : 'Per occurrence'}
+                    </Typography>
+                    {buildingCount > 1 && (
+                      <Chip
+                        size="small"
+                        label={`× ${buildingCount} ${locale === 'vi' ? 'công trình' : 'buildings'}`}
+                        sx={{
+                          height: 20,
+                          borderRadius: '6px',
+                          bgcolor: 'rgba(125, 211, 252, 0.16)',
+                          color: '#BAE6FD',
+                          fontWeight: 700,
+                          fontSize: '0.6875rem',
+                        }}
+                      />
+                    )}
+                  </Stack>
                   <Typography
                     variant="h4"
                     sx={{

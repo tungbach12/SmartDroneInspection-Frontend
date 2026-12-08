@@ -307,6 +307,21 @@ export function GlassAirspaceIcon({ size = 18, ...props }: GlassIconProps) {
   );
 }
 
+export function GlassRestrictedZoneIcon({ size = 18, ...props }: GlassIconProps) {
+  return (
+    <GlassSvg size={size} tone="amber" {...props}>
+      {(g) => (
+        <>
+          <circle cx="12" cy="12" r="8.8" fill={g} fillOpacity="0.16" stroke={g} strokeWidth="1.6" />
+          <circle cx="12" cy="12" r="4.8" stroke={g} strokeWidth="1.25" strokeDasharray="2.4 2" />
+          <path d="M12 8.2v4.3" stroke={g} strokeWidth="1.8" strokeLinecap="round" />
+          <circle cx="12" cy="15.3" r="1.05" fill={g} />
+        </>
+      )}
+    </GlassSvg>
+  );
+}
+
 export function GlassAssetIcon({ size = 18, ...props }: GlassIconProps) {
   return (
     <GlassSvg size={size} tone="blue" {...props}>

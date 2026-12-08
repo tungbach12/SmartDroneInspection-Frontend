@@ -1,6 +1,6 @@
-import { Alert, Chip, Stack, Typography, type SxProps, type Theme } from '@mui/material';
-import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
+import { Alert, Box, Stack, Typography, type SxProps, type Theme } from '@mui/material';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
+import { GlassRestrictedZoneIcon } from '@/shared/ui/GradientGlassIcons';
 import {
   evaluateFootprintNoFlyOverlap,
   getRestrictedAirspaceSummary,
@@ -9,12 +9,14 @@ import {
 interface RestrictedAirspaceChipProps {
   latitude?: number | null | undefined;
   longitude?: number | null | undefined;
+  compact?: boolean;
   sx?: SxProps<Theme>;
 }
 
 export function RestrictedAirspaceChip({
   latitude,
   longitude,
+  compact = false,
   sx,
 }: RestrictedAirspaceChipProps) {
   const { locale } = useLocale();
@@ -24,17 +26,34 @@ export function RestrictedAirspaceChip({
   const label = locale === 'vi' ? 'Vùng hạn chế bay' : 'Restricted Zone';
 
   return (
-    <Chip
-      size="small"
-      color="warning"
-      variant="outlined"
-      icon={<WarningAmberRoundedIcon fontSize="small" />}
-      label={label}
+    <Box
+      component="span"
+      title={restricted.advisoryMessage}
       sx={[
-        { height: 22, fontSize: '0.75rem', fontWeight: 700, borderRadius: '6px' },
+        (theme) => ({
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: compact ? 0.45 : 0.55,
+          px: compact ? 0.7 : 0.85,
+          py: compact ? 0.2 : 0.25,
+          borderRadius: '6px',
+          bgcolor:
+            theme.palette.mode === 'dark'
+              ? 'rgba(251, 191, 36, 0.14)'
+              : 'rgba(217, 119, 6, 0.09)',
+          color: theme.palette.mode === 'dark' ? '#FCD34D' : '#B45309',
+          fontSize: compact ? '0.6875rem' : '0.75rem',
+          fontWeight: 650,
+          lineHeight: 1.25,
+          whiteSpace: 'nowrap',
+          width: 'fit-content',
+        }),
         ...(Array.isArray(sx) ? sx : sx ? [sx] : []),
       ]}
-    />
+    >
+      <GlassRestrictedZoneIcon size={compact ? 13 : 14} style={{ flexShrink: 0 }} />
+      <Box component="span">{label}</Box>
+    </Box>
   );
 }
 

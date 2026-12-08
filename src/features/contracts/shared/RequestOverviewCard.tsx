@@ -18,9 +18,10 @@ import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { AuthenticatedImage } from '@/shared/ui/AuthenticatedImage';
 import { StatusChip } from '@/shared/ui/StatusChip';
 import { RestrictedAirspaceChip } from '@/shared/airspace/RestrictedAirspaceNotice';
-import type { ServiceRequest } from '../api/contractApi';
+import type { ServiceRequest, ServiceRequestAssetSummary } from '../api/contractApi';
 import { usePartnerInspectors } from '../hooks/useContracts';
 import { AssetOverviewDialog } from './AssetOverviewDialog';
+import { RequestBuildingCards } from './AssetPhotoThumbnail';
 import { CheckpointsOverviewDialog } from './CheckpointsOverviewDialog';
 import { CustomerOverviewDialog } from './CustomerOverviewDialog';
 import { InspectorOverviewDialog } from './InspectorOverviewDialog';
@@ -30,6 +31,8 @@ import {
   getEffectiveRequestStatus,
   getStatusLabel,
   resolveAssetDisplay,
+  resolveRequestAssets,
+  resolveRequestDisplayTitle,
   statusTone,
 } from './contractStage';
 
@@ -181,7 +184,9 @@ export function RequestOverviewCard({
   effectiveStatus,
 }: RequestOverviewCardProps) {
   const { locale, t, formatDate } = useLocale();
-  const [assetDialogOpen, setAssetDialogOpen] = useState(false);
+  const [selectedDialogAsset, setSelectedDialogAsset] = useState<ServiceRequestAssetSummary | null>(
+    null,
+  );
   const [checkpointsDialogOpen, setCheckpointsDialogOpen] = useState(false);
   const [customerDialogOpen, setCustomerDialogOpen] = useState(false);
   const [selectedInspector, setSelectedInspector] = useState<{ id: string; name: string } | null>(
@@ -189,8 +194,11 @@ export function RequestOverviewCard({
   );
   const [inspectorMenuAnchorEl, setInspectorMenuAnchorEl] = useState<HTMLElement | null>(null);
   const assetQuery = useAsset(request.assetId);
+  const selectedDialogAssetQuery = useAsset(selectedDialogAsset?.assetId ?? request.assetId);
   const documentsQuery = useAssetDocuments(request.assetId);
   const assetDisplay = resolveAssetDisplay(request, assetQuery.data);
+  const requestAssets = resolveRequestAssets(request);
+  const isMultiAsset = requestAssets.length > 1;
   const signedInUserName = useAuthStore((state) => state.userName);
   const signedInUserAvatarUrl = useAuthStore((state) => state.user?.avatarUrl);
 
@@ -207,13 +215,22 @@ export function RequestOverviewCard({
     : '—';
   const activeOccurrences = (request.occurrences ?? []).filter((occ) => occ.status !== 'CANCELLED');
 
+  const hasRequestCheckpoints = (request.inspectionItems ?? []).some((item) => Boolean(item.trim()));
   const checkpointCount = assetDisplay.checkpointLabels.length;
   const checkpointsCountLabel =
     checkpointCount === 1
       ? `1 ${t('checkpoint')}`
       : `${checkpointCount} ${t('checkpoints')}`;
   const checkpointsValue: ReactNode =
-    checkpointCount === 0 ? (
+    isMultiAsset && !hasRequestCheckpoints ? (
+      <Typography
+        component="span"
+        variant="body2"
+        sx={{ fontWeight: 500, fontSize: '0.84rem', color: 'text.secondary', lineHeight: 1.35 }}
+      >
+        {locale === 'vi' ? 'Theo từng công trình' : 'Per building'}
+      </Typography>
+    ) : checkpointCount === 0 ? (
       '—'
     ) : (
       <ButtonBase
@@ -360,12 +377,18 @@ export function RequestOverviewCard({
           { label: t('Checkpoints'), value: checkpointsValue },
           { label: t('Requested window'), value: scheduleLabel, tabular: true },
         ]
-      : [
-          { label: t('Service manager'), value: managerValue },
-          { label: t('Location'), value: compactLocation },
-          { label: t('Checkpoints'), value: checkpointsValue },
-          { label: t('Requested window'), value: scheduleLabel, tabular: true },
-        ];
+      : isMultiAsset
+        ? [
+            { label: t('Service manager'), value: managerValue },
+            { label: t('Checkpoints'), value: checkpointsValue },
+            { label: t('Requested window'), value: scheduleLabel, tabular: true },
+          ]
+        : [
+            { label: t('Service manager'), value: managerValue },
+            { label: t('Location'), value: compactLocation },
+            { label: t('Checkpoints'), value: checkpointsValue },
+            { label: t('Requested window'), value: scheduleLabel, tabular: true },
+          ];
 
   return (
     <>
@@ -404,57 +427,78 @@ export function RequestOverviewCard({
                 flex: 1,
               }}
             >
-              <ButtonBase
-                type="button"
-                onClick={() => setAssetDialogOpen(true)}
-                aria-label={`${t('View full asset details')}: ${assetDisplay.name}`}
-                title={t('View full asset details')}
-                sx={{
-                  textAlign: 'left',
-                  borderRadius: '8px',
-                  px: 0.5,
-                  mx: -0.5,
-                  py: 0.25,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 1.25,
-                  maxWidth: '100%',
-                  transition: 'color 150ms ease, background-color 150ms ease',
-                  '&:hover': {
-                    color: 'primary.main',
-                    bgcolor: 'action.hover',
-                  },
-                  '&:hover .asset-title-text': {
-                    color: 'primary.main',
-                    textDecoration: 'underline',
-                  },
-                }}
-              >
-                {primaryImageDoc && (
-                  <Box
-                    sx={{
-                      width: 36,
-                      height: 36,
-                      flexShrink: 0,
-                      borderRadius: '8px',
-                      border: '1px solid',
-                      borderColor: 'divider',
+              {!isMultiAsset ? (
+                <ButtonBase
+                  type="button"
+                  onClick={() =>
+                    setSelectedDialogAsset({
+                      assetId: request.assetId,
+                      assetName: assetDisplay.name,
+                      assetCode: assetDisplay.code,
+                      assetLocationText: assetDisplay.location,
+                    })
+                  }
+                  aria-label={`${t('View full asset details')}: ${assetDisplay.name}`}
+                  title={t('View full asset details')}
+                  sx={{
+                    textAlign: 'left',
+                    borderRadius: '8px',
+                    px: 0.5,
+                    mx: -0.5,
+                    py: 0.25,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 1.25,
+                    maxWidth: '100%',
+                    transition: 'color 150ms ease, background-color 150ms ease',
+                    '&:hover': {
+                      color: 'primary.main',
                       bgcolor: 'action.hover',
-                      overflow: 'hidden',
+                    },
+                    '&:hover .asset-title-text': {
+                      color: 'primary.main',
+                      textDecoration: 'underline',
+                    },
+                  }}
+                >
+                  {primaryImageDoc && (
+                    <Box
+                      sx={{
+                        width: 36,
+                        height: 36,
+                        flexShrink: 0,
+                        borderRadius: '8px',
+                        border: '1px solid',
+                        borderColor: 'divider',
+                        bgcolor: 'action.hover',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      <AuthenticatedImage
+                        src={`/assets/${request.assetId}/documents/${primaryImageDoc.id}/content`}
+                        alt={assetDisplay.name}
+                        maxHeight={36}
+                        sx={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                      />
+                    </Box>
+                  )}
+                  <Typography
+                    component="span"
+                    variant="subtitle2"
+                    className="asset-title-text"
+                    sx={{
+                      fontWeight: 700,
+                      color: 'text.primary',
+                      fontSize: '0.95rem',
+                      lineHeight: 1.35,
                     }}
                   >
-                    <AuthenticatedImage
-                      src={`/assets/${request.assetId}/documents/${primaryImageDoc.id}/content`}
-                      alt={assetDisplay.name}
-                      maxHeight={36}
-                      sx={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                    />
-                  </Box>
-                )}
+                    {assetDisplay.name}
+                  </Typography>
+                </ButtonBase>
+              ) : (
                 <Typography
-                  component="span"
                   variant="subtitle2"
-                  className="asset-title-text"
                   sx={{
                     fontWeight: 700,
                     color: 'text.primary',
@@ -462,18 +506,20 @@ export function RequestOverviewCard({
                     lineHeight: 1.35,
                   }}
                 >
-                  {assetDisplay.name}
+                  {resolveRequestDisplayTitle(request, locale)}
                 </Typography>
-              </ButtonBase>
+              )}
               <StatusChip
                 status={resolvedStatus}
                 label={getStatusLabel(resolvedStatus, t)}
                 tone={statusTone(resolvedStatus)}
               />
-              <RestrictedAirspaceChip
-                latitude={assetQuery.data?.latitude}
-                longitude={assetQuery.data?.longitude}
-              />
+              {!isMultiAsset && (
+                <RestrictedAirspaceChip
+                  latitude={assetQuery.data?.latitude}
+                  longitude={assetQuery.data?.longitude}
+                />
+              )}
               <Chip
                 size="small"
                 variant="outlined"
@@ -491,13 +537,20 @@ export function RequestOverviewCard({
             </Stack>
           </Stack>
 
+          {isMultiAsset && (
+            <RequestBuildingCards
+              assets={requestAssets}
+              onSelectAsset={(item) => setSelectedDialogAsset(item)}
+            />
+          )}
+
           <Box
             sx={{
               display: 'grid',
               gridTemplateColumns: {
                 xs: 'repeat(2, minmax(0, 1fr))',
                 sm: 'repeat(2, minmax(0, 1fr))',
-                md: 'repeat(4, minmax(0, 1fr))',
+                md: `repeat(${summaryFields.length}, minmax(0, 1fr))`,
               },
               gap: { xs: 1.25, md: 2 },
               pt: 1.15,
@@ -518,13 +571,17 @@ export function RequestOverviewCard({
       </Paper>
 
       <AssetOverviewDialog
-        open={assetDialogOpen}
-        onClose={() => setAssetDialogOpen(false)}
-        assetId={request.assetId}
-        asset={assetQuery.data}
-        fallbackName={assetDisplay.name}
-        fallbackCode={assetDisplay.code}
-        fallbackLocation={assetDisplay.location}
+        open={Boolean(selectedDialogAsset)}
+        onClose={() => setSelectedDialogAsset(null)}
+        assetId={selectedDialogAsset?.assetId ?? request.assetId}
+        asset={
+          selectedDialogAsset?.assetId === request.assetId
+            ? assetQuery.data
+            : selectedDialogAssetQuery.data
+        }
+        fallbackName={selectedDialogAsset?.assetName ?? assetDisplay.name}
+        fallbackCode={selectedDialogAsset?.assetCode ?? assetDisplay.code}
+        fallbackLocation={selectedDialogAsset?.assetLocationText ?? assetDisplay.location}
       />
       <CheckpointsOverviewDialog
         open={checkpointsDialogOpen}

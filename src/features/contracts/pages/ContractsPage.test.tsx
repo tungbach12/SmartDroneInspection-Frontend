@@ -1536,8 +1536,8 @@ describe('ContractsPage', () => {
       ownerCustomerId: 'customer-1',
       ownerCustomerName: 'Skyview Co.',
       assetId: 'asset-1',
-      assetName: 'Bridge 1',
-      assetCode: 'BR-1',
+      assetName: `Bridge ${String(index + 1).padStart(2, '0')}`,
+      assetCode: `BR-${String(index + 1).padStart(2, '0')}`,
       assetLocationText: 'HCMC',
       description: `Inspection Request ${String(index + 1).padStart(2, '0')}`,
       requestedFrom: '2026-12-20',
@@ -1579,14 +1579,14 @@ describe('ContractsPage', () => {
     renderPage();
 
     expect(screen.getByText('Showing 1–10 of 12')).toBeTruthy();
-    expect(screen.getByText('Inspection Request 01')).toBeTruthy();
-    expect(screen.queryByText('Inspection Request 11')).toBeNull();
+    expect(screen.getByText('Bridge 01')).toBeTruthy();
+    expect(screen.queryByText('Bridge 11')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Go to page 2' }));
 
     expect(screen.getByText('Showing 11–12 of 12')).toBeTruthy();
-    expect(screen.getByText('Inspection Request 11')).toBeTruthy();
-    expect(screen.queryByText('Inspection Request 01')).toBeNull();
+    expect(screen.getByText('Bridge 11')).toBeTruthy();
+    expect(screen.queryByText('Bridge 01')).toBeNull();
   });
 
   it('uses Admin-configured minimumLeadDays in CreateRequestDialog when scheduling policy returns a custom value', () => {
@@ -2621,5 +2621,314 @@ describe('ContractsPage', () => {
         }),
       ),
     );
+  });
+
+  it('hides inactive non-building category assets, requests asset thumbnails, and filters ready buildings in CreateRequestDialog', () => {
+    const busyReq = {
+      id: 'req-busy-bld',
+      ownerCustomerId: 'org-1',
+      assetId: 'bld-busy',
+      description: 'Busy Mall',
+      requestedFrom: '2027-01-10',
+      requestedUntil: '2027-01-10',
+      timezone: 'Asia/Ho_Chi_Minh',
+      windowStart: '08:00',
+      windowEnd: '17:00',
+      requestType: 'ONE_TIME',
+      recurrenceUnit: null,
+      recurrenceInterval: null,
+      occurrenceCount: null,
+      recurrenceEndDate: null,
+      status: 'OPEN',
+      acceptedQuoteId: null,
+      acceptedAt: null,
+      acceptedByUserId: null,
+      acceptedTermsSnapshot: null,
+      contractFileName: null,
+      contractContentType: null,
+      contractSizeBytes: null,
+      contractUploadedAt: null,
+      createdAt: '2026-12-01T00:00:00Z',
+      currentQuote: null,
+      occurrences: [],
+      messages: [],
+    };
+    vi.spyOn(contractsHook, 'useServiceRequests').mockReturnValue({
+      data: [busyReq],
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as any);
+    vi.spyOn(contractsHook, 'useServiceRequest').mockReturnValue({
+      data: undefined,
+      isFetching: false,
+    } as any);
+    vi.spyOn(contractsHook, 'useCreateServiceRequest').mockReturnValue({
+      mutateAsync: vi.fn(),
+      isPending: false,
+    } as any);
+    vi.spyOn(catalogHook, 'useCategories').mockReturnValue({
+      data: [
+        { id: 'cat-bld', code: 'HIGH_RISE_OFFICE', name: 'High-Rise Office', description: null, active: true },
+        { id: 'cat-bridge', code: 'BRIDGE', name: 'Bridge', description: null, active: false },
+      ],
+      isPending: false,
+    } as any);
+    vi.spyOn(assetsHook, 'useAssets').mockReturnValue({
+      data: {
+        items: [
+          {
+            id: 'bld-ready',
+            code: 'BTH-TOWER-02',
+            name: 'Ben Thanh Financial Tower',
+            status: 'ACTIVE',
+            categoryId: 'cat-bld',
+            locationText: 'District 1, HCMC',
+          },
+          {
+            id: 'bld-busy',
+            code: 'AEON-MALL-02',
+            name: 'Celadon Commercial Mall',
+            status: 'ACTIVE',
+            categoryId: 'cat-bld',
+            locationText: 'Tan Phu, HCMC',
+          },
+          {
+            id: 'br-retired-cat',
+            code: 'CT-BRIDGE-03',
+            name: 'Can Tho Bridge',
+            status: 'ACTIVE',
+            categoryId: 'cat-bridge',
+            locationText: 'Can Tho',
+          },
+        ],
+      },
+      isPending: false,
+      isError: false,
+    } as any);
+
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'New service request' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Create inspection request' });
+    const assetGroup = within(dialog).getByRole('radiogroup', { name: 'Asset / structure' });
+
+    expect(within(assetGroup).queryByText('Can Tho Bridge')).toBeNull();
+    expect(within(assetGroup).getByText('Ben Thanh Financial Tower')).toBeTruthy();
+    expect(within(assetGroup).getByText('Celadon Commercial Mall')).toBeTruthy();
+    expect(within(dialog).getByText('1/2 Ready')).toBeTruthy();
+    expect(assetDocumentsHook.useAssetDocuments).toHaveBeenCalledWith('bld-ready');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ready only' }));
+    expect(within(assetGroup).getByText('Ben Thanh Financial Tower')).toBeTruthy();
+    expect(within(assetGroup).queryByText('Celadon Commercial Mall')).toBeNull();
+    expect(
+      within(dialog).queryByText('Select one or more buildings on the left to schedule inspection.'),
+    ).toBeNull();
+  });
+
+  it('paginates buildings five per page inside CreateRequestDialog and resets page on search', () => {
+    vi.spyOn(contractsHook, 'useServiceRequests').mockReturnValue({
+      data: [],
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as any);
+    vi.spyOn(contractsHook, 'useServiceRequest').mockReturnValue({
+      data: undefined,
+      isFetching: false,
+    } as any);
+    vi.spyOn(contractsHook, 'useCreateServiceRequest').mockReturnValue({
+      mutateAsync: vi.fn(),
+      isPending: false,
+    } as any);
+    vi.spyOn(assetsHook, 'useAssets').mockReturnValue({
+      data: {
+        items: Array.from({ length: 6 }, (_, index) => ({
+          id: `bld-${index + 1}`,
+          code: `BLD-0${index + 1}`,
+          name: `Tower Block ${index + 1}`,
+          status: 'ACTIVE',
+        })),
+      },
+      isPending: false,
+      isError: false,
+    } as any);
+
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'New service request' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Create inspection request' });
+    const assetGroup = within(dialog).getByRole('radiogroup', { name: 'Asset / structure' });
+
+    expect(within(dialog).getByText('Showing 1–5 of 6')).toBeTruthy();
+    expect(within(assetGroup).getAllByRole('radio')).toHaveLength(5);
+    expect(within(assetGroup).queryByText('Tower Block 6')).toBeNull();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Go to page 2' }));
+    expect(within(dialog).getByText('Showing 6–6 of 6')).toBeTruthy();
+    expect(within(assetGroup).getByText('Tower Block 6')).toBeTruthy();
+    expect(within(assetGroup).queryByText('Tower Block 1')).toBeNull();
+
+    fireEvent.change(within(dialog).getByPlaceholderText('Search asset, code, or location…'), {
+      target: { value: 'Tower Block 1' },
+    });
+    expect(within(assetGroup).getByText('Tower Block 1')).toBeTruthy();
+  });
+
+  it('renders multi-building pills, building lists, clickable chips, and per-building quote labels for multi-asset requests', async () => {
+    useAuthStore.setState({
+      status: 'authenticated',
+      roles: ['MANAGER'],
+      userId: 'manager-1',
+      userName: 'Platform Manager',
+      email: 'manager@test.local',
+    });
+    const multiReq = {
+      id: 'req-multi',
+      ownerCustomerId: 'org-1',
+      assetId: 'b1',
+      assetIds: ['b1', 'b2'],
+      requestAssets: [
+        { assetId: 'b1', assetName: 'Skyline Tower A', assetCode: 'BLD-A', assetLocationText: 'District 1' },
+        { assetId: 'b2', assetName: 'Skyline Tower B', assetCode: 'BLD-B', assetLocationText: 'District 7' },
+      ],
+      assetName: 'Skyline Tower A',
+      assetCode: 'BLD-A',
+      description: 'Skyline Tower A (+1) · Inspection',
+      requestedFrom: '2027-01-20',
+      requestedUntil: '2027-01-20',
+      timezone: 'Asia/Ho_Chi_Minh',
+      windowStart: '08:00',
+      windowEnd: '17:00',
+      requestType: 'ONE_TIME',
+      recurrenceUnit: null,
+      recurrenceInterval: null,
+      occurrenceCount: null,
+      recurrenceEndDate: null,
+      status: 'OPEN',
+      acceptedQuoteId: null,
+      acceptedAt: null,
+      acceptedByUserId: null,
+      acceptedTermsSnapshot: null,
+      contractFileName: null,
+      contractContentType: null,
+      contractSizeBytes: null,
+      contractUploadedAt: null,
+      createdAt: '2026-12-01T00:00:00Z',
+      assignedManagerId: 'manager-1',
+      currentQuote: null,
+      occurrences: [],
+      messages: [],
+    };
+    vi.spyOn(contractsHook, 'useServiceRequests').mockReturnValue({
+      data: [multiReq],
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as any);
+    vi.spyOn(contractsHook, 'useServiceRequest').mockReturnValue({
+      data: multiReq,
+      isFetching: false,
+    } as any);
+
+    renderPage();
+
+    expect(screen.getByText('2 buildings')).toBeTruthy();
+    expect(screen.queryByText(/Skyline Tower A \(\+1\)/)).toBeNull();
+    expect(screen.getByText('Skyline Tower A')).toBeTruthy();
+    expect(screen.getByText('Skyline Tower B')).toBeTruthy();
+
+    openTrackProgress();
+
+    expect(screen.getAllByText('2 buildings · Inspection').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText('Per building / occurrence')).toBeTruthy();
+    expect(screen.getByText('× 2 buildings')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'BLD-B · Skyline Tower B' }));
+    await waitFor(() =>
+      expect(assetsHook.useAsset).toHaveBeenCalledWith('b2'),
+    );
+  });
+
+  it('caps large 10-building lists compactly and strips duplicate single-building title prefix', () => {
+    const tenBuildingsReq = {
+      id: 'req-ten',
+      ownerCustomerId: 'org-1',
+      assetId: 'b1',
+      assetIds: Array.from({ length: 10 }, (_, idx) => `b${idx + 1}`),
+      requestAssets: Array.from({ length: 10 }, (_, idx) => ({
+        assetId: `b${idx + 1}`,
+        assetName: `Tower ${idx + 1}`,
+        assetCode: `T-${idx + 1}`,
+        assetLocationText: 'District 1',
+      })),
+      assetName: 'Tower 1',
+      assetCode: 'T-1',
+      description: 'Tower 1 (+9) · Inspection',
+      requestedFrom: '2027-02-01',
+      requestedUntil: '2027-02-01',
+      timezone: 'Asia/Ho_Chi_Minh',
+      windowStart: '08:00',
+      windowEnd: '17:00',
+      requestType: 'ONE_TIME' as const,
+      recurrenceUnit: null,
+      recurrenceInterval: null,
+      occurrenceCount: null,
+      recurrenceEndDate: null,
+      status: 'OPEN' as const,
+      acceptedQuoteId: null,
+      acceptedAt: null,
+      acceptedByUserId: null,
+      acceptedTermsSnapshot: null,
+      contractFileName: null,
+      contractContentType: null,
+      contractSizeBytes: null,
+      contractUploadedAt: null,
+      createdAt: '2026-12-01T00:00:00Z',
+      assignedManagerId: null,
+      currentQuote: null,
+      occurrences: [],
+      messages: [],
+    };
+    const singlePrefixReq = {
+      ...tenBuildingsReq,
+      id: 'req-single-prefix',
+      assetId: 's1',
+      assetIds: ['s1'],
+      requestAssets: [
+        { assetId: 's1', assetName: 'Ben Thanh Tower', assetCode: 'BTH-01', assetLocationText: 'District 1' },
+      ],
+      assetName: 'Ben Thanh Tower',
+      assetCode: 'BTH-01',
+      description: 'Ben Thanh Tower · Curtain wall survey',
+    };
+    vi.spyOn(contractsHook, 'useServiceRequests').mockReturnValue({
+      data: [tenBuildingsReq, singlePrefixReq],
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as any);
+    vi.spyOn(contractsHook, 'useServiceRequest').mockReturnValue({
+      data: undefined,
+      isFetching: false,
+    } as any);
+
+    renderPage();
+
+    expect(screen.getByText('10 buildings')).toBeTruthy();
+    expect(screen.getByText('+7')).toBeTruthy();
+    expect(screen.getByText('Tower 1')).toBeTruthy();
+    expect(screen.getByText('Tower 3')).toBeTruthy();
+    expect(screen.queryByText('Tower 4')).toBeNull();
+
+    expect(screen.getByText('Ben Thanh Tower')).toBeTruthy();
+    expect(screen.getByText('BTH-01 · District 1')).toBeTruthy();
+    expect(screen.queryByText('Curtain wall survey')).toBeNull();
+    expect(screen.queryByText('Ben Thanh Tower · Curtain wall survey')).toBeNull();
   });
 });
