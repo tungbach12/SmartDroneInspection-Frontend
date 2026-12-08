@@ -496,8 +496,13 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
     );
     expect(await screen.findByRole('button', { name: 'Complete flight' })).toBeTruthy();
     expect(screen.queryByText(/BQP/)).toBeNull();
+    expect(screen.queryByText(/°N|°E/)).toBeNull();
     expect(screen.queryByText(/50m|Clear|Safety halo/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Mute' })).toBeNull();
+    expect(screen.getByText('LIVE')).toBeTruthy();
+    expect(screen.getByText('No-fly')).toBeTruthy();
+    expect(screen.getByText('Restricted')).toBeTruthy();
+    expect(screen.getByText('Path')).toBeTruthy();
 
     // Turning off follow and dragging the map keeps the UAV marker locked to ground coordinates
     const mapSurface = screen.getByTestId('live-drone-telemetry-map').firstElementChild as HTMLElement;

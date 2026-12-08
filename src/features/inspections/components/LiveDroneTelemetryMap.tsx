@@ -2,7 +2,7 @@ import GpsFixedRoundedIcon from '@mui/icons-material/GpsFixedRounded';
 import MyLocationRoundedIcon from '@mui/icons-material/MyLocationRounded';
 import VolumeOffOutlinedIcon from '@mui/icons-material/VolumeOffOutlined';
 import VolumeUpOutlinedIcon from '@mui/icons-material/VolumeUpOutlined';
-import { Box, Button, IconButton, Stack, Tooltip, Typography } from '@mui/material';
+import { Box, IconButton, Tooltip, Typography } from '@mui/material';
 import { useMemo, useState } from 'react';
 import { computePolygonCentroid, toLatLonPoints, type GeoPointDto } from '@/shared/airspace/airspaceZones';
 import { SlippyAirspaceMap, type SlippyMapRenderContext } from '@/shared/airspace/SlippyAirspaceMap';
@@ -27,6 +27,7 @@ export interface LiveDroneTelemetryMapProps {
   assetBoundaryPolygon?: GeoPointDto[] | null | undefined;
   proximityBufferMeters?: number | undefined;
   geofenceSeverity?: 'NO_FLY_BREACH' | 'PROXIMITY_50M' | 'NONE' | undefined;
+  insideRestrictedZone?: boolean | undefined;
   distanceToNoFlyMeters?: number | null | undefined;
   nearestZoneName?: string | null | undefined;
   realtimeConnected?: boolean | undefined;
@@ -56,6 +57,7 @@ export function LiveDroneTelemetryMap({
   assetBoundaryPolygon,
   proximityBufferMeters = 50,
   geofenceSeverity = 'NONE',
+  insideRestrictedZone = false,
   distanceToNoFlyMeters,
   nearestZoneName,
   realtimeConnected = false,
@@ -132,22 +134,24 @@ export function LiveDroneTelemetryMap({
   }, [altitudeMeters, flightTrace, groundSpeedMps, hasDronePosition, headingDeg, latitude, longitude]);
 
   const legendItems = useMemo<AirspaceLegendItem[]>(() => {
-    const bufferColor =
-      geofenceSeverity === 'NO_FLY_BREACH'
-        ? '#ef4444'
-        : geofenceSeverity === 'PROXIMITY_50M'
-          ? '#f59e0b'
-          : '#10b981';
+    const distSuffix =
+      distanceToNoFlyMeters != null && Number.isFinite(distanceToNoFlyMeters)
+        ? ` · ${Math.round(distanceToNoFlyMeters)}m`
+        : '';
     const items: AirspaceLegendItem[] = [
       {
         label: isVi ? 'Cấm bay' : 'No-fly',
         color: '#dc2626',
         variant: 'dot',
+        activeTone: geofenceSeverity === 'NO_FLY_BREACH' ? 'error' : undefined,
+        tooltip: geofenceSeverity === 'NO_FLY_BREACH' ? nearestZoneName ?? undefined : undefined,
       },
       {
         label: isVi ? 'Hạn chế bay' : 'Restricted',
         color: '#d97706',
         variant: 'dot',
+        activeTone: insideRestrictedZone ? 'warning' : undefined,
+        tooltip: insideRestrictedZone ? nearestZoneName ?? undefined : undefined,
       },
       {
         label: isVi ? 'Đường bay' : 'Path',
@@ -155,11 +159,15 @@ export function LiveDroneTelemetryMap({
         variant: 'line',
       },
     ];
-    if (geofenceSeverity !== 'NONE') {
+    if (geofenceSeverity === 'PROXIMITY_50M') {
       items.push({
-        label: isVi ? `Cảnh báo ≤ ${proximityBufferMeters}m` : `Alert ≤ ${proximityBufferMeters}m`,
-        color: bufferColor,
+        label: isVi
+          ? `Cận cấm bay ≤ ${proximityBufferMeters}m${distSuffix}`
+          : `No-Fly Proximity ≤ ${proximityBufferMeters}m${distSuffix}`,
+        color: '#f59e0b',
         variant: 'dashed',
+        activeTone: 'warning',
+        tooltip: nearestZoneName ?? undefined,
       });
     }
     if (boundaryLatLon.length >= 3) {
@@ -170,7 +178,15 @@ export function LiveDroneTelemetryMap({
       });
     }
     return items;
-  }, [boundaryLatLon.length, geofenceSeverity, isVi, proximityBufferMeters]);
+  }, [
+    boundaryLatLon.length,
+    distanceToNoFlyMeters,
+    geofenceSeverity,
+    insideRestrictedZone,
+    isVi,
+    nearestZoneName,
+    proximityBufferMeters,
+  ]);
 
   const renderSvgLayer = (ctx: SlippyMapRenderContext) => {
     const boundaryPtsAttr =
@@ -327,10 +343,12 @@ export function LiveDroneTelemetryMap({
                   mt: 0.25,
                   px: 0.65,
                   py: 0.1,
-                  borderRadius: 1,
-                  bgcolor: 'rgba(15, 23, 42, 0.82)',
-                  color: '#f3e8ff',
-                  fontSize: '0.65rem',
+                  borderRadius: '6px',
+                  bgcolor: 'rgba(255, 255, 255, 0.92)',
+                  color: '#18181b',
+                  border: '1px solid rgba(15, 23, 42, 0.12)',
+                  boxShadow: '0 2px 6px rgba(15, 23, 42, 0.14)',
+                  fontSize: '0.68rem',
                   fontWeight: 600,
                   whiteSpace: 'nowrap',
                   maxWidth: 160,
@@ -445,7 +463,35 @@ export function LiveDroneTelemetryMap({
   };
 
   const alertInkColor =
-    geofenceSeverity === 'NO_FLY_BREACH' ? '#dc2626' : '#b45309';
+    geofenceSeverity === 'NO_FLY_BREACH' ? '#dc2626' : '#d97706';
+  const hudStatusLabel = !connected
+    ? isVi
+      ? 'Mất kết nối'
+      : 'Offline'
+    : !hasDronePosition
+      ? isVi
+        ? 'Chờ GPS'
+        : 'Waiting GPS'
+      : signalState === 'DEGRADED'
+        ? isVi
+          ? 'Tín hiệu yếu'
+          : 'Degraded'
+        : realtimeConnected
+          ? 'LIVE WS'
+          : 'LIVE';
+  const hudDotColor = !connected
+    ? '#94a3b8'
+    : !hasDronePosition || signalState === 'DEGRADED'
+      ? '#d97706'
+      : '#16a34a';
+  const followLabel = followDrone
+    ? isVi
+      ? 'Đang bám'
+      : 'Following'
+    : isVi
+      ? 'Về UAV'
+      : 'Recenter';
+  const showMuteControl = Boolean(onToggleGeofenceMute && (geofenceSeverity !== 'NONE' || geofenceMuted));
 
   return (
     <Box
@@ -482,186 +528,136 @@ export function LiveDroneTelemetryMap({
         height={480}
         fallbackHeight={480}
         legendItems={legendItems}
-        renderSvgLayer={renderSvgLayer}
-        renderMarkers={renderMarkers}
-        topLeftOverlay={
+        legendBorderTone={
+          geofenceSeverity === 'NO_FLY_BREACH'
+            ? 'error'
+            : geofenceSeverity === 'PROXIMITY_50M' || insideRestrictedZone
+              ? 'warning'
+              : 'none'
+        }
+        legendLeadingNode={
           <Box
+            title={
+              hasDronePosition && latitude != null && longitude != null
+                ? `${latitude.toFixed(6)}°N, ${longitude.toFixed(6)}°E`
+                : undefined
+            }
             sx={{
-              px: 1,
-              py: 0.45,
-              borderRadius: 1.5,
-              bgcolor: 'rgba(255, 255, 255, 0.90)',
-              color: '#18181b',
-              border: '1px solid rgba(15, 23, 42, 0.10)',
-              boxShadow: '0 2px 8px rgba(15, 23, 42, 0.12)',
-              backdropFilter: 'blur(8px)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 0.6,
+              pr: 0.9,
+              mr: 0.1,
+              borderRight: '1px solid rgba(15, 23, 42, 0.12)',
             }}
           >
-            <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-              <Box
-                sx={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 0.5,
-                }}
-              >
-                <Box
-                  sx={{
-                    width: 7,
-                    height: 7,
-                    borderRadius: '50%',
-                    bgcolor: !connected
-                      ? '#94a3b8'
-                      : signalState === 'DEGRADED'
-                        ? '#d97706'
-                        : '#16a34a',
-                    flexShrink: 0,
-                  }}
-                />
-                <Typography
-                  variant="caption"
-                  sx={{
-                    fontWeight: 700,
-                    fontSize: '0.68rem',
-                    color: '#18181b',
-                    letterSpacing: '0.02em',
-                  }}
-                >
-                  {!connected
-                    ? isVi
-                      ? 'Mất kết nối'
-                      : 'Offline'
-                    : signalState === 'DEGRADED'
-                      ? isVi
-                        ? 'Tín hiệu yếu'
-                        : 'Degraded'
-                      : realtimeConnected
-                        ? 'LIVE WS'
-                        : 'LIVE'}
-                </Typography>
-              </Box>
-              <Typography
-                variant="caption"
-                sx={{
-                  fontWeight: 600,
-                  fontSize: '0.7rem',
-                  color: '#475569',
-                  fontVariantNumeric: 'tabular-nums',
-                }}
-              >
-                {hasDronePosition && latitude != null && longitude != null
-                  ? `${latitude.toFixed(6)}°N, ${longitude.toFixed(6)}°E`
-                  : isVi
-                    ? 'Đang chờ GPS drone…'
-                    : 'Waiting for GPS…'}
-              </Typography>
-              {geofenceSeverity !== 'NONE' && (
-                <Typography
-                  variant="caption"
-                  title={nearestZoneName ?? undefined}
-                  sx={{ fontWeight: 700, color: alertInkColor, fontSize: '0.7rem' }}
-                >
-                  {geofenceSeverity === 'NO_FLY_BREACH'
-                    ? isVi
-                      ? '· Vùng cấm bay'
-                      : '· No-fly zone'
-                    : isVi
-                      ? `· Cận cấm bay ≤ ${proximityBufferMeters}m${distanceToNoFlyMeters != null && Number.isFinite(distanceToNoFlyMeters) ? ` (${Math.round(distanceToNoFlyMeters)}m)` : ''}`
-                      : `· No-Fly Proximity ≤ ${proximityBufferMeters}m${distanceToNoFlyMeters != null && Number.isFinite(distanceToNoFlyMeters) ? ` (${Math.round(distanceToNoFlyMeters)}m)` : ''}`}
-                </Typography>
-              )}
-            </Stack>
-          </Box>
-        }
-        topRightExtraControls={
-          <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
-            {onToggleGeofenceMute && (geofenceSeverity !== 'NONE' || geofenceMuted) && (
-              <Tooltip title={geofenceMuted ? t('Unmute') : t('Mute')} placement="left">
-                <IconButton
-                  size="small"
-                  aria-label={geofenceMuted ? t('Unmute') : t('Mute')}
-                  aria-pressed={geofenceMuted}
-                  onClick={onToggleGeofenceMute}
-                  sx={{
-                    width: 28,
-                    height: 28,
-                    borderRadius: 1.5,
-                    bgcolor: geofenceMuted
-                      ? 'rgba(255, 255, 255, 0.90)'
-                      : geofenceSeverity === 'NO_FLY_BREACH'
-                        ? 'rgba(254, 242, 242, 0.95)'
-                        : 'rgba(255, 251, 235, 0.95)',
-                    color: geofenceMuted ? '#475569' : alertInkColor,
-                    border: '1px solid',
-                    borderColor: geofenceMuted
-                      ? 'rgba(15, 23, 42, 0.10)'
-                      : geofenceSeverity === 'NO_FLY_BREACH'
-                        ? 'rgba(220, 38, 38, 0.35)'
-                        : 'rgba(217, 119, 6, 0.35)',
-                    backdropFilter: 'blur(8px)',
-                    boxShadow: '0 2px 8px rgba(15, 23, 42, 0.12)',
-                    '&:hover': {
-                      bgcolor: geofenceMuted
-                        ? 'rgba(241, 245, 249, 0.96)'
-                        : geofenceSeverity === 'NO_FLY_BREACH'
-                          ? 'rgba(254, 226, 226, 0.98)'
-                          : 'rgba(254, 243, 199, 0.98)',
-                    },
-                  }}
-                >
-                  {geofenceMuted ? (
-                    <VolumeOffOutlinedIcon sx={{ fontSize: 16 }} />
-                  ) : (
-                    <VolumeUpOutlinedIcon sx={{ fontSize: 16 }} />
-                  )}
-                </IconButton>
-              </Tooltip>
-            )}
-            <Button
-              size="small"
-              variant="contained"
-              startIcon={
-                followDrone ? (
-                  <GpsFixedRoundedIcon sx={{ fontSize: 14 }} />
-                ) : (
-                  <MyLocationRoundedIcon sx={{ fontSize: 14 }} />
-                )
-              }
-              onClick={() => {
-                if (hasDronePosition && latitude != null && longitude != null) {
-                  setManualCenter({ lat: latitude, lon: longitude });
-                }
-                setFollowDrone((prev) => !prev);
-              }}
+            <Box
               sx={{
-                textTransform: 'none',
-                fontSize: '0.72rem',
+                width: 7,
+                height: 7,
+                borderRadius: '50%',
+                bgcolor: hudDotColor,
+                flexShrink: 0,
+              }}
+            />
+            <Typography
+              variant="caption"
+              sx={{
                 fontWeight: 700,
-                px: 1,
-                py: 0.35,
-                minHeight: 28,
-                borderRadius: 1.5,
-                bgcolor: followDrone ? '#EFF3FF' : 'rgba(255, 255, 255, 0.90)',
-                color: followDrone ? '#2237EE' : '#18181b',
-                border: '1px solid',
-                borderColor: followDrone ? 'rgba(55, 88, 249, 0.35)' : 'rgba(15, 23, 42, 0.10)',
-                backdropFilter: 'blur(8px)',
-                boxShadow: '0 2px 8px rgba(15, 23, 42, 0.12)',
-                '&:hover': {
-                  bgcolor: followDrone ? '#E0E8FF' : 'rgba(248, 250, 252, 0.96)',
-                  boxShadow: '0 2px 8px rgba(15, 23, 42, 0.16)',
-                },
+                fontSize: '0.72rem',
+                lineHeight: 1.2,
+                color: '#18181b',
+                letterSpacing: '0.01em',
+                whiteSpace: 'nowrap',
               }}
             >
-              {followDrone
-                ? isVi
-                  ? 'Đang bám'
-                  : 'Following'
-                : isVi
-                  ? 'Về UAV'
-                  : 'Recenter'}
-            </Button>
-          </Stack>
+              {hudStatusLabel}
+            </Typography>
+          </Box>
+        }
+        renderSvgLayer={renderSvgLayer}
+        renderMarkers={renderMarkers}
+        topRightExtraControls={
+          <Box
+            sx={{
+              display: 'flex',
+              flexDirection: 'column',
+              width: 34,
+              overflow: 'hidden',
+              borderRadius: '8px',
+              bgcolor: 'rgba(255, 255, 255, 0.92)',
+              border: '1px solid rgba(15, 23, 42, 0.12)',
+              backdropFilter: 'blur(8px)',
+              boxShadow: '0 2px 8px rgba(15, 23, 42, 0.12)',
+            }}
+          >
+            <Tooltip title={followLabel} placement="left">
+              <IconButton
+                size="small"
+                aria-label={followLabel}
+                aria-pressed={followDrone}
+                onClick={() => {
+                  if (hasDronePosition && latitude != null && longitude != null) {
+                    setManualCenter({ lat: latitude, lon: longitude });
+                  }
+                  setFollowDrone((prev) => !prev);
+                }}
+                sx={{
+                  width: 34,
+                  height: 32,
+                  borderRadius: 0,
+                  bgcolor: followDrone ? '#EFF3FF' : 'transparent',
+                  color: followDrone ? '#3758F9' : '#18181b',
+                  '&:hover': {
+                    bgcolor: followDrone ? '#E0E8FF' : 'rgba(15, 23, 42, 0.06)',
+                  },
+                }}
+              >
+                {followDrone ? (
+                  <GpsFixedRoundedIcon sx={{ fontSize: 17 }} />
+                ) : (
+                  <MyLocationRoundedIcon sx={{ fontSize: 17 }} />
+                )}
+              </IconButton>
+            </Tooltip>
+            {showMuteControl && (
+              <>
+                <Box sx={{ height: '1px', bgcolor: 'rgba(15, 23, 42, 0.10)' }} />
+                <Tooltip title={geofenceMuted ? t('Unmute') : t('Mute')} placement="left">
+                  <IconButton
+                    size="small"
+                    aria-label={geofenceMuted ? t('Unmute') : t('Mute')}
+                    aria-pressed={geofenceMuted}
+                    onClick={onToggleGeofenceMute}
+                    sx={{
+                      width: 34,
+                      height: 32,
+                      borderRadius: 0,
+                      bgcolor: geofenceMuted
+                        ? 'transparent'
+                        : geofenceSeverity === 'NO_FLY_BREACH'
+                          ? 'rgba(254, 242, 242, 0.85)'
+                          : 'rgba(255, 251, 235, 0.85)',
+                      color: geofenceMuted ? '#64748b' : alertInkColor,
+                      '&:hover': {
+                        bgcolor: geofenceMuted
+                          ? 'rgba(15, 23, 42, 0.06)'
+                          : geofenceSeverity === 'NO_FLY_BREACH'
+                            ? 'rgba(254, 226, 226, 0.95)'
+                            : 'rgba(254, 243, 199, 0.95)',
+                      },
+                    }}
+                  >
+                    {geofenceMuted ? (
+                      <VolumeOffOutlinedIcon sx={{ fontSize: 17 }} />
+                    ) : (
+                      <VolumeUpOutlinedIcon sx={{ fontSize: 17 }} />
+                    )}
+                  </IconButton>
+                </Tooltip>
+              </>
+            )}
+          </Box>
         }
       />
     </Box>
