@@ -3,7 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { theme } from '@/app/theme/theme';
 import { LocaleProvider } from '@/shared/i18n/LocaleProvider';
-import { AssetLocationPickerModal } from './AssetLocationPickerModal';
+import { AssetLocationPickerModal, GoogleMapsLocationCard } from './AssetLocationPickerModal';
 
 function renderPicker(initialLocale: 'en' | 'vi' = 'en') {
   window.localStorage.setItem('sdi-locale', initialLocale);
@@ -164,5 +164,52 @@ describe('AssetLocationPickerModal localization', () => {
     expect(savedLon).toBeLessThan(106.8505);
     expect(meta?.boundaryPolygon).toHaveLength(3);
     expect(meta?.footprintAreaSquareMeters).toBeGreaterThan(0);
+  });
+});
+
+describe('GoogleMapsLocationCard inline preview', () => {
+  afterEach(() => {
+    cleanup();
+    window.localStorage.clear();
+  });
+
+  it('renders fast slippy tiles with BQP airspace canvas, boundary polygon, legend, and no slow iframe', async () => {
+    const { fireEvent } = await import('@testing-library/react');
+    const onOpenPicker = vi.fn();
+    window.localStorage.setItem('sdi-locale', 'en');
+    render(
+      <LocaleProvider>
+        <ThemeProvider theme={theme}>
+          <GoogleMapsLocationCard
+            latitude={10.7789}
+            longitude={106.7082}
+            boundaryPolygon={[
+              { latitude: 10.7785, longitude: 106.7078 },
+              { latitude: 10.7793, longitude: 106.7078 },
+              { latitude: 10.7793, longitude: 106.7086 },
+            ]}
+            onUseMyGps={vi.fn()}
+            onOpenMapPicker={onOpenPicker}
+          />
+        </ThemeProvider>
+      </LocaleProvider>,
+    );
+
+    expect(document.querySelector('iframe')).toBeNull();
+    const previewMap = screen.getByTestId('asset-location-preview-map');
+    expect(previewMap.querySelector('img[src*="mt1.google.com"]')?.getAttribute('src')).toContain('&hl=en&');
+    expect(previewMap.querySelector('[data-testid="cambay-vector-canvas"]')).toBeTruthy();
+    expect(previewMap.querySelector('polygon')).toBeTruthy();
+    expect(screen.getByText('No-fly zone')).toBeTruthy();
+    expect(screen.getByText('Restricted zone')).toBeTruthy();
+    expect(screen.queryByText('Cấm bay (BQP)')).toBeNull();
+
+    const extLink = screen.getByRole('link', { name: /Open Google Maps/i });
+    expect(extLink.getAttribute('href')).toContain('10.7789,106.7082');
+
+    fireEvent.mouseDown(previewMap, { button: 0, clientX: 220, clientY: 100 });
+    fireEvent.mouseUp(previewMap, { button: 0, clientX: 220, clientY: 100 });
+    fireEvent.click(previewMap);
+    expect(onOpenPicker).toHaveBeenCalledTimes(1);
   });
 });

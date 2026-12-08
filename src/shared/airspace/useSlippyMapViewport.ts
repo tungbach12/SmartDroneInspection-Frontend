@@ -18,6 +18,7 @@ export interface UseSlippyMapViewportOptions {
   zoom: number;
   minZoom?: number;
   maxZoom?: number;
+  wheelZoom?: boolean;
   fallbackWidth?: number;
   fallbackHeight?: number;
   onCenterChange?: ((next: LatLonCoord) => void) | undefined;
@@ -33,6 +34,7 @@ export function useSlippyMapViewport({
   zoom,
   minZoom = 5,
   maxZoom = 20,
+  wheelZoom = true,
   fallbackWidth = 680,
   fallbackHeight = 360,
   onCenterChange,
@@ -173,7 +175,7 @@ export function useSlippyMapViewport({
 
   useEffect(() => {
     const el = containerRef.current;
-    if (!el || !onZoomChange) return undefined;
+    if (!el || !onZoomChange || !wheelZoom) return undefined;
 
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
@@ -186,7 +188,7 @@ export function useSlippyMapViewport({
 
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
-  }, [zoom, minZoom, maxZoom, onZoomChange]);
+  }, [zoom, minZoom, maxZoom, onZoomChange, wheelZoom]);
 
   const zoomIn = useCallback(() => {
     onZoomChange?.(Math.min(maxZoom, zoom + 1));

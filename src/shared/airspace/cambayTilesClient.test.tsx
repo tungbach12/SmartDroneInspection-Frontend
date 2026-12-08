@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { postWithBrowserCsrf } from '@/shared/api/client';
 import { CambayTileCanvasOverlay } from './CambayTileCanvasOverlay';
@@ -9,6 +9,10 @@ import {
   getCachedCambayFeaturesNearPoint,
   seedCambayTileForTests,
 } from './cambayTilesClient';
+import {
+  clearRemoteAirspaceEvaluationCacheForTests,
+  useRemoteAirspaceEvaluation,
+} from './useRemoteAirspaceEvaluation';
 import { evaluateTelemetryAirspaceProximity } from './airspaceZones';
 import { latToWorldY, lonToWorldX, worldXToLon, worldYToLat } from './webMercator';
 
@@ -36,6 +40,7 @@ function base64ToUint8Array(b64: string): Uint8Array {
 afterEach(() => {
   cleanup();
   clearCambayTileCacheForTests();
+  clearRemoteAirspaceEvaluationCacheForTests();
   vi.clearAllMocks();
 });
 
@@ -128,5 +133,44 @@ describe('cambayTilesClient & CambayTileCanvasOverlay', () => {
     const evalInside = evaluateTelemetryAirspaceProximity(avgLat, avgLon, 120);
     expect(evalInside.insideNoFlyZone || evalInside.withinBuffer).toBe(true);
     expect(evalInside.zone?.code).toMatch(/^BQP-CB-/);
+  });
+
+  it('deduplicates concurrent useRemoteAirspaceEvaluation lookups and caches resolved results', async () => {
+    const mockedPost = vi.mocked(postWithBrowserCsrf);
+    mockedPost.mockResolvedValue({
+      data: {
+        latitude: 10.7789,
+        longitude: 106.7082,
+        classification: 'NO_FLY_ZONE',
+        messageCode: 'MSG27',
+        advisoryMessage: 'MSG27',
+        portalUrl: 'https://cambay.mod.gov.vn',
+        matchingZones: [],
+        nearbyZones: [],
+      },
+    } as never);
+
+    function Probe({ label }: { label: string }) {
+      const res = useRemoteAirspaceEvaluation(10.7789, 106.7082, undefined, true);
+      return <span data-testid={label}>{res?.classification ?? 'pending'}</span>;
+    }
+
+    const firstRender = render(
+      <>
+        <Probe label="p1" />
+        <Probe label="p2" />
+      </>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('p1').textContent).toBe('NO_FLY_ZONE');
+      expect(screen.getByTestId('p2').textContent).toBe('NO_FLY_ZONE');
+    });
+    expect(mockedPost).toHaveBeenCalledTimes(1);
+
+    firstRender.unmount();
+    render(<Probe label="p3" />);
+    expect(screen.getByTestId('p3').textContent).toBe('NO_FLY_ZONE');
+    expect(mockedPost).toHaveBeenCalledTimes(1);
   });
 });
