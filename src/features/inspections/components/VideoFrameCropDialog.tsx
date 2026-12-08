@@ -1,6 +1,7 @@
 import { type MouseEvent, useRef, useState } from 'react';
 import {
   Alert,
+  Autocomplete,
   Box,
   Button,
   Chip,
@@ -19,6 +20,10 @@ import RestartAltRounded from '@mui/icons-material/RestartAltRounded';
 import { LoadingButton } from '@/shared/ui/LoadingButton';
 import { getClientMediaPolicy } from '@/features/admin/api/mediaSettingsApi';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
+import {
+  formatEvidenceCategoryLabel,
+  normalizeEvidenceCategory,
+} from '../utils/evidenceCategory';
 
 interface CropRect {
   x: number;
@@ -44,9 +49,15 @@ interface VideoFrameCropDialogProps {
   timestampSeconds: number;
   sourceVideoName: string;
   existingFileNames?: string[] | undefined;
+  categoryOptions?: string[] | undefined;
+  defaultCategory?: string | null | undefined;
   saving: boolean;
   onClose: () => void;
-  onSaveCroppedFile: (file: File, locationDescription: string) => Promise<void>;
+  onSaveCroppedFile: (
+    file: File,
+    locationDescription: string,
+    inspectionItem?: string | null,
+  ) => Promise<void>;
 }
 
 const DEFAULT_CROP: CropRect = { x: 0.08, y: 0.08, width: 0.84, height: 0.84 };
@@ -85,11 +96,13 @@ export function VideoFrameCropDialog({
   timestampSeconds,
   sourceVideoName,
   existingFileNames = [],
+  categoryOptions = [],
+  defaultCategory = null,
   saving,
   onClose,
   onSaveCroppedFile,
 }: VideoFrameCropDialogProps) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [dragSession, setDragSession] = useState<DragSession | null>(null);
   const [crop, setCrop] = useState<CropRect>(DEFAULT_CROP);
@@ -99,6 +112,7 @@ export function VideoFrameCropDialog({
   const [locationNote, setLocationNote] = useState(
     () => `Extracted from video ${sourceVideoName} at ${formatTimeTag(timestampSeconds)}`,
   );
+  const [categoryValue, setCategoryValue] = useState<string>(defaultCategory ?? '');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const toRelativeCoords = (event: MouseEvent<HTMLDivElement>) => {
@@ -245,7 +259,7 @@ export function VideoFrameCropDialog({
         ? fileName.trim()
         : `${fileName.trim() || 'frame_crop'}.jpg`;
       const file = new File([blob], safeName, { type: 'image/jpeg' });
-      await onSaveCroppedFile(file, locationNote.trim());
+      await onSaveCroppedFile(file, locationNote.trim(), normalizeEvidenceCategory(categoryValue));
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Could not crop frame');
     }
@@ -442,6 +456,30 @@ export function VideoFrameCropDialog({
               label={t('Evidence file name')}
               value={fileName}
               onChange={(e) => setFileName(e.target.value)}
+            />
+            <Autocomplete
+              freeSolo
+              size="small"
+              options={categoryOptions}
+              value={categoryValue}
+              inputValue={categoryValue}
+              onInputChange={(_event, val) => setCategoryValue(val)}
+              onChange={(_event, val) => setCategoryValue(typeof val === 'string' ? val : '')}
+              getOptionLabel={(option) =>
+                option ? formatEvidenceCategoryLabel(option, locale, t) : ''
+              }
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  label={t('Inspection category')}
+                  placeholder={t('Uncategorized / General')}
+                  helperText={
+                    defaultCategory
+                      ? `${t('Inherited from source video')}: ${formatEvidenceCategoryLabel(defaultCategory, locale, t)}`
+                      : t('Leave blank for Uncategorized / General')
+                  }
+                />
+              )}
             />
             <TextField
               size="small"

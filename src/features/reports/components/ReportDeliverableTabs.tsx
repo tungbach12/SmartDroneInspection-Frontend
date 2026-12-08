@@ -22,6 +22,7 @@ export interface ReportDeliverableTabsProps {
   evidenceList: EvidenceItem[];
   fieldSessions?: FieldSession[] | undefined;
   reinspectionVerifications?: ReinspectionVerificationItem[] | undefined;
+  inspectionItems?: string[] | null | undefined;
   canEdit?: boolean;
   assetName?: string | null | undefined;
   droneSummary?: string | null | undefined;
@@ -38,6 +39,7 @@ export function ReportDeliverableTabs({
   evidenceList,
   fieldSessions,
   reinspectionVerifications,
+  inspectionItems,
   canEdit = false,
   assetName,
   droneSummary,
@@ -132,6 +134,7 @@ export function ReportDeliverableTabs({
               fieldSessions={fieldSessions}
               reinspectionVerifications={reinspectionVerifications}
               inspectionId={inspectionId}
+              inspectionItems={inspectionItems}
               canEdit={canEdit}
               droneSummary={droneSummary}
               flightPermitFileName={flightPermitFileName}

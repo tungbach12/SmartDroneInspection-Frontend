@@ -9,7 +9,9 @@ import {
   DialogContent,
   DialogTitle,
   IconButton,
+  MenuItem,
   Stack,
+  TextField,
   Tooltip,
   Typography,
 } from '@mui/material';
@@ -42,6 +44,13 @@ import { formatLocation } from '@/shared/airspace/airspaceZones';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { localizeChecklistText } from '@/shared/i18n/inspectionItemsI18n';
 import { formatDroneLabel } from '@/features/reports/utils/formatDroneLabel';
+import {
+  UNCATEGORIZED_CATEGORY,
+  formatEvidenceCategoryLabel,
+  getCategoryOptionsForInspection,
+  groupAndSortByCategory,
+  resolveCategoryMatch,
+} from '@/features/inspections/utils/evidenceCategory';
 import { ReportAiSummaryCard } from './ReportAiSummaryCard';
 import { ReportFindingsMapPanel } from './ReportFindingsMapPanel';
 import { parseReportReturnReason } from '../reportRevision';
@@ -125,6 +134,7 @@ export interface ReportDerivedSectionsProps {
   fieldSessions?: FieldSession[] | undefined;
   reinspectionVerifications?: ReinspectionVerificationItem[] | undefined;
   inspectionId: string;
+  inspectionItems?: string[] | null | undefined;
   droneSummary?: string | null | undefined;
   flightPermitFileName?: string | null | undefined;
   canRegenerateSummary?: boolean | undefined;
@@ -645,17 +655,19 @@ export function ReportDerivedSections({
   fieldSessions: _fieldSessions,
   reinspectionVerifications,
   inspectionId,
+  inspectionItems: fallbackInspectionItems,
   droneSummary: externalDroneSummary,
   flightPermitFileName: externalPermitFileName,
   canRegenerateSummary,
 }: ReportDerivedSectionsProps) {
-  const { t, formatDate: formatDateValue, formatDateTime: formatDateTimeValue } = useLocale();
+  const { t, locale, formatDate: formatDateValue, formatDateTime: formatDateTimeValue } = useLocale();
   const [selectedMapEvidenceId, setSelectedMapEvidenceId] = useState<string | null>(null);
   const [mapFocusNonce, setMapFocusNonce] = useState(0);
   const [standaloneMapEvidence, setStandaloneMapEvidence] = useState<EvidenceItem | null>(null);
   const [permitDialogOpen, setPermitDialogOpen] = useState(false);
   const [auditExpanded, setAuditExpanded] = useState(false);
   const [evidenceFilter, setEvidenceFilter] = useState<'all' | 'defects' | 'videos' | 'clear'>('all');
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [videoSeekById, setVideoSeekById] = useState<Record<string, MediaSeekRequest>>({});
   const [videoModal, setVideoModal] = useState<{
     video: EvidenceItem;
@@ -681,6 +693,21 @@ export function ReportDerivedSections({
   const unlinkedFindings = reportableFindings.filter(
     (finding) => !evidenceList.some((item) => item.id === finding.evidenceId),
   );
+  const resolvedInspectionItems = context?.inspectionItems?.length
+    ? context.inspectionItems
+    : (fallbackInspectionItems ?? []);
+  const categoryOptions = getCategoryOptionsForInspection(
+    { inspectionItems: resolvedInspectionItems },
+    evidenceList.map((item) => item.inspectionItem),
+  );
+  const matchesSelectedCategory = (rawCategory: string | null | undefined): boolean => {
+    if (categoryFilter === 'all') return true;
+    const expectedKey =
+      categoryFilter === UNCATEGORIZED_CATEGORY
+        ? UNCATEGORIZED_CATEGORY
+        : resolveCategoryMatch(categoryFilter, categoryOptions).compareKey;
+    return resolveCategoryMatch(rawCategory, categoryOptions).compareKey === expectedKey;
+  };
   const flightVideos = evidenceList.filter((item) => item.contentType.startsWith('video/'));
   const nonVideoEvidence = evidenceList.filter((item) => !item.contentType.startsWith('video/'));
   const defectEvidence = nonVideoEvidence.filter((item) =>
@@ -688,6 +715,40 @@ export function ReportDerivedSections({
   );
   const clearCaptures = nonVideoEvidence.filter(
     (item) => !reportableFindings.some((finding) => finding.evidenceId === item.id),
+  );
+  const filteredDefectEvidence = defectEvidence.filter((item) =>
+    matchesSelectedCategory(item.inspectionItem),
+  );
+  const filteredFlightVideos = flightVideos.filter((item) =>
+    matchesSelectedCategory(item.inspectionItem),
+  );
+  const filteredClearCaptures = clearCaptures.filter((item) =>
+    matchesSelectedCategory(item.inspectionItem),
+  );
+  const filteredUnlinkedFindings =
+    categoryFilter === 'all' || categoryFilter === UNCATEGORIZED_CATEGORY
+      ? unlinkedFindings
+      : [];
+  const groupedDefectEvidence = groupAndSortByCategory(
+    filteredDefectEvidence,
+    resolvedInspectionItems,
+    (item) => item.inspectionItem,
+    locale,
+    t,
+  );
+  const groupedFlightVideos = groupAndSortByCategory(
+    filteredFlightVideos,
+    resolvedInspectionItems,
+    (item) => item.inspectionItem,
+    locale,
+    t,
+  );
+  const groupedClearCaptures = groupAndSortByCategory(
+    filteredClearCaptures,
+    resolvedInspectionItems,
+    (item) => item.inspectionItem,
+    locale,
+    t,
   );
 
   const openSourceVideoAtFrame = (sourceVideoId: string, timestampSeconds: number) => {
@@ -996,6 +1057,26 @@ export function ReportDerivedSections({
                       />
                     );
                   })}
+                {(categoryOptions.length > 0 || evidenceList.some((item) => Boolean(item.inspectionItem))) && (
+                  <TextField
+                    select
+                    size="small"
+                    label={t('Category')}
+                    value={categoryFilter}
+                    onChange={(event) => setCategoryFilter(event.target.value)}
+                    sx={{ minWidth: 200, ml: { sm: 'auto' } }}
+                  >
+                    <MenuItem value="all">{t('All categories')}</MenuItem>
+                    {categoryOptions.map((option) => (
+                      <MenuItem key={option} value={option}>
+                        {formatEvidenceCategoryLabel(option, locale, t)}
+                      </MenuItem>
+                    ))}
+                    <MenuItem value={UNCATEGORIZED_CATEGORY}>
+                      {t('Uncategorized / General')}
+                    </MenuItem>
+                  </TextField>
+                )}
               </Stack>
             )}
 
@@ -1004,7 +1085,7 @@ export function ReportDerivedSections({
               <Box id="report-findings-map">
                 <ReportFindingsMapPanel
                   inspectionId={inspectionId}
-                  defectEvidence={defectEvidence}
+                  defectEvidence={filteredDefectEvidence}
                   findings={reportableFindings}
                   selectedEvidenceId={selectedMapEvidenceId}
                   focusNonce={mapFocusNonce}
@@ -1014,14 +1095,29 @@ export function ReportDerivedSections({
               </Box>
             )}
 
-            {/* Tier 1: Defect Evidence & Confirmed Findings (1 row per evidence: image left, findings right) */}
-            {defectEvidence.length > 0 && (evidenceFilter === 'all' || evidenceFilter === 'defects') && (
+            {/* Tier 1: Defect Evidence & Confirmed Findings (grouped by inspection category) */}
+            {filteredDefectEvidence.length > 0 && (evidenceFilter === 'all' || evidenceFilter === 'defects') && (
               <Box>
                 <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1.25 }}>
-                  {t('Defect evidence & confirmed findings')} ({defectEvidence.length})
+                  {t('Defect evidence & confirmed findings')} ({filteredDefectEvidence.length})
                 </Typography>
-                <Stack spacing={2}>
-                  {defectEvidence.map((item) => {
+                <Stack spacing={2.5}>
+                  {groupedDefectEvidence.map((catGroup) => (
+                    <Stack key={catGroup.key} spacing={1.5}>
+                      <Typography
+                        variant="overline"
+                        sx={{
+                          fontWeight: 700,
+                          color: 'text.secondary',
+                          letterSpacing: 0.5,
+                          borderBottom: '1px solid',
+                          borderColor: 'divider',
+                          pb: 0.5,
+                        }}
+                      >
+                        {`${catGroup.label} (${catGroup.items.length})`}
+                      </Typography>
+                      {catGroup.items.map((item) => {
                     const linkedFindings = reportableFindings.filter(
                       (finding) => finding.evidenceId === item.id,
                     );
@@ -1359,18 +1455,35 @@ export function ReportDerivedSections({
                       </Box>
                     );
                   })}
+                    </Stack>
+                  ))}
                 </Stack>
               </Box>
             )}
 
             {/* Tier 2: Flight Video Captures */}
-            {flightVideos.length > 0 && (evidenceFilter === 'all' || evidenceFilter === 'videos') && (
+            {filteredFlightVideos.length > 0 && (evidenceFilter === 'all' || evidenceFilter === 'videos') && (
               <Box>
                 <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1.25 }}>
-                  {t('Flight video captures')} ({flightVideos.length})
+                  {t('Flight video captures')} ({filteredFlightVideos.length})
                 </Typography>
-                <Stack spacing={1.5}>
-                  {flightVideos.map((video) => {
+                <Stack spacing={2}>
+                  {groupedFlightVideos.map((catGroup) => (
+                    <Stack key={catGroup.key} spacing={1.25}>
+                      <Typography
+                        variant="overline"
+                        sx={{
+                          fontWeight: 700,
+                          color: 'text.secondary',
+                          letterSpacing: 0.5,
+                          borderBottom: '1px solid',
+                          borderColor: 'divider',
+                          pb: 0.5,
+                        }}
+                      >
+                        {`${catGroup.label} (${catGroup.items.length})`}
+                      </Typography>
+                      {catGroup.items.map((video) => {
                     const derivedFrames = nonVideoEvidence
                       .filter((ev) => ev.sourceVideoEvidenceId === video.id)
                       .sort(
@@ -1474,25 +1587,45 @@ export function ReportDerivedSections({
                       </Box>
                     );
                   })}
+                    </Stack>
+                  ))}
                 </Stack>
               </Box>
             )}
 
             {/* Tier 3: Clear / Reference Captures */}
-            {clearCaptures.length > 0 && (evidenceFilter === 'all' || evidenceFilter === 'clear') && (
+            {filteredClearCaptures.length > 0 && (evidenceFilter === 'all' || evidenceFilter === 'clear') && (
               <Box>
                 <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1.25 }}>
-                  {t('Clear / reference captures (no findings)')} ({clearCaptures.length})
+                  {t('Clear / reference captures (no findings)')} ({filteredClearCaptures.length})
                 </Typography>
-                <Box
-                  sx={{
-                    display: 'grid',
-                    gridTemplateColumns: evidenceGridColumns(clearCaptures.length),
-                    gap: 1.75,
-                    alignItems: 'stretch',
-                  }}
-                >
-                  {clearCaptures.map((item) => {
+                <Stack spacing={2}>
+                  {groupedClearCaptures.map((catGroup) => (
+                    <Box key={catGroup.key}>
+                      <Typography
+                        variant="overline"
+                        sx={{
+                          display: 'block',
+                          fontWeight: 700,
+                          color: 'text.secondary',
+                          letterSpacing: 0.5,
+                          borderBottom: '1px solid',
+                          borderColor: 'divider',
+                          pb: 0.5,
+                          mb: 1.25,
+                        }}
+                      >
+                        {`${catGroup.label} (${catGroup.items.length})`}
+                      </Typography>
+                      <Box
+                        sx={{
+                          display: 'grid',
+                          gridTemplateColumns: evidenceGridColumns(catGroup.items.length),
+                          gap: 1.75,
+                          alignItems: 'stretch',
+                        }}
+                      >
+                        {catGroup.items.map((item) => {
                     const hasSourceVideo =
                       Boolean(item.sourceVideoEvidenceId) &&
                       evidenceList.some((ev) => ev.id === item.sourceVideoEvidenceId);
@@ -1598,15 +1731,18 @@ export function ReportDerivedSections({
                       </Box>
                     );
                   })}
-                </Box>
+                      </Box>
+                    </Box>
+                  ))}
+                </Stack>
               </Box>
             )}
 
             {/* Unlinked Confirmed Findings (if evidenceList is empty or findings not assigned to evidence) */}
-            {unlinkedFindings.length > 0 && (
+            {filteredUnlinkedFindings.length > 0 && (
               <Box sx={{ mt: 2, p: 1.5, border: '1px solid', borderColor: 'divider', borderRadius: '10px' }}>
                 <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1 }}>
-                  {t('Additional confirmed findings')} ({unlinkedFindings.length})
+                  {t('Additional confirmed findings')} ({filteredUnlinkedFindings.length}) · {t('Uncategorized / General')}
                 </Typography>
                 <Box
                   sx={{
@@ -1615,7 +1751,7 @@ export function ReportDerivedSections({
                     gap: 1.5,
                   }}
                 >
-                  {unlinkedFindings.map((finding) => {
+                  {filteredUnlinkedFindings.map((finding) => {
                     const note = getMeaningfulTechnicalNotes(finding);
                     return (
                       <Box

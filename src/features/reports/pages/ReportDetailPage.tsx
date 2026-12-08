@@ -461,6 +461,7 @@ export default function ReportDetailPage() {
                 findings={findings.data ?? []}
                 evidenceList={evidence.data ?? []}
                 reinspectionVerifications={reinspectionVerifications?.data}
+                inspectionItems={inspectionQuery.data?.inspectionItems}
                 canEdit={canAuthor && canEditReturnedText}
                 assetName={inspectionQuery.data?.assetName}
                 droneSummary={resolvedDroneSummary}

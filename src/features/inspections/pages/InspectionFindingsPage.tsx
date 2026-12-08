@@ -55,6 +55,7 @@ import {
   useInspectionEvidence,
   useInspectionFindings,
   useInspectionWorkflowState,
+  useUpdateEvidenceCategory,
   useUpdateEvidenceLocation,
   useReportVersions,
   useConfirmFinding,
@@ -64,6 +65,13 @@ import {
   useRestoreFinding,
   useUpdateReinspectionVerification,
 } from '../hooks/useInspections';
+import {
+  UNCATEGORIZED_CATEGORY,
+  formatEvidenceCategoryLabel,
+  getCategoryOptionsForInspection,
+  groupAndSortByCategory,
+  resolveCategoryMatch,
+} from '../utils/evidenceCategory';
 
 const SEVERITIES: FindingSeverity[] = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
 
@@ -105,6 +113,7 @@ export default function InspectionFindingsPage() {
   const confirmFindings = useConfirmFindings(inspectionId);
   const reportVersions = useReportVersions(inspectionId);
   const updateEvidenceLocation = useUpdateEvidenceLocation(inspectionId);
+  const updateEvidenceCategory = useUpdateEvidenceCategory?.(inspectionId);
   const draftFindingNote = useDraftFindingNote(inspectionId);
   const batchDraftNotes = useDraftAllFindingNotes?.(inspectionId);
   const reportVersionsList = reportVersions.data ?? [];
@@ -132,6 +141,7 @@ export default function InspectionFindingsPage() {
   const [statusFilter, setStatusFilter] = useState<'ACTIVE' | 'PENDING' | 'CONFIRMED' | 'REMOVED' | 'ALL'>('ACTIVE');
   const [severityFilter, setSeverityFilter] = useState<string>('ALL');
   const [sourceFilter, setSourceFilter] = useState<'ALL' | 'AI' | 'MANUAL'>('ALL');
+  const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [onlyWithDefects, setOnlyWithDefects] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
 
@@ -308,6 +318,15 @@ export default function InspectionFindingsPage() {
   const severityFor = (finding: Finding): FindingSeverity =>
     severities[finding.id] ?? finding.severity;
 
+  const categoryOptions = useMemo(
+    () =>
+      getCategoryOptionsForInspection(
+        inspectionQuery?.data,
+        activeEvidenceItems.map((item) => item.inspectionItem),
+      ),
+    [inspectionQuery?.data, activeEvidenceItems],
+  );
+
   // Multi-tier Hierarchical Filter
   const filteredCaptureGroups = useMemo(() => {
     const cleanDefect = defectQuery.trim().toLowerCase();
@@ -376,6 +395,14 @@ export default function InspectionFindingsPage() {
         continue;
       }
       if (onlyWithDefects && groupFindings.length === 0) continue;
+      if (categoryFilter !== 'ALL') {
+        const expectedKey =
+          categoryFilter === UNCATEGORIZED_CATEGORY
+            ? UNCATEGORIZED_CATEGORY
+            : resolveCategoryMatch(categoryFilter, categoryOptions).compareKey;
+        const actualKey = resolveCategoryMatch(item.inspectionItem, categoryOptions).compareKey;
+        if (actualKey !== expectedKey) continue;
+      }
 
       result.push({
         evidenceId: item.id,
@@ -384,7 +411,14 @@ export default function InspectionFindingsPage() {
       });
     }
 
-    return result;
+    const sortedGroups = groupAndSortByCategory(
+      result,
+      inspectionQuery?.data?.inspectionItems,
+      (g) => g.evidence.inspectionItem,
+      locale,
+      t,
+    );
+    return sortedGroups.flatMap((g) => g.items);
   }, [
     activeEvidenceItems,
     allFindingsRaw,
@@ -395,6 +429,11 @@ export default function InspectionFindingsPage() {
     severityFilter,
     sourceFilter,
     onlyWithDefects,
+    categoryFilter,
+    categoryOptions,
+    inspectionQuery?.data?.inspectionItems,
+    locale,
+    t,
   ]);
 
   const totalMatchingCaptures = filteredCaptureGroups.length;
@@ -408,17 +447,31 @@ export default function InspectionFindingsPage() {
     return filteredCaptureGroups.slice(from, from + pageSize);
   }, [filteredCaptureGroups, page, pageSize]);
 
+  const paginatedCategorySections = useMemo(
+    () =>
+      groupAndSortByCategory(
+        paginatedCaptureGroups,
+        inspectionQuery?.data?.inspectionItems,
+        (g) => g.evidence.inspectionItem,
+        locale,
+        t,
+      ),
+    [paginatedCaptureGroups, inspectionQuery?.data?.inspectionItems, locale, t],
+  );
+
   const hasActiveFilters =
     Boolean(evidenceQuery) ||
     Boolean(defectQuery) ||
     statusFilter !== 'ACTIVE' ||
     severityFilter !== 'ALL' ||
     sourceFilter !== 'ALL' ||
+    categoryFilter !== 'ALL' ||
     onlyWithDefects;
   const advancedFilterCount =
     Number(statusFilter !== 'ACTIVE') +
     Number(severityFilter !== 'ALL') +
     Number(sourceFilter !== 'ALL') +
+    Number(categoryFilter !== 'ALL') +
     Number(onlyWithDefects);
 
   const resetFilters = () => {
@@ -427,6 +480,7 @@ export default function InspectionFindingsPage() {
     setStatusFilter('ACTIVE');
     setSeverityFilter('ALL');
     setSourceFilter('ALL');
+    setCategoryFilter('ALL');
     setOnlyWithDefects(false);
     setPage(0);
   };
@@ -881,6 +935,26 @@ export default function InspectionFindingsPage() {
                 <MenuItem value="AI">{t('AI Detection')}</MenuItem>
                 <MenuItem value="MANUAL">{t('Manual Entry')}</MenuItem>
               </TextField>
+              <TextField
+                select
+                size="small"
+                label={t('Category')}
+                value={categoryFilter}
+                onChange={(e) => {
+                  setCategoryFilter(e.target.value);
+                  setPage(0);
+                }}
+              >
+                <MenuItem value="ALL">{t('All categories')}</MenuItem>
+                {categoryOptions.map((option) => (
+                  <MenuItem key={option} value={option}>
+                    {formatEvidenceCategoryLabel(option, locale, t)}
+                  </MenuItem>
+                ))}
+                <MenuItem value={UNCATEGORIZED_CATEGORY}>
+                  {t('Uncategorized / General')}
+                </MenuItem>
+              </TextField>
               <FormControlLabel
                 sx={{ ml: 0, minHeight: 42 }}
                 control={
@@ -965,25 +1039,49 @@ export default function InspectionFindingsPage() {
         </Paper>
       ) : (
         <Stack spacing={3}>
-          {paginatedCaptureGroups.map((group) => {
-            const isAnalysing = analysingEvidenceIds.has(group.evidenceId);
-            const isAnalysed = analysedEvidenceIds.has(group.evidenceId);
-            const isNoDetection = noDetectionEvidenceIds.has(group.evidenceId);
+          {paginatedCategorySections.map((section) => (
+            <Stack key={section.key} spacing={2}>
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center', px: 0.5 }}>
+                <Typography
+                  variant="overline"
+                  sx={{ fontWeight: 700, color: 'text.secondary', letterSpacing: 0.6 }}
+                >
+                  {section.label}
+                </Typography>
+                <Chip
+                  size="small"
+                  variant="outlined"
+                  label={`${section.items.length}`}
+                  sx={{ height: 20, fontSize: '0.72rem', fontWeight: 700 }}
+                />
+              </Stack>
+              {section.items.map((group) => {
+                const isAnalysing = analysingEvidenceIds.has(group.evidenceId);
+                const isAnalysed = analysedEvidenceIds.has(group.evidenceId);
+                const isNoDetection = noDetectionEvidenceIds.has(group.evidenceId);
 
-            return (
-              <EvidenceCaptureGroup
-                key={group.evidenceId}
-                inspectionId={inspectionId}
-                evidenceId={group.evidenceId}
-                evidence={group.evidence}
-                findings={group.findings}
-                isInspector={isInspector}
-                analysisUnlocked={analysisUnlocked}
-                isAnalysing={isAnalysing}
-                isAnalysed={isAnalysed}
-                isNoDetection={isNoDetection}
-                onAnalyze={(id, replace) => void analyzeMany([id], { replace })}
-                locationDraft={locationDrafts[group.evidenceId] ?? group.evidence?.locationDescription ?? ''}
+                return (
+                  <EvidenceCaptureGroup
+                    key={group.evidenceId}
+                    inspectionId={inspectionId}
+                    evidenceId={group.evidenceId}
+                    evidence={group.evidence}
+                    findings={group.findings}
+                    isInspector={isInspector}
+                    analysisUnlocked={analysisUnlocked}
+                    isAnalysing={isAnalysing}
+                    isAnalysed={isAnalysed}
+                    isNoDetection={isNoDetection}
+                    onAnalyze={(id, replace) => void analyzeMany([id], { replace })}
+                    categoryOptions={categoryOptions}
+                    isUpdatingCategory={updateEvidenceCategory?.isPending}
+                    onCategoryChange={(nextCategory) =>
+                      updateEvidenceCategory?.mutate({
+                        evidenceId: group.evidenceId,
+                        inspectionItem: nextCategory,
+                      })
+                    }
+                    locationDraft={locationDrafts[group.evidenceId] ?? group.evidence?.locationDescription ?? ''}
                 onLocationChange={(val) =>
                   setLocationDrafts((prev) => ({ ...prev, [group.evidenceId]: val }))
                 }
@@ -1099,8 +1197,10 @@ export default function InspectionFindingsPage() {
                 isCreateManualPending={createManualFinding.isPending}
                 createManualError={createManualFinding.error}
               />
-            );
-          })}
+                );
+              })}
+            </Stack>
+          ))}
 
           {confirmFinding.isError && (
             <Alert severity="error" sx={{ borderRadius: '10px' }}>

@@ -696,4 +696,66 @@ describe('ReportDerivedSections confirmed findings', () => {
     expect(secondRun.wasCached).toBe(true);
     expect(secondRun.summaryData).toEqual(firstRun.summaryData);
   });
+
+  it('groups and orders defect evidence and clear captures by inspectionItems category order', () => {
+    const evUncat: EvidenceItem = {
+      ...evidence,
+      id: 'ev-uncat',
+      fileName: 'general_site.jpg',
+      inspectionItem: null,
+    };
+    const evCurtain: EvidenceItem = {
+      ...evidence,
+      id: 'ev-curtain',
+      fileName: 'curtain_crack.jpg',
+      inspectionItem: 'Curtain Wall',
+    };
+    const evRoof: EvidenceItem = {
+      ...evidence,
+      id: 'ev-roof',
+      fileName: 'roof_leak.jpg',
+      inspectionItem: 'Roof Deck',
+    };
+    const evClearRoof: EvidenceItem = {
+      ...evidence,
+      id: 'ev-clear-roof',
+      fileName: 'roof_ok.jpg',
+      inspectionItem: 'Roof Deck',
+    };
+
+    const reportFindings: Finding[] = [
+      finding({ id: 'f-u', evidenceId: 'ev-uncat', defectLabel: 'Site Mud', status: 'CONFIRMED' }),
+      finding({ id: 'f-c', evidenceId: 'ev-curtain', defectLabel: 'Glass Crack', status: 'CONFIRMED' }),
+      finding({ id: 'f-r', evidenceId: 'ev-roof', defectLabel: 'Membrane Rip', status: 'CONFIRMED' }),
+    ];
+
+    render(
+      <ReportDerivedSections
+        version={version}
+        inspectionItems={['Roof Deck', 'Curtain Wall']}
+        findings={reportFindings}
+        evidenceList={[evUncat, evCurtain, evClearRoof, evRoof]}
+        inspectionId="inspection-cat-1"
+      />,
+    );
+
+    const roofDefect = screen.getByText(/Membrane Rip/);
+    const curtainDefect = screen.getByText(/Glass Crack/);
+    const uncatDefect = screen.getByText(/Site Mud/);
+
+    expect(
+      roofDefect.compareDocumentPosition(curtainDefect) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      curtainDefect.compareDocumentPosition(uncatDefect) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.getByText('roof_ok.jpg')).toBeTruthy();
+
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Category' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Curtain Wall' }));
+
+    expect(screen.getByText(/Glass Crack/)).toBeTruthy();
+    expect(screen.queryByText(/Membrane Rip/)).toBeNull();
+    expect(screen.queryByText('roof_ok.jpg')).toBeNull();
+  });
 });

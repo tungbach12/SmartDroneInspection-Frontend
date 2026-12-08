@@ -30,6 +30,7 @@ export interface ReportAuthoringPanelProps {
   fieldSessions?: FieldSession[] | undefined;
   reinspectionVerifications?: ReinspectionVerificationItem[] | undefined;
   inspectionId: string;
+  inspectionItems?: string[] | null | undefined;
   canEdit?: boolean;
   onDirtyChange?: ((dirty: boolean) => void) | undefined;
   droneSummary?: string | null | undefined;
@@ -56,6 +57,7 @@ export function ReportAuthoringPanel({
   fieldSessions,
   reinspectionVerifications,
   inspectionId,
+  inspectionItems,
   canEdit = false,
   droneSummary,
   flightPermitFileName,
@@ -142,6 +144,7 @@ export function ReportAuthoringPanel({
         fieldSessions={fieldSessions}
         reinspectionVerifications={reinspectionVerifications}
         inspectionId={inspectionId}
+        inspectionItems={inspectionItems}
         droneSummary={droneSummary}
         flightPermitFileName={flightPermitFileName}
         canRegenerateSummary={canEdit}

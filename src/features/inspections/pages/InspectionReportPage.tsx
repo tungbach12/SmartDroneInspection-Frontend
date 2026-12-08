@@ -515,6 +515,7 @@ export default function InspectionReportPage() {
                   evidenceList={activeEvidenceList}
                   fieldSessions={fieldSessionsQuery?.data}
                   inspectionId={inspectionId}
+                  inspectionItems={inspectionData?.inspectionItems}
                   reinspectionVerifications={reinspectionVerifications?.data}
                   canRegenerateSummary={isInspector}
                 />
@@ -611,6 +612,7 @@ export default function InspectionReportPage() {
                     evidenceList={activeEvidenceList}
                     fieldSessions={fieldSessionsQuery?.data}
                     inspectionId={inspectionId}
+                    inspectionItems={inspectionData?.inspectionItems}
                     reinspectionVerifications={reinspectionVerifications?.data}
                     canEdit={canEditOpenVersion}
                     onDirtyChange={onReportDirtyChange}
