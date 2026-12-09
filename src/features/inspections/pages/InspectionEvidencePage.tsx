@@ -928,25 +928,6 @@ export default function InspectionEvidencePage() {
           onRemoveFromQueue={removeFromQueue}
         />
 
-        {categoryScopeOptions.length > 0 && (
-          <Box
-            sx={{
-              px: { xs: 1.5, sm: 2.25 },
-              py: 1.25,
-              borderBottom: '1px solid',
-              borderColor: 'divider',
-              bgcolor: 'background.paper',
-            }}
-          >
-            <CategoryScopeBar
-              value={categoryFilter}
-              onChange={handleScopeCategoryChange}
-              options={categoryScopeOptions}
-              ariaLabel={t('Inspection items')}
-            />
-          </Box>
-        )}
-
         {/* Filter & Batch Toolbar */}
         <Box
           sx={{
@@ -976,6 +957,15 @@ export default function InspectionEvidencePage() {
                 onChange={(event) => updateSearch(event.target.value)}
                 sx={{ flex: '1 1 200px', minWidth: 160 }}
               />
+              {categoryScopeOptions.length > 0 && (
+                <CategoryScopeBar
+                  value={categoryFilter}
+                  onChange={handleScopeCategoryChange}
+                  options={categoryScopeOptions}
+                  ariaLabel={t('Inspection items')}
+                  sx={{ flex: '0 1 240px', minWidth: { xs: '100%', sm: 190 }, maxWidth: { xs: '100%', sm: 280 } }}
+                />
+              )}
               <TextField
                 select
                 size="small"

@@ -7,7 +7,7 @@ describe('CategoryScopeBar', () => {
     cleanup();
   });
 
-  it('renders wrapping pill buttons with full labels, counts, and aria-pressed state', () => {
+  it('renders a compact select filter showing full inspection item labels and counts', () => {
     const onChange = vi.fn();
     render(
       <CategoryScopeBar
@@ -30,15 +30,17 @@ describe('CategoryScopeBar', () => {
       />,
     );
 
-    const group = screen.getByRole('group', { name: 'Inspection items' });
-    expect(group).toBeTruthy();
+    const combo = screen.getByRole('combobox', { name: 'Inspection items' });
+    expect(combo.textContent).toContain(
+      'Pre-Engineered Steel Roof Trusses, Perimeter Columns & Roof Louvers (3)',
+    );
 
-    const buttons = Array.from(group.querySelectorAll('button'));
-    expect(buttons).toHaveLength(3);
-    expect(buttons[0]!.getAttribute('aria-pressed')).toBe('false');
-    expect(buttons[2]!.getAttribute('aria-pressed')).toBe('true');
-
-    fireEvent.click(buttons[1]!);
+    fireEvent.mouseDown(combo);
+    const firstItemOption = screen.getByRole('option', {
+      name: /Industrial Metal Roofing, Fasteners & Rust \/ Leakage Points/,
+    });
+    expect(firstItemOption.textContent).toContain('(2)');
+    fireEvent.click(firstItemOption);
     expect(onChange).toHaveBeenCalledWith('item-1');
   });
 });

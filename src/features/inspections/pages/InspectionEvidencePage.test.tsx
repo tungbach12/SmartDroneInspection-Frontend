@@ -1000,20 +1000,16 @@ describe('InspectionEvidencePage', () => {
       curtainHeading.compareDocumentPosition(uncatHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
 
-    // Scope tab click syncs upload category automatically when staged queue is empty.
-    const scopeGroup = screen.getByRole('group', { name: 'Inspection items' });
-    const curtainScopeBtn = Array.from(scopeGroup.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Curtain Wall'),
-    )!;
-    fireEvent.click(curtainScopeBtn);
+    // Inspection items filter select syncs upload category automatically when staged queue is empty.
+    const itemsFilterCombo = screen.getByRole('combobox', { name: 'Inspection items' });
+    fireEvent.mouseDown(itemsFilterCombo);
+    fireEvent.click(screen.getByRole('option', { name: /Curtain Wall/ }));
     expect(screen.getByRole('combobox', { name: 'Upload category' }).textContent).toContain(
       'Curtain Wall',
     );
 
-    const othersScopeBtn = Array.from(scopeGroup.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Others'),
-    )!;
-    fireEvent.click(othersScopeBtn);
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Inspection items' }));
+    fireEvent.click(screen.getByRole('option', { name: /Others/ }));
     expect(screen.getByRole('combobox', { name: 'Upload category' }).textContent).toContain(
       'Others (Uncategorized)',
     );

@@ -1,5 +1,4 @@
-import { Box, ButtonBase, Stack, Typography } from '@mui/material';
-import { alpha } from '@mui/material/styles';
+import { Box, MenuItem, Stack, TextField, type SxProps, type Theme } from '@mui/material';
 
 export interface CategoryScopeOption {
   key: string;
@@ -12,106 +11,88 @@ interface CategoryScopeBarProps {
   onChange: (key: string) => void;
   options: CategoryScopeOption[];
   ariaLabel: string;
+  sx?: SxProps<Theme> | undefined;
 }
 
 /**
- * Wrapping inspection-item selector shared by Step 5 (Evidence) and Step 6 (Findings)
- * so multi-word item titles remain readable without horizontal clipping.
+ * Compact inspection-item dropdown filter shared by Step 5 (Evidence) and Step 6 (Findings).
  */
 export function CategoryScopeBar({
   value,
   onChange,
   options,
   ariaLabel,
+  sx,
 }: CategoryScopeBarProps) {
   if (options.length === 0) return null;
 
+  const hasSelected = options.some((option) => option.key === value);
+  const selectedValue = hasSelected ? value : options[0]!.key;
+
   return (
-    <Stack
-      direction="row"
-      useFlexGap
-      spacing={0.75}
-      role="group"
-      aria-label={ariaLabel}
-      sx={{
-        flexWrap: 'wrap',
-        alignItems: 'center',
-      }}
-    >
-      {options.map((option) => {
-        const selected = value === option.key;
-        return (
-          <ButtonBase
-            key={option.key}
-            type="button"
-            aria-pressed={selected}
-            onClick={() => onChange(option.key)}
-            sx={(theme) => ({
-              maxWidth: '100%',
-              px: 1.25,
-              py: 0.625,
-              minHeight: 34,
-              borderRadius: '8px',
-              border: '1px solid',
-              borderColor: selected
-                ? alpha(theme.palette.primary.main, 0.38)
-                : theme.palette.divider,
-              bgcolor: selected
-                ? alpha(theme.palette.primary.main, 0.08)
-                : theme.palette.background.paper,
-              color: selected ? theme.palette.primary.main : theme.palette.text.secondary,
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 0.75,
-              textAlign: 'left',
-              transition: 'color 140ms ease, background-color 140ms ease, border-color 140ms ease',
-              '&:hover': {
-                color: selected ? theme.palette.primary.main : theme.palette.text.primary,
-                borderColor: selected
-                  ? alpha(theme.palette.primary.main, 0.5)
-                  : theme.palette.text.disabled,
-                bgcolor: selected
-                  ? alpha(theme.palette.primary.main, 0.12)
-                  : theme.palette.action.hover,
+    <TextField
+      select
+      size="small"
+      label={ariaLabel}
+      value={selectedValue}
+      onChange={(event) => onChange(event.target.value)}
+      slotProps={{
+        select: {
+          renderValue: (raw) => {
+            const matched = options.find((opt) => opt.key === raw);
+            return matched ? `${matched.label} (${matched.count})` : String(raw ?? '');
+          },
+          MenuProps: {
+            slotProps: {
+              paper: {
+                sx: { maxWidth: 480 },
               },
-            })}
+            },
+          },
+        },
+      }}
+      sx={[
+        {
+          minWidth: { xs: '100%', sm: 210 },
+          maxWidth: { xs: '100%', sm: 280 },
+          '& .MuiSelect-select': {
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          },
+        },
+        ...(Array.isArray(sx) ? sx : sx ? [sx] : []),
+      ]}
+    >
+      {options.map((option) => (
+        <MenuItem
+          key={option.key}
+          value={option.key}
+          sx={{ whiteSpace: 'normal', alignItems: 'center', py: 0.875 }}
+        >
+          <Stack
+            direction="row"
+            spacing={1.25}
+            sx={{ alignItems: 'center', justifyContent: 'space-between', width: '100%', minWidth: 0 }}
           >
-            <Typography
-              component="span"
-              variant="body2"
-              sx={{
-                fontSize: '0.8rem',
-                fontWeight: selected ? 650 : 500,
-                lineHeight: 1.3,
-                color: 'inherit',
-                whiteSpace: 'normal',
-                overflowWrap: 'anywhere',
-              }}
-            >
+            <Box component="span" sx={{ fontSize: '0.84rem', lineHeight: 1.35 }}>
               {option.label}
-            </Typography>
+            </Box>
             <Box
               component="span"
-              sx={(theme) => ({
-                px: 0.65,
-                py: 0.1,
-                borderRadius: '5px',
-                flexShrink: 0,
-                fontSize: '0.7rem',
-                fontWeight: 700,
+              sx={{
+                fontSize: '0.75rem',
+                fontWeight: 600,
                 fontVariantNumeric: 'tabular-nums',
-                lineHeight: 1.35,
-                bgcolor: selected
-                  ? alpha(theme.palette.primary.main, 0.14)
-                  : alpha(theme.palette.text.primary, 0.06),
-                color: selected ? theme.palette.primary.main : theme.palette.text.secondary,
-              })}
+                color: 'text.secondary',
+                flexShrink: 0,
+              }}
             >
-              {option.count}
+              ({option.count})
             </Box>
-          </ButtonBase>
-        );
-      })}
-    </Stack>
+          </Stack>
+        </MenuItem>
+      ))}
+    </TextField>
   );
 }
