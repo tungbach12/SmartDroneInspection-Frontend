@@ -4,14 +4,18 @@ export interface Category {
   id: string;
   code: string;
   name: string;
+  nameVi?: string | null;
   description: string | null;
+  descriptionVi?: string | null;
   active: boolean;
 }
 
 export interface CategoryInput {
   code: string;
   name: string;
+  nameVi?: string | null;
   description?: string | null;
+  descriptionVi?: string | null;
 }
 
 export type ChecklistTemplateType = 'CATEGORY_INSPECTION_ITEM' | 'PRE_FLIGHT' | 'POST_FLIGHT';
