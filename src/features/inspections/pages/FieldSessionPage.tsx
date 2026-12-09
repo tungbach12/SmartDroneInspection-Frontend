@@ -81,6 +81,7 @@ import {
   type SmartDroneHubTelemetry,
 } from '../api/smartDroneHubApi';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
+import { usePreFlightValidityHours } from '@/features/admin/api/operationsSettingsApi';
 import {
   localizeChecklistText,
   localizeInspectionItemLabel,
@@ -223,6 +224,55 @@ const POST_FLIGHT_CHECKLIST_ITEMS: readonly {
     required: false,
   },
 ];
+
+const TURNAROUND_CHECKLIST_ITEMS: readonly {
+  id: string;
+  labelVi: string;
+  labelEn: string;
+}[] = [
+  {
+    id: 'battery',
+    labelVi: 'Pin mới đã lắp chắc chắn, điện áp và dung lượng sẵn sàng bay',
+    labelEn: 'Fresh battery seated, latched, and verified at healthy charge',
+  },
+  {
+    id: 'airframe',
+    labelVi: 'Cánh quạt, khung thân và camera/gimbal không nứt gãy hay hư hại',
+    labelEn: 'Propellers, airframe, and camera/gimbal free of stress or damage',
+  },
+  {
+    id: 'perimeter',
+    labelVi: 'Khu vực cất/hạ cánh và thời tiết hiện tại vẫn thông thoáng, an toàn',
+    labelEn: 'Takeoff/landing zone and current weather remain clear of hazards',
+  },
+];
+
+function parseTimestampMs(raw: string | null | undefined): number | null {
+  if (!raw) return null;
+  const parsed = Date.parse(raw);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function requiresTurnaroundForAdditionalFlight(
+  session: FieldSession,
+  flights: readonly FieldSessionFlight[],
+  preFlightValidityHours: number,
+  lastTurnaroundAtMs: number | null,
+  referenceNowMs: number,
+): boolean {
+  if (flights.length === 0) return false;
+  if (preFlightValidityHours <= 0) return true;
+  const candidates = [
+    lastTurnaroundAtMs,
+    parseTimestampMs(session.startedAt),
+    ...flights.map(
+      (flight) => parseTimestampMs(flight.startedAt) ?? parseTimestampMs(flight.createdAt),
+    ),
+  ].filter((value): value is number => value !== null);
+  if (candidates.length === 0) return true;
+  const lastCheckMs = Math.max(...candidates);
+  return referenceNowMs - lastCheckMs >= preFlightValidityHours * 3_600_000;
+}
 
 const ABORT_REASON_PRESETS = [
   { label: 'Weather / high wind', icon: AirRounded },
@@ -633,8 +683,13 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
     const timerId = window.setInterval(() => setNowMs(Date.now()), 60_000);
     return () => window.clearInterval(timerId);
   }, []);
+  const preFlightValidityHours = usePreFlightValidityHours();
   const [preFlightChecked, setPreFlightChecked] = useState<string[]>([]);
-  const [preFlightNote, setPreFlightNote] = useState('');
+  const [turnaroundOpen, setTurnaroundOpen] = useState(false);
+  const [turnaroundChecked, setTurnaroundChecked] = useState<string[]>([]);
+  const [lastTurnaroundAtMsBySession, setLastTurnaroundAtMsBySession] = useState<
+    Record<string, number>
+  >({});
   const [unsafeWeatherConfirmed, setUnsafeWeatherConfirmed] = useState(false);
   const [unsafeWeatherReason, setUnsafeWeatherReason] = useState('');
   const [helpOpen, setHelpOpen] = useState(false);
@@ -1030,7 +1085,6 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
 
   const handleOpenStart = () => {
     setPreFlightChecked([]);
-    setPreFlightNote('');
     setStartOpen(true);
   };
 
@@ -1160,8 +1214,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
     requiredPreFlightItems.length > 0
       ? requiredPreFlightItems.every((item) => preFlightChecked.includes(item.label))
       : allPreFlightChecked;
-  const canSubmitPreFlight =
-    allRequiredPreFlightChecked || Boolean(preFlightNote.trim());
+  const canSubmitPreFlight = allRequiredPreFlightChecked;
   const requiresUnsafeWeatherOverride = weatherCheckQuery.data?.verdict === 'UNSAFE';
   const isUnsafeWeatherOverrideReady =
     !requiresUnsafeWeatherOverride ||
@@ -1170,6 +1223,27 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
   const canOpenWeatherHelp = Boolean(
     requiresUnsafeWeatherOverride && inspection?.serviceRequestId && inspection?.inspectorId,
   );
+  const allTurnaroundChecked = turnaroundChecked.length === TURNAROUND_CHECKLIST_ITEMS.length;
+  const handleAddFlightClick = (
+    session: FieldSession,
+    flights: readonly FieldSessionFlight[],
+    referenceNowMs: number,
+  ) => {
+    if (
+      requiresTurnaroundForAdditionalFlight(
+        session,
+        flights,
+        preFlightValidityHours,
+        lastTurnaroundAtMsBySession[session.id] ?? null,
+        referenceNowMs,
+      )
+    ) {
+      setTurnaroundChecked([]);
+      setTurnaroundOpen(true);
+      return;
+    }
+    createFlight.mutate(session.id);
+  };
 
   const allPostFlightChecked =
     postFlightItems.length > 0 && postFlightChecked.length === postFlightItems.length;
@@ -1186,18 +1260,16 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
     outcomeTarget?.kind === 'complete' && hasIncompleteRequiredChecks;
   const canSubmitOutcome =
     outcomeTarget?.kind === 'complete'
-      ? !hasIncompleteRequiredChecks || Boolean(outcomeReason.trim())
+      ? !hasIncompleteRequiredChecks
       : Boolean(outcomeReason.trim());
 
   const buildPreFlightPayload = () => {
     const checkedSummary = preFlightChecked.map((item) => `[✓] ${t(item)}`).join(' · ');
-    const note = preFlightNote.trim();
-    const base = checkedSummary && note ? `${checkedSummary} — ${note}` : note || checkedSummary;
     if (requiresUnsafeWeatherOverride && unsafeWeatherReason.trim()) {
       const overrideTag = `[PIC Weather Override: ${unsafeWeatherReason.trim()}]`;
-      return base ? `${base} · ${overrideTag}` : overrideTag;
+      return checkedSummary ? `${checkedSummary} · ${overrideTag}` : overrideTag;
     }
-    return base;
+    return checkedSummary;
   };
 
   const renderUnsafeWeatherOverrideGate = () => {
@@ -1302,7 +1374,8 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
             navigate('../field-session');
           }
           setPreFlightChecked([]);
-          setPreFlightNote('');
+          setUnsafeWeatherConfirmed(false);
+          setUnsafeWeatherReason('');
         },
       },
     );
@@ -1357,9 +1430,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
         ? uninspectedAssetItems.map((item) => `[!] ${t('Skipped')}: ${item}`)
         : [];
     const checkedSummary = [...postChecks, ...assetChecks, ...assetSkipped].join(' · ');
-    const note = outcomeReason.trim();
-    if (checkedSummary && note) return `${checkedSummary} — ${note}`;
-    return note || checkedSummary || t('Field session completed');
+    return checkedSummary || t('Field session completed');
   };
 
   const buildOutcomePayload = () => {
@@ -2030,7 +2101,6 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                           startIcon={<AddRounded />}
                           onClick={() => {
                             setPreFlightChecked([]);
-                            setPreFlightNote('');
                             setAdditionalSessionMode(true);
                           }}
                           sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '8px', flexShrink: 0 }}
@@ -2288,7 +2358,8 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                                   setSearchParams(next, { replace: true });
                                 }
                                 setPreFlightChecked([]);
-                                setPreFlightNote('');
+                                setUnsafeWeatherConfirmed(false);
+                                setUnsafeWeatherReason('');
                                 navigate('../field-session');
                               },
                             },
@@ -2296,15 +2367,6 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                         }}
                       >
                         <Stack spacing={1.5}>
-                          <TextField
-                            label={t('Pre-flight note')}
-                            size="small"
-                            multiline
-                            minRows={2}
-                            value={preFlightNote}
-                            onChange={(event) => setPreFlightNote(event.target.value)}
-                          />
-
                           {renderUnsafeWeatherOverrideGate()}
 
                           {!openSession && inspection.status === 'SCHEDULED' && isWindowExpired && (
@@ -2397,7 +2459,6 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                                     setSearchParams(next, { replace: true });
                                   }
                                   setPreFlightChecked([]);
-                                  setPreFlightNote('');
                                   setUnsafeWeatherConfirmed(false);
                                   setUnsafeWeatherReason('');
                                   navigate('../field-session');
@@ -2719,16 +2780,6 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                         </Box>
                       </Box>
 
-                      <TextField
-                        label={t('Session notes')}
-                        size="small"
-                        required={hasIncompleteRequiredChecks}
-                        multiline
-                        minRows={2}
-                        value={outcomeReason}
-                        onChange={(event) => setOutcomeReason(event.target.value)}
-                      />
-
                       <MutationProblemAlert
                         error={canEditCompletedPostFlight ? updatePostFlight.error : outcome.error}
                         isError={canEditCompletedPostFlight ? updatePostFlight.isError : outcome.isError}
@@ -2875,7 +2926,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                         variant="contained"
                         color="success"
                         loading={canEditCompletedPostFlight ? updatePostFlight.isPending : outcome.isPending}
-                        disabled={hasIncompleteRequiredChecks && !outcomeReason.trim()}
+                        disabled={hasIncompleteRequiredChecks}
                         onClick={submitPostFlightStage}
                         endIcon={<ArrowForwardRounded fontSize="small" />}
                         sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}
@@ -3064,7 +3115,9 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                             color="inherit"
                             loading={createFlight.isPending}
                             disabled={deleteFlight.isPending}
-                            onClick={() => createFlight.mutate(openSession.id)}
+                            onClick={() =>
+                              handleAddFlightClick(openSession, openSessionFlights, Date.now())
+                            }
                             sx={{
                               textTransform: 'none',
                               borderRadius: '8px',
@@ -3229,44 +3282,6 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                       )}
                     </Paper>
 
-                    {hasFlightTarget && (
-                      <SmartDroneHubTelemetryPanel
-                        key={`telemetry:${activeFlightId ?? openSession.id}`}
-                        inspectionId={inspectionId}
-                        fieldSessionId={openSession.id}
-                        flightId={activeFlightId}
-                        flightMeta={activeSessionFlight}
-                        hasFlightTarget
-                        sessionActive
-                        hasFlightReport={selectedFlightHasReport}
-                        telemetrySource={openSession.telemetrySource}
-                        assetName={inspection.assetName}
-                        assetLatitude={inspection.assetLatitude}
-                        assetLongitude={inspection.assetLongitude}
-                        assetBoundaryPolygon={inspection.assetBoundaryPolygon}
-                        onTelemetryChange={setLiveTelemetry}
-                        onFlightCompleted={() => setCompletedFlight({ sessionId: openSession.id, flightId: activeFlightId })}
-                      />
-                    )}
-                    {selectedFlightHasReport && (
-                      <FlightOperationsReportView
-                        key={`report:${activeFlightId ?? openSession.id}`}
-                        inspectionId={inspectionId}
-                        fieldSessionId={openSession.id}
-                        flightId={activeFlightId}
-                        flights={openSessionFlights}
-                        sessions={items}
-                        evidenceList={evidenceQuery?.data ?? []}
-                        assetName={inspection.assetName}
-                        droneSummary={
-                          [inspection.droneModel, inspection.droneSerialNumber]
-                            .filter(Boolean)
-                            .join(' · ') || null
-                        }
-                        flightPermitFileName={inspection.flightPermitFileName}
-                        collapsible
-                      />
-                    )}
                     {assetInspectionItems.length > 0 && (
                       <Box
                         sx={{
@@ -3354,6 +3369,45 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                           ))}
                         </Box>
                       </Box>
+                    )}
+
+                    {hasFlightTarget && (
+                      <SmartDroneHubTelemetryPanel
+                        key={`telemetry:${activeFlightId ?? openSession.id}`}
+                        inspectionId={inspectionId}
+                        fieldSessionId={openSession.id}
+                        flightId={activeFlightId}
+                        flightMeta={activeSessionFlight}
+                        hasFlightTarget
+                        sessionActive
+                        hasFlightReport={selectedFlightHasReport}
+                        telemetrySource={openSession.telemetrySource}
+                        assetName={inspection.assetName}
+                        assetLatitude={inspection.assetLatitude}
+                        assetLongitude={inspection.assetLongitude}
+                        assetBoundaryPolygon={inspection.assetBoundaryPolygon}
+                        onTelemetryChange={setLiveTelemetry}
+                        onFlightCompleted={() => setCompletedFlight({ sessionId: openSession.id, flightId: activeFlightId })}
+                      />
+                    )}
+                    {selectedFlightHasReport && (
+                      <FlightOperationsReportView
+                        key={`report:${activeFlightId ?? openSession.id}`}
+                        inspectionId={inspectionId}
+                        fieldSessionId={openSession.id}
+                        flightId={activeFlightId}
+                        flights={openSessionFlights}
+                        sessions={items}
+                        evidenceList={evidenceQuery?.data ?? []}
+                        assetName={inspection.assetName}
+                        droneSummary={
+                          [inspection.droneModel, inspection.droneSerialNumber]
+                            .filter(Boolean)
+                            .join(' · ') || null
+                        }
+                        flightPermitFileName={inspection.flightPermitFileName}
+                        collapsible
+                      />
                     )}
                   </>
                   );
@@ -3617,7 +3671,6 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                 onSuccess: () => {
                   setStartOpen(false);
                   setPreFlightChecked([]);
-                  setPreFlightNote('');
                   setUnsafeWeatherConfirmed(false);
                   setUnsafeWeatherReason('');
                 },
@@ -3685,14 +3738,6 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                 </Stack>
               </Paper>
 
-              <TextField
-                label={t('Pre-flight note')}
-                multiline
-                minRows={2}
-                value={preFlightNote}
-                onChange={(event) => setPreFlightNote(event.target.value)}
-                helperText={t('Optional remarks (site conditions, wind, obstacle notes). Stored with the session.')}
-              />
               {renderUnsafeWeatherOverrideGate()}
               <Alert severity="info">
                 {t('Starting records the Inspector’s session in software. It does not arm the aircraft or grant flight authorization.')}
@@ -3920,12 +3965,12 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                   {requiresCompletionExplanation && (
                     <Alert severity="warning" sx={{ borderRadius: '10px' }}>
                       <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-                        {t('Incomplete checklist — explanation required in Session notes')}
+                        {t('Check all target building items to complete')}
                       </Typography>
                       <Typography variant="caption" sx={{ display: 'block', mt: 0.25 }}>
                         {uninspectedAssetItems.length > 0
-                          ? `${uninspectedAssetItems.length} ${t('building item(s) not checked')}: ${uninspectedAssetItems.join(', ')}. ${t('Please explain the reason in Session notes below (e.g., crane obstruction, restricted access, high wind).')}`
-                          : t('Not all required post-flight checks are ticked. Please record the reason in Session notes below.')}
+                          ? `${uninspectedAssetItems.length} ${t('building item(s) not checked')}: ${uninspectedAssetItems.join(', ')}. ${t('Tick all building items above to complete, or abort the session if unable to finish.')}`
+                          : t('Verify all required checks above before completing.')}
                       </Typography>
                     </Alert>
                   )}
@@ -4091,35 +4136,24 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                 </Stack>
               )}
 
-              <TextField
-                inputRef={abortReasonInputRef}
-                size="small"
-                label={outcomeTarget?.kind === 'complete' ? t('Session notes') : t('Abort reason')}
-                placeholder={
-                  outcomeTarget?.kind === 'complete'
-                    ? undefined
-                    : t('Add details or another reason…')
-                }
-                required={outcomeTarget?.kind === 'abort' || requiresCompletionExplanation}
-                multiline
-                minRows={2}
-                value={outcomeReason}
-                onChange={(event) => {
-                  const val = event.target.value;
-                  setOutcomeReason(val);
-                  if (outcomeTarget?.kind === 'abort') {
+              {outcomeTarget?.kind === 'abort' && (
+                <TextField
+                  inputRef={abortReasonInputRef}
+                  size="small"
+                  label={t('Abort reason')}
+                  placeholder={t('Add details or another reason…')}
+                  required
+                  multiline
+                  minRows={2}
+                  value={outcomeReason}
+                  onChange={(event) => {
+                    const val = event.target.value;
+                    setOutcomeReason(val);
                     const matched = ABORT_REASON_PRESETS.find((p) => t(p.label) === val);
                     setAbortCategory(matched?.label ?? (val.trim() ? 'other' : null));
-                  }
-                }}
-                helperText={
-                  outcomeTarget?.kind === 'complete'
-                    ? requiresCompletionExplanation
-                      ? t('Required when any building item or required check is unchecked.')
-                      : t('Optional summary or observations from the flight.')
-                    : undefined
-                }
-              />
+                  }}
+                />
+              )}
               <MutationProblemAlert
                 error={outcome.error}
                 isError={outcome.isError}
@@ -4179,6 +4213,143 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
           />
         </Suspense>
       )}
+
+      <Dialog
+        open={turnaroundOpen}
+        onClose={() => setTurnaroundOpen(false)}
+        fullWidth
+        maxWidth="sm"
+      >
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!openSession || !allTurnaroundChecked || !isUnsafeWeatherOverrideReady) return;
+            const targetSessionId = openSession.id;
+            createFlight.mutate(targetSessionId, {
+              onSuccess: () => {
+                setLastTurnaroundAtMsBySession((prev) => ({
+                  ...prev,
+                  [targetSessionId]: Date.now(),
+                }));
+                setTurnaroundOpen(false);
+                setTurnaroundChecked([]);
+                setUnsafeWeatherConfirmed(false);
+                setUnsafeWeatherReason('');
+              },
+            });
+          }}
+        >
+          <DialogTitle sx={{ fontWeight: 700 }}>
+            {tr('Kiểm tra nhanh trước chuyến bay mới', 'Quick turnaround check')}
+          </DialogTitle>
+          <DialogContent>
+            <Stack spacing={1.5} sx={{ mt: 0.5 }}>
+              <Typography variant="body2" color="text.secondary">
+                {preFlightValidityHours <= 0
+                  ? tr(
+                      'Vui lòng xác nhận nhanh 3 mục an toàn trước mỗi chuyến bay bổ sung.',
+                      'Confirm these 3 quick safety checks before adding another sortie.',
+                    )
+                  : tr(
+                      `Đã quá ${preFlightValidityHours} giờ kể từ lần kiểm tra gần nhất. Vui lòng xác nhận nhanh 3 mục an toàn trước khi thêm chuyến bay.`,
+                      `More than ${preFlightValidityHours}h has passed since the last safety check. Confirm these 3 quick checks before adding a flight.`,
+                    )}
+              </Typography>
+              {canOperateSession && (
+                <WeatherSuitabilityCard
+                  inspectionId={inspectionId}
+                  enabled={canOperateSession && turnaroundOpen}
+                  compact
+                />
+              )}
+              <Paper variant="outlined" sx={{ p: 1.5, borderRadius: '10px' }}>
+                <Stack
+                  direction="row"
+                  sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 0.75 }}
+                >
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                    {tr('Kiểm tra nhanh', 'Quick check')} ({turnaroundChecked.length}/
+                    {TURNAROUND_CHECKLIST_ITEMS.length})
+                  </Typography>
+                  <Button
+                    size="small"
+                    variant="text"
+                    onClick={() =>
+                      setTurnaroundChecked(
+                        allTurnaroundChecked
+                          ? []
+                          : TURNAROUND_CHECKLIST_ITEMS.map((item) => item.id),
+                      )
+                    }
+                    sx={{ textTransform: 'none', fontWeight: 600, py: 0 }}
+                  >
+                    {allTurnaroundChecked ? t('Clear all') : t('Check all')}
+                  </Button>
+                </Stack>
+                <Stack spacing={0.25}>
+                  {TURNAROUND_CHECKLIST_ITEMS.map((item) => {
+                    const checked = turnaroundChecked.includes(item.id);
+                    return (
+                      <FormControlLabel
+                        key={item.id}
+                        control={
+                          <Checkbox
+                            size="small"
+                            checked={checked}
+                            onChange={() =>
+                              setTurnaroundChecked((prev) =>
+                                checked
+                                  ? prev.filter((id) => id !== item.id)
+                                  : [...prev, item.id],
+                              )
+                            }
+                          />
+                        }
+                        label={tr(item.labelVi, item.labelEn)}
+                        sx={{
+                          alignItems: 'center',
+                          m: 0,
+                          '& .MuiFormControlLabel-label': { fontSize: '0.85rem' },
+                        }}
+                      />
+                    );
+                  })}
+                </Stack>
+                {renderUnsafeWeatherOverrideGate()}
+              </Paper>
+              <MutationProblemAlert
+                error={createFlight.error}
+                isError={createFlight.isError}
+                fallbackMessage={tr('Không thể tạo chuyến bay.', 'Could not add the flight.')}
+              />
+            </Stack>
+          </DialogContent>
+          <DialogActions sx={{ px: 3, py: 2, gap: 1 }}>
+            <Button
+              color="inherit"
+              onClick={() => setTurnaroundOpen(false)}
+              sx={{ textTransform: 'none', borderRadius: '8px', px: 2 }}
+            >
+              {t('Cancel')}
+            </Button>
+            <LoadingButton
+              type="submit"
+              variant="contained"
+              loading={createFlight.isPending}
+              disabled={!allTurnaroundChecked || !isUnsafeWeatherOverrideReady}
+              sx={{
+                textTransform: 'none',
+                fontWeight: 600,
+                borderRadius: '8px',
+                px: 2.25,
+                boxShadow: 'none',
+              }}
+            >
+              {tr('Xác nhận & thêm chuyến bay', 'Confirm & add flight')}
+            </LoadingButton>
+          </DialogActions>
+        </form>
+      </Dialog>
     </Box>
   );
 }

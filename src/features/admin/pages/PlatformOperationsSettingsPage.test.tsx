@@ -33,6 +33,7 @@ describe('PlatformOperationsSettingsPage', () => {
       serviceRequestLeadDays: 20,
       apiRequestTimeoutSeconds: 120,
       geofenceProximityBufferMeters: 50,
+      preFlightValidityHours: 2,
       updatedByUserId: null,
       updatedAt: null,
     });
@@ -41,6 +42,7 @@ describe('PlatformOperationsSettingsPage', () => {
       serviceRequestLeadDays: 10,
       apiRequestTimeoutSeconds: 240,
       geofenceProximityBufferMeters: 120,
+      preFlightValidityHours: 4,
       updatedByUserId: 'admin-1',
       updatedAt: '2026-11-27T10:00:00Z',
     });
@@ -59,16 +61,21 @@ describe('PlatformOperationsSettingsPage', () => {
     const geofenceInput = screen.getByLabelText(
       /No-fly zone proximity threshold \(meters\)/i,
     ) as HTMLInputElement;
+    const preFlightHoursInput = screen.getByLabelText(
+      /Pre-flight validity window \(hours\)/i,
+    ) as HTMLInputElement;
 
     expect(hoursInput.value).toBe('24');
     expect(leadDaysInput.value).toBe('20');
     expect(apiTimeoutInput.value).toBe('120');
     expect(geofenceInput.value).toBe('50');
+    expect(preFlightHoursInput.value).toBe('2');
 
     fireEvent.change(hoursInput, { target: { value: '36' } });
     fireEvent.change(leadDaysInput, { target: { value: '10' } });
     fireEvent.change(apiTimeoutInput, { target: { value: '240' } });
     fireEvent.change(geofenceInput, { target: { value: '120' } });
+    fireEvent.change(preFlightHoursInput, { target: { value: '4' } });
     fireEvent.click(screen.getByRole('button', { name: /Save settings/i }));
 
     await waitFor(() => {
@@ -77,6 +84,7 @@ describe('PlatformOperationsSettingsPage', () => {
         serviceRequestLeadDays: 10,
         apiRequestTimeoutSeconds: 240,
         geofenceProximityBufferMeters: 120,
+        preFlightValidityHours: 4,
       });
     });
 
