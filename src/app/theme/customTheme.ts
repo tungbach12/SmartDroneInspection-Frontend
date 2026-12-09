@@ -2,6 +2,11 @@ import {
   CURSOR_STYLE_OPTIONS,
   type CursorStyleId,
 } from './cursorDesigns';
+import {
+  DEFAULT_DEMO_WEATHER_OVERRIDE,
+  sanitizeDemoWeatherOverride,
+  type DemoWeatherOverride,
+} from './demoWeather';
 import type { PetModelId } from '@/features/pets3d/petModels';
 
 export type ThemePresetId =
@@ -83,6 +88,7 @@ export interface UserThemePreferences {
   cursorColor: string;
   cursorEffect: CursorEffectId;
   petCompanionId: PetCompanionId;
+  demoWeather: DemoWeatherOverride;
 }
 
 export const THEME_PRESETS: readonly ThemePresetDefinition[] = [
@@ -238,6 +244,7 @@ export const DEFAULT_USER_THEME_PREFERENCES: UserThemePreferences = {
   cursorColor: 'theme',
   cursorEffect: 'none',
   petCompanionId: 'none',
+  demoWeather: { ...DEFAULT_DEMO_WEATHER_OVERRIDE },
 };
 
 export const THEME_STORAGE_KEY_PREFIX = 'sdi_custom_theme_v1';
@@ -362,6 +369,7 @@ export function sanitizeThemePreferences(raw: unknown): UserThemePreferences {
   const petCompanionId = isValidPetCompanionId(obj.petCompanionId)
     ? obj.petCompanionId
     : DEFAULT_USER_THEME_PREFERENCES.petCompanionId;
+  const demoWeather = sanitizeDemoWeatherOverride(obj.demoWeather);
 
   const normalizedSource: BackgroundSource =
     backgroundSource === 'preset' && !backgroundPresetId
@@ -382,6 +390,7 @@ export function sanitizeThemePreferences(raw: unknown): UserThemePreferences {
     cursorColor,
     cursorEffect,
     petCompanionId,
+    demoWeather,
   };
 }
 

@@ -1,6 +1,15 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CustomThemeContext } from '@/app/theme/CustomThemeContext';
+import {
+  DEFAULT_USER_THEME_PREFERENCES,
+  getThemePreset,
+} from '@/app/theme/customTheme';
+import {
+  applyDemoWeatherOverride,
+  DEMO_WEATHER_PRESETS,
+} from '@/app/theme/demoWeather';
 import { WeatherSuitabilityCard, weatherToPreFlightConditions } from './WeatherSuitabilityCard';
 import { fieldSessionApi, type WeatherSuitabilityResponse } from '../api/fieldSessionApi';
 
@@ -119,5 +128,72 @@ describe('WeatherSuitabilityCard', () => {
       droneMaxWindResistanceMps: 12,
       suitabilityReasons: ['WIND_ABOVE_DRONE_LIMIT', 'HEAVY_PRECIPITATION'],
     });
+  });
+
+  it('applies demo weather override dynamically against drone wind threshold', async () => {
+    const baseSafe: WeatherSuitabilityResponse = {
+      ...sampleUnsafe,
+      verdict: 'SAFE',
+      reasons: [],
+      current: {
+        ...sampleUnsafe.current!,
+        windSpeedMs: 1.5,
+        windGustsMs: 4.0,
+        precipitationMm: 0,
+        visibilityKm: 18,
+        wmoWeatherCode: 2,
+        conditionLabel: 'Partly cloudy',
+      },
+    };
+    const overridden = applyDemoWeatherOverride(baseSafe, DEMO_WEATHER_PRESETS.UNSAFE);
+    expect(overridden.verdict).toBe('UNSAFE');
+    expect(overridden.reasons).toEqual(
+      expect.arrayContaining([
+        'WIND_ABOVE_DRONE_LIMIT',
+        'GUSTS_ABOVE_DRONE_LIMIT',
+        'THUNDERSTORM_OR_HAIL',
+        'LOW_VISIBILITY',
+      ]),
+    );
+    expect(overridden.current?.providerName).toBe('Demo Override');
+
+    vi.mocked(fieldSessionApi.weatherCheck).mockResolvedValue(overridden);
+    render(
+      <CustomThemeContext.Provider
+        value={{
+          preferences: {
+            ...DEFAULT_USER_THEME_PREFERENCES,
+            demoWeather: DEMO_WEATHER_PRESETS.UNSAFE,
+          },
+          activePreset: getThemePreset('default'),
+          activeBackgroundUrl: null,
+          storageError: null,
+          clearStorageError: vi.fn(),
+          setPresetId: vi.fn(),
+          selectDefaultBackground: vi.fn(),
+          selectBackgroundPreset: vi.fn(),
+          selectCustomBackground: vi.fn(),
+          uploadCustomBackground: async () => undefined,
+          removeCustomBackground: vi.fn(),
+          setBackgroundTarget: vi.fn(),
+          setSurfaceOpacity: vi.fn(),
+          setCursorStyle: vi.fn(),
+          setCursorColor: vi.fn(),
+          setCursorEffect: vi.fn(),
+          setPetCompanionId: vi.fn(),
+          setDemoWeather: vi.fn(),
+          resetToDefault: vi.fn(),
+        }}
+      >
+        <QueryClientProvider
+          client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+        >
+          <WeatherSuitabilityCard inspectionId="insp-demo" />
+        </QueryClientProvider>
+      </CustomThemeContext.Provider>,
+    );
+
+    expect(await screen.findByText('Demo')).toBeTruthy();
+    expect(screen.getByTestId('weather-verdict-chip').textContent).toContain('Unsafe');
   });
 });

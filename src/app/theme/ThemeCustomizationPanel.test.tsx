@@ -102,4 +102,23 @@ describe('ThemeCustomizationPanel', () => {
       expect(screen.queryByTestId('remove-custom-background-button')).toBeNull();
     });
   });
+
+  it('allows switching demo weather presets and resets back to Live API', () => {
+    renderPanel();
+
+    expect(screen.getByTestId('demo-weather-preset-live').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('demo-weather-status-chip').textContent).toContain('Live API');
+
+    fireEvent.click(screen.getByTestId('demo-weather-preset-unsafe'));
+    expect(screen.getByTestId('demo-weather-preset-unsafe').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('demo-weather-status-chip').textContent).toContain('UNSAFE');
+
+    fireEvent.click(screen.getByTestId('demo-weather-preset-caution'));
+    expect(screen.getByTestId('demo-weather-preset-caution').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('demo-weather-status-chip').textContent).toContain('CAUTION');
+
+    fireEvent.click(screen.getByTestId('theme-reset-default-button'));
+    expect(screen.getByTestId('demo-weather-preset-live').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('demo-weather-status-chip').textContent).toContain('Live API');
+  });
 });

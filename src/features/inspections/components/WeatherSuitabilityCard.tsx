@@ -227,6 +227,15 @@ export function WeatherSuitabilityCard({
                 sx={{ height: 22 }}
               />
             )}
+            {current?.providerName === 'Demo Override' && (
+              <Chip
+                size="small"
+                label="Demo"
+                color="info"
+                variant="outlined"
+                sx={{ height: 22, fontWeight: 600 }}
+              />
+            )}
           </Stack>
 
           <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
