@@ -16,6 +16,8 @@ import {
   IconButton,
   List,
   ListItem,
+  MenuItem,
+  Select,
   Stack,
   TextField,
   Tooltip,
@@ -25,7 +27,14 @@ import { getErrorMessage } from '@/shared/api/errorMessage';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
 import { QueryState } from '@/shared/ui/QueryState';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
-import type { ChecklistTemplate, ChecklistTemplateType } from '../api/catalogApi';
+import {
+  DEFAULT_UNIT_BASIS_VALUES,
+  formatUnitBasisShortLabel,
+  normalizeDefaultUnitBasis,
+  type ChecklistTemplate,
+  type ChecklistTemplateType,
+  type DefaultUnitBasis,
+} from '../api/catalogApi';
 import {
   useChecklistTemplates,
   useCreateChecklistTemplate,
@@ -72,10 +81,12 @@ export function ChecklistTemplateCrudList({
   const showRequiredToggle = !isCategoryCheckpoint;
   const [addOpen, setAddOpen] = useState(!collapsibleAdd);
   const [newLabel, setNewLabel] = useState('');
+  const [newUnitBasis, setNewUnitBasis] = useState<DefaultUnitBasis>('FIXED');
   const [newUnitPriceVnd, setNewUnitPriceVnd] = useState('');
   const [newRequired, setNewRequired] = useState(templateType !== 'POST_FLIGHT');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingLabel, setEditingLabel] = useState('');
+  const [editingUnitBasis, setEditingUnitBasis] = useState<DefaultUnitBasis>('FIXED');
   const [editingUnitPriceVnd, setEditingUnitPriceVnd] = useState('');
   const [deletingItem, setDeletingItem] = useState<ChecklistTemplate | null>(null);
 
@@ -104,6 +115,9 @@ export function ChecklistTemplateCrudList({
     ...(isCategoryCheckpoint && item.defaultUnitPriceVnd !== undefined
       ? { defaultUnitPriceVnd: item.defaultUnitPriceVnd }
       : {}),
+    ...(isCategoryCheckpoint && item.defaultUnitBasis !== undefined
+      ? { defaultUnitBasis: item.defaultUnitBasis }
+      : {}),
   });
 
   const handleCreate = (event: FormEvent) => {
@@ -122,6 +136,7 @@ export function ChecklistTemplateCrudList({
         label: trimmed,
         sortOrder: nextSortOrder,
         ...(showRequiredToggle ? { required: newRequired } : {}),
+        ...(isCategoryCheckpoint ? { defaultUnitBasis: newUnitBasis } : {}),
         ...(isCategoryCheckpoint && parsedPrice !== null
           ? { defaultUnitPriceVnd: parsedPrice }
           : {}),
@@ -129,6 +144,7 @@ export function ChecklistTemplateCrudList({
       {
         onSuccess: () => {
           setNewLabel('');
+          setNewUnitBasis('FIXED');
           setNewUnitPriceVnd('');
         },
       },
@@ -172,6 +188,7 @@ export function ChecklistTemplateCrudList({
   const startEdit = (item: ChecklistTemplate) => {
     setEditingId(item.id);
     setEditingLabel(item.label);
+    setEditingUnitBasis(normalizeDefaultUnitBasis(item.defaultUnitBasis));
     setEditingUnitPriceVnd(
       item.defaultUnitPriceVnd != null && item.defaultUnitPriceVnd > 0
         ? String(Math.round(item.defaultUnitPriceVnd))
@@ -182,6 +199,7 @@ export function ChecklistTemplateCrudList({
   const cancelEdit = () => {
     setEditingId(null);
     setEditingLabel('');
+    setEditingUnitBasis('FIXED');
     setEditingUnitPriceVnd('');
   };
 
@@ -196,9 +214,12 @@ export function ChecklistTemplateCrudList({
           ...buildInput(item),
           label: trimmed,
           ...(isCategoryCheckpoint
-            ? parsedPrice !== null
-              ? { defaultUnitPriceVnd: parsedPrice, clearDefaultUnitPrice: false }
-              : { defaultUnitPriceVnd: null, clearDefaultUnitPrice: true }
+            ? {
+                defaultUnitBasis: editingUnitBasis,
+                ...(parsedPrice !== null
+                  ? { defaultUnitPriceVnd: parsedPrice, clearDefaultUnitPrice: false }
+                  : { defaultUnitPriceVnd: null, clearDefaultUnitPrice: true }),
+              }
             : {}),
         },
       },
@@ -291,26 +312,48 @@ export function ChecklistTemplateCrudList({
             }}
           />
           {isCategoryCheckpoint && (
-            <TextField
-              size="small"
-              placeholder={isVi ? 'Đơn giá (VND)' : 'Unit price (VND)'}
-              value={newUnitPriceVnd}
-              onChange={(event) => setNewUnitPriceVnd(event.target.value.replace(/[^\d]/g, ''))}
-              slotProps={{
-                htmlInput: {
-                  inputMode: 'numeric',
-                  'aria-label': isVi ? 'Đơn giá mặc định (VND)' : 'Default unit price (VND)',
-                },
-              }}
-              sx={{
-                width: { xs: '100%', sm: 165 },
-                flexShrink: 0,
-                '& .MuiOutlinedInput-root': {
+            <>
+              <Select
+                size="small"
+                value={newUnitBasis}
+                onChange={(event) => setNewUnitBasis(normalizeDefaultUnitBasis(event.target.value))}
+                inputProps={{
+                  'aria-label': isVi ? 'Đơn vị tính mặc định' : 'Default unit basis',
+                }}
+                sx={{
+                  width: { xs: '100%', sm: 132 },
                   height: 38,
+                  flexShrink: 0,
                   bgcolor: 'background.paper',
-                },
-              }}
-            />
+                }}
+              >
+                {DEFAULT_UNIT_BASIS_VALUES.map((basisOption) => (
+                  <MenuItem key={basisOption} value={basisOption}>
+                    {formatUnitBasisShortLabel(basisOption, locale)}
+                  </MenuItem>
+                ))}
+              </Select>
+              <TextField
+                size="small"
+                placeholder={isVi ? 'Đơn giá (VND)' : 'Unit price (VND)'}
+                value={newUnitPriceVnd}
+                onChange={(event) => setNewUnitPriceVnd(event.target.value.replace(/[^\d]/g, ''))}
+                slotProps={{
+                  htmlInput: {
+                    inputMode: 'numeric',
+                    'aria-label': isVi ? 'Đơn giá mặc định (VND)' : 'Default unit price (VND)',
+                  },
+                }}
+                sx={{
+                  width: { xs: '100%', sm: 155 },
+                  flexShrink: 0,
+                  '& .MuiOutlinedInput-root': {
+                    height: 38,
+                    bgcolor: 'background.paper',
+                  },
+                }}
+              />
+            </>
           )}
           {showRequiredToggle && (
             <Button
@@ -434,27 +477,53 @@ export function ChecklistTemplateCrudList({
                           sx={{ '& .MuiOutlinedInput-root': { height: 36 } }}
                         />
                         {isCategoryCheckpoint && (
-                          <TextField
-                            size="small"
-                            placeholder={isVi ? 'Đơn giá (VND)' : 'Unit price (VND)'}
-                            value={editingUnitPriceVnd}
-                            onChange={(event) =>
-                              setEditingUnitPriceVnd(event.target.value.replace(/[^\d]/g, ''))
-                            }
-                            slotProps={{
-                              htmlInput: {
-                                inputMode: 'numeric',
+                          <>
+                            <Select
+                              size="small"
+                              value={editingUnitBasis}
+                              onChange={(event) =>
+                                setEditingUnitBasis(normalizeDefaultUnitBasis(event.target.value))
+                              }
+                              inputProps={{
                                 'aria-label': isVi
-                                  ? 'Chỉnh đơn giá mặc định (VND)'
-                                  : 'Edit default unit price (VND)',
-                              },
-                            }}
-                            sx={{
-                              width: { xs: '100%', sm: 155 },
-                              flexShrink: 0,
-                              '& .MuiOutlinedInput-root': { height: 36 },
-                            }}
-                          />
+                                  ? 'Chỉnh đơn vị tính mặc định'
+                                  : 'Edit default unit basis',
+                              }}
+                              sx={{
+                                width: { xs: '100%', sm: 128 },
+                                height: 36,
+                                flexShrink: 0,
+                                bgcolor: 'background.paper',
+                              }}
+                            >
+                              {DEFAULT_UNIT_BASIS_VALUES.map((basisOption) => (
+                                <MenuItem key={basisOption} value={basisOption}>
+                                  {formatUnitBasisShortLabel(basisOption, locale)}
+                                </MenuItem>
+                              ))}
+                            </Select>
+                            <TextField
+                              size="small"
+                              placeholder={isVi ? 'Đơn giá (VND)' : 'Unit price (VND)'}
+                              value={editingUnitPriceVnd}
+                              onChange={(event) =>
+                                setEditingUnitPriceVnd(event.target.value.replace(/[^\d]/g, ''))
+                              }
+                              slotProps={{
+                                htmlInput: {
+                                  inputMode: 'numeric',
+                                  'aria-label': isVi
+                                    ? 'Chỉnh đơn giá mặc định (VND)'
+                                    : 'Edit default unit price (VND)',
+                                },
+                              }}
+                              sx={{
+                                width: { xs: '100%', sm: 145 },
+                                flexShrink: 0,
+                                '& .MuiOutlinedInput-root': { height: 36 },
+                              }}
+                            />
+                          </>
                         )}
                         <Stack direction="row" spacing={0.5} sx={{ flexShrink: 0 }}>
                           <Tooltip title={t('Save item')}>
@@ -497,7 +566,7 @@ export function ChecklistTemplateCrudList({
                               size="small"
                               label={`${Number(item.defaultUnitPriceVnd).toLocaleString(
                                 isVi ? 'vi-VN' : 'en-US',
-                              )} ₫`}
+                              )} ₫ / ${formatUnitBasisShortLabel(item.defaultUnitBasis, locale)}`}
                               sx={{
                                 borderRadius: '6px',
                                 fontWeight: 700,
@@ -505,6 +574,23 @@ export function ChecklistTemplateCrudList({
                                 bgcolor:
                                   'color-mix(in srgb, var(--mui-palette-primary-main) 10%, transparent)',
                                 color: 'primary.main',
+                                flexShrink: 0,
+                              }}
+                            />
+                          )}
+                        {isCategoryCheckpoint &&
+                          !(item.defaultUnitPriceVnd != null && item.defaultUnitPriceVnd > 0) &&
+                          item.defaultUnitBasis &&
+                          item.defaultUnitBasis !== 'FIXED' && (
+                            <Chip
+                              size="small"
+                              variant="outlined"
+                              label={formatUnitBasisShortLabel(item.defaultUnitBasis, locale)}
+                              sx={{
+                                borderRadius: '6px',
+                                fontWeight: 600,
+                                color: 'text.secondary',
+                                borderColor: 'divider',
                                 flexShrink: 0,
                               }}
                             />

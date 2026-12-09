@@ -294,8 +294,10 @@ describe('AssetCatalogPage', () => {
     fireEvent.change(screen.getByPlaceholderText('Add standard inspection checkpoint...'), {
       target: { value: 'Roof cooling tower mount' },
     });
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Default unit basis' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'block 100 m²' }));
     fireEvent.change(screen.getByLabelText('Default unit price (VND)'), {
-      target: { value: '2500000' },
+      target: { value: '250000' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
 
@@ -305,8 +307,75 @@ describe('AssetCatalogPage', () => {
           templateType: 'CATEGORY_INSPECTION_ITEM',
           categoryId: 'cat-1',
           label: 'Roof cooling tower mount',
-          defaultUnitPriceVnd: 2500000,
+          defaultUnitBasis: 'AREA_BLOCK_100',
+          defaultUnitPriceVnd: 250000,
         }),
+        expect.anything(),
+      );
+    });
+  });
+
+  it('switches to Master price catalog view to inspect and inline-update listed rates', async () => {
+    mocks.useChecklistTemplates.mockReturnValue({
+      data: [
+        {
+          id: 'item-1',
+          templateType: 'CATEGORY_INSPECTION_ITEM',
+          categoryId: 'cat-1',
+          label: 'Check roof membrane',
+          sortOrder: 1,
+          active: true,
+          required: false,
+          defaultUnitBasis: 'AREA_BLOCK_100',
+          defaultUnitPriceVnd: 250000,
+        },
+        {
+          id: 'item-2',
+          templateType: 'CATEGORY_INSPECTION_ITEM',
+          categoryId: 'cat-1',
+          label: 'Inspect HVAC units',
+          sortOrder: 2,
+          active: true,
+          required: false,
+          defaultUnitBasis: 'FIXED',
+          defaultUnitPriceVnd: null,
+        },
+      ],
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+
+    renderPage();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Master price catalog' }));
+
+    expect(screen.getByText('Total checkpoints')).toBeTruthy();
+    expect(screen.getByText('1 / 2')).toBeTruthy();
+    expect(screen.getByText(/250,000 ₫ \/ block 100 m²/)).toBeTruthy();
+    expect(screen.getByText('Not priced')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit item Inspect HVAC units' }));
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Edit default unit basis' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'H (m)' }));
+    fireEvent.change(screen.getByLabelText('Edit default unit price (VND)'), {
+      target: { value: '120000' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save item' }));
+
+    await waitFor(() => {
+      expect(updateChecklistMutation.mutate).toHaveBeenCalledWith(
+        {
+          id: 'item-2',
+          input: {
+            label: 'Inspect HVAC units',
+            sortOrder: 2,
+            active: true,
+            defaultUnitBasis: 'HEIGHT_M',
+            defaultUnitPriceVnd: 120000,
+            clearDefaultUnitPrice: false,
+          },
+        },
         expect.anything(),
       );
     });
