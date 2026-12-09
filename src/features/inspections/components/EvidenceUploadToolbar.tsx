@@ -122,7 +122,7 @@ export function EvidenceUploadToolbar({
               label={t('Upload category')}
               value={uploadCategory}
               categoryOptions={categoryOptions}
-              sx={{ minWidth: { xs: '100%', sm: 220 } }}
+              sx={{ minWidth: { xs: '100%', sm: 220 }, maxWidth: { xs: '100%', sm: 320 } }}
               onChange={(nextCategory) => onChangeUploadCategory(nextCategory)}
             />
             <Button

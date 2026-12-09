@@ -98,7 +98,7 @@ export function FindingsFilterBar(props: FindingsFilterBarProps) {
         <Box
           sx={{
             px: { xs: 1.5, sm: 2 },
-            pt: 0.5,
+            py: 1.25,
             borderBottom: '1px solid',
             borderColor: 'divider',
             bgcolor: 'background.default',

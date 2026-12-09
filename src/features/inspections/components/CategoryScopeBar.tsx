@@ -15,8 +15,8 @@ interface CategoryScopeBarProps {
 }
 
 /**
- * Flush underline folder-tab selector shared by Step 5 (Evidence) and Step 6 (Findings).
- * Avoids bordered chip rectangles so category navigation reads distinctly from status filters.
+ * Wrapping inspection-item selector shared by Step 5 (Evidence) and Step 6 (Findings)
+ * so multi-word item titles remain readable without horizontal clipping.
  */
 export function CategoryScopeBar({
   value,
@@ -30,15 +30,12 @@ export function CategoryScopeBar({
     <Stack
       direction="row"
       useFlexGap
-      spacing={0.5}
+      spacing={0.75}
       role="group"
       aria-label={ariaLabel}
       sx={{
-        flexWrap: 'nowrap',
-        overflowX: 'auto',
-        alignItems: 'flex-end',
-        scrollbarWidth: 'none',
-        '&::-webkit-scrollbar': { display: 'none' },
+        flexWrap: 'wrap',
+        alignItems: 'center',
       }}
     >
       {options.map((option) => {
@@ -50,23 +47,32 @@ export function CategoryScopeBar({
             aria-pressed={selected}
             onClick={() => onChange(option.key)}
             sx={(theme) => ({
-              position: 'relative',
-              flexShrink: 0,
-              whiteSpace: 'nowrap',
-              px: 1.5,
-              py: 1,
-              minHeight: 38,
-              borderRadius: '6px 6px 0 0',
-              borderBottom: '2px solid',
-              borderBottomColor: selected ? theme.palette.primary.main : 'transparent',
+              maxWidth: '100%',
+              px: 1.25,
+              py: 0.625,
+              minHeight: 34,
+              borderRadius: '8px',
+              border: '1px solid',
+              borderColor: selected
+                ? alpha(theme.palette.primary.main, 0.38)
+                : theme.palette.divider,
+              bgcolor: selected
+                ? alpha(theme.palette.primary.main, 0.08)
+                : theme.palette.background.paper,
               color: selected ? theme.palette.primary.main : theme.palette.text.secondary,
               display: 'inline-flex',
               alignItems: 'center',
               gap: 0.75,
+              textAlign: 'left',
               transition: 'color 140ms ease, background-color 140ms ease, border-color 140ms ease',
               '&:hover': {
                 color: selected ? theme.palette.primary.main : theme.palette.text.primary,
-                bgcolor: alpha(theme.palette.primary.main, selected ? 0.06 : 0.04),
+                borderColor: selected
+                  ? alpha(theme.palette.primary.main, 0.5)
+                  : theme.palette.text.disabled,
+                bgcolor: selected
+                  ? alpha(theme.palette.primary.main, 0.12)
+                  : theme.palette.action.hover,
               },
             })}
           >
@@ -74,10 +80,12 @@ export function CategoryScopeBar({
               component="span"
               variant="body2"
               sx={{
-                fontSize: '0.8125rem',
-                fontWeight: selected ? 700 : 500,
-                lineHeight: 1.25,
+                fontSize: '0.8rem',
+                fontWeight: selected ? 650 : 500,
+                lineHeight: 1.3,
                 color: 'inherit',
+                whiteSpace: 'normal',
+                overflowWrap: 'anywhere',
               }}
             >
               {option.label}
@@ -85,12 +93,18 @@ export function CategoryScopeBar({
             <Box
               component="span"
               sx={(theme) => ({
-                fontSize: '0.75rem',
-                fontWeight: 600,
+                px: 0.65,
+                py: 0.1,
+                borderRadius: '5px',
+                flexShrink: 0,
+                fontSize: '0.7rem',
+                fontWeight: 700,
                 fontVariantNumeric: 'tabular-nums',
-                lineHeight: 1.2,
+                lineHeight: 1.35,
+                bgcolor: selected
+                  ? alpha(theme.palette.primary.main, 0.14)
+                  : alpha(theme.palette.text.primary, 0.06),
                 color: selected ? theme.palette.primary.main : theme.palette.text.secondary,
-                opacity: selected ? 1 : 0.75,
               })}
             >
               {option.count}
