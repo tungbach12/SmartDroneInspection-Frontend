@@ -19,6 +19,18 @@
   }
 }
 
+@keyframes sdi-solar-bokeh {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(0.9);
+    opacity: 0.25;
+  }
+  50% {
+    transform: translate3d(10px, -12px, 0) scale(1.2);
+    opacity: 0.78;
+  }
+}
+
 @keyframes sdi-star-twinkle {
   0%,
   100% {
@@ -51,13 +63,25 @@
 
 @keyframes sdi-cloud-pan {
   0% {
-    transform: translate3d(-6%, 0, 0);
+    transform: translate3d(-7%, 0, 0);
   }
   50% {
-    transform: translate3d(6%, 0, 0);
+    transform: translate3d(7%, 0, 0);
   }
   100% {
-    transform: translate3d(-6%, 0, 0);
+    transform: translate3d(-7%, 0, 0);
+  }
+}
+
+@keyframes sdi-cloud-front {
+  0% {
+    transform: translate3d(5%, 0, 0);
+  }
+  50% {
+    transform: translate3d(-5%, -2px, 0);
+  }
+  100% {
+    transform: translate3d(5%, 0, 0);
   }
 }
 
@@ -67,7 +91,20 @@
     transform: translate3d(0, 0, 0);
   }
   50% {
-    transform: translate3d(14px, -4px, 0);
+    transform: translate3d(16px, -5px, 0);
+  }
+}
+
+@keyframes sdi-drone-hover {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(-1.2deg);
+  }
+  35% {
+    transform: translate3d(14px, -4px, 0) rotate(0.8deg);
+  }
+  70% {
+    transform: translate3d(-10px, -2px, 0) rotate(-0.5deg);
   }
 }
 
@@ -84,58 +121,86 @@
   }
 }
 
+@keyframes sdi-fern-sway {
+  0%,
+  100% {
+    transform: rotate(calc(var(--sdi-sway-deg, 1.5deg) * -0.55));
+  }
+  50% {
+    transform: rotate(calc(var(--sdi-sway-deg, 1.5deg) * 1.15));
+  }
+}
+
 @keyframes sdi-water-shimmer {
   0%,
   100% {
-    transform: translateX(-8px) scaleX(0.96);
+    transform: translateX(-8px) scaleX(0.95);
     opacity: 0.32;
   }
   50% {
-    transform: translateX(10px) scaleX(1.04);
-    opacity: 0.62;
+    transform: translateX(10px) scaleX(1.06);
+    opacity: 0.68;
   }
 }
 
 @keyframes sdi-fog-drift {
   0%,
   100% {
-    transform: translate3d(-18px, 0, 0);
+    transform: translate3d(-20px, 0, 0);
   }
   50% {
-    transform: translate3d(20px, -2px, 0);
+    transform: translate3d(22px, -2px, 0);
   }
 }
 
 @keyframes sdi-wind-ribbon {
   0% {
-    stroke-dashoffset: 220;
+    stroke-dashoffset: 240;
     opacity: 0;
   }
-  20% {
-    opacity: var(--sdi-wind-opacity, 0.45);
+  18% {
+    opacity: var(--sdi-wind-opacity, 0.48);
   }
   80% {
-    opacity: var(--sdi-wind-opacity, 0.45);
+    opacity: var(--sdi-wind-opacity, 0.48);
   }
   100% {
-    stroke-dashoffset: -220;
+    stroke-dashoffset: -240;
+    opacity: 0;
+  }
+}
+
+@keyframes sdi-gust-streak {
+  0%,
+  55% {
+    stroke-dashoffset: 180;
+    opacity: 0;
+  }
+  65% {
+    opacity: 0.82;
+  }
+  92% {
+    stroke-dashoffset: -180;
+    opacity: 0;
+  }
+  100% {
     opacity: 0;
   }
 }
 
 @keyframes sdi-rain-fall {
   0% {
-    transform: translate3d(0, -24px, 0) rotate(var(--sdi-rain-angle, 12deg));
+    transform: translate3d(0, -26px, 0) rotate(var(--sdi-rain-angle, 12deg));
     opacity: 0;
   }
-  15% {
+  14% {
     opacity: 0.9;
   }
   85% {
     opacity: 0.85;
   }
   100% {
-    transform: translate3d(var(--sdi-rain-drift-x, -26px), 210px, 0)
+    transform: translate3d(var(--sdi-rain-drift-x, -26px), 220px, 0)
       rotate(var(--sdi-rain-angle, 12deg));
     opacity: 0;
   }
@@ -144,42 +209,45 @@
 @keyframes sdi-rain-ripple {
   0% {
     transform: scaleX(0.35);
-    opacity: 0.7;
+    opacity: 0.72;
   }
   100% {
-    transform: scaleX(1.45);
+    transform: scaleX(1.55);
     opacity: 0;
   }
 }
 
 @keyframes sdi-lightning-glow {
   0%,
-  80%,
+  79%,
   85%,
   100% {
     opacity: 0;
   }
-  81%,
-  83% {
-    opacity: 0.3;
+  80%,
+  82% {
+    opacity: 0.34;
+  }
+  83.5% {
+    opacity: 0.16;
   }
 }
 
 @keyframes sdi-lightning-bolt {
   0%,
-  80%,
+  79%,
   86%,
   100% {
     opacity: 0;
   }
-  81% {
-    opacity: 0.95;
+  80% {
+    opacity: 0.98;
   }
-  83% {
-    opacity: 0.35;
+  82.5% {
+    opacity: 0.32;
   }
   84% {
-    opacity: 0.9;
+    opacity: 0.92;
   }
 }
 
@@ -256,7 +324,13 @@
 .sdi-weather-sun-glow {
   transform-origin: center;
   transform-box: fill-box;
-  animation: sdi-sun-breathe 5.5s ease-in-out infinite;
+  animation: sdi-sun-breathe 5.2s ease-in-out infinite;
+}
+
+.sdi-weather-bokeh {
+  transform-origin: center;
+  transform-box: fill-box;
+  animation: sdi-solar-bokeh 6.5s ease-in-out infinite;
 }
 
 .sdi-weather-star {
@@ -278,14 +352,30 @@
   animation: sdi-cloud-pan calc(var(--sdi-cloud-dur, 20s) * 1.4) ease-in-out infinite reverse;
 }
 
+.sdi-weather-cloud-front {
+  animation: sdi-cloud-front calc(var(--sdi-cloud-dur, 20s) * 0.85) ease-in-out infinite;
+}
+
 .sdi-weather-bird {
   animation: sdi-bird-glide 7s ease-in-out infinite;
+}
+
+.sdi-weather-drone-hover {
+  transform-origin: center;
+  transform-box: fill-box;
+  animation: sdi-drone-hover 8.5s ease-in-out infinite;
 }
 
 .sdi-weather-sway-tree {
   transform-origin: bottom center;
   transform-box: fill-box;
   animation: sdi-tree-sway var(--sdi-sway-dur, 4.5s) ease-in-out infinite;
+}
+
+.sdi-weather-fern-sway {
+  transform-origin: bottom center;
+  transform-box: fill-box;
+  animation: sdi-fern-sway var(--sdi-sway-dur, 3.8s) ease-in-out infinite;
 }
 
 .sdi-weather-water-shimmer {
@@ -303,8 +393,13 @@
 }
 
 .sdi-weather-wind-ribbon {
-  stroke-dasharray: 48 160;
+  stroke-dasharray: 48 180;
   animation: sdi-wind-ribbon var(--sdi-wind-ribbon-dur, 2.8s) linear infinite;
+}
+
+.sdi-weather-gust-streak {
+  stroke-dasharray: 34 150;
+  animation: sdi-gust-streak var(--sdi-gust-ribbon-dur, 3.4s) ease-out infinite;
 }
 
 .sdi-weather-rain-streak {
@@ -346,16 +441,21 @@
 @media (prefers-reduced-motion: reduce) {
   .sdi-weather-sun-rays,
   .sdi-weather-sun-glow,
+  .sdi-weather-bokeh,
   .sdi-weather-star,
   .sdi-weather-shooting-star,
   .sdi-weather-cloud-a,
   .sdi-weather-cloud-b,
+  .sdi-weather-cloud-front,
   .sdi-weather-bird,
+  .sdi-weather-drone-hover,
   .sdi-weather-sway-tree,
+  .sdi-weather-fern-sway,
   .sdi-weather-water-shimmer,
   .sdi-weather-fog,
   .sdi-weather-fog-slow,
   .sdi-weather-wind-ribbon,
+  .sdi-weather-gust-streak,
   .sdi-weather-rain-streak,
   .sdi-weather-rain-ripple,
   .sdi-weather-storm-flash,

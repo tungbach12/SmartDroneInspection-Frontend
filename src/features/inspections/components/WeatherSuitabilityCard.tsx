@@ -22,8 +22,11 @@ import { useInspectionWeatherCheck } from '../hooks/useInspections';
 import { WeatherDemoDialog } from './WeatherDemoDialog';
 import { HeroWeatherIcon, WeatherSceneBackdrop } from './WeatherSceneBackdrop';
 import {
+  resolveCloudTier,
+  resolveScenePalette,
   resolveSceneTime,
   resolveWeatherMood,
+  type ResolvedSceneTime,
   type WeatherMood,
 } from './weatherSceneUtils';
 import './WeatherSuitabilityCard.css';
@@ -47,6 +50,13 @@ export function weatherToPreFlightConditions(
     suitabilityReasons: weather.reasons.length > 0 ? weather.reasons : null,
   };
 }
+
+const SCENE_TIME_LABELS: Record<ResolvedSceneTime, { en: string; vi: string }> = {
+  dawn: { en: 'Dawn', vi: 'Bình minh' },
+  day: { en: 'Daylight', vi: 'Ban ngày' },
+  sunset: { en: 'Sunset', vi: 'Hoàng hôn' },
+  night: { en: 'Night', vi: 'Ban đêm' },
+};
 
 type MetricSeverity = 'ok' | 'caution' | 'unsafe';
 
@@ -299,6 +309,12 @@ export function WeatherSuitabilityCard({
     current?.observedAt,
     demoWeather.enabled ? demoWeather.sceneTimeOfDay : 'auto',
   );
+  const scenePalette = resolveScenePalette(
+    mood,
+    sceneTime,
+    resolveCloudTier(cloudsPct),
+    tempC,
+  );
   const metrics = classifyMetricSeverities(data, isVi);
 
   if (compact) {
@@ -364,6 +380,8 @@ export function WeatherSuitabilityCard({
   const dropDur = `${Math.max(0.55, 1.35 - Math.min(10, precip ?? 0) * 0.08).toFixed(2)}s`;
   const observedTimeLabel = formatObservedTime(current?.observedAt, locale);
 
+  const sceneTimeText = isVi ? SCENE_TIME_LABELS[sceneTime].vi : SCENE_TIME_LABELS[sceneTime].en;
+
   return (
     <Paper
       variant="outlined"
@@ -386,6 +404,8 @@ export function WeatherSuitabilityCard({
       <WeatherSceneBackdrop
         mood={mood}
         timeOfDay={sceneTime}
+        observedAt={current?.observedAt ?? null}
+        temperatureC={tempC}
         windSpeedMs={wind}
         windGustsMs={gusts}
         windDirectionDeg={current?.windDirectionDeg ?? null}
@@ -393,6 +413,7 @@ export function WeatherSuitabilityCard({
         cloudCoverPercent={cloudsPct}
         humidityPercent={humidityPct}
         visibilityKm={visKm}
+        wmoWeatherCode={current?.wmoWeatherCode ?? null}
         maxWindMps={maxWind}
       />
 
@@ -400,14 +421,18 @@ export function WeatherSuitabilityCard({
         sx={{
           position: 'relative',
           zIndex: 1,
-          p: { xs: 1.5, sm: 2 },
+          p: { xs: 1.5, sm: 1.875 },
           display: 'grid',
           gridTemplateColumns: '1fr',
-          '@container (min-width: 470px)': {
-            gridTemplateColumns: 'minmax(0, 0.92fr) minmax(0, 1.18fr)',
+          '@container (min-width: 450px)': {
+            gridTemplateColumns: 'minmax(0, 1fr) minmax(218px, 248px)',
             alignItems: 'stretch',
           },
-          gap: 1.75,
+          '@container (min-width: 560px)': {
+            gridTemplateColumns: 'minmax(0, 1fr) minmax(242px, 286px)',
+            alignItems: 'stretch',
+          },
+          gap: 1.5,
         }}
       >
         {/* Left Hero Column — Temperature, Site, Large Vector Icon, Drone Limit */}
@@ -487,13 +512,12 @@ export function WeatherSuitabilityCard({
                     }}
                   >
                     {observedTimeLabel ? `${observedTimeLabel} · ` : ''}
+                    {sceneTimeText}
                     {current.apparentTemperatureC != null
                       ? isVi
-                        ? `Cảm giác ${Math.round(current.apparentTemperatureC)}°C`
-                        : `Feels ${Math.round(current.apparentTemperatureC)}°C`
-                      : isVi
-                        ? 'Cập nhật trực tiếp'
-                        : 'Live observation'}
+                        ? ` · Cảm giác ${Math.round(current.apparentTemperatureC)}°C`
+                        : ` · Feels ${Math.round(current.apparentTemperatureC)}°C`
+                      : ''}
                   </Typography>
                 </Box>
                 <Box sx={{ flexShrink: 0, filter: 'drop-shadow(0 4px 10px rgba(15,23,42,0.28))' }}>
@@ -559,21 +583,24 @@ export function WeatherSuitabilityCard({
           </Box>
         </Stack>
 
-        {/* Right Frosted Glass Panel — Telemetry Rows + Actions */}
+        {/* Right Frosted Glass Panel — Compact Telemetry Tucked Right */}
         <Box
           sx={{
-            bgcolor: 'rgba(15, 23, 42, 0.36)',
+            width: '100%',
+            justifySelf: 'end',
+            bgcolor: scenePalette.glassBg,
             backdropFilter: 'blur(14px) saturate(135%)',
             WebkitBackdropFilter: 'blur(14px) saturate(135%)',
             borderRadius: '12px',
-            border: '1px solid rgba(255, 255, 255, 0.2)',
-            px: 1.5,
-            py: 1.125,
+            border: '1px solid',
+            borderColor: scenePalette.glassBorder,
+            px: 1.25,
+            py: 0.875,
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'space-between',
             minWidth: 0,
-            gap: 0.875,
+            gap: 0.625,
           }}
         >
           {/* Glass Panel Header: Weather Condition + Translucent Simulate & Refresh */}
@@ -860,8 +887,8 @@ function GlassMetricRow({
       sx={{
         alignItems: 'center',
         justifyContent: 'space-between',
-        gap: 1,
-        py: 0.45,
+        gap: 0.75,
+        py: 0.35,
         borderLeft: severity !== 'ok' ? '2px solid' : '2px solid transparent',
         borderColor:
           severity === 'unsafe'

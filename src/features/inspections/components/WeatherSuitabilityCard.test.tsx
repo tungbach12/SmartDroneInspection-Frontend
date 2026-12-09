@@ -253,10 +253,39 @@ describe('WeatherSuitabilityCard', () => {
     const scene = await screen.findByTestId('weather-scene-backdrop');
     expect(scene.getAttribute('data-mood')).toBe('cloudy');
     expect(scene.getAttribute('data-time-of-day')).toBe('sunset');
+    expect(scene.getAttribute('data-cloud-tier')).toBe('2');
+    expect(scene.getAttribute('data-wind-tier')).toBe('1');
+    expect(scene.getAttribute('data-rain-tier')).toBe('0');
+    expect(scene.getAttribute('data-fog-tier')).toBe('0');
 
     fireEvent.click(screen.getByTestId('open-weather-demo-button'));
     expect(await screen.findByRole('dialog')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Night' }));
     expect(setDemoWeather).toHaveBeenCalledTimes(1);
+  });
+
+  it('activates heavy storm, high wind, heavy cloud, and fog tiers on unsafe conditions', async () => {
+    vi.mocked(fieldSessionApi.weatherCheck).mockResolvedValue({
+      ...sampleUnsafe,
+      current: {
+        ...sampleUnsafe.current!,
+        windSpeedMs: 14.5,
+        precipitationMm: 10.5,
+        cloudCoverPercent: 95,
+        visibilityKm: 1.0,
+        humidityPercent: 94,
+        wmoWeatherCode: 95,
+      },
+    });
+
+    renderWithQuery(<WeatherSuitabilityCard inspectionId="insp-storm" />);
+    const scene = await screen.findByTestId('weather-scene-backdrop');
+    await waitFor(() => {
+      expect(scene.getAttribute('data-mood')).toBe('storm');
+      expect(scene.getAttribute('data-cloud-tier')).toBe('5');
+      expect(scene.getAttribute('data-wind-tier')).toBe('4');
+      expect(scene.getAttribute('data-rain-tier')).toBe('4');
+      expect(scene.getAttribute('data-fog-tier')).toBe('3');
+    });
   });
 });

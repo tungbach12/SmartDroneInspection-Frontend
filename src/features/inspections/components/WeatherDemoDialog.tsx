@@ -18,6 +18,7 @@ import {
 } from '@mui/material';
 import {
   DEFAULT_DEMO_WEATHER_OVERRIDE,
+  defaultCloudCoverForWmo,
   DEMO_WEATHER_CONDITIONS,
   DEMO_WEATHER_PRESETS,
   evaluateDemoWeather,
@@ -49,6 +50,7 @@ const SLIDER_FIELDS: ReadonlyArray<{
   { key: 'visibilityKm', labelEn: 'Visibility', labelVi: 'Tầm nhìn', unit: 'km', min: 0.2, max: 20, step: 0.2 },
   { key: 'temperatureC', labelEn: 'Temperature', labelVi: 'Nhiệt độ', unit: '°C', min: -15, max: 50, step: 1 },
   { key: 'humidityPercent', labelEn: 'Humidity', labelVi: 'Độ ẩm', unit: '%', min: 15, max: 100, step: 1 },
+  { key: 'cloudCoverPercent', labelEn: 'Cloud cover', labelVi: 'Mật độ mây', unit: '%', min: 0, max: 100, step: 5 },
 ];
 
 export function WeatherDemoDialog({
@@ -184,6 +186,7 @@ export function WeatherDemoDialog({
                   ...prev,
                   enabled: true,
                   wmoWeatherCode: code,
+                  cloudCoverPercent: defaultCloudCoverForWmo(code),
                 }));
               }}
               slotProps={{
@@ -221,16 +224,18 @@ export function WeatherDemoDialog({
                 }}
                 aria-label={isVi ? 'Khung cảnh ánh sáng' : 'Atmosphere light'}
                 sx={{
+                  flexWrap: 'wrap',
                   '& .MuiToggleButton-root': {
                     textTransform: 'none',
                     fontWeight: 600,
                     fontSize: '0.72rem',
-                    px: 1,
-                    py: 0.5,
+                    px: 0.9,
+                    py: 0.45,
                   },
                 }}
               >
                 <ToggleButton value="auto">{isVi ? 'Tự động' : 'Auto'}</ToggleButton>
+                <ToggleButton value="dawn">{isVi ? 'Bình minh' : 'Dawn'}</ToggleButton>
                 <ToggleButton value="day">{isVi ? 'Ngày' : 'Day'}</ToggleButton>
                 <ToggleButton value="sunset">{isVi ? 'Hoàng hôn' : 'Sunset'}</ToggleButton>
                 <ToggleButton value="night">{isVi ? 'Đêm' : 'Night'}</ToggleButton>

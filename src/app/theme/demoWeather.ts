@@ -4,7 +4,7 @@ import type {
 } from '@/features/inspections/api/fieldSessionApi';
 
 export type DemoWeatherPresetId = 'live' | 'SAFE' | 'CAUTION' | 'UNSAFE';
-export type DemoSceneTimeOfDay = 'auto' | 'day' | 'sunset' | 'night';
+export type DemoSceneTimeOfDay = 'auto' | 'dawn' | 'day' | 'sunset' | 'night';
 
 export interface DemoWeatherOverride {
   enabled: boolean;
@@ -14,6 +14,7 @@ export interface DemoWeatherOverride {
   visibilityKm: number;
   temperatureC: number;
   humidityPercent: number;
+  cloudCoverPercent: number;
   wmoWeatherCode: number;
   sceneTimeOfDay: DemoSceneTimeOfDay;
 }
@@ -26,6 +27,7 @@ export const DEFAULT_DEMO_WEATHER_OVERRIDE: DemoWeatherOverride = {
   visibilityKm: 18.2,
   temperatureC: 32,
   humidityPercent: 68,
+  cloudCoverPercent: 35,
   wmoWeatherCode: 2,
   sceneTimeOfDay: 'auto',
 };
@@ -58,6 +60,7 @@ export const DEMO_WEATHER_PRESETS: Record<
     visibilityKm: 18.0,
     temperatureC: 29,
     humidityPercent: 65,
+    cloudCoverPercent: 30,
     wmoWeatherCode: 2,
     sceneTimeOfDay: 'auto',
   },
@@ -69,6 +72,7 @@ export const DEMO_WEATHER_PRESETS: Record<
     visibilityKm: 2.4,
     temperatureC: 34,
     humidityPercent: 82,
+    cloudCoverPercent: 76,
     wmoWeatherCode: 53,
     sceneTimeOfDay: 'auto',
   },
@@ -80,6 +84,7 @@ export const DEMO_WEATHER_PRESETS: Record<
     visibilityKm: 1.0,
     temperatureC: 28,
     humidityPercent: 92,
+    cloudCoverPercent: 96,
     wmoWeatherCode: 95,
     sceneTimeOfDay: 'auto',
   },
@@ -101,7 +106,10 @@ export function sanitizeDemoWeatherOverride(raw: unknown): DemoWeatherOverride {
     : DEFAULT_DEMO_WEATHER_OVERRIDE.wmoWeatherCode;
 
   const sceneTimeOfDay: DemoSceneTimeOfDay =
-    obj.sceneTimeOfDay === 'day' || obj.sceneTimeOfDay === 'sunset' || obj.sceneTimeOfDay === 'night'
+    obj.sceneTimeOfDay === 'dawn' ||
+    obj.sceneTimeOfDay === 'day' ||
+    obj.sceneTimeOfDay === 'sunset' ||
+    obj.sceneTimeOfDay === 'night'
       ? obj.sceneTimeOfDay
       : 'auto';
 
@@ -120,9 +128,21 @@ export function sanitizeDemoWeatherOverride(raw: unknown): DemoWeatherOverride {
     humidityPercent: Math.round(
       clampNumber(obj.humidityPercent, 5, 100, DEFAULT_DEMO_WEATHER_OVERRIDE.humidityPercent),
     ),
+    cloudCoverPercent: Math.round(
+      clampNumber(obj.cloudCoverPercent, 0, 100, DEFAULT_DEMO_WEATHER_OVERRIDE.cloudCoverPercent),
+    ),
     wmoWeatherCode,
     sceneTimeOfDay,
   };
+}
+
+export function defaultCloudCoverForWmo(code: number): number {
+  if (code === 0) return 8;
+  if (code <= 3) return 35;
+  if (code === 45 || code === 48) return 82;
+  if (code >= 95) return 98;
+  if (code >= 63) return 94;
+  return 78;
 }
 
 export function getWmoConditionLabel(code: number): string {
@@ -214,16 +234,7 @@ export function applyDemoWeatherOverride(
     windGustsMs: override.windGustsMs,
     windDirectionDeg: base.current?.windDirectionDeg ?? 180,
     precipitationMm: override.precipitationMm,
-    cloudCoverPercent:
-      override.wmoWeatherCode === 0
-        ? 8
-        : override.wmoWeatherCode <= 3
-          ? 42
-          : override.wmoWeatherCode === 45
-            ? 85
-            : override.wmoWeatherCode >= 95
-              ? 98
-              : 90,
+    cloudCoverPercent: override.cloudCoverPercent,
     visibilityKm: override.visibilityKm,
     wmoWeatherCode: override.wmoWeatherCode,
     conditionLabel: getWmoConditionLabel(override.wmoWeatherCode),
