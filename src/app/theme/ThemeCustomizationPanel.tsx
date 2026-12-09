@@ -5,10 +5,8 @@ import {
   Button,
   Chip,
   Divider,
-  MenuItem,
   Slider,
   Stack,
-  TextField,
   ToggleButton,
   ToggleButtonGroup,
   Typography,
@@ -37,13 +35,6 @@ import {
   type CursorEffectId,
   type PetCompanionId,
 } from './customTheme';
-import {
-  DEFAULT_DEMO_WEATHER_OVERRIDE,
-  DEMO_WEATHER_CONDITIONS,
-  DEMO_WEATHER_PRESETS,
-  evaluateDemoWeather,
-  type DemoWeatherPresetId,
-} from './demoWeather';
 import { useCustomTheme } from './CustomThemeContext';
 
 interface ThemeCustomizationPanelProps {
@@ -77,7 +68,6 @@ export function ThemeCustomizationPanel({
     setCursorColor,
     setCursorEffect,
     setPetCompanionId,
-    setDemoWeather,
     resetToDefault,
   } = useCustomTheme();
 
@@ -97,36 +87,7 @@ export function ThemeCustomizationPanel({
     preferences.cursorStyle !== DEFAULT_USER_THEME_PREFERENCES.cursorStyle ||
     preferences.cursorColor !== DEFAULT_USER_THEME_PREFERENCES.cursorColor ||
     preferences.cursorEffect !== DEFAULT_USER_THEME_PREFERENCES.cursorEffect ||
-    preferences.petCompanionId !== DEFAULT_USER_THEME_PREFERENCES.petCompanionId ||
-    preferences.demoWeather.enabled;
-
-  const demoWeather = preferences.demoWeather;
-  const demoEvaluation = evaluateDemoWeather(demoWeather, 12);
-  const activeWeatherPreset: DemoWeatherPresetId = !demoWeather.enabled
-    ? 'live'
-    : demoEvaluation.verdict;
-
-  const weatherSliders: ReadonlyArray<{
-    key:
-      | 'windSpeedMs'
-      | 'windGustsMs'
-      | 'precipitationMm'
-      | 'visibilityKm'
-      | 'temperatureC'
-      | 'humidityPercent';
-    label: string;
-    unit: string;
-    min: number;
-    max: number;
-    step: number;
-  }> = [
-    { key: 'windSpeedMs', label: isVi ? 'Gió duy trì' : 'Wind speed', unit: 'm/s', min: 0, max: 25, step: 0.5 },
-    { key: 'windGustsMs', label: isVi ? 'Gió giật' : 'Wind gusts', unit: 'm/s', min: 0, max: 35, step: 0.5 },
-    { key: 'precipitationMm', label: isVi ? 'Lượng mưa' : 'Rain', unit: 'mm', min: 0, max: 20, step: 0.1 },
-    { key: 'visibilityKm', label: isVi ? 'Tầm nhìn' : 'Visibility', unit: 'km', min: 0.2, max: 20, step: 0.2 },
-    { key: 'temperatureC', label: isVi ? 'Nhiệt độ' : 'Temperature', unit: '°C', min: -15, max: 50, step: 1 },
-    { key: 'humidityPercent', label: isVi ? 'Độ ẩm' : 'Humidity', unit: '%', min: 15, max: 100, step: 1 },
-  ];
+    preferences.petCompanionId !== DEFAULT_USER_THEME_PREFERENCES.petCompanionId;
 
   const handleSourceChange = (
     _event: React.MouseEvent<HTMLElement>,
@@ -1032,176 +993,6 @@ export function ThemeCustomizationPanel({
             </ToggleButton>
           ))}
         </ToggleButtonGroup>
-      </Stack>
-
-      <Divider />
-
-      {/* Demo Weather Override */}
-      <Stack spacing={1.25}>
-        <Stack
-          direction="row"
-          spacing={1}
-          sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}
-        >
-          <Box>
-            <Typography sx={{ fontWeight: 600, fontSize: '0.875rem', color: 'text.primary' }}>
-              {isVi ? 'Giả lập thời tiết bay (Demo)' : 'Demo Weather Simulator'}
-            </Typography>
-            <Typography variant="caption" color="text.secondary">
-              {isVi
-                ? 'Thay thông số thời tiết thực tế để trình diễn ngưỡng Safe / Caution / Unsafe ngay trên UI.'
-                : 'Override live weather readings to demonstrate Safe / Caution / Unsafe flight thresholds.'}
-            </Typography>
-          </Box>
-          <Chip
-            size="small"
-            data-testid="demo-weather-status-chip"
-            color={
-              !demoWeather.enabled
-                ? 'default'
-                : demoEvaluation.verdict === 'UNSAFE'
-                  ? 'error'
-                  : demoEvaluation.verdict === 'CAUTION'
-                    ? 'warning'
-                    : 'success'
-            }
-            label={
-              !demoWeather.enabled
-                ? isVi
-                  ? 'Dữ liệu thực (Live)'
-                  : 'Live API'
-                : `${demoEvaluation.verdict} (≤12 m/s)`
-            }
-            sx={{ fontWeight: 700 }}
-          />
-        </Stack>
-
-        <ToggleButtonGroup
-          size="small"
-          exclusive
-          value={activeWeatherPreset}
-          onChange={(_e, preset: DemoWeatherPresetId | null) => {
-            if (!preset) return;
-            if (preset === 'live') {
-              setDemoWeather({ ...DEFAULT_DEMO_WEATHER_OVERRIDE, enabled: false });
-              return;
-            }
-            setDemoWeather({ ...DEMO_WEATHER_PRESETS[preset] });
-          }}
-          aria-label={isVi ? 'Chế độ thời tiết demo' : 'Demo weather preset'}
-          sx={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: 0.75,
-            '& .MuiToggleButtonGroup-grouped': {
-              borderRadius: '8px !important',
-              border: '1px solid var(--mui-palette-divider) !important',
-              textTransform: 'none',
-              fontWeight: 600,
-              fontSize: '0.75rem',
-              px: 1.25,
-              py: 0.625,
-            },
-            '& .MuiToggleButton-root.Mui-selected': {
-              borderColor: 'var(--mui-palette-primary-main) !important',
-            },
-          }}
-        >
-          <ToggleButton value="live" data-testid="demo-weather-preset-live">
-            {isVi ? 'Thực tế (Live)' : 'Live API'}
-          </ToggleButton>
-          <ToggleButton value="SAFE" data-testid="demo-weather-preset-safe">
-            {isVi ? 'Đạt chuẩn (Safe)' : 'Safe'}
-          </ToggleButton>
-          <ToggleButton value="CAUTION" data-testid="demo-weather-preset-caution">
-            {isVi ? 'Cần lưu ý (Caution)' : 'Caution'}
-          </ToggleButton>
-          <ToggleButton value="UNSAFE" data-testid="demo-weather-preset-unsafe">
-            {isVi ? 'Không an toàn (Unsafe)' : 'Unsafe'}
-          </ToggleButton>
-        </ToggleButtonGroup>
-
-        <Box
-          sx={{
-            p: 1.5,
-            borderRadius: '8px',
-            border: '1px solid',
-            borderColor: demoWeather.enabled ? 'primary.main' : 'divider',
-            bgcolor: 'background.default',
-          }}
-        >
-          <Stack spacing={1.5}>
-            <TextField
-              select
-              size="small"
-              label={isVi ? 'Hiện tượng thời tiết (WMO)' : 'Weather condition (WMO)'}
-              value={demoWeather.wmoWeatherCode}
-              onChange={(event) => {
-                const code = Number(event.target.value);
-                setDemoWeather((prev) => ({
-                  ...prev,
-                  enabled: true,
-                  wmoWeatherCode: code,
-                }));
-              }}
-              sx={{ bgcolor: 'background.paper' }}
-              slotProps={{
-                select: {
-                  inputProps: { 'data-testid': 'demo-weather-condition-select' },
-                },
-              }}
-            >
-              {DEMO_WEATHER_CONDITIONS.map((opt) => (
-                <MenuItem key={opt.code} value={opt.code}>
-                  {isVi ? `${opt.labelVi} (${opt.labelEn})` : opt.labelEn}
-                </MenuItem>
-              ))}
-            </TextField>
-
-            <Box
-              sx={{
-                display: 'grid',
-                gridTemplateColumns: { xs: '1fr', sm: compact ? '1fr' : 'repeat(2, minmax(0, 1fr))' },
-                gap: 1.5,
-              }}
-            >
-              {weatherSliders.map((item) => (
-                <Box key={item.key}>
-                  <Stack
-                    direction="row"
-                    sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 0.25 }}
-                  >
-                    <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                      {item.label}
-                    </Typography>
-                    <Typography
-                      variant="caption"
-                      sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}
-                    >
-                      {demoWeather[item.key]} {item.unit}
-                    </Typography>
-                  </Stack>
-                  <Slider
-                    size="small"
-                    min={item.min}
-                    max={item.max}
-                    step={item.step}
-                    value={demoWeather[item.key]}
-                    aria-label={item.label}
-                    onChange={(_event, val) => {
-                      const nextVal = Array.isArray(val) ? (val[0] ?? 0) : val;
-                      setDemoWeather((prev) => ({
-                        ...prev,
-                        enabled: true,
-                        [item.key]: nextVal,
-                      }));
-                    }}
-                  />
-                </Box>
-              ))}
-            </Box>
-          </Stack>
-        </Box>
       </Stack>
     </Stack>
   );

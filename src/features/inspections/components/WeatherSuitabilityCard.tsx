@@ -2,6 +2,7 @@ import AirRounded from '@mui/icons-material/AirRounded';
 import RefreshRounded from '@mui/icons-material/RefreshRounded';
 import ThermostatRounded from '@mui/icons-material/ThermostatRounded';
 import ThunderstormRounded from '@mui/icons-material/ThunderstormRounded';
+import TuneRounded from '@mui/icons-material/TuneRounded';
 import VisibilityRounded from '@mui/icons-material/VisibilityRounded';
 import WaterDropRounded from '@mui/icons-material/WaterDropRounded';
 import WbCloudyRounded from '@mui/icons-material/WbCloudyRounded';
@@ -9,6 +10,7 @@ import WbSunnyRounded from '@mui/icons-material/WbSunnyRounded';
 import {
   Alert,
   Box,
+  Button,
   Chip,
   CircularProgress,
   IconButton,
@@ -18,7 +20,10 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
+import { useState } from 'react';
+import { useCustomTheme } from '@/app/theme/CustomThemeContext';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
+import { WeatherDemoDialog } from './WeatherDemoDialog';
 import type {
   PreFlightConditions,
   WeatherSuitabilityResponse,
@@ -101,6 +106,10 @@ export function WeatherSuitabilityCard({
 }) {
   const { locale } = useLocale();
   const isVi = locale === 'vi';
+  const [demoDialogOpen, setDemoDialogOpen] = useState(false);
+  const {
+    preferences: { demoWeather },
+  } = useCustomTheme();
   const weatherQuery = useInspectionWeatherCheck(inspectionId, enabled && Boolean(inspectionId));
 
   if (!inspectionId) return null;
@@ -227,15 +236,6 @@ export function WeatherSuitabilityCard({
                 sx={{ height: 22 }}
               />
             )}
-            {current?.providerName === 'Demo Override' && (
-              <Chip
-                size="small"
-                label="Demo"
-                color="info"
-                variant="outlined"
-                sx={{ height: 22, fontWeight: 600 }}
-              />
-            )}
           </Stack>
 
           <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
@@ -247,6 +247,47 @@ export function WeatherSuitabilityCard({
                 sx={{ height: 22, fontVariantNumeric: 'tabular-nums' }}
               />
             )}
+            <Tooltip
+              title={
+                isVi
+                  ? 'Mở bảng giả lập thông số thời tiết (Demo)'
+                  : 'Open weather demo simulator'
+              }
+            >
+              <Button
+                type="button"
+                size="small"
+                data-testid="open-weather-demo-button"
+                aria-label={isVi ? 'Chỉnh thời tiết demo' : 'Simulate weather'}
+                startIcon={<TuneRounded sx={{ fontSize: 14 }} />}
+                onClick={() => setDemoDialogOpen(true)}
+                sx={{
+                  minHeight: 24,
+                  height: 24,
+                  px: 1,
+                  borderRadius: '8px',
+                  fontSize: '0.75rem',
+                  fontWeight: 600,
+                  textTransform: 'none',
+                  color: 'primary.main',
+                  bgcolor: demoWeather.enabled
+                    ? 'color-mix(in srgb, var(--mui-palette-primary-main) 18%, transparent)'
+                    : 'color-mix(in srgb, var(--mui-palette-primary-main) 10%, transparent)',
+                  '&:hover': {
+                    bgcolor:
+                      'color-mix(in srgb, var(--mui-palette-primary-main) 22%, transparent)',
+                  },
+                }}
+              >
+                {demoWeather.enabled
+                  ? isVi
+                    ? 'Đang giả lập'
+                    : 'Demo active'
+                  : isVi
+                    ? 'Giả lập'
+                    : 'Simulate'}
+              </Button>
+            </Tooltip>
             <Tooltip title={isVi ? 'Làm mới' : 'Refresh'}>
               <span>
                 <IconButton
@@ -350,6 +391,11 @@ export function WeatherSuitabilityCard({
           </Stack>
         )}
       </Stack>
+      <WeatherDemoDialog
+        open={demoDialogOpen}
+        onClose={() => setDemoDialogOpen(false)}
+        droneMaxWindMps={maxWind}
+      />
     </Paper>
   );
 }

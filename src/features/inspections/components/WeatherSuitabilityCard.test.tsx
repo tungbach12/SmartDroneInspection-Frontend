@@ -130,7 +130,7 @@ describe('WeatherSuitabilityCard', () => {
     });
   });
 
-  it('applies demo weather override dynamically against drone wind threshold', async () => {
+  it('opens the demo simulator dialog from the card button and switches weather preset', async () => {
     const baseSafe: WeatherSuitabilityResponse = {
       ...sampleUnsafe,
       verdict: 'SAFE',
@@ -155,8 +155,8 @@ describe('WeatherSuitabilityCard', () => {
         'LOW_VISIBILITY',
       ]),
     );
-    expect(overridden.current?.providerName).toBe('Demo Override');
 
+    const setDemoWeather = vi.fn();
     vi.mocked(fieldSessionApi.weatherCheck).mockResolvedValue(overridden);
     render(
       <CustomThemeContext.Provider
@@ -181,7 +181,7 @@ describe('WeatherSuitabilityCard', () => {
           setCursorColor: vi.fn(),
           setCursorEffect: vi.fn(),
           setPetCompanionId: vi.fn(),
-          setDemoWeather: vi.fn(),
+          setDemoWeather,
           resetToDefault: vi.fn(),
         }}
       >
@@ -193,7 +193,15 @@ describe('WeatherSuitabilityCard', () => {
       </CustomThemeContext.Provider>,
     );
 
-    expect(await screen.findByText('Demo')).toBeTruthy();
-    expect(screen.getByTestId('weather-verdict-chip').textContent).toContain('Unsafe');
+    const demoButton = await screen.findByTestId('open-weather-demo-button');
+    expect(demoButton.textContent).toContain('Demo active');
+    await waitFor(() => {
+      expect(screen.getByTestId('weather-verdict-chip').textContent).toContain('Unsafe');
+    });
+
+    fireEvent.click(demoButton);
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('demo-weather-preset-caution'));
+    expect(setDemoWeather).toHaveBeenCalledWith(DEMO_WEATHER_PRESETS.CAUTION);
   });
 });
