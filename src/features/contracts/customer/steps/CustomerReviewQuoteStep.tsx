@@ -8,7 +8,7 @@ import type { ServiceRequest } from '../../api/contractApi';
 import { enumerateMonthlySchedule } from '../../api/recurrenceSchedule';
 import { instantToLocalDate } from '../../api/scheduleTime';
 import { useAcceptServiceQuote, useContractDepositPolicy } from '../../hooks/useContracts';
-import { extractContractErrorText, formatVndPerOccurrence } from '../../shared/contractStage';
+import { extractContractErrorText, formatVndPerOccurrence, resolveQuoteCycleTotalVnd } from '../../shared/contractStage';
 import { QuoteTermsSummary } from '../../shared/QuoteTermsSummary';
 
 interface CustomerReviewQuoteStepProps {
@@ -60,9 +60,13 @@ export function CustomerReviewQuoteStep({
     1,
     request.requestAssets?.length ?? request.assetIds?.length ?? 1,
   );
-  const occurrenceTotal =
-    (request.requestType === 'RECURRING' ? recurringDates.length : 1) * buildingCount;
-  const totalContractVnd = unitPrice * occurrenceTotal;
+  const cycleCount = request.requestType === 'RECURRING' ? recurringDates.length : 1;
+  const occurrenceTotal = cycleCount * buildingCount;
+  const isPerAssetQuote = Boolean(
+    quote.perAssetPricing || (quote.assetBreakdowns && quote.assetBreakdowns.length > 0),
+  );
+  const cycleTotalVnd = resolveQuoteCycleTotalVnd(request, quote, buildingCount);
+  const totalContractVnd = isPerAssetQuote ? cycleTotalVnd * cycleCount : unitPrice * occurrenceTotal;
   // The request's stored rate becomes authoritative only when the quote is accepted.
   const depositRate = depositPolicy?.isError ? undefined : depositPolicy?.data?.depositRate;
   const depositPreviewVnd =
@@ -82,12 +86,22 @@ export function CustomerReviewQuoteStep({
       : 'The deposit rate will be confirmed when you accept the quote.';
   }
   const formattedTotal = totalContractVnd.toLocaleString(locale === 'vi' ? 'vi-VN' : 'en-US');
-  const priceSummaryText =
-    occurrenceTotal > 1
-      ? `${formatVndPerOccurrence(unitPrice, locale)} · ${occurrenceTotal} ${
-          locale === 'vi' ? 'đợt' : 'occurrences'
-        } = ${formattedTotal} VND`
-      : formatVndPerOccurrence(unitPrice, locale);
+  const formattedCycleTotal = cycleTotalVnd.toLocaleString(locale === 'vi' ? 'vi-VN' : 'en-US');
+  let priceSummaryText: string;
+  if (isPerAssetQuote && buildingCount > 1) {
+    priceSummaryText =
+      cycleCount > 1
+        ? `${formattedCycleTotal} VND / ${locale === 'vi' ? 'chu kỳ' : 'cycle'} (${buildingCount} ${
+            locale === 'vi' ? 'công trình' : 'buildings'
+          }) × ${cycleCount} = ${formattedTotal} VND`
+        : `${formattedTotal} VND (${buildingCount} ${locale === 'vi' ? 'công trình' : 'buildings'})`;
+  } else if (occurrenceTotal > 1) {
+    priceSummaryText = `${formatVndPerOccurrence(unitPrice, locale)} · ${occurrenceTotal} ${
+      locale === 'vi' ? 'đợt' : 'occurrences'
+    } = ${formattedTotal} VND`;
+  } else {
+    priceSummaryText = formatVndPerOccurrence(unitPrice, locale);
+  }
 
   const acceptCurrent = async () => {
     try {

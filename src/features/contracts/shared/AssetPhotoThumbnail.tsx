@@ -77,6 +77,7 @@ export function AssetPhotoThumbnail({
 interface RequestBuildingCardsProps {
   assets: ServiceRequestAssetSummary[];
   onSelectAsset?: (asset: ServiceRequestAssetSummary) => void;
+  checkpointCountByAssetId?: Map<string, number> | undefined;
 }
 
 /**
@@ -86,10 +87,13 @@ interface RequestBuildingCardsProps {
 function RequestBuildingCardItem({
   item,
   onSelectAsset,
+  checkpointCount,
 }: {
   item: ServiceRequestAssetSummary;
   onSelectAsset?: ((asset: ServiceRequestAssetSummary) => void) | undefined;
+  checkpointCount?: number | undefined;
 }) {
+  const { t } = useLocale();
   const assetQuery = useAsset(item.assetId);
   const rawAsset = assetQuery?.data;
   const asset = rawAsset && rawAsset.id === item.assetId ? rawAsset : undefined;
@@ -137,12 +141,22 @@ function RequestBuildingCardItem({
             {subtitle}
           </Typography>
         )}
-        <RestrictedAirspaceChip
-          latitude={asset?.latitude}
-          longitude={asset?.longitude}
-          compact
-          sx={{ mt: 0.45 }}
-        />
+        <Stack direction="row" spacing={0.75} sx={{ mt: 0.45, flexWrap: 'wrap', alignItems: 'center' }}>
+          <RestrictedAirspaceChip
+            latitude={asset?.latitude}
+            longitude={asset?.longitude}
+            compact
+          />
+          {checkpointCount != null && checkpointCount > 0 && (
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              sx={{ fontWeight: 600, fontSize: '0.7rem', fontVariantNumeric: 'tabular-nums' }}
+            >
+              {checkpointCount} {checkpointCount === 1 ? t('checkpoint') : t('checkpoints')}
+            </Typography>
+          )}
+        </Stack>
       </Box>
     </>
   );
@@ -191,7 +205,11 @@ const MAX_INITIAL_CARDS = 6;
  * own thumbnail, full readable title, location, and individual airspace warning if applicable.
  * Collapses beyond 6 buildings so large multi-building requests stay compact by default.
  */
-export function RequestBuildingCards({ assets, onSelectAsset }: RequestBuildingCardsProps) {
+export function RequestBuildingCards({
+  assets,
+  onSelectAsset,
+  checkpointCountByAssetId,
+}: RequestBuildingCardsProps) {
   const { locale } = useLocale();
   const [expanded, setExpanded] = useState(false);
   const canCollapse = assets.length > MAX_INITIAL_CARDS;
@@ -211,6 +229,7 @@ export function RequestBuildingCards({ assets, onSelectAsset }: RequestBuildingC
             key={item.assetId}
             item={item}
             onSelectAsset={onSelectAsset}
+            checkpointCount={checkpointCountByAssetId?.get(item.assetId)}
           />
         ))}
       </Box>

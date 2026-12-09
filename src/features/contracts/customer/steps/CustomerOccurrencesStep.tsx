@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   Alert,
   Box,
@@ -21,12 +22,12 @@ import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 import { Link } from 'react-router-dom';
 import { StatusChip } from '@/shared/ui/StatusChip';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
-import { type ServiceRequest } from '../../api/contractApi';
-import { useDownloadDepositReceipt } from '../../hooks/useContracts';
+import { contractApi, type ServiceRequest } from '../../api/contractApi';
 import {
   isContractDepositSatisfied,
   resolveOccurrenceStatusChipProps,
 } from '../../shared/contractStage';
+import { ReceiptPreviewDialog } from '../../shared/ReceiptPreviewDialog';
 
 interface CustomerOccurrencesStepProps {
   request: ServiceRequest;
@@ -39,12 +40,15 @@ export function CustomerOccurrencesStep({
   onOpenInbox,
 }: CustomerOccurrencesStepProps) {
   const { formatNumber, locale, t } = useLocale();
-  const downloadDepositReceipt = useDownloadDepositReceipt();
+  const [receiptPreviewOpen, setReceiptPreviewOpen] = useState(false);
   const depositSettled = isContractDepositSatisfied(request);
+  const receiptFileName =
+    request.depositReceiptFileName ?? `contract-deposit-receipt-${request.id.slice(0, 8)}.pdf`;
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'), { noSsr: true });
-  const isOneTime =
-    request.requestType === 'ONE_TIME' && request.occurrences.length <= 1;
+  const isOneTimeSchedule = request.requestType === 'ONE_TIME';
+  const isOneTime = isOneTimeSchedule && request.occurrences.length <= 1;
+  const isOneTimeMultiBuilding = isOneTimeSchedule && request.occurrences.length > 1;
 
   const activeOccurrences = request.occurrences.filter(
     (occurrence) => occurrence.status !== 'CANCELLED',
@@ -92,8 +96,10 @@ export function CustomerOccurrencesStep({
         severity: 'info',
         message:
           locale === 'vi'
-            ? 'Một số đợt bay đã có tổ bay phụ trách, các đợt còn lại đang được Quản lý tiếp tục phân công. Bấm Mở kiểm tra tại đợt đã gán để theo dõi tiến độ.'
-            : 'Some flights have been dispatched while remaining occurrences are still being scheduled by the Manager. Click Open inspection on assigned rows to track progress.',
+            ? 'Một số chuyến bay đã có tổ bay phụ trách, các chuyến còn lại đang được Quản lý tiếp tục phân công. Bấm Mở kiểm tra tại dòng đã gán để theo dõi tiến độ.'
+            : isOneTimeSchedule
+              ? 'Some flights have been dispatched while remaining flights are still being scheduled by the Manager. Click Open inspection on assigned rows to track progress.'
+              : 'Some flights have been dispatched while remaining occurrences are still being scheduled by the Manager. Click Open inspection on assigned rows to track progress.',
       };
     }
     return {
@@ -157,7 +163,9 @@ export function CustomerOccurrencesStep({
           <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700 }}>
             {isOneTime
               ? t('Scheduled inspection')
-              : `${t('Occurrences')} (${request.occurrences.length})`}
+              : isOneTimeMultiBuilding
+                ? `${t('Scheduled flights by building')} (${request.occurrences.length})`
+                : `${t('Occurrences')} (${request.occurrences.length})`}
           </Typography>
           {depositSettled && (
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
@@ -170,8 +178,7 @@ export function CustomerOccurrencesStep({
                 size="small"
                 variant="outlined"
                 startIcon={<ReceiptLongOutlinedIcon fontSize="small" />}
-                disabled={Boolean(downloadDepositReceipt?.isPending)}
-                onClick={() => downloadDepositReceipt?.mutate?.(request.id)}
+                onClick={() => setReceiptPreviewOpen(true)}
                 sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}
               >
                 {t('Receipt PDF')}
@@ -213,7 +220,9 @@ export function CustomerOccurrencesStep({
                       <Typography variant="body2" sx={{ fontWeight: 700 }}>
                         {isOneTime
                           ? t('Inspection flight')
-                          : `${t('Occurrence')} ${occurrence.occurrenceIndex}`}
+                          : isOneTimeMultiBuilding
+                            ? `${t('Flight')} ${occurrence.occurrenceIndex}`
+                            : `${t('Occurrence')} ${occurrence.occurrenceIndex}`}
                       </Typography>
                       {occurrence.assetName && (
                         <Chip
@@ -286,7 +295,7 @@ export function CustomerOccurrencesStep({
             <TableHead>
               <TableRow sx={{ bgcolor: 'background.default' }}>
                 <TableCell sx={{ fontWeight: 700, fontSize: '0.75rem', color: 'text.secondary' }}>
-                  {isOneTime ? t('Inspection') : t('Occurrence')}
+                  {isOneTime ? t('Inspection') : isOneTimeMultiBuilding ? t('Flight') : t('Occurrence')}
                 </TableCell>
                 <TableCell sx={{ fontWeight: 700, fontSize: '0.75rem', color: 'text.secondary' }}>
                   {t('Requested window')}
@@ -318,7 +327,9 @@ export function CustomerOccurrencesStep({
                         <span>
                           {isOneTime
                             ? t('Inspection flight')
-                            : `${t('Occurrence')} ${occurrence.occurrenceIndex}`}
+                            : isOneTimeMultiBuilding
+                              ? `${t('Flight')} ${occurrence.occurrenceIndex}`
+                              : `${t('Occurrence')} ${occurrence.occurrenceIndex}`}
                         </span>
                         {occurrence.assetName && (
                           <Chip
@@ -403,6 +414,14 @@ export function CustomerOccurrencesStep({
         </TableContainer>
         )}
       </Paper>
+
+      <ReceiptPreviewDialog
+        open={receiptPreviewOpen}
+        title={t('Contract deposit receipt')}
+        fileName={receiptFileName}
+        fetchBlob={() => contractApi.downloadDepositReceipt(request.id)}
+        onClose={() => setReceiptPreviewOpen(false)}
+      />
     </Stack>
   );
 }

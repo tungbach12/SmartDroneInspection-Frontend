@@ -182,7 +182,9 @@ export function ContractDepositDetailDialog({
                   {formatMoney(contractTotal, locale, deposit.currency)}
                 </Typography>
                 <Typography variant="caption" color="text.secondary">
-                  {occurrenceCount} {occurrenceCount > 1 ? t('occurrences') : t('occurrence')}
+                  {request?.requestType === 'ONE_TIME'
+                    ? `${occurrenceCount} ${occurrenceCount > 1 ? t('flights') : t('flight')}`
+                    : `${occurrenceCount} ${occurrenceCount > 1 ? t('occurrences') : t('occurrence')}`}
                 </Typography>
               </Box>
             </Stack>
@@ -254,7 +256,11 @@ export function ContractDepositDetailDialog({
                           >
                             <Box>
                               <Typography variant="body2" sx={{ fontWeight: 650 }}>
-                                {t('Occurrence')} #{occ.occurrenceIndex}
+                                {request?.requestType === 'ONE_TIME'
+                                  ? activeOccurrences.length <= 1
+                                    ? t('Inspection flight')
+                                    : `${t('Flight')} #${occ.occurrenceIndex}${occ.assetCode ? ` · ${occ.assetCode}` : ''}`
+                                  : `${t('Occurrence')} #${occ.occurrenceIndex}`}
                               </Typography>
                               <Typography variant="caption" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>
                                 {t('Order')}: {formatMoney(occ.totalPrice, locale, deposit.currency)} ·{' '}
