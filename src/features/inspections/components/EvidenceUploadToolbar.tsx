@@ -93,11 +93,11 @@ export function EvidenceUploadToolbar({
   return (
     <Box
       sx={{
-        px: { xs: 1.5, sm: 2.25 },
-        py: { xs: 1.35, sm: 1.5 },
+        px: { xs: 1.5, sm: 2 },
+        py: 1.25,
         borderBottom: '1px solid',
         borderColor: 'divider',
-        bgcolor: 'background.default',
+        bgcolor: 'background.paper',
       }}
     >
       <Stack
@@ -107,7 +107,7 @@ export function EvidenceUploadToolbar({
         sx={{ alignItems: { lg: 'center' }, justifyContent: 'space-between' }}
       >
         <Stack direction="row" useFlexGap spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-          <Typography variant="h6" component="h2" sx={{ fontWeight: 700, fontSize: '1rem' }}>
+          <Typography variant="h6" component="h2" sx={{ fontWeight: 700, fontSize: '0.98rem' }}>
             {t('Evidence register')}
           </Typography>
           {bucketMode && totalTargetCount > 0 && (
@@ -116,7 +116,13 @@ export function EvidenceUploadToolbar({
               color={coveredTargetCount >= totalTargetCount ? 'success' : 'default'}
               variant="outlined"
               label={`${coveredTargetCount}/${totalTargetCount} ${t('items covered')}`}
-              sx={{ borderRadius: '6px', fontWeight: 600 }}
+              sx={{
+                height: 24,
+                borderRadius: '6px',
+                fontWeight: 600,
+                fontSize: '0.75rem',
+                borderColor: coveredTargetCount >= totalTargetCount ? 'success.light' : 'divider',
+              }}
             />
           )}
           {canUploadEvidence && queue.length > 0 && (
@@ -125,7 +131,7 @@ export function EvidenceUploadToolbar({
               color="primary"
               variant="outlined"
               label={`${queue.length} ${t('staged')}`}
-              sx={{ borderRadius: '6px', fontWeight: 600 }}
+              sx={{ height: 24, borderRadius: '6px', fontWeight: 600, fontSize: '0.75rem' }}
             />
           )}
         </Stack>
@@ -233,11 +239,11 @@ export function EvidenceUploadToolbar({
               />
             </Button>
           )}
-          {canUploadEvidence && (
+          {canUploadEvidence && queue.length > 0 && (
             <Button
-              variant={queue.length > 0 ? 'contained' : 'outlined'}
+              variant="contained"
               size="small"
-              disabled={queue.length === 0 || uploading}
+              disabled={uploading}
               onClick={onUploadQueue}
               sx={{
                 borderRadius: '8px',

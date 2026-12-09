@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link as RouterLink, useParams } from 'react-router-dom';
 import {
   Alert,
@@ -890,7 +890,7 @@ export default function InspectionEvidencePage() {
     }
   };
 
-  const renderPreviewStage = (targetEvidence: EvidenceItem) => {
+  const renderPreviewStage = (targetEvidence: EvidenceItem, toolbarAction?: ReactNode) => {
     const isTargetPlaying = videoPlayback.evidenceId === targetEvidence.id;
     return (
       <EvidencePreviewStage
@@ -922,6 +922,9 @@ export default function InspectionEvidencePage() {
             ? getErrorMessage(bulkRetire.error, 'Bulk delete was not completed.')
             : null
         }
+        compact={bucketMode}
+        hideCategoryChip={bucketMode}
+        toolbarAction={toolbarAction}
         onVideoStateChange={setVideoPlayback}
         onOpenVideoAtTimestamp={openVideoAtTimestamp}
         onSeekCurrentVideo={seekCurrentVideo}
