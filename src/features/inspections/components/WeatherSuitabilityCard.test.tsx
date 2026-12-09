@@ -204,4 +204,59 @@ describe('WeatherSuitabilityCard', () => {
     fireEvent.click(screen.getByTestId('demo-weather-preset-caution'));
     expect(setDemoWeather).toHaveBeenCalledWith(DEMO_WEATHER_PRESETS.CAUTION);
   });
+
+  it('renders layered weather scene mood and switches atmosphere time in simulator', async () => {
+    const customOverride = { ...DEMO_WEATHER_PRESETS.SAFE, sceneTimeOfDay: 'sunset' as const };
+    const setDemoWeather = vi.fn();
+    vi.mocked(fieldSessionApi.weatherCheck).mockResolvedValue(
+      applyDemoWeatherOverride(
+        { ...sampleUnsafe, verdict: 'SAFE', reasons: [] },
+        customOverride,
+      ),
+    );
+
+    render(
+      <CustomThemeContext.Provider
+        value={{
+          preferences: {
+            ...DEFAULT_USER_THEME_PREFERENCES,
+            demoWeather: customOverride,
+          },
+          activePreset: getThemePreset('default'),
+          activeBackgroundUrl: null,
+          storageError: null,
+          clearStorageError: vi.fn(),
+          setPresetId: vi.fn(),
+          selectDefaultBackground: vi.fn(),
+          selectBackgroundPreset: vi.fn(),
+          selectCustomBackground: vi.fn(),
+          uploadCustomBackground: async () => undefined,
+          removeCustomBackground: vi.fn(),
+          setBackgroundTarget: vi.fn(),
+          setSurfaceOpacity: vi.fn(),
+          setCursorStyle: vi.fn(),
+          setCursorColor: vi.fn(),
+          setCursorEffect: vi.fn(),
+          setPetCompanionId: vi.fn(),
+          setDemoWeather,
+          resetToDefault: vi.fn(),
+        }}
+      >
+        <QueryClientProvider
+          client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+        >
+          <WeatherSuitabilityCard inspectionId="insp-sunset" />
+        </QueryClientProvider>
+      </CustomThemeContext.Provider>,
+    );
+
+    const scene = await screen.findByTestId('weather-scene-backdrop');
+    expect(scene.getAttribute('data-mood')).toBe('cloudy');
+    expect(scene.getAttribute('data-time-of-day')).toBe('sunset');
+
+    fireEvent.click(screen.getByTestId('open-weather-demo-button'));
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Night' }));
+    expect(setDemoWeather).toHaveBeenCalledTimes(1);
+  });
 });

@@ -21,6 +21,7 @@ import {
   DEMO_WEATHER_CONDITIONS,
   DEMO_WEATHER_PRESETS,
   evaluateDemoWeather,
+  type DemoSceneTimeOfDay,
   type DemoWeatherOverride,
   type DemoWeatherPresetId,
 } from '@/app/theme/demoWeather';
@@ -34,7 +35,7 @@ interface WeatherDemoDialogProps {
 }
 
 const SLIDER_FIELDS: ReadonlyArray<{
-  key: keyof Omit<DemoWeatherOverride, 'enabled' | 'wmoWeatherCode'>;
+  key: keyof Omit<DemoWeatherOverride, 'enabled' | 'wmoWeatherCode' | 'sceneTimeOfDay'>;
   labelEn: string;
   labelVi: string;
   unit: string;
@@ -166,31 +167,76 @@ export function WeatherDemoDialog({
             </ToggleButton>
           </ToggleButtonGroup>
 
-          <TextField
-            select
-            size="small"
-            label={isVi ? 'Hiện tượng thời tiết (WMO)' : 'Weather condition (WMO)'}
-            value={demoWeather.wmoWeatherCode}
-            onChange={(event) => {
-              const code = Number(event.target.value);
-              setDemoWeather((prev) => ({
-                ...prev,
-                enabled: true,
-                wmoWeatherCode: code,
-              }));
-            }}
-            slotProps={{
-              select: {
-                inputProps: { 'data-testid': 'demo-weather-condition-select' },
-              },
-            }}
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
+            spacing={1.25}
+            sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}
           >
-            {DEMO_WEATHER_CONDITIONS.map((opt) => (
-              <MenuItem key={opt.code} value={opt.code}>
-                {isVi ? `${opt.labelVi} (${opt.labelEn})` : opt.labelEn}
-              </MenuItem>
-            ))}
-          </TextField>
+            <TextField
+              select
+              size="small"
+              sx={{ flex: 1 }}
+              label={isVi ? 'Hiện tượng thời tiết (WMO)' : 'Weather condition (WMO)'}
+              value={demoWeather.wmoWeatherCode}
+              onChange={(event) => {
+                const code = Number(event.target.value);
+                setDemoWeather((prev) => ({
+                  ...prev,
+                  enabled: true,
+                  wmoWeatherCode: code,
+                }));
+              }}
+              slotProps={{
+                select: {
+                  inputProps: { 'data-testid': 'demo-weather-condition-select' },
+                },
+              }}
+            >
+              {DEMO_WEATHER_CONDITIONS.map((opt) => (
+                <MenuItem key={opt.code} value={opt.code}>
+                  {isVi ? `${opt.labelVi} (${opt.labelEn})` : opt.labelEn}
+                </MenuItem>
+              ))}
+            </TextField>
+
+            <Box>
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                sx={{ display: 'block', fontWeight: 600, mb: 0.375 }}
+              >
+                {isVi ? 'Khung cảnh ánh sáng' : 'Atmosphere light'}
+              </Typography>
+              <ToggleButtonGroup
+                size="small"
+                exclusive
+                value={demoWeather.sceneTimeOfDay}
+                onChange={(_e, val: DemoSceneTimeOfDay | null) => {
+                  if (!val) return;
+                  setDemoWeather((prev) => ({
+                    ...prev,
+                    enabled: true,
+                    sceneTimeOfDay: val,
+                  }));
+                }}
+                aria-label={isVi ? 'Khung cảnh ánh sáng' : 'Atmosphere light'}
+                sx={{
+                  '& .MuiToggleButton-root': {
+                    textTransform: 'none',
+                    fontWeight: 600,
+                    fontSize: '0.72rem',
+                    px: 1,
+                    py: 0.5,
+                  },
+                }}
+              >
+                <ToggleButton value="auto">{isVi ? 'Tự động' : 'Auto'}</ToggleButton>
+                <ToggleButton value="day">{isVi ? 'Ngày' : 'Day'}</ToggleButton>
+                <ToggleButton value="sunset">{isVi ? 'Hoàng hôn' : 'Sunset'}</ToggleButton>
+                <ToggleButton value="night">{isVi ? 'Đêm' : 'Night'}</ToggleButton>
+              </ToggleButtonGroup>
+            </Box>
+          </Stack>
 
           <Box
             sx={{
