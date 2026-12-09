@@ -23,12 +23,13 @@ import FlightTakeoffRounded from '@mui/icons-material/FlightTakeoffRounded';
 import LayersRounded from '@mui/icons-material/LayersRounded';
 import OpenInFullRounded from '@mui/icons-material/OpenInFullRounded';
 import PrintRounded from '@mui/icons-material/PrintRounded';
+import RefreshRounded from '@mui/icons-material/RefreshRounded';
 import RouteRounded from '@mui/icons-material/RouteRounded';
 import SpeedRounded from '@mui/icons-material/SpeedRounded';
 import TerrainRounded from '@mui/icons-material/TerrainRounded';
 import ViewInArRounded from '@mui/icons-material/ViewInArRounded';
 import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   smartDroneHubApi,
   type SmartDroneHubFlightTracePoint,
@@ -37,12 +38,14 @@ import type {
   EvidenceItem,
   InspectionReport,
 } from '@/features/inspections/api/inspectionApi';
-import type {
-  FieldSession,
-  FieldSessionFlight,
-} from '@/features/inspections/api/fieldSessionApi';
+import type { FieldSessionFlight } from '@/features/inspections/api/fieldSessionApi';
 import { FlightPermitPreviewDialog } from '@/features/inspections/components/FlightPermitPreviewDialog';
+import {
+  hasFlightTelemetry,
+  type FlightSessionSummaryCandidate,
+} from '@/features/reports/utils/flightSessionSelection';
 import { formatDroneLabel } from '@/features/reports/utils/formatDroneLabel';
+import { getProblemCode } from '@/shared/api/problem';
 import { QueryState } from '@/shared/ui/QueryState';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { MapLibreFlightTrajectoryCanvas } from './MapLibreFlightTrajectoryCanvas';
@@ -52,7 +55,7 @@ export interface FlightOperationsReportViewProps {
   fieldSessionId: string | null | undefined;
   flightId?: string | null | undefined;
   flights?: FieldSessionFlight[] | undefined;
-  sessions?: FieldSession[] | undefined;
+  sessions?: readonly FlightSessionSummaryCandidate[] | undefined;
   version?: InspectionReport | null | undefined;
   evidenceList?: EvidenceItem[] | undefined;
   assetName?: string | null | undefined;
@@ -176,7 +179,7 @@ export function FlightOperationsReportView({
   fieldSessionId,
   flightId: propFlightId,
   flights: propFlights,
-  sessions: _propSessions,
+  sessions: propSessions,
   version,
   evidenceList = [],
   assetName,
@@ -186,6 +189,7 @@ export function FlightOperationsReportView({
   defaultExpanded = false,
 }: FlightOperationsReportViewProps) {
   const { locale, t, formatDateTime } = useLocale();
+  const queryClient = useQueryClient();
   const theme = useTheme();
   const isDark = theme.palette.mode === 'dark';
   const pal = isDark ? VIZ_PALETTE.dark : VIZ_PALETTE.light;
@@ -201,7 +205,7 @@ export function FlightOperationsReportView({
       propFlights && propFlights.length > 0
         ? propFlights
         : version?.reportContext?.flights ?? [];
-    return source.filter((item) => item.hasFlightReport || item.telemetrySource);
+    return source.filter(hasFlightTelemetry);
   }, [propFlights, version?.reportContext?.flights]);
 
   const activeFlight = useMemo(() => {
@@ -211,6 +215,30 @@ export function FlightOperationsReportView({
 
   const effectiveSessionId = activeFlight?.fieldSessionId ?? fieldSessionId ?? null;
   const effectiveFlightId = activeFlight?.id ?? propFlightId ?? null;
+
+  const resolvedSessions = useMemo<readonly FlightSessionSummaryCandidate[]>(() => {
+    if (propSessions && propSessions.length > 0) return propSessions;
+    return version?.reportContext?.fieldSessions ?? [];
+  }, [propSessions, version?.reportContext?.fieldSessions]);
+
+  const activeSession = useMemo(
+    () => resolvedSessions.find((session) => session.id === effectiveSessionId) ?? null,
+    [resolvedSessions, effectiveSessionId],
+  );
+
+  const isSessionOpenStatus =
+    activeSession?.status === 'IN_PROGRESS' ||
+    activeSession?.status === 'PLANNED' ||
+    activeSession?.status === 'POSTPONED';
+
+  const sessionHasRecordedReport = Boolean(
+    activeFlight ||
+      activeSession?.hasFlightReport ||
+      (activeSession?.telemetrySource && activeSession.telemetrySource !== 'NONE') ||
+      activeSession?.flights?.some(hasFlightTelemetry),
+  );
+
+  const isSessionInProgressWithoutReport = Boolean(isSessionOpenStatus && !sessionHasRecordedReport);
 
   const multiFlightTotals = useMemo(() => {
     if (propFlightId || allFlights.length <= 1) return null;
@@ -250,9 +278,13 @@ export function FlightOperationsReportView({
         effectiveSessionId!,
         effectiveFlightId ?? undefined,
       ),
-    enabled: Boolean(inspectionId && effectiveSessionId) && expanded,
+    enabled: Boolean(inspectionId && effectiveSessionId) && expanded && !isSessionInProgressWithoutReport,
     retry: false,
   });
+
+  const isAwaitingSessionCompletion =
+    isSessionInProgressWithoutReport ||
+    getProblemCode(flightReportQuery.error) === 'FIELD_SESSION_NOT_COMPLETED';
 
   const report = flightReportQuery.data;
   const violationsQuery = useQuery({
@@ -508,15 +540,80 @@ export function FlightOperationsReportView({
     </Paper>
   ) : null;
 
+  const airspaceAlertsBanner =
+    violations.length > 0 ? (
+      <Alert severity="warning" sx={{ borderRadius: '10px' }}>
+        <Stack spacing={0.5}>
+          <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+            {locale === 'vi'
+              ? `Cảnh báo vùng cấm bay / cận ranh 50m (${violations.length})`
+              : `Airspace Geofence Alerts (${violations.length})`}
+          </Typography>
+          <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', rowGap: 0.75 }}>
+            {violations.slice(0, 6).map((v) => (
+              <Chip
+                key={v.id}
+                size="small"
+                color={v.violationSeverity === 'NO_FLY_BREACH' ? 'error' : 'warning'}
+                variant="outlined"
+                label={`${v.violationSeverity === 'NO_FLY_BREACH' ? '⛔' : '⚠️'} ${v.zoneName} (${Math.round(v.distanceToZoneMeters)}m)`}
+              />
+            ))}
+          </Stack>
+        </Stack>
+      </Alert>
+    ) : null;
+
+  const handleRefreshPendingReport = () => {
+    void queryClient.invalidateQueries({
+      queryKey: ['inspections', inspectionId, 'field-sessions'],
+    });
+    void violationsQuery.refetch();
+    if (!isSessionInProgressWithoutReport) {
+      void flightReportQuery.refetch();
+    }
+  };
+
   const content = (
     <Box>
       {multiFlightSwitcher}
-      <QueryState
-        isLoading={flightReportQuery.isLoading}
-        error={flightReportQuery.error}
-        onRetry={() => void flightReportQuery.refetch()}
-        loadingLabel={t('Loading recorded flight data…')}
-      >
+      {isAwaitingSessionCompletion ? (
+        <Stack spacing={1.5}>
+          <Alert
+            severity="info"
+            sx={{ borderRadius: '10px', alignItems: { sm: 'center' } }}
+            action={
+              <Button
+                size="small"
+                color="inherit"
+                startIcon={<RefreshRounded fontSize="small" />}
+                onClick={handleRefreshPendingReport}
+                sx={{ textTransform: 'none', fontWeight: 600, whiteSpace: 'nowrap' }}
+              >
+                {locale === 'vi' ? 'Kiểm tra lại' : 'Refresh'}
+              </Button>
+            }
+          >
+            <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+              {locale === 'vi'
+                ? 'Phiên bay hiện trường đang diễn ra'
+                : 'Field session in progress'}
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              {locale === 'vi'
+                ? 'Báo cáo chuyến bay sẽ hiển thị sau khi Inspector hoàn tất hoặc nhập nhật ký chuyến bay.'
+                : 'The flight report will appear once a flight log is recorded or the active field session is completed.'}
+            </Typography>
+          </Alert>
+          {airspaceAlertsBanner}
+        </Stack>
+      ) : (
+        <QueryState
+          isLoading={flightReportQuery.isLoading}
+          error={flightReportQuery.error}
+          onRetry={() => void flightReportQuery.refetch()}
+          loadingLabel={t('Loading recorded flight data…')}
+        >
       {report && isManualDeclaration ? (
         <Stack spacing={1.5}>
           <Alert severity="warning" sx={{ borderRadius: '10px' }}>
@@ -759,28 +856,7 @@ export function FlightOperationsReportView({
             />
           </Box>
 
-          {violations.length > 0 && (
-            <Alert severity="warning" sx={{ borderRadius: '10px' }}>
-              <Stack spacing={0.5}>
-                <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-                  {locale === 'vi'
-                    ? `Cảnh báo vùng cấm bay / cận ranh 50m (${violations.length})`
-                    : `Airspace Geofence Alerts (${violations.length})`}
-                </Typography>
-                <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', rowGap: 0.75 }}>
-                  {violations.slice(0, 6).map((v) => (
-                    <Chip
-                      key={v.id}
-                      size="small"
-                      color={v.violationSeverity === 'NO_FLY_BREACH' ? 'error' : 'warning'}
-                      variant="outlined"
-                      label={`${v.violationSeverity === 'NO_FLY_BREACH' ? '⛔' : '⚠️'} ${v.zoneName} (${Math.round(v.distanceToZoneMeters)}m)`}
-                    />
-                  ))}
-                </Stack>
-              </Stack>
-            </Alert>
-          )}
+          {airspaceAlertsBanner}
 
           {/* 3. Synchronized 4-Panel Telemetry Charts */}
           <Box
@@ -862,7 +938,8 @@ export function FlightOperationsReportView({
           </Alert>
         )
       }
-      </QueryState>
+        </QueryState>
+      )}
     </Box>
   );
 
@@ -899,11 +976,20 @@ export function FlightOperationsReportView({
           '&:hover': { bgcolor: 'action.hover' },
         }}
       >
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
           <FlightTakeoffRounded color="primary" fontSize="small" />
           <Typography variant="subtitle1" sx={{ fontWeight: 700, color: 'text.primary' }}>
             {t('Flight report')}
           </Typography>
+          {isAwaitingSessionCompletion && (
+            <Chip
+              size="small"
+              color="info"
+              variant="outlined"
+              label={locale === 'vi' ? 'Đang bay hiện trường' : 'Session in progress'}
+              sx={{ fontWeight: 600 }}
+            />
+          )}
         </Stack>
         <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', color: 'primary.main' }}>
           <Typography variant="body2" sx={{ fontWeight: 600 }}>

@@ -372,5 +372,25 @@ describe('FlightOperationsReportView', () => {
     expect(screen.queryByText(/Reported state:\s*IN_FLIGHT/i)).toBeNull();
     expect(screen.queryByText('Telemetry is live MAVLink data.')).toBeNull();
   });
+
+  it('shows field session in progress info banner instead of generic error when an active session has no flight report yet', async () => {
+    mocks.report.mockRejectedValue(
+      Object.assign(new Error('Conflict'), {
+        isAxiosError: true,
+        response: {
+          status: 409,
+          data: {
+            code: 'FIELD_SESSION_NOT_COMPLETED',
+            detail: 'Flight report is available after the active field session is completed or aborted.',
+          },
+        },
+      }),
+    );
+
+    renderReport();
+
+    expect(await screen.findByText('Field session in progress')).toBeTruthy();
+    expect(screen.queryByText('We could not load this information. Please try again.')).toBeNull();
+  });
 });
 

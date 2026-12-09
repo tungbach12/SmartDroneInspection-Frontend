@@ -1,6 +1,6 @@
 import { AxiosError } from 'axios';
 import { describe, expect, it } from 'vitest';
-import { getProblemStatus, isConflict, isPermissionDenied } from './problem';
+import { getProblemCode, getProblemStatus, isConflict, isPermissionDenied } from './problem';
 
 function problem(status: number, code: string): AxiosError {
   return new AxiosError(
@@ -38,5 +38,13 @@ describe('problem status decoding', () => {
   it('returns undefined for a non-axios failure', () => {
     expect(getProblemStatus(new Error('network down'))).toBeUndefined();
     expect(isPermissionDenied(undefined)).toBe(false);
+    expect(getProblemCode(undefined)).toBeUndefined();
+  });
+
+  it('extracts backend problem code when present', () => {
+    expect(getProblemCode(problem(409, 'FIELD_SESSION_NOT_COMPLETED'))).toBe(
+      'FIELD_SESSION_NOT_COMPLETED',
+    );
+    expect(getProblemCode(new Error('network down'))).toBeUndefined();
   });
 });
