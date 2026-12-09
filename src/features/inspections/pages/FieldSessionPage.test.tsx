@@ -1489,4 +1489,92 @@ describe('FieldSessionPage', () => {
     expect(await screen.findByTestId('weather-suitability-card')).toBeTruthy();
     expect(mocks.weatherCheck).toHaveBeenCalledWith('inspection-1');
   });
+
+  it('requires PIC confirmation and on-site reason before starting when weather is UNSAFE and exposes weather help trigger', async () => {
+    mocks.getById.mockResolvedValue({
+      ...INSPECTION,
+      status: 'SCHEDULED',
+      serviceRequestId: 'sr-1',
+      inspectorId: 'insp-user-1',
+      flightPermitVerificationStatus: 'APPROVED',
+      flightPermitFileName: 'permit.pdf',
+      flightPermitValidFrom: futureUtcIso(1, 0, 0),
+      flightPermitValidTo: futureUtcIso(30, 0, 0),
+    });
+    mocks.list.mockResolvedValue([]);
+    mocks.start.mockResolvedValue({ ...SESSION, id: 'session-unsafe-override' });
+    mocks.weatherCheck.mockResolvedValue({
+      inspectionId: 'inspection-1',
+      assetId: 'asset-1',
+      assetName: 'Red River Bridge',
+      latitude: 21.0285,
+      longitude: 105.8542,
+      droneId: 'drone-1',
+      droneModel: 'Matrice 350 RTK',
+      droneMaxWindResistanceMps: 12,
+      droneWindLimitAssumed: false,
+      verdict: 'UNSAFE',
+      reasons: ['WIND_ABOVE_DRONE_LIMIT'],
+      current: {
+        observedAt: '2026-10-20T01:00:00Z',
+        temperatureC: 28,
+        apparentTemperatureC: 30,
+        humidityPercent: 78,
+        windSpeedMs: 14.5,
+        windGustsMs: 18.0,
+        windDirectionDeg: 180,
+        precipitationMm: 0,
+        cloudCoverPercent: 50,
+        visibilityKm: 10,
+        wmoWeatherCode: 2,
+        conditionLabel: 'Partly cloudy',
+        providerName: 'Open-Meteo',
+        liveAvailable: true,
+      },
+    });
+
+    renderWithClient('pre-flight');
+
+    expect(await screen.findByTestId('unsafe-weather-override-gate')).toBeTruthy();
+    const startBtn = screen.getByRole('button', {
+      name: /Override & Start session/i,
+    }) as HTMLButtonElement;
+    expect(startBtn.disabled).toBe(true);
+
+    // Fill normal pre-flight note — button must still stay locked until PIC override check + reason
+    fireEvent.change(screen.getByLabelText('Pre-flight note'), {
+      target: { value: 'Airframe and batteries checked.' },
+    });
+    expect(startBtn.disabled).toBe(true);
+
+    // Clicking Request reschedule opens NeedHelpManagerDialog with Weather / site access preselected
+    fireEvent.click(screen.getByTestId('unsafe-weather-help-button'));
+    expect(await screen.findByRole('dialog', { name: 'Need help from Manager?' })).toBeTruthy();
+    expect(screen.getByText('Weather / site access')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    // Tick PIC confirmation + enter measured on-site reason -> unlocks start button
+    fireEvent.click(screen.getByTestId('unsafe-weather-override-checkbox'));
+    expect(startBtn.disabled).toBe(true);
+
+    fireEvent.change(screen.getByTestId('unsafe-weather-override-reason'), {
+      target: { value: 'Handheld anemometer 5.4 m/s on site' },
+    });
+    expect(startBtn.disabled).toBe(false);
+
+    fireEvent.click(startBtn);
+    await waitFor(() => {
+      expect(mocks.start).toHaveBeenCalledTimes(1);
+    });
+    expect(mocks.start).toHaveBeenCalledWith(
+      'inspection-1',
+      expect.objectContaining({
+        preFlightChecklistNote:
+          'Airframe and batteries checked. · [PIC Weather Override: Handheld anemometer 5.4 m/s on site]',
+        preFlightConditions: expect.objectContaining({
+          suitabilityVerdict: 'UNSAFE',
+        }),
+      }),
+    );
+  });
 });

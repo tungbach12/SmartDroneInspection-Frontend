@@ -43,6 +43,7 @@ export interface NeedHelpManagerDialogProps {
   >;
   serviceRequestId: string;
   inspectorId: string;
+  initialReason?: HelpReasonId;
 }
 
 /**
@@ -55,6 +56,7 @@ export function NeedHelpManagerDialog({
   inspection,
   serviceRequestId,
   inspectorId,
+  initialReason,
 }: NeedHelpManagerDialogProps) {
   const { t, locale } = useLocale();
   const navigate = useNavigate();
@@ -62,16 +64,16 @@ export function NeedHelpManagerDialog({
   const postMessage = usePostPartnerMessage(serviceRequestId, inspectorId);
 
   const [urgency, setUrgency] = useState<HelpUrgency>('NORMAL');
-  const [reason, setReason] = useState<HelpReasonId>(() =>
-    defaultHelpReasonForStatus(inspection.status),
+  const [reason, setReason] = useState<HelpReasonId>(
+    () => initialReason ?? defaultHelpReasonForStatus(inspection.status),
   );
   const [message, setMessage] = useState('');
 
   useEffect(() => {
     if (open) {
-      setReason(defaultHelpReasonForStatus(inspection.status));
+      setReason(initialReason ?? defaultHelpReasonForStatus(inspection.status));
     }
-  }, [open, inspection.status]);
+  }, [open, inspection.status, initialReason]);
 
   const managerChatPath = `/operations/messages?partnerRequestId=${serviceRequestId}&inspectorId=${inspectorId}`;
 

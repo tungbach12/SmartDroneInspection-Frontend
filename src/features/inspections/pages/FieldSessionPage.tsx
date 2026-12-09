@@ -92,6 +92,12 @@ const FlightSimulationDemoDialog = lazy(() =>
   })),
 );
 
+const NeedHelpManagerDialog = lazy(() =>
+  import('../components/NeedHelpManagerDialog').then((m) => ({
+    default: m.NeedHelpManagerDialog,
+  })),
+);
+
 interface ChecklistSpecItem {
   code: string;
   category: string;
@@ -629,6 +635,9 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
   }, []);
   const [preFlightChecked, setPreFlightChecked] = useState<string[]>([]);
   const [preFlightNote, setPreFlightNote] = useState('');
+  const [unsafeWeatherConfirmed, setUnsafeWeatherConfirmed] = useState(false);
+  const [unsafeWeatherReason, setUnsafeWeatherReason] = useState('');
+  const [helpOpen, setHelpOpen] = useState(false);
   const [additionalSessionMode, setAdditionalSessionMode] = useState(
     () => searchParams.get('newSession') === '1',
   );
@@ -1153,6 +1162,14 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
       : allPreFlightChecked;
   const canSubmitPreFlight =
     allRequiredPreFlightChecked || Boolean(preFlightNote.trim());
+  const requiresUnsafeWeatherOverride = weatherCheckQuery.data?.verdict === 'UNSAFE';
+  const isUnsafeWeatherOverrideReady =
+    !requiresUnsafeWeatherOverride ||
+    (unsafeWeatherConfirmed && Boolean(unsafeWeatherReason.trim()));
+  const canStartWithWeatherGate = canSubmitPreFlight && isUnsafeWeatherOverrideReady;
+  const canOpenWeatherHelp = Boolean(
+    requiresUnsafeWeatherOverride && inspection?.serviceRequestId && inspection?.inspectorId,
+  );
 
   const allPostFlightChecked =
     postFlightItems.length > 0 && postFlightChecked.length === postFlightItems.length;
@@ -1175,8 +1192,77 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
   const buildPreFlightPayload = () => {
     const checkedSummary = preFlightChecked.map((item) => `[✓] ${t(item)}`).join(' · ');
     const note = preFlightNote.trim();
-    if (checkedSummary && note) return `${checkedSummary} — ${note}`;
-    return note || checkedSummary;
+    const base = checkedSummary && note ? `${checkedSummary} — ${note}` : note || checkedSummary;
+    if (requiresUnsafeWeatherOverride && unsafeWeatherReason.trim()) {
+      const overrideTag = `[PIC Weather Override: ${unsafeWeatherReason.trim()}]`;
+      return base ? `${base} · ${overrideTag}` : overrideTag;
+    }
+    return base;
+  };
+
+  const renderUnsafeWeatherOverrideGate = () => {
+    if (!requiresUnsafeWeatherOverride) return null;
+    return (
+      <Stack
+        spacing={1}
+        data-testid="unsafe-weather-override-gate"
+        sx={{
+          pl: 1.25,
+          pr: 1,
+          py: 1,
+          borderLeft: '3px solid',
+          borderColor: 'warning.main',
+          bgcolor: 'color-mix(in srgb, var(--mui-palette-warning-main) 6%, transparent)',
+          borderRadius: '0 8px 8px 0',
+        }}
+      >
+        <Typography variant="caption" sx={{ fontWeight: 600, color: 'warning.dark' }}>
+          {tr(
+            'Thời tiết vượt ngưỡng an toàn. Nên báo Manager dời lịch; chỉ bắt đầu nếu hiện trường thực tế đủ điều kiện bay.',
+            'Weather exceeds safety thresholds. Contact Manager to reschedule; proceed only if on-site conditions are verified safe.',
+          )}
+        </Typography>
+        <FormControlLabel
+          sx={{ m: 0, alignItems: 'flex-start' }}
+          control={
+            <Checkbox
+              size="small"
+              checked={unsafeWeatherConfirmed}
+              onChange={(event) => setUnsafeWeatherConfirmed(event.target.checked)}
+              slotProps={{
+                input: {
+                  'data-testid': 'unsafe-weather-override-checkbox',
+                } as React.InputHTMLAttributes<HTMLInputElement>,
+              }}
+              sx={{ py: 0.25 }}
+            />
+          }
+          label={
+            <Typography variant="body2" sx={{ fontWeight: 500 }}>
+              {tr(
+                'Tôi (PIC) đã kiểm tra thực tế tại hiện trường và xác nhận an toàn để bay.',
+                'I (PIC) verified on-site conditions and confirm it is safe to fly.',
+              )}
+            </Typography>
+          }
+        />
+        <TextField
+          size="small"
+          required
+          fullWidth
+          label={tr('Lý do / số đo thực tế tại chỗ', 'On-site verification / override reason')}
+          placeholder={tr(
+            'Ví dụ: Đã đo gió cầm tay 5.4 m/s, trời tạnh hẳn',
+            'e.g. Handheld anemometer 5.4 m/s, rain cleared on site',
+          )}
+          value={unsafeWeatherReason}
+          onChange={(event) => setUnsafeWeatherReason(event.target.value)}
+          slotProps={{
+            htmlInput: { 'data-testid': 'unsafe-weather-override-reason' },
+          }}
+        />
+      </Stack>
+    );
   };
 
   const handleStartNow = (mode: 'inline' | 'modal') => {
@@ -2216,6 +2302,8 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                             onChange={(event) => setPreFlightNote(event.target.value)}
                           />
 
+                          {renderUnsafeWeatherOverrideGate()}
+
                           {!openSession && inspection.status === 'SCHEDULED' && isWindowExpired && (
                             <Alert severity="warning" sx={{ borderRadius: '10px' }}>
                               {t('The scheduled flight window has elapsed. Contact the Manager to reschedule before starting a new session.')}
@@ -2237,12 +2325,26 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                     backTo="../permit"
                     backLabel={t('Flight Permit')}
                     secondaryActions={
-                      !isCompletedPreFlight
-                        ? renderHiddenStartNowTrigger(
+                      !isCompletedPreFlight ? (
+                        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                          {renderHiddenStartNowTrigger(
                             'inline',
                             'preflight-hidden-start-now-trigger',
-                          )
-                        : undefined
+                          )}
+                          {canOpenWeatherHelp && (
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              color="warning"
+                              data-testid="unsafe-weather-help-button"
+                              onClick={() => setHelpOpen(true)}
+                              sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '8px' }}
+                            >
+                              {tr('Báo Manager dời lịch', 'Request reschedule')}
+                            </Button>
+                          )}
+                        </Stack>
+                      ) : undefined
                     }
                     primaryAction={
                       isCompletedPreFlight ? (
@@ -2266,8 +2368,9 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                         <LoadingButton
                           type="button"
                           variant="contained"
+                          color={requiresUnsafeWeatherOverride ? 'warning' : 'primary'}
                           loading={startSession.isPending}
-                          disabled={!canStart || !canSubmitPreFlight}
+                          disabled={!canStart || !canStartWithWeatherGate}
                           onClick={() => {
                             const payload = buildPreFlightPayload();
                             if (!payload) return;
@@ -2292,6 +2395,8 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                                   }
                                   setPreFlightChecked([]);
                                   setPreFlightNote('');
+                                  setUnsafeWeatherConfirmed(false);
+                                  setUnsafeWeatherReason('');
                                   navigate('../field-session');
                                 },
                               },
@@ -2300,7 +2405,9 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                           endIcon={<ArrowForwardRounded fontSize="small" />}
                           sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}
                         >
-                          {t('Start session & Continue to Flight')}
+                          {requiresUnsafeWeatherOverride
+                            ? tr('Xác nhận & Bắt đầu', 'Override & Start session')
+                            : t('Start session & Continue to Flight')}
                         </LoadingButton>
                       )
                     }
@@ -3508,6 +3615,8 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                   setStartOpen(false);
                   setPreFlightChecked([]);
                   setPreFlightNote('');
+                  setUnsafeWeatherConfirmed(false);
+                  setUnsafeWeatherReason('');
                 },
               },
             );
@@ -3581,6 +3690,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                 onChange={(event) => setPreFlightNote(event.target.value)}
                 helperText={t('Optional remarks (site conditions, wind, obstacle notes). Stored with the session.')}
               />
+              {renderUnsafeWeatherOverrideGate()}
               <Alert severity="info">
                 {t('Starting records the Inspector’s session in software. It does not arm the aircraft or grant flight authorization.')}
               </Alert>
@@ -3591,16 +3701,33 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
               />
             </Stack>
           </DialogContent>
-          <DialogActions sx={{ px: 3, pb: 2 }}>
+          <DialogActions sx={{ px: 3, pb: 2, gap: 1 }}>
             <Button onClick={() => setStartOpen(false)}>{t('Cancel')}</Button>
             {renderHiddenStartNowTrigger('modal', 'modal-hidden-start-now-trigger')}
+            {canOpenWeatherHelp && (
+              <Button
+                size="small"
+                variant="outlined"
+                color="warning"
+                onClick={() => {
+                  setStartOpen(false);
+                  setHelpOpen(true);
+                }}
+                sx={{ textTransform: 'none', fontWeight: 600 }}
+              >
+                {tr('Báo Manager dời lịch', 'Request reschedule')}
+              </Button>
+            )}
             <LoadingButton
               type="submit"
               variant="contained"
+              color={requiresUnsafeWeatherOverride ? 'warning' : 'primary'}
               loading={startSession.isPending}
-              disabled={!canSubmitPreFlight}
+              disabled={!canStartWithWeatherGate}
             >
-              {t('Start session')}
+              {requiresUnsafeWeatherOverride
+                ? tr('Xác nhận & Bắt đầu', 'Override & Start')
+                : t('Start session')}
             </LoadingButton>
           </DialogActions>
         </form>
@@ -4033,6 +4160,19 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
             open={simDemoOpen}
             onClose={() => setSimDemoOpen(false)}
             assetName={inspection?.assetName}
+          />
+        </Suspense>
+      )}
+
+      {helpOpen && inspection?.serviceRequestId && inspection?.inspectorId && (
+        <Suspense fallback={null}>
+          <NeedHelpManagerDialog
+            open={helpOpen}
+            onClose={() => setHelpOpen(false)}
+            inspection={inspection}
+            serviceRequestId={inspection.serviceRequestId}
+            inspectorId={inspection.inspectorId}
+            initialReason="WEATHER_SITE"
           />
         </Suspense>
       )}
