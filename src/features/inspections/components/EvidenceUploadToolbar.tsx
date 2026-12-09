@@ -12,7 +12,7 @@ import {
   Typography,
 } from '@mui/material';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
-import type { EvidenceQueryFilters } from '../api/inspectionApi';
+import type { EvidenceQueryFilters } from '../hooks/useInspections';
 import type { DuplicateFilenameResolution } from '../utils/evidenceFileName';
 import { EVIDENCE_FILE_ACCEPT, formatBytes, savedUploadEntryKey } from '../utils/evidenceFormatting';
 import {

@@ -266,7 +266,12 @@ export function EvidencePreviewStage({
                         </ListItemIcon>
                         <ListItemText
                           primary={formatEvidenceCategoryLabel(option, locale, t)}
-                          primaryTypographyProps={{ variant: 'body2', fontWeight: isCurrent ? 600 : 400 }}
+                          slotProps={{
+                            primary: {
+                              variant: 'body2',
+                              sx: { fontWeight: isCurrent ? 600 : 400 },
+                            },
+                          }}
                         />
                       </MenuItem>
                     );
@@ -289,9 +294,13 @@ export function EvidencePreviewStage({
                     </ListItemIcon>
                     <ListItemText
                       primary={t('Others (Uncategorized)')}
-                      primaryTypographyProps={{
-                        variant: 'body2',
-                        fontWeight: currentCategoryKey === UNCATEGORIZED_CATEGORY ? 600 : 400,
+                      slotProps={{
+                        primary: {
+                          variant: 'body2',
+                          sx: {
+                            fontWeight: currentCategoryKey === UNCATEGORIZED_CATEGORY ? 600 : 400,
+                          },
+                        },
                       }}
                     />
                   </MenuItem>
