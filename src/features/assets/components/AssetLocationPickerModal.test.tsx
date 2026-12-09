@@ -173,7 +173,7 @@ describe('GoogleMapsLocationCard inline preview', () => {
     window.localStorage.clear();
   });
 
-  it('renders fast slippy tiles with BQP airspace canvas, boundary polygon, legend, and no slow iframe', async () => {
+  it('renders clean slippy map preview with airspace zones and no alert banners or extra overlay buttons', async () => {
     const { fireEvent } = await import('@testing-library/react');
     const onOpenPicker = vi.fn();
     window.localStorage.setItem('sdi-locale', 'en');
@@ -197,19 +197,76 @@ describe('GoogleMapsLocationCard inline preview', () => {
 
     expect(document.querySelector('iframe')).toBeNull();
     const previewMap = screen.getByTestId('asset-location-preview-map');
-    expect(previewMap.querySelector('img[src*="mt1.google.com"]')?.getAttribute('src')).toContain('&hl=en&');
+    const previewTileSrc = previewMap.querySelector('img[src*="mt1.google.com"]')?.getAttribute('src');
+    expect(previewTileSrc).toContain('&hl=en&');
+    expect(previewTileSrc).toContain('apistyle=');
     expect(previewMap.querySelector('[data-testid="cambay-vector-canvas"]')).toBeTruthy();
-    expect(previewMap.querySelector('polygon')).toBeTruthy();
-    expect(screen.getByText('No-fly zone')).toBeTruthy();
-    expect(screen.getByText('Restricted zone')).toBeTruthy();
-    expect(screen.queryByText('Cấm bay (BQP)')).toBeNull();
+    const boundaryPolygon = previewMap.querySelector('polygon');
+    expect(boundaryPolygon).toBeTruthy();
+    expect(boundaryPolygon?.parentElement?.querySelectorAll('circle')).toHaveLength(0);
 
-    const extLink = screen.getByRole('link', { name: /Open Google Maps/i });
-    expect(extLink.getAttribute('href')).toContain('10.7789,106.7082');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Zoom in' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Map view' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Satellite view' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'No-fly zone' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Restricted zone' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Open Google Maps/i })).toBeNull();
 
     fireEvent.mouseDown(previewMap, { button: 0, clientX: 220, clientY: 100 });
     fireEvent.mouseUp(previewMap, { button: 0, clientX: 220, clientY: 100 });
     fireEvent.click(previewMap);
     expect(onOpenPicker).toHaveBeenCalledTimes(1);
+  });
+
+  it('toggles restricted and no-fly airspace zones in AssetLocationPickerModal without eye button or pin drift', async () => {
+    const { fireEvent } = await import('@testing-library/react');
+    const onApply = vi.fn();
+    window.localStorage.setItem('sdi-locale', 'en');
+    render(
+      <LocaleProvider>
+        <ThemeProvider theme={theme}>
+          <AssetLocationPickerModal
+            open
+            onClose={vi.fn()}
+            initialLatitude={10.5505}
+            initialLongitude={106.8505}
+            onApplyCoordinates={onApply}
+          />
+        </ThemeProvider>
+      </LocaleProvider>,
+    );
+
+    expect(screen.getByTestId('cambay-vector-canvas')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Hide no-fly/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Show no-fly/i })).toBeNull();
+
+    const extLink = screen.getByRole('link', { name: /Open Google Maps/i });
+    expect(extLink.getAttribute('href')).toContain('10.5505,106.8505');
+
+    const noFlyBtn = screen.getByRole('button', { name: 'No-fly zone' });
+    const restrictedBtn = screen.getByRole('button', { name: 'Restricted zone' });
+
+    expect(noFlyBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(restrictedBtn.getAttribute('aria-pressed')).toBe('true');
+
+    fireEvent.mouseDown(noFlyBtn, { button: 0 });
+    fireEvent.mouseUp(noFlyBtn, { button: 0 });
+    fireEvent.click(noFlyBtn);
+    expect(noFlyBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByTestId('cambay-vector-canvas')).toBeTruthy();
+
+    fireEvent.mouseDown(restrictedBtn, { button: 0 });
+    fireEvent.mouseUp(restrictedBtn, { button: 0 });
+    fireEvent.click(restrictedBtn);
+    expect(restrictedBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(screen.queryByTestId('cambay-vector-canvas')).toBeNull();
+
+    fireEvent.click(noFlyBtn);
+    expect(noFlyBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('cambay-vector-canvas')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm this location' }));
+    expect(onApply).toHaveBeenCalledWith(10.5505, 106.8505, undefined, undefined);
   });
 });

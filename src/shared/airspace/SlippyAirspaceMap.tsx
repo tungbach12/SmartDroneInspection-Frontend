@@ -36,6 +36,7 @@ export interface SlippyAirspaceMapProps {
   showBqpOverlay?: boolean;
   showBqpDefaultLegendItems?: boolean;
   bqpVisibleLayerIds?: ReadonlySet<import('./cambayTilesClient').CambayLayerId> | undefined;
+  bqpFillOpacityScale?: number | undefined;
   showControls?: boolean;
   wheelZoom?: boolean;
   showLegend?: boolean;
@@ -79,6 +80,7 @@ export function SlippyAirspaceMap({
   showBqpOverlay = true,
   showBqpDefaultLegendItems,
   bqpVisibleLayerIds,
+  bqpFillOpacityScale,
   showControls = true,
   wheelZoom = true,
   showLegend = true,
@@ -182,6 +184,7 @@ export function SlippyAirspaceMap({
           topLeftWorldX={grid.topLeftWorldX}
           topLeftWorldY={grid.topLeftWorldY}
           visibleLayerIds={bqpVisibleLayerIds}
+          fillOpacityScale={bqpFillOpacityScale}
           zIndex={2}
         />
       )}
@@ -279,7 +282,11 @@ export function SlippyAirspaceMap({
                 <Button
                   key={opt.value}
                   onClick={() => onTileStyleChange(opt.value)}
-                  startIcon={opt.value === 'roadmap' ? undefined : <LayersIcon sx={{ fontSize: 13 }} />}
+                  startIcon={
+                    opt.value === 'roadmap' || opt.value === 'street_clean' || opt.value === 'osm'
+                      ? undefined
+                      : <LayersIcon sx={{ fontSize: 13 }} />
+                  }
                   sx={{
                     bgcolor:
                       tileStyle === opt.value
