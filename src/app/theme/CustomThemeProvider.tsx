@@ -17,6 +17,7 @@ import {
   type ThemePresetId,
   type UserThemePreferences,
 } from './customTheme';
+import type { DemoWeatherOverride } from './demoWeather';
 
 interface ScopedProviderProps extends PropsWithChildren {
   userId: string | null;
@@ -186,6 +187,16 @@ function CustomThemeScopedProvider({ userId, children }: ScopedProviderProps) {
     [updatePreferences],
   );
 
+  const setDemoWeather = useCallback(
+    (next: DemoWeatherOverride | ((prev: DemoWeatherOverride) => DemoWeatherOverride)) => {
+      updatePreferences((prev) => ({
+        ...prev,
+        demoWeather: typeof next === 'function' ? next(prev.demoWeather) : next,
+      }));
+    },
+    [updatePreferences],
+  );
+
   const resetToDefault = useCallback(() => {
     updatePreferences(() => ({ ...DEFAULT_USER_THEME_PREFERENCES }));
   }, [updatePreferences]);
@@ -211,6 +222,7 @@ function CustomThemeScopedProvider({ userId, children }: ScopedProviderProps) {
       setCursorColor,
       setCursorEffect,
       setPetCompanionId,
+      setDemoWeather,
       resetToDefault,
     }),
     [
@@ -231,6 +243,7 @@ function CustomThemeScopedProvider({ userId, children }: ScopedProviderProps) {
       setCursorColor,
       setCursorEffect,
       setPetCompanionId,
+      setDemoWeather,
       resetToDefault,
     ],
   );

@@ -64,7 +64,10 @@ import { useInspections } from '@/features/inspections/hooks/useInspections';
 import { InspectionWorkDetailDialog } from '@/features/inspections/components/InspectionWorkDetailDialog';
 import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
-import { localizeInspectionItemLabel } from '@/shared/i18n/inspectionItemsI18n';
+import {
+  localizeCategoryName,
+  localizeInspectionItemLabel,
+} from '@/shared/i18n/inspectionItemsI18n';
 import { formatLocationLabel } from '@/shared/ui/formatLocation';
 import {
   AssetLocationPickerModal,
@@ -353,7 +356,7 @@ function AssetCard({
 const ASSETS_PER_PAGE = 8;
 
 export function AssetsPage() {
-  const { formatNumber, t } = useLocale();
+  const { formatNumber, locale, t } = useLocale();
   const navigate = useNavigate();
   const roles = useAuthStore((state) => state.roles);
   const isClient = roles.includes('CUSTOMER');
@@ -410,7 +413,9 @@ export function AssetsPage() {
       ? filteredItems.slice((safePage - 1) * ASSETS_PER_PAGE, safePage * ASSETS_PER_PAGE)
       : filteredItems;
 
-  const categoryNameById = new Map((categories.data ?? []).map((c) => [c.id, c.name]));
+  const categoryNameById = new Map(
+    (categories.data ?? []).map((c) => [c.id, localizeCategoryName(c, locale)]),
+  );
 
   const newAssetButton = isClient ? (
     <Button
@@ -715,7 +720,7 @@ export function AssetsPage() {
 interface CreateAssetDialogProps {
   open: boolean;
   onClose: () => void;
-  categories: { id: string; name: string; active: boolean }[];
+  categories: { id: string; name: string; nameVi?: string | null; active: boolean }[];
   pending: boolean;
   errorMessage: string | null;
   onSubmit: (
@@ -926,7 +931,7 @@ function CreateAssetDialogForm({
           >
             {activeCategories.map((cat) => (
               <MenuItem key={cat.id} value={cat.id}>
-                {cat.name}
+                {localizeCategoryName(cat, locale)}
               </MenuItem>
             ))}
           </TextField>

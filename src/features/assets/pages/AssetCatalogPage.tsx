@@ -21,6 +21,10 @@ import {
   Typography,
 } from '@mui/material';
 import { getErrorMessage } from '@/shared/api/errorMessage';
+import {
+  localizeCategoryDescription,
+  localizeCategoryName,
+} from '@/shared/i18n/inspectionItemsI18n';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { PaginationFooter } from '@/shared/ui/PaginationFooter';
 import { paginateItems } from '@/shared/ui/pagination';
@@ -40,7 +44,8 @@ type CheckpointFilter = 'ALL' | 'HAS_ITEMS' | 'EMPTY';
 type SortOption = 'NAME_ASC' | 'MOST_ITEMS' | 'CODE_ASC';
 
 export default function AssetCatalogPage() {
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
+  const isVi = locale === 'vi';
   const categoriesQuery = useCategories();
   const createCategory = useCreateCategory();
   const updateCategory = useUpdateCategory();
@@ -59,11 +64,15 @@ export default function AssetCatalogPage() {
   // New category form
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
+  const [nameVi, setNameVi] = useState('');
   const [description, setDescription] = useState('');
+  const [descriptionVi, setDescriptionVi] = useState('');
 
   // Edit category form
   const [editName, setEditName] = useState('');
+  const [editNameVi, setEditNameVi] = useState('');
   const [editDescription, setEditDescription] = useState('');
+  const [editDescriptionVi, setEditDescriptionVi] = useState('');
 
   const categoryList = useMemo(
     () => (categoriesQuery.data ?? []).filter((category) => category.active),
@@ -90,8 +99,10 @@ export default function AssetCatalogPage() {
       if (query) {
         const matches =
           category.name.toLowerCase().includes(query) ||
+          (category.nameVi ?? '').toLowerCase().includes(query) ||
           category.code.toLowerCase().includes(query) ||
-          (category.description ?? '').toLowerCase().includes(query);
+          (category.description ?? '').toLowerCase().includes(query) ||
+          (category.descriptionVi ?? '').toLowerCase().includes(query);
         if (!matches) return false;
       }
       if (checkpointFilter === 'HAS_ITEMS') return count > 0;
@@ -100,15 +111,17 @@ export default function AssetCatalogPage() {
     });
 
     return [...filtered].sort((left, right) => {
+      const leftLabel = localizeCategoryName(left.category, locale);
+      const rightLabel = localizeCategoryName(right.category, locale);
       if (sort === 'MOST_ITEMS') {
-        return right.count - left.count || left.category.name.localeCompare(right.category.name);
+        return right.count - left.count || leftLabel.localeCompare(rightLabel);
       }
       if (sort === 'CODE_ASC') {
         return left.category.code.localeCompare(right.category.code);
       }
-      return left.category.name.localeCompare(right.category.name);
+      return leftLabel.localeCompare(rightLabel);
     });
-  }, [categoryList, checkpointCounts, checkpointFilter, search, sort]);
+  }, [categoryList, checkpointCounts, checkpointFilter, locale, search, sort]);
 
   const paginatedRows = useMemo(() => paginateItems(rows, page, 10), [rows, page]);
 
@@ -118,7 +131,9 @@ export default function AssetCatalogPage() {
     setSelectedCategoryId(category.id);
     setEditing(false);
     setEditName(category.name);
+    setEditNameVi(category.nameVi ?? '');
     setEditDescription(category.description ?? '');
+    setEditDescriptionVi(category.descriptionVi ?? '');
     updateCategory.reset();
   };
 
@@ -130,12 +145,20 @@ export default function AssetCatalogPage() {
   const submitCategory = (event: FormEvent) => {
     event.preventDefault();
     createCategory.mutate(
-      { code: code.trim(), name: name.trim(), description: description.trim() || null },
+      {
+        code: code.trim(),
+        name: name.trim(),
+        nameVi: nameVi.trim() || null,
+        description: description.trim() || null,
+        descriptionVi: descriptionVi.trim() || null,
+      },
       {
         onSuccess: (category) => {
           setCode('');
           setName('');
+          setNameVi('');
           setDescription('');
+          setDescriptionVi('');
           setCreateDialogOpen(false);
           openCategory(category);
         },
@@ -152,13 +175,17 @@ export default function AssetCatalogPage() {
         input: {
           code: selectedCategory.code,
           name: editName.trim(),
+          nameVi: editNameVi.trim() || null,
           description: editDescription.trim() || null,
+          descriptionVi: editDescriptionVi.trim() || null,
         },
       },
       {
         onSuccess: (category) => {
           setEditName(category.name);
+          setEditNameVi(category.nameVi ?? '');
           setEditDescription(category.description ?? '');
+          setEditDescriptionVi(category.descriptionVi ?? '');
           setEditing(false);
         },
       },
@@ -310,8 +337,17 @@ export default function AssetCatalogPage() {
                     >
                       <TableCell sx={{ py: 1.5, px: 2, minWidth: 0 }}>
                         <Typography sx={{ fontWeight: 650, fontSize: '0.875rem' }}>
-                          {category.name}
+                          {localizeCategoryName(category, locale)}
                         </Typography>
+                        {(isVi ? category.name : category.nameVi) && (
+                          <Typography
+                            variant="caption"
+                            color="text.secondary"
+                            sx={{ display: 'block', fontWeight: 500 }}
+                          >
+                            {isVi ? category.name : category.nameVi}
+                          </Typography>
+                        )}
                         <Typography
                           variant="caption"
                           color="text.secondary"
@@ -324,7 +360,7 @@ export default function AssetCatalogPage() {
                             whiteSpace: 'nowrap',
                           }}
                         >
-                          {category.description || t('No description yet.')}
+                          {localizeCategoryDescription(category, locale) || t('No description yet.')}
                         </Typography>
                       </TableCell>
                       <TableCell sx={{ py: 1.5, px: 2 }}>
@@ -460,23 +496,44 @@ export default function AssetCatalogPage() {
                   {editing ? (
                     <Box component="form" onSubmit={submitEditCategory}>
                       <Stack spacing={2}>
-                        <TextField
-                          required
-                          autoFocus
-                          size="small"
-                          label={t('Name')}
-                          value={editName}
-                          onChange={(event) => setEditName(event.target.value)}
-                        />
-                        <TextField
-                          size="small"
-                          fullWidth
-                          multiline
-                          minRows={3}
-                          label={t('Description')}
-                          value={editDescription}
-                          onChange={(event) => setEditDescription(event.target.value)}
-                        />
+                        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                          <TextField
+                            required
+                            autoFocus
+                            fullWidth
+                            size="small"
+                            label={t('Name (English)')}
+                            value={editName}
+                            onChange={(event) => setEditName(event.target.value)}
+                          />
+                          <TextField
+                            fullWidth
+                            size="small"
+                            label={t('Name (Vietnamese)')}
+                            value={editNameVi}
+                            onChange={(event) => setEditNameVi(event.target.value)}
+                          />
+                        </Stack>
+                        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                          <TextField
+                            size="small"
+                            fullWidth
+                            multiline
+                            minRows={3}
+                            label={t('Description (English)')}
+                            value={editDescription}
+                            onChange={(event) => setEditDescription(event.target.value)}
+                          />
+                          <TextField
+                            size="small"
+                            fullWidth
+                            multiline
+                            minRows={3}
+                            label={t('Description (Vietnamese)')}
+                            value={editDescriptionVi}
+                            onChange={(event) => setEditDescriptionVi(event.target.value)}
+                          />
+                        </Stack>
                         <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end' }}>
                           <Button
                             type="button"
@@ -485,7 +542,9 @@ export default function AssetCatalogPage() {
                             onClick={() => {
                               setEditing(false);
                               setEditName(selectedCategory.name);
+                              setEditNameVi(selectedCategory.nameVi ?? '');
                               setEditDescription(selectedCategory.description ?? '');
+                              setEditDescriptionVi(selectedCategory.descriptionVi ?? '');
                             }}
                           >
                             {t('Cancel')}
@@ -498,7 +557,11 @@ export default function AssetCatalogPage() {
                               updateCategory.isPending ||
                               !editName.trim() ||
                               (editName.trim() === selectedCategory.name &&
-                                editDescription.trim() === (selectedCategory.description ?? '').trim())
+                                editNameVi.trim() === (selectedCategory.nameVi ?? '').trim() &&
+                                editDescription.trim() ===
+                                  (selectedCategory.description ?? '').trim() &&
+                                editDescriptionVi.trim() ===
+                                  (selectedCategory.descriptionVi ?? '').trim())
                             }
                           >
                             {updateCategory.isPending ? t('Saving…') : t('Save changes')}
@@ -508,22 +571,54 @@ export default function AssetCatalogPage() {
                     </Box>
                   ) : (
                     <Stack spacing={1.25}>
-                      <Box>
-                        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                          {t('Name')}
-                        </Typography>
-                        <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                          {selectedCategory.name}
-                        </Typography>
-                      </Box>
-                      <Box>
-                        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                          {t('Description')}
-                        </Typography>
-                        <Typography variant="body2" color={selectedCategory.description ? 'text.primary' : 'text.secondary'}>
-                          {selectedCategory.description || t('No description yet.')}
-                        </Typography>
-                      </Box>
+                      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                        <Box sx={{ flex: 1 }}>
+                          <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                            {t('Name (English)')}
+                          </Typography>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                            {selectedCategory.name}
+                          </Typography>
+                        </Box>
+                        <Box sx={{ flex: 1 }}>
+                          <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                            {t('Name (Vietnamese)')}
+                          </Typography>
+                          <Typography
+                            variant="body2"
+                            color={selectedCategory.nameVi ? 'text.primary' : 'text.secondary'}
+                            sx={{ fontWeight: selectedCategory.nameVi ? 600 : 400 }}
+                          >
+                            {selectedCategory.nameVi || t('Not set')}
+                          </Typography>
+                        </Box>
+                      </Stack>
+                      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                        <Box sx={{ flex: 1 }}>
+                          <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                            {t('Description (English)')}
+                          </Typography>
+                          <Typography
+                            variant="body2"
+                            color={selectedCategory.description ? 'text.primary' : 'text.secondary'}
+                          >
+                            {selectedCategory.description || t('No description yet.')}
+                          </Typography>
+                        </Box>
+                        <Box sx={{ flex: 1 }}>
+                          <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                            {t('Description (Vietnamese)')}
+                          </Typography>
+                          <Typography
+                            variant="body2"
+                            color={
+                              selectedCategory.descriptionVi ? 'text.primary' : 'text.secondary'
+                            }
+                          >
+                            {selectedCategory.descriptionVi || t('No description yet.')}
+                          </Typography>
+                        </Box>
+                      </Stack>
                     </Stack>
                   )}
                 </Box>
@@ -572,20 +667,38 @@ export default function AssetCatalogPage() {
                 value={code}
                 onChange={(event) => setCode(event.target.value)}
               />
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                <TextField
+                  required
+                  fullWidth
+                  size="small"
+                  label={t('Name (English)')}
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                />
+                <TextField
+                  fullWidth
+                  size="small"
+                  label={t('Name (Vietnamese)')}
+                  value={nameVi}
+                  onChange={(event) => setNameVi(event.target.value)}
+                />
+              </Stack>
               <TextField
-                required
                 size="small"
-                label={t('Name')}
-                value={name}
-                onChange={(event) => setName(event.target.value)}
+                multiline
+                minRows={2}
+                label={t('Description (English)')}
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
               />
               <TextField
                 size="small"
                 multiline
                 minRows={2}
-                label={t('Description')}
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
+                label={t('Description (Vietnamese)')}
+                value={descriptionVi}
+                onChange={(event) => setDescriptionVi(event.target.value)}
               />
             </Stack>
           </DialogContent>

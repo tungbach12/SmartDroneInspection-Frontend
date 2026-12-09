@@ -2056,6 +2056,9 @@ export function ReportDerivedSections({
                               {session.preFlightConditions.weatherSummary && (
                                 <Chip size="small" variant="outlined" label={session.preFlightConditions.weatherSummary} />
                               )}
+                              {session.preFlightConditions.suitabilityVerdict === 'UNSAFE' && (
+                                <Chip size="small" color="warning" label={t('PIC Weather Override')} />
+                              )}
                             </Stack>
                           )}
 

@@ -51,6 +51,7 @@ import { PlatformSettlementInvoiceCard } from '@/features/inspections/components
 import { VerdictExpiryBanner } from '@/features/inspections/components/VerdictExpiryBanner';
 import { resolveInspectorFinanceBreakdown } from '@/features/inspections/utils/inspectorFinance';
 import { FlightOperationsReportView } from '@/features/reports/components/FlightOperationsReportView';
+import { resolvePreferredFlightSessionId } from '@/features/reports/utils/flightSessionSelection';
 import { ReportDeliverableTabs } from '@/features/reports/components/ReportDeliverableTabs';
 import { formatDroneLabel } from '@/features/reports/utils/formatDroneLabel';
 import { InspectorRatingPromptCard } from '@/features/inspections/components/InspectorRatingDialog';
@@ -133,10 +134,17 @@ export default function ManagerReportReviewPage({
     openVersion?.reportContext?.flightPermitFileName ??
     inspectionQuery.data?.flightPermitFileName ??
     null;
-  const auditFieldSessionId =
-    openVersion?.reportContext?.fieldSessions?.at(-1)?.id ??
-    fieldSessionsQuery.data?.at(-1)?.id ??
-    null;
+  const auditSessions =
+    fieldSessionsQuery.data && fieldSessionsQuery.data.length > 0
+      ? fieldSessionsQuery.data
+      : (openVersion?.reportContext?.fieldSessions ?? []);
+  const fieldSessionFlights =
+    fieldSessionsQuery.data?.flatMap((session) => session.flights ?? []) ?? [];
+  const auditFlights =
+    fieldSessionFlights.length > 0
+      ? fieldSessionFlights
+      : (openVersion?.reportContext?.flights ?? []);
+  const auditFieldSessionId = resolvePreferredFlightSessionId(auditSessions, auditFlights);
 
   const isPaid =
     Boolean(paymentStatusQuery.data?.paid) ||
@@ -331,6 +339,8 @@ export default function ManagerReportReviewPage({
             <FlightOperationsReportView
               inspectionId={inspectionId}
               fieldSessionId={auditFieldSessionId}
+              flights={auditFlights}
+              sessions={auditSessions}
               version={openVersion}
               evidenceList={evidence.data ?? []}
               assetName={inspectionQuery.data?.assetName}

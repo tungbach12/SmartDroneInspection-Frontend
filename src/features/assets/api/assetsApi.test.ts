@@ -79,19 +79,49 @@ describe('catalogApi', () => {
   });
 
   it('creates category', async () => {
-    const created = { id: 'c1', code: 'BRIDGE', name: 'Bridge', description: null, active: true };
+    const created = {
+      id: 'c1',
+      code: 'BRIDGE',
+      name: 'Bridge',
+      nameVi: 'Cầu',
+      description: null,
+      descriptionVi: null,
+      active: true,
+    };
     vi.mocked(api.post).mockResolvedValue({ data: created });
 
-    await expect(catalogApi.createCategory({ code: 'BRIDGE', name: 'Bridge' })).resolves.toEqual(created);
-    expect(api.post).toHaveBeenCalledWith('/asset-categories', { code: 'BRIDGE', name: 'Bridge' });
+    await expect(catalogApi.createCategory({ code: 'BRIDGE', name: 'Bridge', nameVi: 'Cầu' })).resolves.toEqual(created);
+    expect(api.post).toHaveBeenCalledWith('/asset-categories', { code: 'BRIDGE', name: 'Bridge', nameVi: 'Cầu' });
   });
 
   it('updates category', async () => {
-    const updated = { id: 'c1', code: 'BRIDGE', name: 'Bridge Updated', description: 'desc', active: true };
+    const updated = {
+      id: 'c1',
+      code: 'BRIDGE',
+      name: 'Bridge Updated',
+      nameVi: 'Cầu cập nhật',
+      description: 'desc',
+      descriptionVi: 'mô tả',
+      active: true,
+    };
     vi.mocked(api.put).mockResolvedValue({ data: updated });
 
-    await expect(catalogApi.updateCategory('c1', { code: 'BRIDGE', name: 'Bridge Updated', description: 'desc' })).resolves.toEqual(updated);
-    expect(api.put).toHaveBeenCalledWith('/asset-categories/c1', { code: 'BRIDGE', name: 'Bridge Updated', description: 'desc' });
+    await expect(
+      catalogApi.updateCategory('c1', {
+        code: 'BRIDGE',
+        name: 'Bridge Updated',
+        nameVi: 'Cầu cập nhật',
+        description: 'desc',
+        descriptionVi: 'mô tả',
+      }),
+    ).resolves.toEqual(updated);
+    expect(api.put).toHaveBeenCalledWith('/asset-categories/c1', {
+      code: 'BRIDGE',
+      name: 'Bridge Updated',
+      nameVi: 'Cầu cập nhật',
+      description: 'desc',
+      descriptionVi: 'mô tả',
+    });
   });
 });
 

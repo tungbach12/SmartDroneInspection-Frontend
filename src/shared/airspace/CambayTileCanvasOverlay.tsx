@@ -16,6 +16,7 @@ export interface CambayTileCanvasOverlayProps {
   topLeftWorldX: number;
   topLeftWorldY: number;
   visibleLayerIds?: ReadonlySet<CambayLayerId> | undefined;
+  fillOpacityScale?: number | undefined;
   zIndex?: number | undefined;
   stretchToContainer?: boolean | undefined;
 }
@@ -84,6 +85,7 @@ export function CambayTileCanvasOverlay({
   topLeftWorldX,
   topLeftWorldY,
   visibleLayerIds,
+  fillOpacityScale = 1,
   zIndex = 5,
   stretchToContainer = false,
 }: CambayTileCanvasOverlayProps) {
@@ -215,20 +217,23 @@ export function CambayTileCanvasOverlay({
         return;
       }
 
+      const opacityScale = Number.isFinite(fillOpacityScale)
+        ? Math.max(0, Math.min(1, fillOpacityScale))
+        : 1;
       // Crisp palette matching cambay.mod.gov.vn: rich amber HCB underneath vibrant crimson CB
       renderLayer(
         2,
         '#f59e0b',
-        0.28,
-        'rgba(180, 83, 9, 0.85)',
+        0.28 * opacityScale,
+        opacityScale < 1 ? 'rgba(180, 83, 9, 0.68)' : 'rgba(180, 83, 9, 0.85)',
         zoom >= 12 ? 1.15 : 0.95,
         decodedTiles,
       );
       renderLayer(
         1,
         '#ef4444',
-        0.34,
-        'rgba(185, 28, 28, 0.90)',
+        0.34 * opacityScale,
+        opacityScale < 1 ? 'rgba(185, 28, 28, 0.72)' : 'rgba(185, 28, 28, 0.90)',
         zoom >= 12 ? 1.25 : 1.0,
         decodedTiles,
       );
@@ -248,7 +253,7 @@ export function CambayTileCanvasOverlay({
     return () => {
       cancelled = true;
     };
-  }, [width, height, zoom, topLeftWorldX, topLeftWorldY, visibleLayerIds]);
+  }, [width, height, zoom, topLeftWorldX, topLeftWorldY, visibleLayerIds, fillOpacityScale]);
 
   return (
     <canvas

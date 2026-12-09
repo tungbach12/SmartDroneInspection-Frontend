@@ -792,4 +792,54 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
       ),
     );
   });
+
+  it('surfaces local bridge lastError and skips auto-pair loop until manual retry', async () => {
+    mocks.telemetry.mockResolvedValue({
+      inspectionId: 'inspection-1',
+      fieldSessionId: 'session-1',
+      missionState: 'READY',
+      telemetrySource: 'MISSION_PLANNER_MAVLINK',
+      connected: false,
+      lastUpdateAt: null,
+      latitude: null,
+      longitude: null,
+      altitudeMeters: null,
+      groundSpeedMps: null,
+      headingDeg: null,
+      batteryPercent: null,
+      flightMode: null,
+      armed: null,
+      currentWaypoint: null,
+      distanceFlownMeters: 0,
+    });
+    mocks.probeLocalBridge.mockResolvedValue({
+      installed: true,
+      version: '1.0.2',
+      mavlinkConnected: true,
+      mavlinkSource: 'TCP:5763',
+      streaming: false,
+      lastError: "The 'Connection' header value 'upgrade, keep-alive' is invalid.",
+    });
+    mocks.issueBridgeTicket.mockResolvedValue({
+      ticket: 'tk-retry-1',
+      expiresInSeconds: 120,
+      wsPath: '/api/v1/ws/telemetry',
+    });
+    mocks.pairLocalBridge.mockResolvedValue(true);
+
+    renderPanel();
+
+    expect(
+      await screen.findByText("The 'Connection' header value 'upgrade, keep-alive' is invalid."),
+    ).toBeTruthy();
+    expect(mocks.issueBridgeTicket).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pair Bridge (.exe)' }));
+    await waitFor(() =>
+      expect(mocks.pairLocalBridge).toHaveBeenCalledWith(
+        expect.stringContaining('/api/v1/ws/telemetry'),
+        'tk-retry-1',
+      ),
+    );
+  });
 });

@@ -51,6 +51,7 @@ const mocks = vi.hoisted(() => ({
   retire: { mutate: vi.fn(), isPending: false, isError: false, error: null as Error | null },
   retryProcessing: { mutate: vi.fn(), isPending: false, isError: false, error: null as Error | null },
   bulkRetire: { mutateAsync: vi.fn(), isPending: false, isError: false, error: null as Error | null },
+  inspectionData: { id: 'inspection-1' } as { id: string; inspectionItems?: string[] },
 }));
 
 vi.mock('../hooks/useInspections', () => ({
@@ -101,7 +102,7 @@ vi.mock('../hooks/useInspections', () => ({
   useBulkUpdateEvidenceCategory: () => ({ mutateAsync: vi.fn(), isPending: false, isError: false, error: null }),
   useInvalidateInspectionEvidence: () => vi.fn().mockResolvedValue(undefined),
   useUploadInspectionEvidence: () => mocks.upload,
-  useInspection: () => ({ data: { id: 'inspection-1' }, isLoading: false }),
+  useInspection: () => ({ data: mocks.inspectionData, isLoading: false }),
   useReinspectionVerifications: () => ({ data: [], isLoading: false, error: null }),
   useUpdateReinspectionVerification: () => ({ mutateAsync: vi.fn(), mutate: vi.fn(), isPending: false, isError: false, error: null }),
 }));
@@ -167,6 +168,7 @@ describe('InspectionEvidencePage', () => {
     mocks.findingsQuery = { data: [], isLoading: false, error: null, refetch: vi.fn() };
     mocks.workflowQuery = { data: { status: 'FIELD_COMPLETED' }, isLoading: false, error: null, refetch: vi.fn() };
     mocks.versions = { data: [], isLoading: false, error: null, refetch: vi.fn() };
+    mocks.inspectionData = { id: 'inspection-1' };
     mocks.retire.mutate.mockReset();
     mocks.bulkRetire.mutateAsync.mockReset();
     mocks.upload.mutateAsync.mockReset();
@@ -959,10 +961,10 @@ describe('InspectionEvidencePage', () => {
     expect(externalLink.href).toContain('https://www.google.com/maps?q=10.875333,106.800525');
   });
 
-  it('allows uploading evidence tagged with an inspection category and groups the register by category', async () => {
+  it('groups category captures into master-detail item buckets and uploads directly to the active bucket', async () => {
     const file = new File(['abc'], 'east-facade.png', { type: 'image/png' });
     mocks.upload.mutateAsync.mockResolvedValueOnce({
-      id: 'ev-cat-1',
+      id: 'ev-cat-2',
       fileName: 'east-facade.png',
       contentType: 'image/png',
       inspectionItem: 'Curtain Wall',
@@ -989,42 +991,32 @@ describe('InspectionEvidencePage', () => {
 
     const { container } = renderWithRouter(<InspectionEvidencePage />);
 
-    const registerPanel = container.querySelector('.trace-evidence-register') as HTMLElement;
-    const curtainHeading = Array.from(registerPanel.querySelectorAll('*')).find(
-      (el) => el.children.length === 0 && el.textContent === 'Curtain Wall (1)',
-    )!;
-    const uncatHeading = Array.from(registerPanel.querySelectorAll('*')).find(
-      (el) => el.children.length === 0 && el.textContent === 'Uncategorized / General (1)',
-    )!;
+    const curtainBucketBtn = screen.getByRole('button', { name: /Curtain Wall/i });
+    const othersBucketBtn = screen.getByRole('button', { name: /Others \/ General Site Context/i });
     expect(
-      curtainHeading.compareDocumentPosition(uncatHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
+      curtainBucketBtn.compareDocumentPosition(othersBucketBtn) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+    expect(curtainBucketBtn.textContent).toContain('1 saved');
+    expect(othersBucketBtn.textContent).toContain('1 saved');
+    expect(screen.getByText('1/1 items covered')).toBeTruthy();
 
-    // Scope tab click syncs upload category automatically when staged queue is empty.
-    const scopeGroup = screen.getByRole('group', { name: 'Inspection items' });
-    const curtainScopeBtn = Array.from(scopeGroup.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Curtain Wall'),
-    )!;
-    fireEvent.click(curtainScopeBtn);
-    expect(screen.getByRole('combobox', { name: 'Upload category' }).textContent).toContain(
-      'Curtain Wall',
-    );
+    // Curtain Wall is auto-focused with east-facade.png visible inside its stage; clicking Others switches captures.
+    expect(curtainBucketBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getAllByText('east-facade.png').length).toBeGreaterThan(0);
 
-    const othersScopeBtn = Array.from(scopeGroup.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Others'),
-    )!;
-    fireEvent.click(othersScopeBtn);
-    expect(screen.getByRole('combobox', { name: 'Upload category' }).textContent).toContain(
-      'Others (Uncategorized)',
-    );
+    fireEvent.click(othersBucketBtn);
+    expect(othersBucketBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getAllByText('overview.png').length).toBeGreaterThan(0);
 
-    // Explicitly re-select Curtain Wall from dropdown (including Others option) before uploading
-    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Upload category' }));
-    expect(screen.getByRole('option', { name: 'Others (Uncategorized)' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('option', { name: 'Curtain Wall' }));
+    // Switch back to Curtain Wall and stage/upload directly into that bucket without a category dropdown.
+    fireEvent.click(curtainBucketBtn);
+    expect(screen.queryByRole('combobox', { name: 'Upload category' })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Inspection items' })).toBeNull();
 
     const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
     fireEvent.change(fileInput, { target: { files: [file] } });
+    expect(curtainBucketBtn.textContent).toContain('1 staged');
+
     fireEvent.click(screen.getByRole('button', { name: 'Upload' }));
 
     await waitFor(() =>
@@ -1032,6 +1024,56 @@ describe('InspectionEvidencePage', () => {
         expect.objectContaining({
           file,
           inspectionItem: 'Curtain Wall',
+        }),
+      ),
+    );
+  });
+
+  it('renders 6 item bucket cards for 5 inspection items and supports dropping files onto a target card', async () => {
+    const gutterFile = new File(['gutter-bytes'], 'gutter-joint.jpg', { type: 'image/jpeg' });
+    mocks.inspectionData = {
+      id: 'inspection-1',
+      inspectionItems: [
+        'Metal Roofing',
+        'Rainwater Gutters',
+        'Steel Trusses',
+        'Solar PV Arrays',
+        'Utility Chimneys',
+      ],
+    };
+    mocks.upload.mutateAsync.mockResolvedValueOnce({
+      id: 'ev-gutter-1',
+      fileName: 'gutter-joint.jpg',
+      contentType: 'image/jpeg',
+      inspectionItem: 'Rainwater Gutters',
+    });
+
+    renderWithRouter(<InspectionEvidencePage />);
+
+    expect(screen.getByText('0/5 items covered')).toBeTruthy();
+    expect(screen.getByText('No evidence recorded')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /01.*Metal Roofing/i })).toBeTruthy();
+    const guttersCard = screen.getByRole('button', { name: /02.*Rainwater Gutters/i });
+    expect(screen.getByRole('button', { name: /03.*Steel Trusses/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /04.*Solar PV Arrays/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /05.*Utility Chimneys/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Others \/ General Site Context/i })).toBeTruthy();
+
+    fireEvent.drop(guttersCard, {
+      dataTransfer: { files: [gutterFile] },
+    });
+
+    expect(guttersCard.getAttribute('aria-pressed')).toBe('true');
+    expect(guttersCard.textContent).toContain('1 staged');
+    expect(screen.getAllByText('1 staged').length).toBeGreaterThanOrEqual(2);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Upload' }));
+
+    await waitFor(() =>
+      expect(mocks.upload.mutateAsync).toHaveBeenCalledWith(
+        expect.objectContaining({
+          file: gutterFile,
+          inspectionItem: 'Rainwater Gutters',
         }),
       ),
     );

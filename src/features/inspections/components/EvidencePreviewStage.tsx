@@ -1,16 +1,23 @@
-import type { RefObject } from 'react';
+import { useState, type ReactNode, type RefObject } from 'react';
 import {
   Alert,
   Box,
   Button,
   ButtonGroup,
   Chip,
+  Divider,
+  ListItemIcon,
+  ListItemText,
+  Menu,
+  MenuItem,
   Stack,
   Typography,
 } from '@mui/material';
+import CheckRounded from '@mui/icons-material/CheckRounded';
 import CropRounded from '@mui/icons-material/CropRounded';
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import DriveFileMoveOutlined from '@mui/icons-material/DriveFileMoveOutlined';
+import KeyboardArrowDownRounded from '@mui/icons-material/KeyboardArrowDownRounded';
 import MovieOutlined from '@mui/icons-material/MovieOutlined';
 import PauseRounded from '@mui/icons-material/PauseRounded';
 import PlaceOutlined from '@mui/icons-material/PlaceOutlined';
@@ -20,14 +27,17 @@ import RefreshRounded from '@mui/icons-material/RefreshRounded';
 import { AuthenticatedMedia, type MediaSeekRequest } from '@/shared/ui/AuthenticatedMedia';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { inspectionApi, type EvidenceItem } from '../api/inspectionApi';
-import { formatEvidenceCategoryLabel } from '../utils/evidenceCategory';
+import {
+  UNCATEGORIZED_CATEGORY,
+  formatEvidenceCategoryLabel,
+  resolveCategoryMatch,
+} from '../utils/evidenceCategory';
 import {
   formatBytes,
   formatCompactMediaType,
   formatMmSs,
   formatMmSsTenths,
 } from '../utils/evidenceFormatting';
-import { CategorySelectField } from './CategorySelectField';
 
 interface EvidencePreviewStageProps {
   previewStageRef: RefObject<HTMLDivElement | null>;
@@ -69,6 +79,9 @@ interface EvidencePreviewStageProps {
   onOpenMapDialog: (evidence: EvidenceItem) => void;
   onUpdateCategory: (evidenceId: string, inspectionItem: string | null) => void;
   onOpenDeleteConfirm: () => void;
+  compact?: boolean;
+  hideCategoryChip?: boolean;
+  toolbarAction?: ReactNode;
 }
 
 /** Right-column preview stage and metadata/action footer for the Step 5 Evidence ledger. */
@@ -107,8 +120,16 @@ export function EvidencePreviewStage({
   onOpenMapDialog,
   onUpdateCategory,
   onOpenDeleteConfirm,
+  compact = false,
+  hideCategoryChip = false,
+  toolbarAction,
 }: EvidencePreviewStageProps) {
   const { t, locale, formatDateTime } = useLocale();
+  const [moveAnchorEl, setMoveAnchorEl] = useState<HTMLElement | null>(null);
+  const currentCategoryKey = resolveCategoryMatch(
+    selectedEvidence.inspectionItem,
+    categoryOptions,
+  ).compareKey;
   const isImage = selectedEvidence.contentType.startsWith('image/');
   const isVideo = selectedEvidence.contentType.startsWith('video/');
   const isVideoPendingOrFailed = Boolean(
@@ -123,17 +144,21 @@ export function EvidencePreviewStage({
   return (
     <Box
       ref={previewStageRef}
-      sx={{ minWidth: 0, p: { xs: 1.5, sm: 2.25 }, bgcolor: 'background.paper' }}
+      sx={{
+        minWidth: 0,
+        p: compact ? 0 : { xs: 1.5, sm: 2 },
+        bgcolor: 'background.paper',
+      }}
     >
-      <Stack spacing={1.75}>
+      <Stack spacing={1.5}>
         <Stack
           direction={{ xs: 'column', sm: 'row' }}
           useFlexGap
-          spacing={1.5}
+          spacing={1.25}
           sx={{
             alignItems: { xs: 'stretch', sm: 'center' },
             justifyContent: 'space-between',
-            pb: 1.5,
+            pb: 1.25,
             borderBottom: '1px solid',
             borderColor: 'divider',
           }}
@@ -185,20 +210,104 @@ export function EvidencePreviewStage({
           <Stack
             direction="row"
             useFlexGap
-            spacing={1}
+            spacing={0.85}
             sx={{ alignItems: 'center', flexWrap: 'wrap', flexShrink: 0 }}
           >
-            {canEditEvidence && !selectedEvidence.isDeleted ? (
-              <CategorySelectField
-                disabled={updatingCategory}
-                label={t('Move to category')}
-                startIcon={<DriveFileMoveOutlined sx={{ fontSize: 17 }} />}
-                value={selectedEvidence.inspectionItem}
-                categoryOptions={categoryOptions}
-                sx={{ minWidth: { xs: '100%', sm: 230 } }}
-                onChange={(nextCategory) => onUpdateCategory(selectedEvidence.id, nextCategory)}
-              />
+            {toolbarAction}
+
+            {canEditEvidence && !selectedEvidence.isDeleted && categoryOptions.length > 0 ? (
+              <>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  disabled={updatingCategory}
+                  startIcon={<DriveFileMoveOutlined sx={{ fontSize: 16 }} />}
+                  endIcon={<KeyboardArrowDownRounded sx={{ fontSize: 16 }} />}
+                  aria-label={t('Move to category')}
+                  onClick={(event) => setMoveAnchorEl(event.currentTarget)}
+                  sx={{
+                    borderRadius: '8px',
+                    textTransform: 'none',
+                    fontWeight: 600,
+                    minHeight: 34,
+                    borderColor: 'divider',
+                    color: 'text.primary',
+                  }}
+                >
+                  {t('Move')}
+                </Button>
+                <Menu
+                  anchorEl={moveAnchorEl}
+                  open={Boolean(moveAnchorEl)}
+                  onClose={() => setMoveAnchorEl(null)}
+                  slotProps={{
+                    paper: {
+                      sx: { borderRadius: '10px', maxWidth: 360, mt: 0.5 },
+                    },
+                  }}
+                >
+                  {categoryOptions.map((option) => {
+                    const optionKey = resolveCategoryMatch(option, categoryOptions).compareKey;
+                    const isCurrent = optionKey === currentCategoryKey;
+                    return (
+                      <MenuItem
+                        key={option}
+                        selected={isCurrent}
+                        onClick={() => {
+                          setMoveAnchorEl(null);
+                          if (!isCurrent) {
+                            onUpdateCategory(selectedEvidence.id, option);
+                          }
+                        }}
+                        sx={{ whiteSpace: 'normal', fontSize: '0.84rem', py: 0.9 }}
+                      >
+                        <ListItemIcon sx={{ minWidth: 26 }}>
+                          {isCurrent ? <CheckRounded fontSize="small" color="primary" /> : null}
+                        </ListItemIcon>
+                        <ListItemText
+                          primary={formatEvidenceCategoryLabel(option, locale, t)}
+                          slotProps={{
+                            primary: {
+                              variant: 'body2',
+                              sx: { fontWeight: isCurrent ? 600 : 400 },
+                            },
+                          }}
+                        />
+                      </MenuItem>
+                    );
+                  })}
+                  <Divider />
+                  <MenuItem
+                    selected={currentCategoryKey === UNCATEGORIZED_CATEGORY}
+                    onClick={() => {
+                      setMoveAnchorEl(null);
+                      if (currentCategoryKey !== UNCATEGORIZED_CATEGORY) {
+                        onUpdateCategory(selectedEvidence.id, null);
+                      }
+                    }}
+                    sx={{ fontSize: '0.84rem', py: 0.9 }}
+                  >
+                    <ListItemIcon sx={{ minWidth: 26 }}>
+                      {currentCategoryKey === UNCATEGORIZED_CATEGORY ? (
+                        <CheckRounded fontSize="small" color="primary" />
+                      ) : null}
+                    </ListItemIcon>
+                    <ListItemText
+                      primary={t('Others (Uncategorized)')}
+                      slotProps={{
+                        primary: {
+                          variant: 'body2',
+                          sx: {
+                            fontWeight: currentCategoryKey === UNCATEGORIZED_CATEGORY ? 600 : 400,
+                          },
+                        },
+                      }}
+                    />
+                  </MenuItem>
+                </Menu>
+              </>
             ) : (
+              !hideCategoryChip &&
               selectedEvidence.inspectionItem && (
                 <Chip
                   size="small"
@@ -216,10 +325,11 @@ export function EvidencePreviewStage({
                 variant="outlined"
                 startIcon={<DeleteOutlineRounded fontSize="small" />}
                 disabled={deleting}
+                aria-label={deleting ? t('Deleting…') : deleteButtonLabel}
                 onClick={onOpenDeleteConfirm}
-                sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600, minHeight: 38 }}
+                sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600, minHeight: 34 }}
               >
-                {deleting ? t('Deleting…') : deleteButtonLabel}
+                {deleting ? t('Deleting…') : t('Delete')}
               </Button>
             )}
           </Stack>
@@ -261,10 +371,19 @@ export function EvidencePreviewStage({
           <Stack spacing={1.5}>
             <Box
               sx={{
-                p: isVideo ? 0.5 : 0,
+                width: '100%',
+                height: compact ? { xs: 280, sm: 360 } : 'auto',
+                display: compact ? 'flex' : 'block',
+                alignItems: 'center',
+                justifyContent: 'center',
+                p: isVideo ? 0.5 : compact ? 1 : 0,
                 borderRadius: '8px',
-                bgcolor: isVideo ? 'common.black' : 'transparent',
-                border: '1px solid',
+                bgcolor: isVideo
+                  ? 'common.black'
+                  : compact
+                    ? 'background.default'
+                    : 'transparent',
+                border: isVideo ? '1px solid' : 'none',
                 borderColor: 'divider',
                 overflow: 'hidden',
               }}
@@ -313,8 +432,8 @@ export function EvidencePreviewStage({
                       ...state,
                     })
                   }
-                  maxHeight={480}
-                  sx={{ borderRadius: '8px' }}
+                  maxHeight={compact ? 344 : 480}
+                  sx={compact ? { borderRadius: '6px' } : { borderRadius: '8px' }}
                 />
               )}
             </Box>

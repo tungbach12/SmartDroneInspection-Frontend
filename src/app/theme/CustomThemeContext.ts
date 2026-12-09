@@ -10,6 +10,7 @@ import {
   type ThemePresetId,
   type UserThemePreferences,
 } from './customTheme';
+import type { DemoWeatherOverride } from './demoWeather';
 
 export interface CustomThemeContextValue {
   preferences: UserThemePreferences;
@@ -29,6 +30,9 @@ export interface CustomThemeContextValue {
   setCursorColor: (color: string) => void;
   setCursorEffect: (effect: CursorEffectId) => void;
   setPetCompanionId: (petId: PetCompanionId) => void;
+  setDemoWeather: (
+    next: DemoWeatherOverride | ((prev: DemoWeatherOverride) => DemoWeatherOverride),
+  ) => void;
   resetToDefault: () => void;
 }
 
@@ -52,6 +56,7 @@ export const CustomThemeContext = createContext<CustomThemeContextValue>({
   setCursorColor: noop,
   setCursorEffect: noop,
   setPetCompanionId: noop,
+  setDemoWeather: noop,
   resetToDefault: noop,
 });
 

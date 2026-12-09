@@ -11,6 +11,7 @@ import type {
 } from '@/features/inspections/api/inspectionApi';
 import { ReportAuthoringPanel } from './ReportAuthoringPanel';
 import { FlightOperationsReportView } from './FlightOperationsReportView';
+import { resolvePreferredFlightSessionId } from '../utils/flightSessionSelection';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 
 export interface ReportDeliverableTabsProps {
@@ -141,20 +142,31 @@ export function ReportDeliverableTabs({
               headerBadge={headerBadge}
             />
           ) : (
-            <FlightOperationsReportView
-              inspectionId={inspectionId}
-              fieldSessionId={openVersion.reportContext?.fieldSessions?.at(-1)?.id ?? null}
-              flights={
-                openVersion.reportContext?.flights ??
-                fieldSessions?.flatMap((s) => s.flights ?? [])
-              }
-              sessions={fieldSessions}
-              version={openVersion}
-              evidenceList={evidenceList}
-              assetName={openVersion.reportContext?.assetName ?? assetName}
-              droneSummary={droneSummary}
-              flightPermitFileName={flightPermitFileName}
-            />
+            (() => {
+              const deliverableSessions =
+                fieldSessions && fieldSessions.length > 0
+                  ? fieldSessions
+                  : openVersion.reportContext?.fieldSessions;
+              const liveFlights = fieldSessions?.flatMap((s) => s.flights ?? []) ?? [];
+              const deliverableFlights =
+                liveFlights.length > 0 ? liveFlights : openVersion.reportContext?.flights;
+              return (
+                <FlightOperationsReportView
+                  inspectionId={inspectionId}
+                  fieldSessionId={resolvePreferredFlightSessionId(
+                    deliverableSessions,
+                    deliverableFlights,
+                  )}
+                  flights={deliverableFlights}
+                  sessions={deliverableSessions}
+                  version={openVersion}
+                  evidenceList={evidenceList}
+                  assetName={openVersion.reportContext?.assetName ?? assetName}
+                  droneSummary={droneSummary}
+                  flightPermitFileName={flightPermitFileName}
+                />
+              );
+            })()
           )}
         </Box>
       </Paper>

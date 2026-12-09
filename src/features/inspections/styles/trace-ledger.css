@@ -68,9 +68,14 @@
   background: var(--mui-palette-background-paper);
 }
 
-.trace-ledger-workspace :is(button, a, input, textarea, select):focus-visible {
+.trace-ledger-workspace :is(button, a, select):focus-visible,
+.trace-ledger-workspace :is(input, textarea):not(.MuiInputBase-input):focus-visible {
   outline: 2px solid var(--mui-palette-primary-main, #2B84EB);
   outline-offset: 2px;
+}
+
+.trace-ledger-workspace .MuiInputBase-input:focus-visible {
+  outline: none;
 }
 
 @keyframes trace-filter-open {
