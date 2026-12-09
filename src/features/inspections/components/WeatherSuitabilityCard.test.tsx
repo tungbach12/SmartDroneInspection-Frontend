@@ -84,8 +84,8 @@ describe('WeatherSuitabilityCard', () => {
     expect(screen.getByText('14.5 m/s')).toBeTruthy();
     expect(screen.getByText('19.2 m/s')).toBeTruthy();
     expect(screen.getByText('4.5 mm')).toBeTruthy();
-    expect(screen.getByText('Wind > drone max')).toBeTruthy();
-    expect(screen.getAllByText('Heavy rain').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('Over limit')).toBeTruthy();
+    expect(screen.getByText('Heavy rain')).toBeTruthy();
     expect(
       screen.getByText('Weather exceeds drone safety threshold; delay flight.'),
     ).toBeTruthy();
