@@ -362,9 +362,18 @@ export function EvidencePreviewStage({
           <Stack spacing={1.5}>
             <Box
               sx={{
-                p: isVideo ? 0.5 : 0,
+                width: '100%',
+                height: compact ? { xs: 280, sm: 360 } : 'auto',
+                display: compact ? 'flex' : 'block',
+                alignItems: 'center',
+                justifyContent: 'center',
+                p: isVideo ? 0.5 : compact ? 1 : 0,
                 borderRadius: '8px',
-                bgcolor: isVideo ? 'common.black' : 'transparent',
+                bgcolor: isVideo
+                  ? 'common.black'
+                  : compact
+                    ? 'background.default'
+                    : 'transparent',
                 border: isVideo ? '1px solid' : 'none',
                 borderColor: 'divider',
                 overflow: 'hidden',
@@ -414,8 +423,8 @@ export function EvidencePreviewStage({
                       ...state,
                     })
                   }
-                  maxHeight={480}
-                  sx={{ borderRadius: '8px' }}
+                  maxHeight={compact ? 344 : 480}
+                  sx={compact ? { borderRadius: '6px' } : { borderRadius: '8px' }}
                 />
               )}
             </Box>

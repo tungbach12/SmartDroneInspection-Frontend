@@ -158,8 +158,9 @@ export function EvidenceBucketWorkspace({
   return (
     <Box
       sx={{
+        width: '100%',
         display: 'grid',
-        gridTemplateColumns: { xs: '1fr', md: '285px minmax(0, 1fr)' },
+        gridTemplateColumns: { xs: '1fr', md: '295px minmax(0, 1fr)', lg: '330px minmax(0, 1fr)' },
         alignItems: 'stretch',
       }}
     >
@@ -380,6 +381,10 @@ export function EvidenceBucketWorkspace({
         sx={{
           p: { xs: 1.5, sm: 2 },
           minWidth: 0,
+          width: '100%',
+          minHeight: { md: 456 },
+          display: 'flex',
+          flexDirection: 'column',
           bgcolor:
             dragOverKey === 'stage'
               ? 'color-mix(in srgb, var(--mui-palette-primary-main) 4%, var(--mui-palette-background-paper))'

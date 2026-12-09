@@ -944,7 +944,7 @@ export default function InspectionEvidencePage() {
   };
 
   return (
-    <Stack className="trace-ledger-workspace" spacing={2}>
+    <Stack className="trace-ledger-workspace" spacing={2} sx={{ width: '100%' }}>
       {isReinspection && (
         <TargetFlightShotList
           mode="evidence-assignment"
@@ -982,6 +982,7 @@ export default function InspectionEvidencePage() {
         variant="outlined"
         className="trace-stage-panel trace-evidence-register"
         sx={{
+          width: '100%',
           borderRadius: '10px',
           borderColor: 'divider',
           bgcolor: 'background.paper',

@@ -170,11 +170,12 @@ export function AuthenticatedMedia({
       <Box
         data-src={src}
         sx={{
+          width: '100%',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
-          height: 220,
+          height: typeof maxHeight === 'number' ? maxHeight : 220,
           border: '1px dashed',
           borderColor: 'divider',
           borderRadius: '12px',
@@ -199,6 +200,7 @@ export function AuthenticatedMedia({
       {loading && (
         <Skeleton
           variant="rectangular"
+          width="100%"
           height={typeof maxHeight === 'number' ? maxHeight : 320}
           sx={{ borderRadius: '12px', ...sx }}
         />
