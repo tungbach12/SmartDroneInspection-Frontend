@@ -584,17 +584,30 @@ export function SmartDroneHubTelemetryPanel({
   const isSaving = importFlightLog.isPending || declareManualFlight.isPending;
 
   const autoPairedFlightRef = useRef<Record<string, boolean>>({});
+  const wasBridgeStreamingRef = useRef<Record<string, boolean>>({});
   const { mutate: triggerBridgePair, isPending: isPairingBridge } = pairLocalBridgeMutation;
 
   useEffect(() => {
-    if (!localBridge?.installed || !localBridge.mavlinkConnected || isLiveTelemetryCompleted) {
+    if (localBridge?.streaming) {
+      wasBridgeStreamingRef.current[activeFlightKey] = true;
+      return;
+    }
+    if (
+      !localBridge?.installed ||
+      !localBridge.mavlinkConnected ||
+      isLiveTelemetryCompleted ||
+      (wasBridgeStreamingRef.current[activeFlightKey] && !localBridge.lastError)
+    ) {
       delete autoPairedFlightRef.current[activeFlightKey];
+      delete wasBridgeStreamingRef.current[activeFlightKey];
     }
   }, [
     activeFlightKey,
     isLiveTelemetryCompleted,
     localBridge?.installed,
+    localBridge?.lastError,
     localBridge?.mavlinkConnected,
+    localBridge?.streaming,
   ]);
 
   useEffect(() => {
@@ -606,6 +619,7 @@ export function SmartDroneHubTelemetryPanel({
       !localBridge?.installed ||
       !localBridge.mavlinkConnected ||
       localBridge.streaming ||
+      Boolean(localBridge.lastError) ||
       data?.telemetrySource === 'SMARTDRONEHUB_SIMULATION' ||
       startMission.isPending ||
       isPairingBridge ||
@@ -623,6 +637,7 @@ export function SmartDroneHubTelemetryPanel({
     isMissionStarted,
     isPairingBridge,
     localBridge?.installed,
+    localBridge?.lastError,
     localBridge?.mavlinkConnected,
     localBridge?.streaming,
     sessionActive,
@@ -798,13 +813,24 @@ export function SmartDroneHubTelemetryPanel({
                     bgcolor: 'background.paper',
                   }}
                 >
-                  <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.8125rem' }}>
-                    {localBridge?.installed
-                      ? localBridge.mavlinkConnected
-                        ? t('Companion bridge ready with drone signal.')
-                        : t('Companion bridge detected. Open your flight app or pair again.')
-                      : t('Using the Windows bridge (.exe)? Connect it directly or download it below.')}
-                  </Typography>
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.8125rem', display: 'block' }}>
+                      {localBridge?.installed
+                        ? localBridge.mavlinkConnected
+                          ? t('Companion bridge ready with drone signal.')
+                          : t('Companion bridge detected. Open your flight app or pair again.')
+                        : t('Using the Windows bridge (.exe)? Connect it directly or download it below.')}
+                    </Typography>
+                    {localBridge?.installed && !handshakePending && localBridge.lastError && (
+                      <Typography
+                        variant="caption"
+                        color="error.main"
+                        sx={{ fontSize: '0.75rem', display: 'block', mt: 0.25, overflowWrap: 'anywhere' }}
+                      >
+                        {localBridge.lastError}
+                      </Typography>
+                    )}
+                  </Box>
                   <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', flexShrink: 0 }}>
                     <Button
                       variant="outlined"
