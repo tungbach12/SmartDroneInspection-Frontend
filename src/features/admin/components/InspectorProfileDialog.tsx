@@ -39,6 +39,7 @@ import DescriptionOutlined from '@mui/icons-material/DescriptionOutlined';
 import VerifiedUserOutlined from '@mui/icons-material/VerifiedUserOutlined';
 import DownloadRounded from '@mui/icons-material/DownloadRounded';
 import StarRounded from '@mui/icons-material/StarRounded';
+import { InlinePdfModal, InlinePdfViewer } from '@/shared/ui/InlinePdfViewer';
 import {
   inspectorProfileApi,
   type UpdateInspectorProfileInput,
@@ -138,6 +139,7 @@ export function InspectorProfileDialog({ open, onClose, inspectorId }: Inspector
   const [citizenIdFrontBlobUrl, setCitizenIdFrontBlobUrl] = useState<string | null>(null);
   const [citizenIdBackBlobUrl, setCitizenIdBackBlobUrl] = useState<string | null>(null);
   const [zoomScanOpen, setZoomScanOpen] = useState(false);
+  const [zoomContractOpen, setZoomContractOpen] = useState(false);
   // Signed Partner Contract preview
   const [contractBlobUrl, setContractBlobUrl] = useState<string | null>(null);
   const [contractContentType, setContractContentType] = useState<string>('');
@@ -1160,11 +1162,10 @@ export function InspectorProfileDialog({ open, onClose, inspectorId }: Inspector
                       ) : contractBlobUrl ? (
                         <Box sx={{ textAlign: 'center' }}>
                           {contractContentType.includes('pdf') ? (
-                            <Box
-                              component="iframe"
+                            <InlinePdfViewer
                               src={contractBlobUrl}
                               title="Signed Partner Contract PDF"
-                              sx={{ width: '100%', height: 320, border: '1px solid', borderColor: 'divider', borderRadius: '8px', bgcolor: 'background.paper' }}
+                              height={320}
                             />
                           ) : (
                             <Box
@@ -1175,17 +1176,28 @@ export function InspectorProfileDialog({ open, onClose, inspectorId }: Inspector
                             />
                           )}
                           <Box sx={{ mt: 1 }}>
-                            <Button
-                              size="small"
-                              variant="outlined"
-                              component="a"
-                              href={contractBlobUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              sx={{ textTransform: 'none', bgcolor: 'background.paper' }}
-                            >
-                              Mở xem toàn màn hình / Tải về
-                            </Button>
+                            {contractContentType.includes('pdf') ? (
+                              <Button
+                                size="small"
+                                variant="outlined"
+                                onClick={() => setZoomContractOpen(true)}
+                                sx={{ textTransform: 'none', bgcolor: 'background.paper' }}
+                              >
+                                {tr('Xem toàn màn hình / Tải về', 'Open full view / Download')}
+                              </Button>
+                            ) : (
+                              <Button
+                                size="small"
+                                variant="outlined"
+                                component="a"
+                                href={contractBlobUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                sx={{ textTransform: 'none', bgcolor: 'background.paper' }}
+                              >
+                                Mở xem toàn màn hình / Tải về
+                              </Button>
+                            )}
                           </Box>
                         </Box>
                       ) : (
@@ -1800,6 +1812,14 @@ export function InspectorProfileDialog({ open, onClose, inspectorId }: Inspector
           )}
         </DialogContent>
       </Dialog>
+
+      <InlinePdfModal
+        open={zoomContractOpen}
+        onClose={() => setZoomContractOpen(false)}
+        title={tr('Hợp đồng đối tác đã ký', 'Signed Partner Contract')}
+        fileName={`partner-contract-${inspectorId ?? 'file'}.pdf`}
+        src={contractBlobUrl}
+      />
     </>
   );
 }

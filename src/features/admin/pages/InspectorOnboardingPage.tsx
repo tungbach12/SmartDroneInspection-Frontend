@@ -31,6 +31,7 @@ import {
 import { mf1DroneApi } from '@/features/assets/api/mf1DroneApi';
 import FlightRounded from '@mui/icons-material/FlightRounded';
 import { PageHeader } from '@/shared/ui/PageHeader';
+import { InlinePdfModal } from '@/shared/ui/InlinePdfViewer';
 
 const STEPS = [
   '1. CCCD & Bằng lái UAV',
@@ -47,6 +48,26 @@ export default function InspectorOnboardingPage({ embedded = false }: { embedded
   const [activeStep, setActiveStep] = useState(0);
   const [isEditing, setIsEditing] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [contractPreview, setContractPreview] = useState<{ url: string; isImage: boolean } | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (contractPreview?.url) {
+        URL.revokeObjectURL(contractPreview.url);
+      }
+    };
+  }, [contractPreview]);
+
+  const handleOpenSignedContract = () => {
+    if (!inspectorId) return;
+    void inspectorProfileApi.getPartnerContractBlobUrl(inspectorId).then((res) => {
+      const lowerType = (res.contentType || '').toLowerCase();
+      setContractPreview({
+        url: res.blobUrl,
+        isImage: lowerType.startsWith('image/'),
+      });
+    });
+  };
 
   const profileQuery = useQuery({
     queryKey: ['inspector-profile', inspectorId],
@@ -219,12 +240,7 @@ export default function InspectorOnboardingPage({ embedded = false }: { embedded
               <Button
                 size="small"
                 variant="outlined"
-                onClick={() => {
-                  if (!inspectorId) return;
-                  void inspectorProfileApi.getPartnerContractBlobUrl(inspectorId).then((res) => {
-                    window.open(res.blobUrl, '_blank', 'noopener,noreferrer');
-                  });
-                }}
+                onClick={handleOpenSignedContract}
                 sx={{ textTransform: 'none', fontWeight: 600, bgcolor: 'background.paper', flexShrink: 0 }}
               >
                 Xem hợp đồng đã ký
@@ -537,12 +553,7 @@ export default function InspectorOnboardingPage({ embedded = false }: { embedded
                     <Button
                       size="small"
                       variant="outlined"
-                      onClick={() => {
-                        if (!inspectorId) return;
-                        void inspectorProfileApi.getPartnerContractBlobUrl(inspectorId).then((res) => {
-                          window.open(res.blobUrl, '_blank', 'noopener,noreferrer');
-                        });
-                      }}
+                      onClick={handleOpenSignedContract}
                       sx={{ textTransform: 'none', fontWeight: 600, bgcolor: 'background.paper' }}
                     >
                       Xem hợp đồng đã ký
@@ -694,6 +705,15 @@ export default function InspectorOnboardingPage({ embedded = false }: { embedded
           </Stack>
         )}
       </Paper>
+
+      <InlinePdfModal
+        open={Boolean(contractPreview)}
+        onClose={() => setContractPreview(null)}
+        title="Hợp đồng Đối tác đã ký"
+        fileName={`partner-contract-${inspectorId ?? 'file'}.${contractPreview?.isImage ? 'png' : 'pdf'}`}
+        src={contractPreview?.url ?? null}
+        isImage={contractPreview?.isImage ?? false}
+      />
     </Box>
   );
 }
