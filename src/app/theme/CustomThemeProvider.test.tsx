@@ -181,4 +181,27 @@ describe('CustomThemeProvider', () => {
       expect(screen.getByTestId('bg-url').textContent).toBe('/images/wallpapers/shuimo-mist.jpg');
     });
   });
+
+  it('defaults demoWeather to Live API (enabled: false) on initial load even if localStorage saved enabled: true', () => {
+    window.localStorage.setItem(
+      getUserThemeStorageKey('user-a'),
+      JSON.stringify({
+        presetId: 'default',
+        demoWeather: { enabled: true, windSpeedMs: 18, precipitationMm: 8 },
+      }),
+    );
+
+    function DemoWeatherProbe() {
+      const { preferences } = useCustomTheme();
+      return <span data-testid="demo-enabled">{String(preferences.demoWeather.enabled)}</span>;
+    }
+
+    render(
+      <CustomThemeProvider>
+        <DemoWeatherProbe />
+      </CustomThemeProvider>,
+    );
+
+    expect(screen.getByTestId('demo-enabled').textContent).toBe('false');
+  });
 });

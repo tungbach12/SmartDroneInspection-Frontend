@@ -1,8 +1,6 @@
 import RefreshRounded from '@mui/icons-material/RefreshRounded';
-import TuneRounded from '@mui/icons-material/TuneRounded';
 import {
   Box,
-  Button,
   Chip,
   CircularProgress,
   IconButton,
@@ -600,43 +598,40 @@ export function WeatherSuitabilityCard({
                   : 'Field Conditions'}
             </Typography>
 
-            <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', flexShrink: 0 }}>
+            <Stack direction="row" spacing={0.25} sx={{ alignItems: 'center', flexShrink: 0 }}>
               <Tooltip
-                title={isVi ? 'Giả lập thông số thời tiết (Demo)' : 'Simulate weather readings'}
+                title={isVi ? 'Giả lập thời tiết (Demo)' : 'Weather Demo'}
+                enterDelay={450}
               >
-                <Button
-                  type="button"
+                <IconButton
                   size="small"
                   data-testid="open-weather-demo-button"
+                  data-demo-active={demoWeather.enabled ? 'true' : 'false'}
                   aria-label={isVi ? 'Chỉnh thời tiết demo' : 'Simulate weather'}
-                  startIcon={<TuneRounded sx={{ fontSize: 13 }} />}
+                  tabIndex={-1}
                   onClick={() => setDemoDialogOpen(true)}
                   sx={{
-                    minHeight: 24,
-                    height: 24,
-                    px: 0.875,
-                    borderRadius: '7px',
-                    fontSize: '0.72rem',
-                    fontWeight: 600,
-                    textTransform: 'none',
-                    color: '#E0F2FE',
-                    border: '1px solid rgba(56, 189, 248, 0.36)',
-                    bgcolor: demoWeather.enabled
-                      ? 'rgba(56, 189, 248, 0.28)'
-                      : 'rgba(56, 189, 248, 0.14)',
-                    '&:hover': {
-                      bgcolor: 'rgba(56, 189, 248, 0.34)',
+                    width: 22,
+                    height: 22,
+                    p: 0,
+                    opacity: demoWeather.enabled ? 0.8 : 0.14,
+                    transition: 'opacity 160ms ease, transform 160ms ease',
+                    '&:hover, &:focus-visible': {
+                      opacity: 0.92,
+                      transform: 'scale(1.15)',
+                      bgcolor: 'rgba(255, 255, 255, 0.14)',
                     },
                   }}
                 >
-                  {demoWeather.enabled
-                    ? isVi
-                      ? 'Đang giả lập'
-                      : 'Demo active'
-                    : isVi
-                      ? 'Giả lập'
-                      : 'Simulate'}
-                </Button>
+                  <Box
+                    sx={{
+                      width: 6,
+                      height: 6,
+                      borderRadius: '50%',
+                      bgcolor: demoWeather.enabled ? '#38BDF8' : 'rgba(255, 255, 255, 0.9)',
+                    }}
+                  />
+                </IconButton>
               </Tooltip>
               <Tooltip title={isVi ? 'Làm mới' : 'Refresh'}>
                 <span>
@@ -646,15 +641,19 @@ export function WeatherSuitabilityCard({
                     disabled={weatherQuery.isFetching}
                     onClick={() => void weatherQuery.refetch()}
                     sx={{
-                      color: 'rgba(248, 250, 252, 0.88)',
+                      color: 'rgba(248, 250, 252, 0.9)',
                       p: 0.5,
+                      '& .MuiSvgIcon-root': {
+                        fill: 'currentColor',
+                        filter: 'none',
+                      },
                       '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.14)' },
                     }}
                   >
                     {weatherQuery.isFetching ? (
                       <CircularProgress size={14} sx={{ color: '#FFFFFF' }} />
                     ) : (
-                      <RefreshRounded sx={{ fontSize: 17 }} />
+                      <RefreshRounded sx={{ fontSize: 16, fill: 'currentColor', filter: 'none' }} />
                     )}
                   </IconButton>
                 </span>

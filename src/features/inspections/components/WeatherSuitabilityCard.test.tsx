@@ -194,7 +194,7 @@ describe('WeatherSuitabilityCard', () => {
     );
 
     const demoButton = await screen.findByTestId('open-weather-demo-button');
-    expect(demoButton.textContent).toContain('Demo active');
+    expect(demoButton.getAttribute('data-demo-active')).toBe('true');
     await waitFor(() => {
       expect(screen.getByTestId('weather-verdict-chip').textContent).toContain('Unsafe');
     });

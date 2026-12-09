@@ -400,7 +400,12 @@ export function readUserThemePreferences(
   try {
     const raw = window.localStorage.getItem(getUserThemeStorageKey(userId));
     if (!raw) return { ...DEFAULT_USER_THEME_PREFERENCES };
-    return sanitizeThemePreferences(JSON.parse(raw));
+    const sanitized = sanitizeThemePreferences(JSON.parse(raw));
+    // Demo weather overrides apply to the active session only; always boot on Live GPS weather.
+    return {
+      ...sanitized,
+      demoWeather: { ...sanitized.demoWeather, enabled: false },
+    };
   } catch {
     return { ...DEFAULT_USER_THEME_PREFERENCES };
   }
@@ -411,10 +416,12 @@ export function writeUserThemePreferences(
   prefs: UserThemePreferences,
 ): { ok: boolean; error?: 'quota_exceeded' | 'storage_unavailable' } {
   try {
-    window.localStorage.setItem(
-      getUserThemeStorageKey(userId),
-      JSON.stringify(sanitizeThemePreferences(prefs)),
-    );
+    const sanitized = sanitizeThemePreferences(prefs);
+    const toPersist: UserThemePreferences = {
+      ...sanitized,
+      demoWeather: { ...sanitized.demoWeather, enabled: false },
+    };
+    window.localStorage.setItem(getUserThemeStorageKey(userId), JSON.stringify(toPersist));
     return { ok: true };
   } catch (error) {
     if (
