@@ -1536,6 +1536,7 @@ describe('FieldSessionPage', () => {
     renderWithClient('pre-flight');
 
     expect(await screen.findByTestId('unsafe-weather-override-gate')).toBeTruthy();
+    expect(screen.queryByTestId('unsafe-weather-override-reason')).toBeNull();
     const startBtn = screen.getByRole('button', {
       name: /Override & Start session/i,
     }) as HTMLButtonElement;

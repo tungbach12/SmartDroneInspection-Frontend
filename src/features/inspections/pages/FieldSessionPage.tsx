@@ -1207,26 +1207,17 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
         spacing={1}
         data-testid="unsafe-weather-override-gate"
         sx={{
-          pl: 1.25,
-          pr: 1,
-          py: 1,
-          borderLeft: '3px solid',
-          borderColor: 'warning.main',
-          bgcolor: 'color-mix(in srgb, var(--mui-palette-warning-main) 6%, transparent)',
-          borderRadius: '0 8px 8px 0',
+          pt: 1.25,
+          borderTop: '1px dashed',
+          borderColor: 'divider',
         }}
       >
-        <Typography variant="caption" sx={{ fontWeight: 600, color: 'warning.dark' }}>
-          {tr(
-            'Thời tiết vượt ngưỡng an toàn. Nên báo Manager dời lịch; chỉ bắt đầu nếu hiện trường thực tế đủ điều kiện bay.',
-            'Weather exceeds safety thresholds. Contact Manager to reschedule; proceed only if on-site conditions are verified safe.',
-          )}
-        </Typography>
         <FormControlLabel
-          sx={{ m: 0, alignItems: 'flex-start' }}
+          sx={{ m: 0, alignItems: 'center' }}
           control={
             <Checkbox
               size="small"
+              color="warning"
               checked={unsafeWeatherConfirmed}
               onChange={(event) => setUnsafeWeatherConfirmed(event.target.checked)}
               slotProps={{
@@ -1234,33 +1225,45 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                   'data-testid': 'unsafe-weather-override-checkbox',
                 } as React.InputHTMLAttributes<HTMLInputElement>,
               }}
-              sx={{ py: 0.25 }}
+              sx={{ py: 0.25, pl: 0 }}
             />
           }
           label={
-            <Typography variant="body2" sx={{ fontWeight: 500 }}>
+            <Typography variant="body2" sx={{ fontWeight: 500, color: 'text.primary' }}>
               {tr(
-                'Tôi (PIC) đã kiểm tra thực tế tại hiện trường và xác nhận an toàn để bay.',
-                'I (PIC) verified on-site conditions and confirm it is safe to fly.',
+                'Tôi (PIC) xác nhận điều kiện tại hiện trường an toàn để bay dù thời tiết cảnh báo.',
+                'I (PIC) confirm on-site conditions are safe to fly despite weather alert.',
               )}
             </Typography>
           }
         />
-        <TextField
-          size="small"
-          required
-          fullWidth
-          label={tr('Lý do / số đo thực tế tại chỗ', 'On-site verification / override reason')}
-          placeholder={tr(
-            'Ví dụ: Đã đo gió cầm tay 5.4 m/s, trời tạnh hẳn',
-            'e.g. Handheld anemometer 5.4 m/s, rain cleared on site',
-          )}
-          value={unsafeWeatherReason}
-          onChange={(event) => setUnsafeWeatherReason(event.target.value)}
-          slotProps={{
-            htmlInput: { 'data-testid': 'unsafe-weather-override-reason' },
-          }}
-        />
+        {unsafeWeatherConfirmed && (
+          <TextField
+            size="small"
+            required
+            fullWidth
+            placeholder={tr(
+              'Nhập lý do / số đo thực tế tại chỗ (vd: đo gió cầm tay 5.4 m/s, trời tạnh)...',
+              'Enter on-site verification / reason (e.g. handheld wind 5.4 m/s, rain cleared)...',
+            )}
+            value={unsafeWeatherReason}
+            onChange={(event) => setUnsafeWeatherReason(event.target.value)}
+            sx={{
+              '& .MuiOutlinedInput-root': {
+                bgcolor: 'background.paper',
+              },
+            }}
+            slotProps={{
+              htmlInput: {
+                'data-testid': 'unsafe-weather-override-reason',
+                'aria-label': tr(
+                  'Lý do / số đo thực tế tại chỗ',
+                  'On-site verification / override reason',
+                ),
+              },
+            }}
+          />
+        )}
       </Stack>
     );
   };
