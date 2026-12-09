@@ -11,6 +11,7 @@ import {
   Typography,
 } from '@mui/material';
 import { useState, type CSSProperties, type ReactNode } from 'react';
+import { ALERT_ICON_MAPPING } from '@/app/theme/alertIcons';
 import { useCustomTheme } from '@/app/theme/CustomThemeContext';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import type {
@@ -822,21 +823,44 @@ export function WeatherSuitabilityCard({
             </Stack>
           )}
 
-          {/* Slim Left-Accent Advisory Strip */}
+          {/* Inset Soft Icon Badge Advisory */}
           {(verdict === 'UNSAFE' || metrics.generalMessages.length > 0) && (
-            <Box
+            <Stack
+              direction="row"
+              spacing={1}
               sx={{
-                pl: 1,
-                py: 0.25,
-                borderLeft: '2.5px solid',
-                borderColor: verdict === 'UNSAFE' ? '#FCA5A5' : '#FCD34D',
+                alignItems: 'center',
+                px: 1,
+                py: 0.625,
+                borderRadius: '8px',
+                border: '1px solid rgba(255, 255, 255, 0.14)',
+                bgcolor: 'rgba(15, 23, 42, 0.28)',
               }}
             >
+              <Box
+                component="span"
+                sx={{
+                  width: 20,
+                  height: 20,
+                  borderRadius: '6px',
+                  display: 'grid',
+                  placeItems: 'center',
+                  flexShrink: 0,
+                  bgcolor:
+                    verdict === 'UNSAFE'
+                      ? 'rgba(239, 68, 68, 0.24)'
+                      : 'rgba(245, 158, 11, 0.22)',
+                  color: verdict === 'UNSAFE' ? '#FCA5A5' : '#FDE68A',
+                  '& svg': { width: 13, height: 13 },
+                }}
+              >
+                {ALERT_ICON_MAPPING[verdict === 'UNSAFE' ? 'error' : 'warning']}
+              </Box>
               <Typography
                 variant="caption"
                 sx={{
                   fontWeight: 500,
-                  color: verdict === 'UNSAFE' ? '#FEE2E2' : '#FEF3C7',
+                  color: 'rgba(248, 250, 252, 0.94)',
                   lineHeight: 1.35,
                   display: 'block',
                 }}
@@ -847,7 +871,7 @@ export function WeatherSuitabilityCard({
                     : 'Weather exceeds drone safety threshold; delay flight.'
                   : metrics.generalMessages.join(' · ')}
               </Typography>
-            </Box>
+            </Stack>
           )}
         </Box>
       </Box>
@@ -889,19 +913,29 @@ function GlassMetricRow({
         justifyContent: 'space-between',
         gap: 0.75,
         py: 0.35,
-        borderLeft: severity !== 'ok' ? '2px solid' : '2px solid transparent',
-        borderColor:
-          severity === 'unsafe'
-            ? '#F87171'
-            : severity === 'caution'
-              ? '#FBBF24'
-              : 'transparent',
-        pl: severity !== 'ok' ? 0.75 : 0,
-        transition: 'padding-left 180ms ease, border-color 180ms ease',
       }}
     >
       <Stack direction="row" spacing={0.625} sx={{ alignItems: 'center', minWidth: 0, color: accentColor }}>
-        {icon}
+        <Box
+          component="span"
+          sx={{
+            width: 20,
+            height: 20,
+            borderRadius: '5px',
+            display: 'grid',
+            placeItems: 'center',
+            flexShrink: 0,
+            bgcolor:
+              severity === 'unsafe'
+                ? 'rgba(239, 68, 68, 0.22)'
+                : severity === 'caution'
+                  ? 'rgba(245, 158, 11, 0.2)'
+                  : 'transparent',
+            transition: 'background-color 180ms ease',
+          }}
+        >
+          {icon}
+        </Box>
         <Typography
           variant="caption"
           noWrap

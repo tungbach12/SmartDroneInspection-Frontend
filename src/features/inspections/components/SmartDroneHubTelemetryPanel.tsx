@@ -99,13 +99,7 @@ function FlightReportSummary({
   const detail = isManual ? t('Inspector estimates') : selectedFile?.name ?? sourceLabel;
 
   return (
-    <Alert
-      severity="success"
-      variant="outlined"
-      icon={false}
-      role="status"
-      sx={{ borderColor: 'divider', borderRadius: '8px', color: 'text.primary', py: 0.5, alignItems: 'center' }}
-    >
+    <Alert severity="success" role="status">
       <Typography variant="body2" sx={{ fontWeight: 600 }}>
         {isManual ? t('Manual declaration saved') : t('Flight log saved')}
       </Typography>
@@ -692,7 +686,7 @@ export function SmartDroneHubTelemetryPanel({
         ) : null}
 
         {!sessionActive ? (
-          <Alert severity="info" icon={false}>
+          <Alert severity="info">
             {t('Field session closed.')}
           </Alert>
         ) : null}
@@ -780,13 +774,13 @@ export function SmartDroneHubTelemetryPanel({
               <Stack spacing={1}>
                 {showConnectingFeedback ? (
                   <Stack spacing={1}>
-                    <Alert severity="info" icon={false}>
+                    <Alert severity="info">
                       {t('Connecting to drone… Keep your flight app open.')}
                     </Alert>
                     <LinearProgress sx={{ borderRadius: 1 }} />
                   </Stack>
                 ) : (
-                  <Alert severity="warning" icon={false}>
+                  <Alert severity="warning">
                     {t('No drone signal detected. Open your flight app.')}
                   </Alert>
                 )}
@@ -910,7 +904,7 @@ export function SmartDroneHubTelemetryPanel({
               </Stack>
             </Stack>
             {telemetry.isError && !isConnected && (
-              <Alert severity="warning" icon={false}>
+              <Alert severity="warning">
                 {t('Flight data unavailable. Check your flight connection.')}
               </Alert>
             )}
@@ -1079,7 +1073,7 @@ export function SmartDroneHubTelemetryPanel({
                         {t('SRT, CSV, KML or GPX · Max 15 MB')}
                       </Typography>
                     </Stack>
-                    {uploadError && <Alert severity="error" icon={false} role="alert">{uploadError}</Alert>}
+                    {uploadError && <Alert severity="error" role="alert">{uploadError}</Alert>}
                     <MutationProblemAlert error={importFlightLog.error} isError={importFlightLog.isError} fallbackMessage={t('The flight log could not be parsed. Check the format and GPS data, then try again.')} />
                     <Button
                       variant="text"
@@ -1091,7 +1085,7 @@ export function SmartDroneHubTelemetryPanel({
                     </Button>
                     {manualOpen && (
                       <Stack spacing={1.5}>
-                        <Alert severity="info" icon={false}>{t('Saved as your estimate only (no flight trace).')}</Alert>
+                        <Alert severity="info">{t('Saved as your estimate only (no flight trace).')}</Alert>
                         <TextField select label={t('Reason for no live tracking')} value={reasonCode} onChange={(event) => setReasonCode(event.target.value)} slotProps={{ select: { native: true } }}>
                           <option value="NO_MAVLINK_SUPPORT">{t('Drone does not support live tracking')}</option>
                           <option value="PROPRIETARY_APP">{t('Manufacturer app does not export a supported log')}</option>

@@ -3074,7 +3074,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                 </Stack>
 
                 {!openSession && !canContinueToEvidence && inspection.reassignmentRequired && (
-                  <Alert severity="error" icon={false}>
+                  <Alert severity="error">
                     {t('This inspection was declined and requires Manager reassignment before starting a field session.')}
                     {inspection.declineReason ? ` (${t('Reason')}: ${inspection.declineReason})` : ''}
                   </Alert>
@@ -3085,7 +3085,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                   inspection.status === 'SCHEDULED' &&
                   !inspection.reassignmentRequired &&
                   isWindowExpired && (
-                    <Alert severity="warning" icon={false} sx={{ borderRadius: '10px' }}>
+                    <Alert severity="warning">
                       {t('The scheduled flight window has elapsed. Contact the Manager to reschedule before starting a new session.')}
                     </Alert>
                   )}

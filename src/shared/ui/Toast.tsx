@@ -29,7 +29,12 @@ export function ToastHost() {
       onClose={hideToast}
       anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
     >
-      <Alert severity={severity} variant="filled" onClose={hideToast}>
+      <Alert
+        severity={severity}
+        variant="filled"
+        onClose={hideToast}
+        sx={{ minWidth: 280 }}
+      >
         {message}
       </Alert>
     </Snackbar>
