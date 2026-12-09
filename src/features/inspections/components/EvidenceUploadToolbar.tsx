@@ -1,42 +1,35 @@
+import CloudUploadOutlined from '@mui/icons-material/CloudUploadOutlined';
+import SearchRounded from '@mui/icons-material/SearchRounded';
 import {
   Alert,
   Box,
   Button,
   Chip,
-  LinearProgress,
+  InputAdornment,
+  MenuItem,
   Stack,
+  TextField,
   Typography,
 } from '@mui/material';
-import CloudUploadOutlined from '@mui/icons-material/CloudUploadOutlined';
-import InsertDriveFileOutlined from '@mui/icons-material/InsertDriveFileOutlined';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
+import type { EvidenceQueryFilters } from '../api/inspectionApi';
 import type { DuplicateFilenameResolution } from '../utils/evidenceFileName';
-import { formatBytes, savedUploadEntryKey } from '../utils/evidenceFormatting';
-import { CategorySelectField } from './CategorySelectField';
+import { EVIDENCE_FILE_ACCEPT, formatBytes, savedUploadEntryKey } from '../utils/evidenceFormatting';
+import {
+  EvidenceStagedQueue,
+  type DuplicateUploadNotice,
+  type QueuedUploadFile,
+  type SavedUploadRef,
+} from './EvidenceStagedQueue';
 
-export interface QueuedUploadFile {
-  id: string;
-  file: File;
-  inspectionItem?: string | null;
-}
-
-export interface DuplicateUploadNotice {
-  id: string;
-  originalName: string;
-  resolvedName: string;
-}
-
-export interface SavedUploadRef {
-  sessionId: string;
-  fileName: string;
-  sizeBytes: number;
-}
+export type { DuplicateUploadNotice, QueuedUploadFile, SavedUploadRef };
 
 interface EvidenceUploadToolbarProps {
   canUploadEvidence: boolean;
+  bucketMode: boolean;
+  coveredTargetCount: number;
+  totalTargetCount: number;
   categoryOptions: string[];
-  uploadCategory: string | null;
-  onChangeUploadCategory: (nextCategory: string | null) => void;
   queue: QueuedUploadFile[];
   uploading: boolean;
   savedUploads: Record<string, SavedUploadRef>;
@@ -48,6 +41,14 @@ interface EvidenceUploadToolbarProps {
   onDismissFileError: (key: string) => void;
   fileProgress: Record<string, number>;
   activeUploadSession: { queueId: string; fileName: string; sessionId: string } | null;
+  searchQuery: string;
+  onSearchChange: (nextSearch: string) => void;
+  fileTypeFilter: NonNullable<EvidenceQueryFilters['mediaType']>;
+  onFileTypeChange: (nextType: NonNullable<EvidenceQueryFilters['mediaType']>) => void;
+  filterMode: NonNullable<EvidenceQueryFilters['status']>;
+  onFilterModeChange: (nextMode: NonNullable<EvidenceQueryFilters['status']>) => void;
+  activeCount: number;
+  retiredCount: number;
   onStageFiles: (files: File[]) => void;
   onUploadQueue: () => void;
   onUpdateQueueItemCategory: (itemId: string, nextCategory: string | null) => void;
@@ -55,12 +56,13 @@ interface EvidenceUploadToolbarProps {
   onRemoveFromQueue: (itemId: string) => void;
 }
 
-/** Top header and category-scoped upload queue for the Step 5 Evidence register. */
+/** Unified top bar for the Step 5 Evidence register integrating search, filters, coverage, and upload CTA. */
 export function EvidenceUploadToolbar({
   canUploadEvidence,
+  bucketMode,
+  coveredTargetCount,
+  totalTargetCount,
   categoryOptions,
-  uploadCategory,
-  onChangeUploadCategory,
   queue,
   uploading,
   savedUploads,
@@ -72,6 +74,14 @@ export function EvidenceUploadToolbar({
   onDismissFileError,
   fileProgress,
   activeUploadSession,
+  searchQuery,
+  onSearchChange,
+  fileTypeFilter,
+  onFileTypeChange,
+  filterMode,
+  onFilterModeChange,
+  activeCount,
+  retiredCount,
   onStageFiles,
   onUploadQueue,
   onUpdateQueueItemCategory,
@@ -84,22 +94,31 @@ export function EvidenceUploadToolbar({
     <Box
       sx={{
         px: { xs: 1.5, sm: 2.25 },
-        py: { xs: 1.5, sm: 1.75 },
+        py: { xs: 1.35, sm: 1.5 },
         borderBottom: '1px solid',
         borderColor: 'divider',
         bgcolor: 'background.default',
       }}
     >
       <Stack
-        direction={{ xs: 'column', md: 'row' }}
+        direction={{ xs: 'column', lg: 'row' }}
         useFlexGap
-        spacing={1.5}
-        sx={{ alignItems: { md: 'center' }, justifyContent: 'space-between' }}
+        spacing={1.25}
+        sx={{ alignItems: { lg: 'center' }, justifyContent: 'space-between' }}
       >
         <Stack direction="row" useFlexGap spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
           <Typography variant="h6" component="h2" sx={{ fontWeight: 700, fontSize: '1rem' }}>
             {t('Evidence register')}
           </Typography>
+          {bucketMode && totalTargetCount > 0 && (
+            <Chip
+              size="small"
+              color={coveredTargetCount >= totalTargetCount ? 'success' : 'default'}
+              variant="outlined"
+              label={`${coveredTargetCount}/${totalTargetCount} ${t('items covered')}`}
+              sx={{ borderRadius: '6px', fontWeight: 600 }}
+            />
+          )}
           {canUploadEvidence && queue.length > 0 && (
             <Chip
               size="small"
@@ -111,34 +130,101 @@ export function EvidenceUploadToolbar({
           )}
         </Stack>
 
-        {canUploadEvidence && (
-          <Stack
-            direction="row"
-            useFlexGap
-            spacing={1}
-            sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+        <Stack
+          direction="row"
+          useFlexGap
+          spacing={1}
+          sx={{
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            justifyContent: { xs: 'flex-start', lg: 'flex-end' },
+          }}
+        >
+          <TextField
+            size="small"
+            value={searchQuery}
+            onChange={(event) => onSearchChange(event.target.value)}
+            placeholder={t('Search evidence')}
+            slotProps={{
+              htmlInput: { 'aria-label': t('Search evidence') },
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchRounded fontSize="small" sx={{ color: 'text.secondary' }} />
+                  </InputAdornment>
+                ),
+              },
+            }}
+            sx={{
+              minWidth: { xs: '100%', sm: 195 },
+              maxWidth: { sm: 240 },
+              '& .MuiOutlinedInput-root': { borderRadius: '8px', height: 36, fontSize: '0.84rem' },
+            }}
+          />
+          <TextField
+            select
+            size="small"
+            label={t('File type')}
+            value={fileTypeFilter}
+            onChange={(event) =>
+              onFileTypeChange(
+                event.target.value as NonNullable<EvidenceQueryFilters['mediaType']>,
+              )
+            }
+            sx={{
+              minWidth: 128,
+              '& .MuiOutlinedInput-root': { borderRadius: '8px', height: 36, fontSize: '0.84rem' },
+            }}
           >
-            <CategorySelectField
-              label={t('Upload category')}
-              value={uploadCategory}
-              categoryOptions={categoryOptions}
-              sx={{ minWidth: { xs: '100%', sm: 220 }, maxWidth: { xs: '100%', sm: 320 } }}
-              onChange={(nextCategory) => onChangeUploadCategory(nextCategory)}
-            />
+            <MenuItem value="ALL">{t('All types')}</MenuItem>
+            <MenuItem value="IMAGE">{t('Images')}</MenuItem>
+            <MenuItem value="VIDEO">Video</MenuItem>
+            <MenuItem value="DOCUMENT">{t('Documents')}</MenuItem>
+          </TextField>
+          <TextField
+            select
+            size="small"
+            label={t('Evidence status')}
+            value={filterMode}
+            onChange={(event) =>
+              onFilterModeChange(
+                event.target.value as NonNullable<EvidenceQueryFilters['status']>,
+              )
+            }
+            sx={{
+              minWidth: 146,
+              '& .MuiOutlinedInput-root': { borderRadius: '8px', height: 36, fontSize: '0.84rem' },
+            }}
+          >
+            <MenuItem value="ACTIVE">
+              {t('Active only (')}
+              {activeCount})
+            </MenuItem>
+            <MenuItem value="RETIRED">
+              {t('Deleted (')}
+              {retiredCount})
+            </MenuItem>
+            <MenuItem value="ALL">
+              {t('All evidence (')}
+              {activeCount + retiredCount})
+            </MenuItem>
+          </TextField>
+
+          {canUploadEvidence && !bucketMode && (
             <Button
               component="label"
               variant="outlined"
               size="small"
               startIcon={<CloudUploadOutlined fontSize="small" />}
               aria-label={t('Choose files')}
-              sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600, minHeight: 38 }}
+              sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600, minHeight: 36 }}
             >
               {t('Choose files')}
               <input
                 hidden
                 type="file"
                 multiple
-                accept="image/png,image/jpeg,image/webp,image/tiff,video/mp4,application/pdf"
+                accept={EVIDENCE_FILE_ACCEPT}
                 onChange={(event) => {
                   const chosen = Array.from(event.target.files ?? []);
                   onStageFiles(chosen);
@@ -146,17 +232,25 @@ export function EvidenceUploadToolbar({
                 }}
               />
             </Button>
+          )}
+          {canUploadEvidence && (
             <Button
               variant={queue.length > 0 ? 'contained' : 'outlined'}
               size="small"
               disabled={queue.length === 0 || uploading}
               onClick={onUploadQueue}
-              sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600, minHeight: 38 }}
+              sx={{
+                borderRadius: '8px',
+                textTransform: 'none',
+                fontWeight: 600,
+                minHeight: 36,
+                px: 1.75,
+              }}
             >
               {uploading ? t('Uploading files…') : t('Upload')}
             </Button>
-          </Stack>
-        )}
+          )}
+        </Stack>
       </Stack>
 
       {canUploadEvidence &&
@@ -232,84 +326,21 @@ export function EvidenceUploadToolbar({
             </Alert>
           ))}
 
-      {canUploadEvidence && queue.length > 0 && (
-        <Stack
-          spacing={0.75}
-          sx={{ mt: 1.5, pt: 1.5, borderTop: '1px solid', borderColor: 'divider' }}
-        >
-          {queue.map((item) => {
-            const { file } = item;
-            const pct = fileProgress[item.id];
-            const isActiveResumable = activeUploadSession?.queueId === item.id;
-            const hasSavedSession = Boolean(savedUploads[savedUploadEntryKey(file.name, file.size)]);
-            const resolution = stagedResolutionById.get(item.id);
-            const itemError = fileErrors[item.id];
-            return (
-              <Box key={item.id}>
-                <Stack
-                  direction="row"
-                  useFlexGap
-                  spacing={1}
-                  sx={{ alignItems: 'center', flexWrap: 'wrap' }}
-                >
-                  <InsertDriveFileOutlined fontSize="small" sx={{ color: 'text.secondary' }} />
-                  <Typography variant="body2" sx={{ fontWeight: 600, flexGrow: 1, minWidth: 160 }}>
-                    {file.name}{' '}
-                    <Typography component="span" variant="caption" color="text.secondary">
-                      ({formatBytes(file.size)})
-                      {resolution?.isDuplicate
-                        ? ` · ${t('Will save as')}: ${resolution.resolvedName}`
-                        : ''}
-                      {typeof pct === 'number' ? ` · ${pct}%` : ''}
-                      {hasSavedSession && !isActiveResumable ? ` · ${t('Resumable')}` : ''}
-                    </Typography>
-                  </Typography>
-                  {!isActiveResumable && (
-                    <CategorySelectField
-                      ariaLabel={`${t('Category')} ${file.name}`}
-                      value={item.inspectionItem}
-                      categoryOptions={categoryOptions}
-                      extraOptions={[item.inspectionItem]}
-                      sx={{ minWidth: 185 }}
-                      onChange={(nextCat) => onUpdateQueueItemCategory(item.id, nextCat)}
-                    />
-                  )}
-                  {isActiveResumable ? (
-                    <Button
-                      size="small"
-                      color="warning"
-                      onClick={() => onCancelResumableUpload(item)}
-                      sx={{ borderRadius: '8px' }}
-                    >
-                      {t('Cancel upload')}
-                    </Button>
-                  ) : (
-                    <Button
-                      size="small"
-                      color="error"
-                      onClick={() => onRemoveFromQueue(item.id)}
-                      sx={{ borderRadius: '8px' }}
-                    >
-                      {t('Remove')}
-                    </Button>
-                  )}
-                </Stack>
-                {typeof pct === 'number' && (
-                  <LinearProgress
-                    variant="determinate"
-                    value={pct}
-                    sx={{ mt: 0.5, borderRadius: 1 }}
-                  />
-                )}
-                {itemError && (
-                  <Alert severity="error" sx={{ mt: 0.5, borderRadius: '8px' }}>
-                    {itemError.message}
-                  </Alert>
-                )}
-              </Box>
-            );
-          })}
-        </Stack>
+      {canUploadEvidence && !bucketMode && queue.length > 0 && (
+        <Box sx={{ mt: 1.5, pt: 1.5, borderTop: '1px solid', borderColor: 'divider' }}>
+          <EvidenceStagedQueue
+            queue={queue}
+            categoryOptions={categoryOptions}
+            savedUploads={savedUploads}
+            stagedResolutionById={stagedResolutionById}
+            fileErrors={fileErrors}
+            fileProgress={fileProgress}
+            activeUploadSession={activeUploadSession}
+            onUpdateQueueItemCategory={onUpdateQueueItemCategory}
+            onCancelResumableUpload={onCancelResumableUpload}
+            onRemoveFromQueue={onRemoveFromQueue}
+          />
+        </Box>
       )}
     </Box>
   );
