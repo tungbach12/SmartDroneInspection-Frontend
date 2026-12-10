@@ -204,6 +204,20 @@ export function EvidencePreviewStage({
                   {t('View on map')}
                 </Button>
               )}
+              {!hideCategoryChip && selectedEvidence.inspectionItem && (
+                <Chip
+                  size="small"
+                  variant="outlined"
+                  label={formatEvidenceCategoryLabel(selectedEvidence.inspectionItem, locale, t)}
+                  sx={{
+                    height: 22,
+                    fontSize: '0.72rem',
+                    fontWeight: 600,
+                    borderRadius: '6px',
+                    borderColor: 'divider',
+                  }}
+                />
+              )}
             </Stack>
           </Box>
 
@@ -306,17 +320,7 @@ export function EvidencePreviewStage({
                   </MenuItem>
                 </Menu>
               </>
-            ) : (
-              !hideCategoryChip &&
-              selectedEvidence.inspectionItem && (
-                <Chip
-                  size="small"
-                  variant="outlined"
-                  label={formatEvidenceCategoryLabel(selectedEvidence.inspectionItem, locale, t)}
-                  sx={{ borderRadius: '6px', fontWeight: 600 }}
-                />
-              )
-            )}
+            ) : null}
 
             {canEditEvidence && !selectedEvidence.isDeleted && !hasBatchSelection && (
               <Button
@@ -372,7 +376,7 @@ export function EvidencePreviewStage({
             <Box
               sx={{
                 width: '100%',
-                height: compact ? { xs: 280, sm: 360 } : 'auto',
+                height: compact ? { xs: 280, sm: 380 } : 'auto',
                 display: compact ? 'flex' : 'block',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -432,7 +436,7 @@ export function EvidencePreviewStage({
                       ...state,
                     })
                   }
-                  maxHeight={compact ? 344 : 480}
+                  maxHeight={compact ? 364 : 480}
                   sx={compact ? { borderRadius: '6px' } : { borderRadius: '8px' }}
                 />
               )}

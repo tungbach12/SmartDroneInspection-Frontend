@@ -41,6 +41,7 @@ import {
 } from '../hooks/useInspections';
 import { EvidenceCaptureList } from '../components/EvidenceCaptureList';
 import {
+  ALL_BUCKETS_KEY,
   EvidenceBucketWorkspace,
   type EvidenceItemBucket,
 } from '../components/EvidenceBucketWorkspace';
@@ -124,14 +125,23 @@ export default function InspectionEvidencePage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
+  const allEvidence = useInspectionEvidence(inspectionId);
+  const inspectionQuery = useInspection?.(inspectionId);
+  const inspection = inspectionQuery?.data;
+  const rawKnownItems = Array.isArray(allEvidence.data)
+    ? allEvidence.data
+    : ((allEvidence.data as { items?: EvidenceItem[] } | undefined)?.items ?? []);
+  const hasCategoryWorkspace =
+    (inspection?.inspectionItems?.length ?? 0) > 0 ||
+    rawKnownItems.some((item) => Boolean(normalizeEvidenceCategory(item.inspectionItem)));
+
   const evidence = useInspectionEvidenceQuery(inspectionId, {
     status: filterMode,
     mediaType: fileTypeFilter,
     search: searchQuery,
-    page,
-    pageSize,
+    page: hasCategoryWorkspace ? 1 : page,
+    pageSize: hasCategoryWorkspace ? 200 : pageSize,
   });
-  const allEvidence = useInspectionEvidence(inspectionId);
   const workflow = useInspectionWorkflowState(inspectionId);
   const findingsQuery = useInspectionFindings(inspectionId);
   const sessionHistory = useFieldSessions(inspectionId, isInspector);
@@ -144,8 +154,6 @@ export default function InspectionEvidencePage() {
   const updateEvidenceCategory = useUpdateEvidenceCategory?.(inspectionId);
   const bulkUpdateEvidenceCategory = useBulkUpdateEvidenceCategory?.(inspectionId);
 
-  const inspectionQuery = useInspection?.(inspectionId);
-  const inspection = inspectionQuery?.data;
   const isReinspection = inspection?.inspectionType === 'RE_INSPECTION';
   const reinspectionVerifications = useReinspectionVerifications?.(
     isReinspection ? inspectionId : '',
@@ -647,16 +655,24 @@ export default function InspectionEvidencePage() {
     : 0;
 
   const resolvedActiveBucketKey =
-    activeBucketKey && buckets.some((bucket) => bucket.key === activeBucketKey)
-      ? activeBucketKey
-      : (buckets.find((bucket) => bucket.items.length > 0 || bucket.stagedItems.length > 0)?.key ??
-        buckets[0]?.key ??
-        UNCATEGORIZED_CATEGORY);
-  const activeBucket = bucketMode
-    ? (buckets.find((bucket) => bucket.key === resolvedActiveBucketKey) ?? buckets[0] ?? null)
-    : null;
+    activeBucketKey === ALL_BUCKETS_KEY
+      ? ALL_BUCKETS_KEY
+      : activeBucketKey && buckets.some((bucket) => bucket.key === activeBucketKey)
+        ? activeBucketKey
+        : (buckets.find((bucket) => bucket.items.length > 0 || bucket.stagedItems.length > 0)?.key ??
+          buckets[0]?.key ??
+          UNCATEGORIZED_CATEGORY);
+  const allBucketSortedItems = bucketMode ? buckets.flatMap((bucket) => bucket.items) : [];
+  const activeBucket =
+    bucketMode && resolvedActiveBucketKey !== ALL_BUCKETS_KEY
+      ? (buckets.find((bucket) => bucket.key === resolvedActiveBucketKey) ?? buckets[0] ?? null)
+      : null;
 
-  const scopedEvidencePool = bucketMode ? (activeBucket?.items ?? []) : displayedEvidenceItems;
+  const scopedEvidencePool = bucketMode
+    ? resolvedActiveBucketKey === ALL_BUCKETS_KEY
+      ? allBucketSortedItems
+      : (activeBucket?.items ?? [])
+    : displayedEvidenceItems;
   const scopedActiveItems = bucketMode
     ? scopedEvidencePool.filter((item) => !item.isDeleted)
     : currentEvidenceItems;
@@ -890,7 +906,11 @@ export default function InspectionEvidencePage() {
     }
   };
 
-  const renderPreviewStage = (targetEvidence: EvidenceItem, toolbarAction?: ReactNode) => {
+  const renderPreviewStage = (
+    targetEvidence: EvidenceItem,
+    toolbarAction?: ReactNode,
+    showCategoryBadge = false,
+  ) => {
     const isTargetPlaying = videoPlayback.evidenceId === targetEvidence.id;
     return (
       <EvidencePreviewStage
@@ -923,7 +943,7 @@ export default function InspectionEvidencePage() {
             : null
         }
         compact={bucketMode}
-        hideCategoryChip={bucketMode}
+        hideCategoryChip={bucketMode && !showCategoryBadge}
         toolbarAction={toolbarAction}
         onVideoStateChange={setVideoPlayback}
         onOpenVideoAtTimestamp={openVideoAtTimestamp}
@@ -1117,7 +1137,10 @@ export default function InspectionEvidencePage() {
         >
           {bucketMode ? (
             <EvidenceBucketWorkspace
+              inspectionId={inspectionId}
               buckets={buckets}
+              allItems={allBucketSortedItems}
+              allStagedItems={queue}
               activeBucketKey={resolvedActiveBucketKey}
               onSelectBucket={handleSelectBucket}
               selectedEvidence={selectedEvidence}
@@ -1141,13 +1164,13 @@ export default function InspectionEvidencePage() {
                   checked ? [...prev, itemId] : prev.filter((id) => id !== itemId),
                 )
               }
-              onToggleSelectAllInBucket={(bucketActiveItems) => {
+              onToggleSelectAllInScope={(scopeActiveItems) => {
                 const allSelected =
-                  bucketActiveItems.length > 0 &&
-                  bucketActiveItems.every((item) => selectedBatchIds.includes(item.id));
-                setSelectedBatchIds(allSelected ? [] : bucketActiveItems.map((e) => e.id));
+                  scopeActiveItems.length > 0 &&
+                  scopeActiveItems.every((item) => selectedBatchIds.includes(item.id));
+                setSelectedBatchIds(allSelected ? [] : scopeActiveItems.map((e) => e.id));
               }}
-              allBucketActiveSelected={allScopedActiveSelected}
+              allScopeActiveSelected={allScopedActiveSelected}
               hasBatchSelection={hasBatchSelection}
               onOpenAssignCategory={() => {
                 setBulkCategoryDraft('');
@@ -1215,35 +1238,37 @@ export default function InspectionEvidencePage() {
               {selectedEvidence && renderPreviewStage(selectedEvidence)}
             </Box>
           )}
-          <Box sx={{ borderTop: '1px solid', borderColor: 'divider' }}>
-            <TablePagination
-              component="div"
-              count={totalEvidenceCount}
-              page={page - 1}
-              onPageChange={(_event, nextPage) => {
-                setSelectedBatchIds([]);
-                setPage(nextPage + 1);
-              }}
-              rowsPerPage={pageSize}
-              onRowsPerPageChange={(event) => {
-                setPageSize(Number(event.target.value));
-                setPage(1);
-              }}
-              rowsPerPageOptions={[25, 50, 100]}
-              sx={{
-                '& .MuiTablePagination-toolbar': {
-                  flexWrap: 'wrap',
-                  justifyContent: { xs: 'space-between', sm: 'flex-end' },
-                  gap: 0.5,
-                  px: { xs: 1.5, sm: 2 },
-                  minHeight: 48,
-                },
-                '& .MuiTablePagination-spacer': {
-                  display: { xs: 'none', sm: 'block' },
-                },
-              }}
-            />
-          </Box>
+          {!bucketMode && (
+            <Box sx={{ borderTop: '1px solid', borderColor: 'divider' }}>
+              <TablePagination
+                component="div"
+                count={totalEvidenceCount}
+                page={page - 1}
+                onPageChange={(_event, nextPage) => {
+                  setSelectedBatchIds([]);
+                  setPage(nextPage + 1);
+                }}
+                rowsPerPage={pageSize}
+                onRowsPerPageChange={(event) => {
+                  setPageSize(Number(event.target.value));
+                  setPage(1);
+                }}
+                rowsPerPageOptions={[25, 50, 100]}
+                sx={{
+                  '& .MuiTablePagination-toolbar': {
+                    flexWrap: 'wrap',
+                    justifyContent: { xs: 'space-between', sm: 'flex-end' },
+                    gap: 0.5,
+                    px: { xs: 1.5, sm: 2 },
+                    minHeight: 48,
+                  },
+                  '& .MuiTablePagination-spacer': {
+                    display: { xs: 'none', sm: 'block' },
+                  },
+                }}
+              />
+            </Box>
+          )}
         </QueryState>
       </Paper>
 

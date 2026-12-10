@@ -1078,4 +1078,67 @@ describe('InspectionEvidencePage', () => {
       ),
     );
   });
+
+  it('supports All captures (View all) and scopes Column 2 pagination per bucket without total-count mismatch', () => {
+    mocks.inspectionData = {
+      id: 'inspection-1',
+      inspectionItems: ['Metal Roofing', 'Rainwater Gutters', 'Solar PV Arrays'],
+    };
+    const items = [
+      { ...imageEvidence(), id: 'ev-r1', fileName: 'roof-01.jpg', inspectionItem: 'Metal Roofing' },
+      ...Array.from({ length: 8 }, (_, idx) => ({
+        ...imageEvidence(),
+        id: `ev-g-${idx + 1}`,
+        fileName: `gutter-0${idx + 1}.jpg`,
+        inspectionItem: 'Rainwater Gutters',
+      })),
+      ...Array.from({ length: 3 }, (_, idx) => ({
+        ...imageEvidence(),
+        id: `ev-s-${idx + 1}`,
+        fileName: `solar-0${idx + 1}.jpg`,
+        inspectionItem: 'Solar PV Arrays',
+      })),
+    ];
+    mocks.evidenceQuery = {
+      data: {
+        items,
+        page: 1,
+        pageSize: 200,
+        totalCount: 12,
+        totalPages: 1,
+        activeCount: 12,
+        retiredCount: 0,
+        latestCreatedAt: '2026-10-08T08:15:00Z',
+        latestRetiredAt: null,
+      },
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    renderWithRouter(<InspectionEvidencePage />);
+
+    // Open bucket 02 (8 captures): Column 2 displays 8 captures and 1–8 of 8 (never 1–12 of 12).
+    const guttersCard = screen.getByRole('button', { name: /02.*Rainwater Gutters/i });
+    fireEvent.click(guttersCard);
+    expect(screen.getByText('8 captures')).toBeTruthy();
+    expect(screen.getByText('1–8 of 8')).toBeTruthy();
+
+    // Switch to All captures (View all): Column 2 displays 12 captures paged 1–8 of 12 -> 9–12 of 12.
+    const viewAllBtn = screen.getByRole('button', { name: /All captures \(View all\)/i });
+    fireEvent.click(viewAllBtn);
+    expect(viewAllBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText('12 captures')).toBeTruthy();
+    expect(screen.getByText('1–8 of 12')).toBeTruthy();
+    expect(screen.queryByText('solar-01.jpg')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    expect(screen.getByText('9–12 of 12')).toBeTruthy();
+    expect(screen.getAllByText('solar-01.jpg').length).toBeGreaterThan(0);
+
+    // Switching back to Bucket 01 resets Column 2 pagination immediately to 1–1 of 1.
+    fireEvent.click(screen.getByRole('button', { name: /01.*Metal Roofing/i }));
+    expect(screen.getByText('1 capture')).toBeTruthy();
+    expect(screen.getByText('1–1 of 1')).toBeTruthy();
+  });
 });
