@@ -13,14 +13,12 @@ import {
   Typography,
 } from '@mui/material';
 import CropFreeRounded from '@mui/icons-material/CropFreeRounded';
-import DriveFileMoveOutlined from '@mui/icons-material/DriveFileMoveOutlined';
 import PlaceOutlined from '@mui/icons-material/PlaceOutlined';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { getErrorMessage } from '@/shared/api/errorMessage';
 import { useToastStore } from '@/shared/ui/Toast';
 import { AuthenticatedMedia } from '@/shared/ui/AuthenticatedMedia';
 import { AiMotionFigure } from './AiMotionFigure';
-import { CategorySelectField } from './CategorySelectField';
 import { EvidenceGpsMapDialog } from './EvidenceGpsMapDialog';
 import { FindingCardRow } from './FindingCardRow';
 import { inspectionApi } from '../api/inspectionApi';
@@ -31,7 +29,6 @@ import type {
   FindingSeverity,
 } from '../api/inspectionApi';
 import { parseBoundingBox } from '../utils/boundingBox';
-import { formatEvidenceCategoryLabel } from '../utils/evidenceCategory';
 
 const SEVERITIES: FindingSeverity[] = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
 
@@ -103,14 +100,11 @@ export interface EvidenceCaptureGroupProps {
   onClearManualBoundingBox?: (() => void) | undefined;
   isCreateManualPending: boolean;
   createManualError: unknown;
-  categoryOptions?: string[] | undefined;
-  onCategoryChange?: ((inspectionItem: string | null) => void) | undefined;
-  isUpdatingCategory?: boolean | undefined;
   titleComponent?: 'h2' | 'h3' | undefined;
 }
 
 export function EvidenceCaptureGroup(props: EvidenceCaptureGroupProps) {
-  const { t, locale } = useLocale();
+  const { t } = useLocale();
   const showToast = useToastStore((state) => state.showToast);
   const [showBoundingBoxes, setShowBoundingBoxes] = useState(true);
   const [hoveredCandidateId, setHoveredCandidateId] = useState<string | null>(null);
@@ -290,31 +284,6 @@ export function EvidenceCaptureGroup(props: EvidenceCaptureGroupProps) {
           spacing={1}
           sx={{ alignItems: 'center', flexWrap: 'wrap', flexShrink: 0 }}
         >
-          {props.onCategoryChange && props.isInspector && !props.isReportLocked ? (
-            <CategorySelectField
-              label={t('Move to category')}
-              ariaLabel={`${t('Move to category')} ${props.evidence?.fileName ?? props.evidenceId}`}
-              startIcon={<DriveFileMoveOutlined sx={{ fontSize: 17 }} />}
-              disabled={props.isUpdatingCategory}
-              value={props.evidence?.inspectionItem}
-              categoryOptions={props.categoryOptions ?? []}
-              sx={{
-                minWidth: { xs: '100%', sm: 220 },
-                bgcolor: 'background.paper',
-                borderRadius: '8px',
-                '& .MuiInputBase-input': { fontSize: '0.8125rem' },
-              }}
-              onChange={(nextCategory) => props.onCategoryChange?.(nextCategory)}
-            />
-          ) : props.evidence?.inspectionItem ? (
-            <Chip
-              size="small"
-              variant="outlined"
-              label={formatEvidenceCategoryLabel(props.evidence.inspectionItem, locale, t)}
-              sx={{ fontWeight: 600, fontSize: '0.75rem', borderRadius: '6px', bgcolor: 'background.paper' }}
-            />
-          ) : null}
-
           {props.isAnalysing && (
             <AiMotionFigure
               name="advisoryLens"

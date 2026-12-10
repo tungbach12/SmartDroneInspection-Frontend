@@ -48,7 +48,6 @@ import {
   useInspectionEvidence,
   useInspectionFindings,
   useInspectionWorkflowState,
-  useUpdateEvidenceCategory,
   useUpdateEvidenceLocation,
   useReportVersions,
   useConfirmFinding,
@@ -104,7 +103,6 @@ export default function InspectionFindingsPage() {
   const confirmFindings = useConfirmFindings(inspectionId);
   const reportVersions = useReportVersions(inspectionId);
   const updateEvidenceLocation = useUpdateEvidenceLocation(inspectionId);
-  const updateEvidenceCategory = useUpdateEvidenceCategory?.(inspectionId);
   const draftFindingNote = useDraftFindingNote(inspectionId);
   const batchDraftNotes = useDraftAllFindingNotes?.(inspectionId);
   const reportVersionsList = reportVersions.data ?? [];
@@ -886,14 +884,6 @@ export default function InspectionFindingsPage() {
                       isAnalysed={isAnalysed}
                       isNoDetection={isNoDetection}
                       onAnalyze={(id, replace) => void analyzeMany([id], { replace })}
-                      categoryOptions={categoryOptions}
-                      isUpdatingCategory={updateEvidenceCategory?.isPending}
-                      onCategoryChange={(nextCategory) =>
-                        updateEvidenceCategory?.mutate({
-                          evidenceId: group.evidenceId,
-                          inspectionItem: nextCategory,
-                        })
-                      }
                       locationDraft={
                         locationDrafts[group.evidenceId] ??
                         group.evidence?.locationDescription ??

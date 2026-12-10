@@ -1377,4 +1377,34 @@ describe('InspectionFindingsPage', () => {
     expect(screen.getByText('span.png')).toBeTruthy();
     expect(screen.queryByText('east-pier.png')).toBeNull();
   });
+
+  it('omits Move to category selectors on Step 6 capture cards while keeping category section grouping', () => {
+    mocks.evidenceQuery = {
+      data: [
+        { ...imageEvidence(), inspectionItem: 'Industrial Metal Roofing' },
+        {
+          ...imageEvidence(),
+          id: 'evidence-2',
+          fileName: 'gutter.png',
+          inspectionItem: 'Rainwater Gutters',
+        },
+      ],
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+    mocks.findingsQuery = {
+      data: [pendingFinding()],
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+    renderWithRouter(<InspectionFindingsPage />);
+
+    expect(screen.getByText('Industrial Metal Roofing (1)')).toBeTruthy();
+    expect(screen.getByText('Rainwater Gutters (1)')).toBeTruthy();
+    expect(screen.queryByRole('combobox', { name: /Move to category/i })).toBeNull();
+    expect(screen.queryByLabelText(/Move to category/i)).toBeNull();
+  });
 });
