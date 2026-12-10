@@ -14,6 +14,7 @@ import {
   TablePagination,
   Typography,
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded';
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import { useAuthStore } from '@/features/auth/store/authStore';
@@ -41,6 +42,7 @@ import {
 } from '../hooks/useInspections';
 import { EvidenceCaptureList } from '../components/EvidenceCaptureList';
 import {
+  ALL_BUCKETS_KEY,
   EvidenceBucketWorkspace,
   type EvidenceItemBucket,
 } from '../components/EvidenceBucketWorkspace';
@@ -49,7 +51,6 @@ import { EvidenceGpsMapDialog } from '../components/EvidenceGpsMapDialog';
 import { EvidencePreviewStage } from '../components/EvidencePreviewStage';
 import {
   EvidenceUploadToolbar,
-  type DuplicateUploadNotice,
   type QueuedUploadFile,
   type SavedUploadRef,
 } from '../components/EvidenceUploadToolbar';
@@ -124,14 +125,23 @@ export default function InspectionEvidencePage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
+  const allEvidence = useInspectionEvidence(inspectionId);
+  const inspectionQuery = useInspection?.(inspectionId);
+  const inspection = inspectionQuery?.data;
+  const rawKnownItems = Array.isArray(allEvidence.data)
+    ? allEvidence.data
+    : ((allEvidence.data as { items?: EvidenceItem[] } | undefined)?.items ?? []);
+  const hasCategoryWorkspace =
+    (inspection?.inspectionItems?.length ?? 0) > 0 ||
+    rawKnownItems.some((item) => Boolean(normalizeEvidenceCategory(item.inspectionItem)));
+
   const evidence = useInspectionEvidenceQuery(inspectionId, {
     status: filterMode,
     mediaType: fileTypeFilter,
     search: searchQuery,
-    page,
-    pageSize,
+    page: hasCategoryWorkspace ? 1 : page,
+    pageSize: hasCategoryWorkspace ? 200 : pageSize,
   });
-  const allEvidence = useInspectionEvidence(inspectionId);
   const workflow = useInspectionWorkflowState(inspectionId);
   const findingsQuery = useInspectionFindings(inspectionId);
   const sessionHistory = useFieldSessions(inspectionId, isInspector);
@@ -144,8 +154,6 @@ export default function InspectionEvidencePage() {
   const updateEvidenceCategory = useUpdateEvidenceCategory?.(inspectionId);
   const bulkUpdateEvidenceCategory = useBulkUpdateEvidenceCategory?.(inspectionId);
 
-  const inspectionQuery = useInspection?.(inspectionId);
-  const inspection = inspectionQuery?.data;
   const isReinspection = inspection?.inspectionType === 'RE_INSPECTION';
   const reinspectionVerifications = useReinspectionVerifications?.(
     isReinspection ? inspectionId : '',
@@ -172,7 +180,6 @@ export default function InspectionEvidencePage() {
   const [uploading, setUploading] = useState(false);
   const [fileErrors, setFileErrors] = useState<Record<string, { label: string; message: string }>>({});
   const [fileProgress, setFileProgress] = useState<Record<string, number>>({});
-  const [duplicateUploadNotices, setDuplicateUploadNotices] = useState<DuplicateUploadNotice[]>([]);
   const [activeUploadSession, setActiveUploadSession] = useState<{
     queueId: string;
     fileName: string;
@@ -530,22 +537,14 @@ export default function InspectionEvidencePage() {
       const { file } = item;
       if (cancelledFilesRef.current.has(item.id)) continue;
       try {
-        let resolvedName: string | null = null;
         if (file.type === 'video/mp4') {
-          resolvedName = await uploadResumableVideo(item);
+          await uploadResumableVideo(item);
         } else {
-          const uploaded = await upload.mutateAsync({
+          await upload.mutateAsync({
             file,
             ...(completedFieldSessionId ? { fieldSessionId: completedFieldSessionId } : {}),
             ...(item.inspectionItem ? { inspectionItem: item.inspectionItem } : {}),
           });
-          resolvedName = uploaded?.fileName ?? null;
-        }
-        if (resolvedName && resolvedName !== file.name) {
-          setDuplicateUploadNotices((prev) => [
-            ...prev,
-            { id: item.id, originalName: file.name, resolvedName },
-          ]);
         }
         if (!cancelledFilesRef.current.has(item.id)) {
           setQueue((prev) => prev.filter((queued) => queued.id !== item.id));
@@ -647,16 +646,24 @@ export default function InspectionEvidencePage() {
     : 0;
 
   const resolvedActiveBucketKey =
-    activeBucketKey && buckets.some((bucket) => bucket.key === activeBucketKey)
-      ? activeBucketKey
-      : (buckets.find((bucket) => bucket.items.length > 0 || bucket.stagedItems.length > 0)?.key ??
-        buckets[0]?.key ??
-        UNCATEGORIZED_CATEGORY);
-  const activeBucket = bucketMode
-    ? (buckets.find((bucket) => bucket.key === resolvedActiveBucketKey) ?? buckets[0] ?? null)
-    : null;
+    activeBucketKey === ALL_BUCKETS_KEY
+      ? ALL_BUCKETS_KEY
+      : activeBucketKey && buckets.some((bucket) => bucket.key === activeBucketKey)
+        ? activeBucketKey
+        : (buckets.find((bucket) => bucket.items.length > 0 || bucket.stagedItems.length > 0)?.key ??
+          buckets[0]?.key ??
+          UNCATEGORIZED_CATEGORY);
+  const allBucketSortedItems = bucketMode ? buckets.flatMap((bucket) => bucket.items) : [];
+  const activeBucket =
+    bucketMode && resolvedActiveBucketKey !== ALL_BUCKETS_KEY
+      ? (buckets.find((bucket) => bucket.key === resolvedActiveBucketKey) ?? buckets[0] ?? null)
+      : null;
 
-  const scopedEvidencePool = bucketMode ? (activeBucket?.items ?? []) : displayedEvidenceItems;
+  const scopedEvidencePool = bucketMode
+    ? resolvedActiveBucketKey === ALL_BUCKETS_KEY
+      ? allBucketSortedItems
+      : (activeBucket?.items ?? [])
+    : displayedEvidenceItems;
   const scopedActiveItems = bucketMode
     ? scopedEvidencePool.filter((item) => !item.isDeleted)
     : currentEvidenceItems;
@@ -686,9 +693,6 @@ export default function InspectionEvidencePage() {
   for (const item of queue) {
     stagedResolutionById.set(item.id, resolveUniqueEvidenceFileName(item.file.name, takenLowerNames));
   }
-  const stagedDuplicates = queue
-    .map((item) => ({ item, resolution: stagedResolutionById.get(item.id)! }))
-    .filter(({ resolution }) => resolution.isDuplicate);
 
   const allScopedActiveSelected =
     scopedActiveItems.length > 0 &&
@@ -890,7 +894,17 @@ export default function InspectionEvidencePage() {
     }
   };
 
-  const renderPreviewStage = (targetEvidence: EvidenceItem, toolbarAction?: ReactNode) => {
+  const renderPreviewStage = (
+    targetEvidence: EvidenceItem,
+    toolbarAction?: ReactNode,
+    showCategoryBadge = false,
+    captureNav?: {
+      currentIndex: number;
+      totalCount: number;
+      onPrevious: () => void;
+      onNext: () => void;
+    },
+  ) => {
     const isTargetPlaying = videoPlayback.evidenceId === targetEvidence.id;
     return (
       <EvidencePreviewStage
@@ -923,8 +937,9 @@ export default function InspectionEvidencePage() {
             : null
         }
         compact={bucketMode}
-        hideCategoryChip={bucketMode}
+        hideCategoryChip={bucketMode && !showCategoryBadge}
         toolbarAction={toolbarAction}
+        captureNav={captureNav}
         onVideoStateChange={setVideoPlayback}
         onOpenVideoAtTimestamp={openVideoAtTimestamp}
         onSeekCurrentVideo={seekCurrentVideo}
@@ -981,29 +996,46 @@ export default function InspectionEvidencePage() {
       <Paper
         variant="outlined"
         className="trace-stage-panel trace-evidence-register"
-        sx={{
+        sx={(theme) => ({
           width: '100%',
-          borderRadius: '10px',
-          borderColor: 'divider',
+          borderRadius: '12px',
+          border: `1px solid ${alpha(theme.palette.text.primary, 0.09)}`,
           bgcolor: 'background.paper',
-          boxShadow: 'none',
+          boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)',
           overflow: 'hidden',
-        }}
+          '& .MuiOutlinedInput-notchedOutline': {
+            borderColor: `${alpha(theme.palette.text.primary, 0.12)} !important`,
+          },
+          '& .MuiOutlinedInput-root:hover .MuiOutlinedInput-notchedOutline': {
+            borderColor: `${alpha(theme.palette.text.primary, 0.24)} !important`,
+          },
+          '& .MuiButton-outlined:not(.MuiButton-colorError):not(.MuiButton-colorWarning)': {
+            borderColor: alpha(theme.palette.text.primary, 0.14),
+            color: theme.palette.text.primary,
+          },
+          '& .MuiButton-outlined:not(.MuiButton-colorError):not(.MuiButton-colorWarning):hover': {
+            borderColor: alpha(theme.palette.text.primary, 0.28),
+            backgroundColor: theme.palette.action.hover,
+          },
+        })}
       >
         {/* Unified Top Header Bar */}
         <EvidenceUploadToolbar
           canUploadEvidence={canUploadEvidence}
           bucketMode={bucketMode}
+          showInlineUploadInToolbar={
+            !bucketMode ||
+            (queue.length > 0 &&
+              resolvedActiveBucketKey !== ALL_BUCKETS_KEY &&
+              (activeBucket?.stagedItems.length ?? 0) === 0)
+          }
           coveredTargetCount={coveredTargetCount}
           totalTargetCount={categoryOptions.length}
           categoryOptions={categoryOptions}
           queue={queue}
           uploading={uploading}
           savedUploads={savedUploads}
-          stagedDuplicates={stagedDuplicates}
           stagedResolutionById={stagedResolutionById}
-          duplicateUploadNotices={duplicateUploadNotices}
-          onClearDuplicateNotices={() => setDuplicateUploadNotices([])}
           fileErrors={fileErrors}
           onDismissFileError={(key) =>
             setFileErrors((prev) => {
@@ -1117,7 +1149,10 @@ export default function InspectionEvidencePage() {
         >
           {bucketMode ? (
             <EvidenceBucketWorkspace
+              inspectionId={inspectionId}
               buckets={buckets}
+              allItems={allBucketSortedItems}
+              allStagedItems={queue}
               activeBucketKey={resolvedActiveBucketKey}
               onSelectBucket={handleSelectBucket}
               selectedEvidence={selectedEvidence}
@@ -1141,13 +1176,13 @@ export default function InspectionEvidencePage() {
                   checked ? [...prev, itemId] : prev.filter((id) => id !== itemId),
                 )
               }
-              onToggleSelectAllInBucket={(bucketActiveItems) => {
+              onToggleSelectAllInScope={(scopeActiveItems) => {
                 const allSelected =
-                  bucketActiveItems.length > 0 &&
-                  bucketActiveItems.every((item) => selectedBatchIds.includes(item.id));
-                setSelectedBatchIds(allSelected ? [] : bucketActiveItems.map((e) => e.id));
+                  scopeActiveItems.length > 0 &&
+                  scopeActiveItems.every((item) => selectedBatchIds.includes(item.id));
+                setSelectedBatchIds(allSelected ? [] : scopeActiveItems.map((e) => e.id));
               }}
-              allBucketActiveSelected={allScopedActiveSelected}
+              allScopeActiveSelected={allScopedActiveSelected}
               hasBatchSelection={hasBatchSelection}
               onOpenAssignCategory={() => {
                 setBulkCategoryDraft('');
@@ -1161,12 +1196,14 @@ export default function InspectionEvidencePage() {
               totalEvidenceCount={totalEvidenceCount}
               displayedEvidenceCount={displayedEvidenceItems.length}
               categoryOptions={categoryOptions}
+              uploading={uploading}
               savedUploads={savedUploads}
               stagedResolutionById={stagedResolutionById}
               fileErrors={fileErrors}
               fileProgress={fileProgress}
               activeUploadSession={activeUploadSession}
               onStageFilesForBucket={handleStageFiles}
+              onUploadQueue={() => void uploadQueue()}
               onUpdateQueueItemCategory={(itemId, nextCategory) =>
                 setQueue((prev) =>
                   prev.map((q) => (q.id === itemId ? { ...q, inspectionItem: nextCategory } : q)),
@@ -1215,35 +1252,37 @@ export default function InspectionEvidencePage() {
               {selectedEvidence && renderPreviewStage(selectedEvidence)}
             </Box>
           )}
-          <Box sx={{ borderTop: '1px solid', borderColor: 'divider' }}>
-            <TablePagination
-              component="div"
-              count={totalEvidenceCount}
-              page={page - 1}
-              onPageChange={(_event, nextPage) => {
-                setSelectedBatchIds([]);
-                setPage(nextPage + 1);
-              }}
-              rowsPerPage={pageSize}
-              onRowsPerPageChange={(event) => {
-                setPageSize(Number(event.target.value));
-                setPage(1);
-              }}
-              rowsPerPageOptions={[25, 50, 100]}
-              sx={{
-                '& .MuiTablePagination-toolbar': {
-                  flexWrap: 'wrap',
-                  justifyContent: { xs: 'space-between', sm: 'flex-end' },
-                  gap: 0.5,
-                  px: { xs: 1.5, sm: 2 },
-                  minHeight: 48,
-                },
-                '& .MuiTablePagination-spacer': {
-                  display: { xs: 'none', sm: 'block' },
-                },
-              }}
-            />
-          </Box>
+          {!bucketMode && (
+            <Box sx={{ borderTop: '1px solid', borderColor: 'divider' }}>
+              <TablePagination
+                component="div"
+                count={totalEvidenceCount}
+                page={page - 1}
+                onPageChange={(_event, nextPage) => {
+                  setSelectedBatchIds([]);
+                  setPage(nextPage + 1);
+                }}
+                rowsPerPage={pageSize}
+                onRowsPerPageChange={(event) => {
+                  setPageSize(Number(event.target.value));
+                  setPage(1);
+                }}
+                rowsPerPageOptions={[25, 50, 100]}
+                sx={{
+                  '& .MuiTablePagination-toolbar': {
+                    flexWrap: 'wrap',
+                    justifyContent: { xs: 'space-between', sm: 'flex-end' },
+                    gap: 0.5,
+                    px: { xs: 1.5, sm: 2 },
+                    minHeight: 48,
+                  },
+                  '& .MuiTablePagination-spacer': {
+                    display: { xs: 'none', sm: 'block' },
+                  },
+                }}
+              />
+            </Box>
+          )}
         </QueryState>
       </Paper>
 

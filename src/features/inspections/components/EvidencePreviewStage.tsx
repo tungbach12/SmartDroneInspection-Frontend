@@ -10,10 +10,14 @@ import {
   ListItemText,
   Menu,
   MenuItem,
+  IconButton,
   Stack,
   Typography,
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import CheckRounded from '@mui/icons-material/CheckRounded';
+import ChevronLeftRounded from '@mui/icons-material/ChevronLeftRounded';
+import ChevronRightRounded from '@mui/icons-material/ChevronRightRounded';
 import CropRounded from '@mui/icons-material/CropRounded';
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import DriveFileMoveOutlined from '@mui/icons-material/DriveFileMoveOutlined';
@@ -82,6 +86,12 @@ interface EvidencePreviewStageProps {
   compact?: boolean;
   hideCategoryChip?: boolean;
   toolbarAction?: ReactNode;
+  captureNav?: {
+    currentIndex: number;
+    totalCount: number;
+    onPrevious: () => void;
+    onNext: () => void;
+  } | undefined;
 }
 
 /** Right-column preview stage and metadata/action footer for the Step 5 Evidence ledger. */
@@ -123,6 +133,7 @@ export function EvidencePreviewStage({
   compact = false,
   hideCategoryChip = false,
   toolbarAction,
+  captureNav,
 }: EvidencePreviewStageProps) {
   const { t, locale, formatDateTime } = useLocale();
   const [moveAnchorEl, setMoveAnchorEl] = useState<HTMLElement | null>(null);
@@ -156,21 +167,34 @@ export function EvidencePreviewStage({
           useFlexGap
           spacing={1.25}
           sx={{
-            alignItems: { xs: 'stretch', sm: 'center' },
+            alignItems: { xs: 'stretch', sm: 'flex-start' },
             justifyContent: 'space-between',
+            flexWrap: { xs: 'wrap', sm: 'nowrap' },
             pb: 1.25,
             borderBottom: '1px solid',
             borderColor: 'divider',
           }}
         >
-          <Box sx={{ minWidth: 0, flex: 1 }}>
-            <Typography
-              variant="subtitle2"
-              component="h3"
-              sx={{ fontWeight: 700, color: 'text.primary', wordBreak: 'break-word' }}
-            >
-              {selectedEvidence.fileName}
-            </Typography>
+          <Box sx={{ minWidth: 0, flex: '1 1 0%' }}>
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
+              <Typography
+                variant="subtitle2"
+                component="h3"
+                sx={{ fontWeight: 700, color: 'text.primary', wordBreak: 'break-word' }}
+              >
+                {selectedEvidence.fileName}
+              </Typography>
+              {captureNav && captureNav.totalCount >= 2 && (
+                <Typography
+                  component="span"
+                  variant="caption"
+                  color="text.secondary"
+                  sx={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}
+                >
+                  {`${captureNav.currentIndex + 1} / ${captureNav.totalCount}`}
+                </Typography>
+              )}
+            </Stack>
             <Stack
               direction="row"
               useFlexGap
@@ -204,22 +228,44 @@ export function EvidencePreviewStage({
                   {t('View on map')}
                 </Button>
               )}
+              {!hideCategoryChip && selectedEvidence.inspectionItem && (
+                <Chip
+                  size="small"
+                  label={formatEvidenceCategoryLabel(selectedEvidence.inspectionItem, locale, t)}
+                  sx={(theme) => ({
+                    height: 22,
+                    maxWidth: '100%',
+                    fontSize: '0.72rem',
+                    fontWeight: 600,
+                    borderRadius: '6px',
+                    bgcolor: alpha(theme.palette.text.primary, 0.05),
+                    color: 'text.secondary',
+                    '& .MuiChip-label': {
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                    },
+                  })}
+                />
+              )}
             </Stack>
           </Box>
 
           <Stack
             direction="row"
             useFlexGap
-            spacing={0.85}
-            sx={{ alignItems: 'center', flexWrap: 'wrap', flexShrink: 0 }}
+            spacing={0.75}
+            sx={{ alignItems: 'center', flexWrap: { xs: 'wrap', sm: 'nowrap' }, flexShrink: 0 }}
           >
             {toolbarAction}
 
-            {canEditEvidence && !selectedEvidence.isDeleted && categoryOptions.length > 0 ? (
+            {canEditEvidence &&
+            !selectedEvidence.isDeleted &&
+            !hasBatchSelection &&
+            categoryOptions.length > 0 ? (
               <>
                 <Button
                   size="small"
-                  variant="outlined"
+                  variant="text"
                   disabled={updatingCategory}
                   startIcon={<DriveFileMoveOutlined sx={{ fontSize: 16 }} />}
                   endIcon={<KeyboardArrowDownRounded sx={{ fontSize: 16 }} />}
@@ -229,8 +275,8 @@ export function EvidencePreviewStage({
                     borderRadius: '8px',
                     textTransform: 'none',
                     fontWeight: 600,
-                    minHeight: 34,
-                    borderColor: 'divider',
+                    minHeight: 32,
+                    px: 1,
                     color: 'text.primary',
                   }}
                 >
@@ -306,28 +352,18 @@ export function EvidencePreviewStage({
                   </MenuItem>
                 </Menu>
               </>
-            ) : (
-              !hideCategoryChip &&
-              selectedEvidence.inspectionItem && (
-                <Chip
-                  size="small"
-                  variant="outlined"
-                  label={formatEvidenceCategoryLabel(selectedEvidence.inspectionItem, locale, t)}
-                  sx={{ borderRadius: '6px', fontWeight: 600 }}
-                />
-              )
-            )}
+            ) : null}
 
             {canEditEvidence && !selectedEvidence.isDeleted && !hasBatchSelection && (
               <Button
                 size="small"
                 color="error"
-                variant="outlined"
+                variant="text"
                 startIcon={<DeleteOutlineRounded fontSize="small" />}
                 disabled={deleting}
                 aria-label={deleting ? t('Deleting…') : deleteButtonLabel}
                 onClick={onOpenDeleteConfirm}
-                sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600, minHeight: 34 }}
+                sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600, minHeight: 32, px: 1 }}
               >
                 {deleting ? t('Deleting…') : t('Delete')}
               </Button>
@@ -370,24 +406,82 @@ export function EvidencePreviewStage({
         {isImage || isVideo ? (
           <Stack spacing={1.5}>
             <Box
-              sx={{
+              sx={(theme) => ({
+                position: 'relative',
                 width: '100%',
-                height: compact ? { xs: 280, sm: 360 } : 'auto',
+                height: compact ? { xs: 260, sm: 335 } : 'auto',
                 display: compact ? 'flex' : 'block',
                 alignItems: 'center',
                 justifyContent: 'center',
                 p: isVideo ? 0.5 : compact ? 1 : 0,
-                borderRadius: '8px',
+                borderRadius: '10px',
                 bgcolor: isVideo
-                  ? 'common.black'
+                  ? '#0f172a'
                   : compact
-                    ? 'background.default'
+                    ? alpha(theme.palette.text.primary, 0.03)
                     : 'transparent',
-                border: isVideo ? '1px solid' : 'none',
-                borderColor: 'divider',
+                border: 'none',
                 overflow: 'hidden',
-              }}
+              })}
             >
+              {captureNav && captureNav.totalCount >= 2 && (
+                <>
+                  <IconButton
+                    size="small"
+                    aria-label={t('Previous capture')}
+                    disabled={captureNav.currentIndex <= 0}
+                    onClick={captureNav.onPrevious}
+                    sx={(theme) => ({
+                      position: 'absolute',
+                      left: 10,
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      zIndex: 2,
+                      width: 32,
+                      height: 32,
+                      borderRadius: '50%',
+                      bgcolor: 'rgba(255, 255, 255, 0.88)',
+                      color: 'text.primary',
+                      border: `1px solid ${alpha(theme.palette.text.primary, 0.12)}`,
+                      boxShadow: '0 1px 4px rgba(15, 23, 42, 0.1)',
+                      '&:hover': { bgcolor: '#ffffff' },
+                      '&.Mui-disabled': {
+                        bgcolor: 'rgba(255, 255, 255, 0.55)',
+                        color: 'text.disabled',
+                      },
+                    })}
+                  >
+                    <ChevronLeftRounded fontSize="small" />
+                  </IconButton>
+                  <IconButton
+                    size="small"
+                    aria-label={t('Next capture')}
+                    disabled={captureNav.currentIndex >= captureNav.totalCount - 1}
+                    onClick={captureNav.onNext}
+                    sx={(theme) => ({
+                      position: 'absolute',
+                      right: 10,
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      zIndex: 2,
+                      width: 32,
+                      height: 32,
+                      borderRadius: '50%',
+                      bgcolor: 'rgba(255, 255, 255, 0.88)',
+                      color: 'text.primary',
+                      border: `1px solid ${alpha(theme.palette.text.primary, 0.12)}`,
+                      boxShadow: '0 1px 4px rgba(15, 23, 42, 0.1)',
+                      '&:hover': { bgcolor: '#ffffff' },
+                      '&.Mui-disabled': {
+                        bgcolor: 'rgba(255, 255, 255, 0.55)',
+                        color: 'text.disabled',
+                      },
+                    })}
+                  >
+                    <ChevronRightRounded fontSize="small" />
+                  </IconButton>
+                </>
+              )}
               {isVideoPendingOrFailed ? (
                 <Alert
                   severity={selectedEvidence.processingStatus === 'FAILED' ? 'error' : 'info'}
@@ -432,7 +526,7 @@ export function EvidencePreviewStage({
                       ...state,
                     })
                   }
-                  maxHeight={compact ? 344 : 480}
+                  maxHeight={compact ? 315 : 480}
                   sx={compact ? { borderRadius: '6px' } : { borderRadius: '8px' }}
                 />
               )}
