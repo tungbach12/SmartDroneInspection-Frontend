@@ -14,6 +14,7 @@ import {
   TablePagination,
   Typography,
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded';
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import { useAuthStore } from '@/features/auth/store/authStore';
@@ -1001,14 +1002,28 @@ export default function InspectionEvidencePage() {
       <Paper
         variant="outlined"
         className="trace-stage-panel trace-evidence-register"
-        sx={{
+        sx={(theme) => ({
           width: '100%',
-          borderRadius: '10px',
-          borderColor: 'divider',
+          borderRadius: '12px',
+          border: `1px solid ${alpha(theme.palette.text.primary, 0.09)}`,
           bgcolor: 'background.paper',
-          boxShadow: 'none',
+          boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)',
           overflow: 'hidden',
-        }}
+          '& .MuiOutlinedInput-notchedOutline': {
+            borderColor: `${alpha(theme.palette.text.primary, 0.12)} !important`,
+          },
+          '& .MuiOutlinedInput-root:hover .MuiOutlinedInput-notchedOutline': {
+            borderColor: `${alpha(theme.palette.text.primary, 0.24)} !important`,
+          },
+          '& .MuiButton-outlined:not(.MuiButton-colorError):not(.MuiButton-colorWarning)': {
+            borderColor: alpha(theme.palette.text.primary, 0.14),
+            color: theme.palette.text.primary,
+          },
+          '& .MuiButton-outlined:not(.MuiButton-colorError):not(.MuiButton-colorWarning):hover': {
+            borderColor: alpha(theme.palette.text.primary, 0.28),
+            backgroundColor: theme.palette.action.hover,
+          },
+        })}
       >
         {/* Unified Top Header Bar */}
         <EvidenceUploadToolbar

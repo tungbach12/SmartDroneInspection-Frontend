@@ -11,6 +11,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import type { EvidenceQueryFilters } from '../hooks/useInspections';
 import type { DuplicateFilenameResolution } from '../utils/evidenceFileName';
@@ -114,15 +115,22 @@ export function EvidenceUploadToolbar({
             <Chip
               size="small"
               color={coveredTargetCount >= totalTargetCount ? 'success' : 'default'}
-              variant="outlined"
+              variant="filled"
               label={`${coveredTargetCount}/${totalTargetCount} ${t('items covered')}`}
-              sx={{
+              sx={(theme) => ({
                 height: 24,
                 borderRadius: '6px',
                 fontWeight: 600,
                 fontSize: '0.75rem',
-                borderColor: coveredTargetCount >= totalTargetCount ? 'success.light' : 'divider',
-              }}
+                bgcolor:
+                  coveredTargetCount >= totalTargetCount
+                    ? alpha(theme.palette.success.main, 0.12)
+                    : alpha(theme.palette.text.primary, 0.06),
+                color:
+                  coveredTargetCount >= totalTargetCount
+                    ? theme.palette.success.dark
+                    : theme.palette.text.secondary,
+              })}
             />
           )}
           {canUploadEvidence && queue.length > 0 && (

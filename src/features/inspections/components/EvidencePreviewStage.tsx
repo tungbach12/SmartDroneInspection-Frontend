@@ -13,6 +13,7 @@ import {
   Stack,
   Typography,
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import CheckRounded from '@mui/icons-material/CheckRounded';
 import CropRounded from '@mui/icons-material/CropRounded';
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
@@ -374,23 +375,22 @@ export function EvidencePreviewStage({
         {isImage || isVideo ? (
           <Stack spacing={1.5}>
             <Box
-              sx={{
+              sx={(theme) => ({
                 width: '100%',
-                height: compact ? { xs: 280, sm: 380 } : 'auto',
+                height: compact ? { xs: 260, sm: 335 } : 'auto',
                 display: compact ? 'flex' : 'block',
                 alignItems: 'center',
                 justifyContent: 'center',
                 p: isVideo ? 0.5 : compact ? 1 : 0,
-                borderRadius: '8px',
+                borderRadius: '10px',
                 bgcolor: isVideo
-                  ? 'common.black'
+                  ? '#0f172a'
                   : compact
-                    ? 'background.default'
+                    ? alpha(theme.palette.text.primary, 0.03)
                     : 'transparent',
-                border: isVideo ? '1px solid' : 'none',
-                borderColor: 'divider',
+                border: 'none',
                 overflow: 'hidden',
-              }}
+              })}
             >
               {isVideoPendingOrFailed ? (
                 <Alert
@@ -436,7 +436,7 @@ export function EvidencePreviewStage({
                       ...state,
                     })
                   }
-                  maxHeight={compact ? 364 : 480}
+                  maxHeight={compact ? 315 : 480}
                   sx={compact ? { borderRadius: '6px' } : { borderRadius: '8px' }}
                 />
               )}

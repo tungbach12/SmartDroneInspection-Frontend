@@ -1079,7 +1079,7 @@ describe('InspectionEvidencePage', () => {
     );
   });
 
-  it('supports All captures (View all) and scopes Column 2 pagination per bucket without total-count mismatch', () => {
+  it('supports All captures (View all), thumbnail filmstrip stepping, and scoped bottom pagination', () => {
     mocks.inspectionData = {
       id: 'inspection-1',
       inspectionItems: ['Metal Roofing', 'Rainwater Gutters', 'Solar PV Arrays'],
@@ -1118,27 +1118,32 @@ describe('InspectionEvidencePage', () => {
 
     renderWithRouter(<InspectionEvidencePage />);
 
-    // Open bucket 02 (8 captures): Column 2 displays 8 captures and 1–8 of 8 (never 1–12 of 12).
+    // Open bucket 02 (8 captures): filmstrip shows 1 / 8 and footer shows 1–8 of 8 (never 1–12 of 12).
     const guttersCard = screen.getByRole('button', { name: /02.*Rainwater Gutters/i });
     fireEvent.click(guttersCard);
-    expect(screen.getByText('8 captures')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Select all (8)' })).toBeTruthy();
+    expect(screen.getByText('1 / 8')).toBeTruthy();
     expect(screen.getByText('1–8 of 8')).toBeTruthy();
 
-    // Switch to All captures (View all): Column 2 displays 12 captures paged 1–8 of 12 -> 9–12 of 12.
+    fireEvent.click(screen.getByRole('button', { name: 'Next capture' }));
+    expect(screen.getByText('2 / 8')).toBeTruthy();
+    expect(screen.getAllByText('gutter-02.jpg').length).toBeGreaterThan(0);
+
+    // Switch to All captures (View all): keeps the active capture focused (3 / 12) and pages 1–8 of 12 -> 9–12 of 12.
     const viewAllBtn = screen.getByRole('button', { name: /All captures \(View all\)/i });
     fireEvent.click(viewAllBtn);
     expect(viewAllBtn.getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByText('12 captures')).toBeTruthy();
+    expect(screen.getByText('3 / 12')).toBeTruthy();
     expect(screen.getByText('1–8 of 12')).toBeTruthy();
-    expect(screen.queryByText('solar-01.jpg')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'solar-01.jpg' })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
     expect(screen.getByText('9–12 of 12')).toBeTruthy();
-    expect(screen.getAllByText('solar-01.jpg').length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'solar-01.jpg' })).toBeTruthy();
 
-    // Switching back to Bucket 01 resets Column 2 pagination immediately to 1–1 of 1.
+    // Switching back to Bucket 01 resets scoped footer to 1–1 of 1 and hides filmstrip for single capture.
     fireEvent.click(screen.getByRole('button', { name: /01.*Metal Roofing/i }));
-    expect(screen.getByText('1 capture')).toBeTruthy();
     expect(screen.getByText('1–1 of 1')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Next capture' })).toBeNull();
   });
 });
