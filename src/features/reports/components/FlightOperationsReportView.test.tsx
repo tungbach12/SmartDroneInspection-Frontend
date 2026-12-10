@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FlightOperationsReportView } from './FlightOperationsReportView';
 
@@ -391,6 +391,121 @@ describe('FlightOperationsReportView', () => {
 
     expect(await screen.findByText('Field session in progress')).toBeTruthy();
     expect(screen.queryByText('We could not load this information. Please try again.')).toBeNull();
+  });
+
+  it('keeps technical MAVLink debug log collapsed by default and reveals diagnostics on click', async () => {
+    mocks.report.mockResolvedValueOnce({
+      inspectionId: 'insp-1',
+      fieldSessionId: 'fs-1',
+      telemetrySource: 'MAVLINK',
+      startedAt: '2026-10-08T14:53:46Z',
+      endedAt: '2026-10-08T14:54:46Z',
+      durationSeconds: 60,
+      distanceFlownMeters: 42.5,
+      maxAltitudeMeters: 15.2,
+      startBatteryPercent: 95,
+      endBatteryPercent: 91,
+      finalState: 'COMPLETE',
+      note: 'ELRS wireless MAVLink test flight',
+      flightTrace: [
+        {
+          recordedAt: '2026-10-08T14:53:46Z',
+          latitude: 10.9522,
+          longitude: 106.7165,
+          altitudeMeters: 1.0,
+          groundSpeedMps: 0.2,
+          batteryPercent: 95,
+          state: 'ARMED',
+        },
+        {
+          recordedAt: '2026-10-08T14:54:46Z',
+          latitude: 10.9524,
+          longitude: 106.7167,
+          altitudeMeters: 15.2,
+          groundSpeedMps: 2.1,
+          batteryPercent: 91,
+          state: 'COMPLETE',
+        },
+      ],
+      debugLog: {
+        bridgeSource: 'UDP:14550 (10.0.0.1)',
+        framesIngested: 120,
+        summary: {
+          minVoltageV: 23.8,
+          maxCurrentA: 18.4,
+          minHdop: 0.52,
+          maxHdop: 0.68,
+          maxVibrationX: 11.2,
+          maxVibrationY: 9.8,
+          maxVibrationZ: 14.5,
+          totalClipping: 0,
+          maxCompassVariance: 0.142,
+          maxPosHorizVariance: 0.085,
+          ch1Min: 1488,
+          ch1Max: 1512,
+          ch2Min: 1495,
+          ch2Max: 1506,
+        },
+        events: [
+          {
+            recordedAt: '2026-10-08T14:53:50Z',
+            category: 'STATUSTEXT',
+            severity: 'WARN',
+            message: 'PreArm: Check mag field slightly elevated',
+          },
+        ],
+        samples: [
+          {
+            recordedAt: '2026-10-08T14:53:55Z',
+            flightMode: 'LOITER',
+            armed: true,
+            batteryVoltageV: 24.1,
+            batteryCurrentA: 12.6,
+            batteryPercent: 94,
+            gpsFixType: 3,
+            satellitesVisible: 28,
+            hdop: 0.55,
+            rollDeg: -2.4,
+            pitchDeg: 1.1,
+            yawDeg: 72.0,
+            rcCh1: 1492,
+            rcCh2: 1500,
+            rcCh3: 1520,
+            rcCh4: 1501,
+            rcCh5: 1900,
+            rcCh8: 1500,
+            rcRssi: 98,
+            servo3: 1410,
+            servo4: 1425,
+            servo5: 1430,
+            servo6: 1405,
+            vibrationX: 8.4,
+            vibrationY: 7.9,
+            vibrationZ: 10.2,
+            clippingTotal: 0,
+            ekfCompassVariance: 0.121,
+            ekfPosHorizVariance: 0.064,
+            ekfPosVertVariance: 0.052,
+          },
+        ],
+      },
+    });
+
+    renderReport();
+
+    const toggleBtn = await screen.findByRole('button', {
+      name: /Technical MAVLink debug log/i,
+    });
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByText('PreArm: Check mag field slightly elevated')).toBeNull();
+    expect(screen.queryByText('CH1 1488–1512')).toBeNull();
+
+    fireEvent.click(toggleBtn);
+
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
+    expect(await screen.findByText('PreArm: Check mag field slightly elevated')).toBeTruthy();
+    expect(screen.getByText('CH1 1488–1512')).toBeTruthy();
+    expect(screen.getByText('1492/1500/1520/1501 · c5:1900 · rssi:98')).toBeTruthy();
   });
 });
 
