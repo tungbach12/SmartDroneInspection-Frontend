@@ -136,6 +136,9 @@ export function ProfileTelemetryBridgeTab() {
                   label={`${isVi ? 'Trạng thái' : 'Armed'}: ${bridge.armed ? (isVi ? 'Đã arm' : 'Yes') : isVi ? 'Chưa arm' : 'No'}`}
                 />
               )}
+              {bridge.udpTarget && (
+                <Chip size="small" variant="outlined" label={`UDP Target: ${bridge.udpTarget}`} />
+              )}
             </Stack>
           )}
 
@@ -188,8 +191,13 @@ export function ProfileTelemetryBridgeTab() {
         </Typography>
         <Typography variant="body2" color="text.secondary">
           {isVi
-            ? '2. Kết nối Mission Planner / COM (UDP 14551), tránh chạy trùng container smartdronehub trên cổng 14551.'
-            : '2. Connect Mission Planner / COM (UDP 14551); avoid binding a duplicate smartdronehub container on port 14551.'}
+            ? '2. Chọn một trong hai cách nhận MAVLink: cắm USB/Mission Planner (UDP 14551) hoặc kết nối trực tiếp tay cầm RadioMaster GX12 / ELRS Wi-Fi TX Backpack qua UDP 14550 (cài IP mục tiêu ngay trong khay hệ thống mà không cần bật Mission Planner). Tránh chạy trùng container smartdronehub trên cùng cổng.'
+            : '2. Choose one MAVLink source: USB/Mission Planner (UDP 14551) or direct RadioMaster GX12 / ELRS Wi-Fi TX Backpack telemetry over UDP 14550 (configure the target IP from the system tray menu without opening Mission Planner). Avoid binding a duplicate smartdronehub container on those ports.'}
+        </Typography>
+        <Typography variant="body2" color="text.secondary">
+          {isVi
+            ? '3. Nhấn “Kiểm tra bridge cục bộ” bên trên để xác nhận bridge đang chạy (hỗ trợ gửi kèm log MAVLink chi tiết vào cuối báo cáo bay).'
+            : '3. Click “Check local bridge” above to verify the bridge is running (also streams detailed MAVLink diagnostics into the bottom debug section of the flight report).'}
         </Typography>
         <Typography variant="body2" color="text.secondary">
           {isVi

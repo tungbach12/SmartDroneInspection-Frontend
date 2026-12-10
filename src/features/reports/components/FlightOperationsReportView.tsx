@@ -11,12 +11,20 @@ import {
   IconButton,
   Paper,
   Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
   Tooltip,
   Typography,
   useTheme,
 } from '@mui/material';
 import BatteryChargingFullRounded from '@mui/icons-material/BatteryChargingFullRounded';
+import BugReportRounded from '@mui/icons-material/BugReportRounded';
 import CloseRounded from '@mui/icons-material/CloseRounded';
+import DownloadRounded from '@mui/icons-material/DownloadRounded';
 import ExpandLessRounded from '@mui/icons-material/ExpandLessRounded';
 import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded';
 import FlightTakeoffRounded from '@mui/icons-material/FlightTakeoffRounded';
@@ -32,6 +40,7 @@ import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   smartDroneHubApi,
+  type SmartDroneHubFlightDebugLog,
   type SmartDroneHubFlightTracePoint,
 } from '@/features/inspections/api/smartDroneHubApi';
 import type {
@@ -199,6 +208,7 @@ export function FlightOperationsReportView({
   const [permitDialogOpen, setPermitDialogOpen] = useState(false);
   const [expanded, setExpanded] = useState(!collapsible || defaultExpanded);
   const [selectedFlightId, setSelectedFlightId] = useState<string | null>(null);
+  const [debugLogOpen, setDebugLogOpen] = useState(false);
 
   const allFlights = useMemo(() => {
     const source =
@@ -931,6 +941,17 @@ export function FlightOperationsReportView({
               />
             )}
           </Box>
+
+          {report.debugLog && (
+            <FlightDebugLogSection
+              debugLog={report.debugLog}
+              fieldSessionId={report.fieldSessionId}
+              open={debugLogOpen}
+              onToggle={() => setDebugLogOpen((prev) => !prev)}
+              formatDateTime={formatDateTime}
+              t={t}
+            />
+          )}
         </Stack>
         ) : (
           <Alert severity="info" sx={{ borderRadius: '10px' }}>
@@ -1782,5 +1803,295 @@ function LegendSwatch({ color, label }: { color: string; label: string }) {
         {label}
       </Typography>
     </Stack>
+  );
+}
+
+function fmtDebugNum(value: number | null | undefined, digits = 2): string {
+  return value != null && Number.isFinite(value) ? value.toFixed(digits) : '—';
+}
+
+function fmtDebugInt(value: number | null | undefined): string {
+  return value != null && Number.isFinite(value) ? String(Math.round(value)) : '—';
+}
+
+function FlightDebugLogSection({
+  debugLog,
+  fieldSessionId,
+  open,
+  onToggle,
+  formatDateTime,
+  t,
+}: {
+  debugLog: SmartDroneHubFlightDebugLog;
+  fieldSessionId: string;
+  open: boolean;
+  onToggle: () => void;
+  formatDateTime: (iso: string) => string;
+  t: (key: string) => string;
+}) {
+  const events = debugLog.events ?? [];
+  const samples = debugLog.samples ?? [];
+  const summary = debugLog.summary ?? null;
+  const warnCount = events.filter((ev) => {
+    const sev = (ev.severity ?? '').toUpperCase();
+    return sev === 'WARN' || sev === 'WARNING' || sev === 'ERROR' || sev === 'CRITICAL';
+  }).length;
+
+  const handleDownloadJson = () => {
+    if (typeof window === 'undefined' || typeof Blob === 'undefined') {
+      return;
+    }
+    const blob = new Blob([JSON.stringify(debugLog, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `flight-debug-${fieldSessionId || 'session'}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <Paper
+      variant="outlined"
+      sx={{
+        borderRadius: '10px',
+        borderStyle: 'dashed',
+        bgcolor: 'background.default',
+        overflow: 'hidden',
+      }}
+    >
+      <Button
+        fullWidth
+        onClick={onToggle}
+        aria-expanded={open}
+        sx={{
+          justifyContent: 'space-between',
+          textTransform: 'none',
+          px: 2,
+          py: 1.15,
+          color: 'text.secondary',
+          borderRadius: 0,
+        }}
+      >
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0, flexWrap: 'wrap' }}>
+          <BugReportRounded fontSize="small" color="action" />
+          <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary' }}>
+            {t('Technical MAVLink debug log')}
+          </Typography>
+          <Typography variant="caption" color="text.secondary">
+            {t('Collapsed by default — detailed telemetry diagnostics for troubleshooting')}
+          </Typography>
+        </Stack>
+        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexShrink: 0, ml: 1 }}>
+          {debugLog.bridgeSource && (
+            <Chip size="small" variant="outlined" label={debugLog.bridgeSource} />
+          )}
+          <Chip
+            size="small"
+            variant="outlined"
+            label={`${events.length} ev · ${samples.length} smp`}
+          />
+          {warnCount > 0 && (
+            <Chip size="small" color="warning" variant="outlined" label={`${warnCount} warn`} />
+          )}
+          {open ? <ExpandLessRounded fontSize="small" /> : <ExpandMoreRounded fontSize="small" />}
+        </Stack>
+      </Button>
+
+      <Collapse in={open} unmountOnExit>
+        <Stack spacing={2} sx={{ px: 2, pb: 2, pt: 1.5, borderTop: '1px solid', borderColor: 'divider' }}>
+          <Stack
+            direction="row"
+            spacing={1}
+            sx={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}
+          >
+            <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+              <Chip
+                size="small"
+                variant="outlined"
+                label={`${t('Source')}: ${debugLog.bridgeSource ?? 'MAVLink'}`}
+              />
+              <Chip
+                size="small"
+                variant="outlined"
+                label={`${t('Frames ingested')}: ${debugLog.framesIngested ?? 0}`}
+              />
+              <Chip
+                size="small"
+                variant="outlined"
+                color={warnCount > 0 ? 'warning' : 'default'}
+                label={`${t('Warnings / Errors')}: ${warnCount}`}
+              />
+            </Stack>
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<DownloadRounded fontSize="small" />}
+              onClick={handleDownloadJson}
+              sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '8px' }}
+            >
+              {t('Download debug JSON')}
+            </Button>
+          </Stack>
+
+          {summary && (
+            <Box>
+              <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.secondary', display: 'block', mb: 1 }}>
+                {t('Diagnostics summary')}
+              </Typography>
+              <Box
+                sx={{
+                  display: 'grid',
+                  gridTemplateColumns: { xs: 'repeat(2, 1fr)', md: 'repeat(3, 1fr)', lg: 'repeat(5, 1fr)' },
+                  gap: 1.25,
+                }}
+              >
+                <StatTile
+                  label={t('Voltage / Peak current')}
+                  value={`${fmtDebugNum(summary.minVoltageV, 2)} V`}
+                  sub={`Peak: ${fmtDebugNum(summary.maxCurrentA, 1)} A`}
+                />
+                <StatTile
+                  label={t('GPS HDOP range')}
+                  value={`${fmtDebugNum(summary.minHdop, 2)} – ${fmtDebugNum(summary.maxHdop, 2)}`}
+                />
+                <StatTile
+                  label={t('Peak vibration (X/Y/Z) & clipping')}
+                  value={`${fmtDebugNum(summary.maxVibrationX, 1)} / ${fmtDebugNum(summary.maxVibrationY, 1)} / ${fmtDebugNum(summary.maxVibrationZ, 1)}`}
+                  sub={`Clip: ${summary.totalClipping ?? 0}`}
+                />
+                <StatTile
+                  label={t('EKF max variance (Mag / PosH)')}
+                  value={`${fmtDebugNum(summary.maxCompassVariance, 3)} / ${fmtDebugNum(summary.maxPosHorizVariance, 3)}`}
+                />
+                <StatTile
+                  label={t('RC trim range (CH1 / CH2 PWM)')}
+                  value={`CH1 ${fmtDebugInt(summary.ch1Min)}–${fmtDebugInt(summary.ch1Max)}`}
+                  sub={`CH2 ${fmtDebugInt(summary.ch2Min)}–${fmtDebugInt(summary.ch2Max)}`}
+                />
+              </Box>
+            </Box>
+          )}
+
+          <Box>
+            <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.secondary', display: 'block', mb: 0.75 }}>
+              {t('Controller & bridge events')} ({events.length})
+            </Typography>
+            {events.length === 0 ? (
+              <Typography variant="caption" color="text.secondary">
+                {t('No diagnostic events recorded during this flight.')}
+              </Typography>
+            ) : (
+              <TableContainer component={Paper} variant="outlined" sx={{ maxHeight: 220, borderRadius: '8px' }}>
+                <Table size="small" stickyHeader>
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>{t('Time')}</TableCell>
+                      <TableCell>{t('Severity')}</TableCell>
+                      <TableCell>{t('Category')}</TableCell>
+                      <TableCell>{t('Event details')}</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {events.map((ev, idx) => {
+                      const sev = (ev.severity ?? 'INFO').toUpperCase();
+                      const color =
+                        sev === 'ERROR' || sev === 'CRITICAL'
+                          ? 'error'
+                          : sev === 'WARN' || sev === 'WARNING'
+                            ? 'warning'
+                            : 'default';
+                      return (
+                        <TableRow key={`dbg-ev-${idx}`}>
+                          <TableCell sx={{ whiteSpace: 'nowrap', fontSize: '0.75rem' }}>
+                            {ev.recordedAt ? formatDateTime(ev.recordedAt) : '—'}
+                          </TableCell>
+                          <TableCell>
+                            <Chip size="small" color={color} variant="outlined" label={sev} />
+                          </TableCell>
+                          <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.75rem', whiteSpace: 'nowrap' }}>
+                            {ev.category}
+                          </TableCell>
+                          <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.75rem' }}>
+                            {ev.message}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            )}
+          </Box>
+
+          <Box>
+            <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.secondary', display: 'block', mb: 0.75 }}>
+              {t('Sampled MAVLink telemetry (1 Hz)')} ({samples.length})
+            </Typography>
+            {samples.length === 0 ? (
+              <Typography variant="caption" color="text.secondary">
+                {t('No sampled debug frames were persisted for this flight.')}
+              </Typography>
+            ) : (
+              <TableContainer component={Paper} variant="outlined" sx={{ maxHeight: 320, borderRadius: '8px' }}>
+                <Table size="small" stickyHeader>
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>{t('Time')}</TableCell>
+                      <TableCell>{t('Mode')} / {t('Arm state')}</TableCell>
+                      <TableCell>{t('Battery')}</TableCell>
+                      <TableCell>{t('GPS')}</TableCell>
+                      <TableCell>{t('Attitude (R/P/Y)')}</TableCell>
+                      <TableCell>{t('RC CH1–CH4 / CH5 · RSSI')}</TableCell>
+                      <TableCell>{t('Servos (S3–S6 PWM)')}</TableCell>
+                      <TableCell>{t('Vibration & Clip')}</TableCell>
+                      <TableCell>{t('EKF (Mag / PosH / PosV)')}</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {samples.map((smp, idx) => (
+                      <TableRow key={`dbg-smp-${idx}`}>
+                        <TableCell sx={{ whiteSpace: 'nowrap', fontSize: '0.75rem' }}>
+                          {smp.recordedAt ? formatDateTime(smp.recordedAt) : '—'}
+                        </TableCell>
+                        <TableCell sx={{ whiteSpace: 'nowrap', fontSize: '0.75rem' }}>
+                          {(smp.flightMode ?? '—')}{' · '}
+                          {smp.armed === true ? t('Armed') : smp.armed === false ? t('Disarmed') : '—'}
+                        </TableCell>
+                        <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.75rem', whiteSpace: 'nowrap' }}>
+                          {fmtDebugNum(smp.batteryVoltageV, 2)}V / {fmtDebugNum(smp.batteryCurrentA, 1)}A / {fmtDebugInt(smp.batteryPercent)}%
+                        </TableCell>
+                        <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.75rem', whiteSpace: 'nowrap' }}>
+                          F{fmtDebugInt(smp.gpsFixType)} · {fmtDebugInt(smp.satellitesVisible)}sat · {fmtDebugNum(smp.hdop, 2)}
+                        </TableCell>
+                        <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.75rem', whiteSpace: 'nowrap' }}>
+                          {fmtDebugNum(smp.rollDeg, 1)}° / {fmtDebugNum(smp.pitchDeg, 1)}° / {fmtDebugNum(smp.yawDeg, 0)}°
+                        </TableCell>
+                        <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.75rem', whiteSpace: 'nowrap' }}>
+                          {fmtDebugInt(smp.rcCh1)}/{fmtDebugInt(smp.rcCh2)}/{fmtDebugInt(smp.rcCh3)}/{fmtDebugInt(smp.rcCh4)} · c5:{fmtDebugInt(smp.rcCh5)} · rssi:{fmtDebugInt(smp.rcRssi)}
+                        </TableCell>
+                        <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.75rem', whiteSpace: 'nowrap' }}>
+                          {fmtDebugInt(smp.servo3)}/{fmtDebugInt(smp.servo4)}/{fmtDebugInt(smp.servo5)}/{fmtDebugInt(smp.servo6)}
+                        </TableCell>
+                        <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.75rem', whiteSpace: 'nowrap' }}>
+                          {fmtDebugNum(smp.vibrationX, 1)}/{fmtDebugNum(smp.vibrationY, 1)}/{fmtDebugNum(smp.vibrationZ, 1)} · c:{smp.clippingTotal ?? 0}
+                        </TableCell>
+                        <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.75rem', whiteSpace: 'nowrap' }}>
+                          {fmtDebugNum(smp.ekfCompassVariance, 3)} / {fmtDebugNum(smp.ekfPosHorizVariance, 3)} / {fmtDebugNum(smp.ekfPosVertVariance, 3)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            )}
+          </Box>
+        </Stack>
+      </Collapse>
+    </Paper>
   );
 }

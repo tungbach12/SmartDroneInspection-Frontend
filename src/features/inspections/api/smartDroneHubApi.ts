@@ -67,6 +67,71 @@ export interface SmartDroneHubTelemetry {
   geofenceProximityBufferMeters?: number | null;
 }
 
+export interface SmartDroneHubFlightDebugSummary {
+  minVoltageV: number | null;
+  maxCurrentA: number | null;
+  minHdop: number | null;
+  maxHdop: number | null;
+  maxVibrationX: number | null;
+  maxVibrationY: number | null;
+  maxVibrationZ: number | null;
+  totalClipping: number | null;
+  maxCompassVariance: number | null;
+  maxPosHorizVariance: number | null;
+  ch1Min: number | null;
+  ch1Max: number | null;
+  ch2Min: number | null;
+  ch2Max: number | null;
+}
+
+export interface SmartDroneHubFlightDebugEvent {
+  recordedAt: string;
+  category: string;
+  severity: string;
+  message: string;
+}
+
+export interface SmartDroneHubFlightDebugSample {
+  recordedAt: string;
+  flightMode: string | null;
+  armed: boolean | null;
+  batteryVoltageV: number | null;
+  batteryCurrentA: number | null;
+  batteryPercent: number | null;
+  gpsFixType: number | null;
+  satellitesVisible: number | null;
+  hdop: number | null;
+  rollDeg: number | null;
+  pitchDeg: number | null;
+  yawDeg: number | null;
+  rcCh1: number | null;
+  rcCh2: number | null;
+  rcCh3: number | null;
+  rcCh4: number | null;
+  rcCh5: number | null;
+  rcCh8: number | null;
+  rcRssi: number | null;
+  servo3: number | null;
+  servo4: number | null;
+  servo5: number | null;
+  servo6: number | null;
+  vibrationX: number | null;
+  vibrationY: number | null;
+  vibrationZ: number | null;
+  clippingTotal: number | null;
+  ekfCompassVariance: number | null;
+  ekfPosHorizVariance: number | null;
+  ekfPosVertVariance: number | null;
+}
+
+export interface SmartDroneHubFlightDebugLog {
+  bridgeSource: string | null;
+  framesIngested: number | null;
+  summary: SmartDroneHubFlightDebugSummary | null;
+  events: SmartDroneHubFlightDebugEvent[];
+  samples: SmartDroneHubFlightDebugSample[];
+}
+
 export interface SmartDroneHubFlightReport {
   inspectionId: string;
   fieldSessionId: string;
@@ -82,6 +147,7 @@ export interface SmartDroneHubFlightReport {
   note: string;
   flightTrace?: SmartDroneHubFlightTracePoint[];
   flightVideoEvidenceId?: string | null;
+  debugLog?: SmartDroneHubFlightDebugLog | null;
 }
 
 export interface SmartDroneHubBridgeTicket {
@@ -96,6 +162,7 @@ export interface LocalDroneHubBridgeStatus {
   mavlinkConnected: boolean;
   signalState?: 'CONNECTED' | 'DEGRADED' | 'DISCONNECTED' | string | null;
   mavlinkSource?: string | null;
+  udpTarget?: string | null;
   streaming: boolean;
   flightMode?: string | null;
   armed?: boolean | null;
