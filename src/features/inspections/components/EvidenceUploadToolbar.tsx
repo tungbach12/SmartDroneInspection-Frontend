@@ -18,26 +18,23 @@ import type { DuplicateFilenameResolution } from '../utils/evidenceFileName';
 import { EVIDENCE_FILE_ACCEPT, formatBytes, savedUploadEntryKey } from '../utils/evidenceFormatting';
 import {
   EvidenceStagedQueue,
-  type DuplicateUploadNotice,
   type QueuedUploadFile,
   type SavedUploadRef,
 } from './EvidenceStagedQueue';
 
-export type { DuplicateUploadNotice, QueuedUploadFile, SavedUploadRef };
+export type { QueuedUploadFile, SavedUploadRef };
 
 interface EvidenceUploadToolbarProps {
   canUploadEvidence: boolean;
   bucketMode: boolean;
+  showInlineUploadInToolbar?: boolean | undefined;
   coveredTargetCount: number;
   totalTargetCount: number;
   categoryOptions: string[];
   queue: QueuedUploadFile[];
   uploading: boolean;
   savedUploads: Record<string, SavedUploadRef>;
-  stagedDuplicates: Array<{ item: QueuedUploadFile; resolution: DuplicateFilenameResolution }>;
   stagedResolutionById: Map<string, DuplicateFilenameResolution>;
-  duplicateUploadNotices: DuplicateUploadNotice[];
-  onClearDuplicateNotices: () => void;
   fileErrors: Record<string, { label: string; message: string }>;
   onDismissFileError: (key: string) => void;
   fileProgress: Record<string, number>;
@@ -61,16 +58,14 @@ interface EvidenceUploadToolbarProps {
 export function EvidenceUploadToolbar({
   canUploadEvidence,
   bucketMode,
+  showInlineUploadInToolbar = true,
   coveredTargetCount,
   totalTargetCount,
   categoryOptions,
   queue,
   uploading,
   savedUploads,
-  stagedDuplicates,
   stagedResolutionById,
-  duplicateUploadNotices,
-  onClearDuplicateNotices,
   fileErrors,
   onDismissFileError,
   fileProgress,
@@ -133,7 +128,7 @@ export function EvidenceUploadToolbar({
               })}
             />
           )}
-          {canUploadEvidence && queue.length > 0 && (
+          {canUploadEvidence && showInlineUploadInToolbar && queue.length > 0 && (
             <Chip
               size="small"
               color="primary"
@@ -205,14 +200,26 @@ export function EvidenceUploadToolbar({
                 event.target.value as NonNullable<EvidenceQueryFilters['status']>,
               )
             }
+            slotProps={{
+              select: {
+                renderValue: (selected) => {
+                  if (selected === 'RETIRED') {
+                    return `${t('Deleted (')}${retiredCount})`;
+                  }
+                  if (selected === 'ALL') {
+                    return t('All evidence (').replace(/\s*\($/, '');
+                  }
+                  return t('Active only (').replace(/\s*\($/, '');
+                },
+              },
+            }}
             sx={{
-              minWidth: 146,
+              minWidth: 124,
               '& .MuiOutlinedInput-root': { borderRadius: '8px', height: 36, fontSize: '0.84rem' },
             }}
           >
             <MenuItem value="ACTIVE">
-              {t('Active only (')}
-              {activeCount})
+              {t('Active only (').replace(/\s*\($/, '')}
             </MenuItem>
             <MenuItem value="RETIRED">
               {t('Deleted (')}
@@ -247,7 +254,7 @@ export function EvidenceUploadToolbar({
               />
             </Button>
           )}
-          {canUploadEvidence && queue.length > 0 && (
+          {canUploadEvidence && showInlineUploadInToolbar && queue.length > 0 && (
             <Button
               variant="contained"
               size="small"
@@ -284,47 +291,6 @@ export function EvidenceUploadToolbar({
               {t('Reselect the exact same file to resume uploading remaining chunks.')}
             </Alert>
           ))}
-
-      {canUploadEvidence && stagedDuplicates.length > 0 && (
-        <Alert severity="info" sx={{ mt: 1.5, borderRadius: '8px' }}>
-          <Box>
-            <Typography variant="body2" sx={{ fontWeight: 600 }}>
-              {t(
-                'Duplicate filename detected — existing captures are preserved and upload is not blocked. Will be auto-numbered as:',
-              )}
-            </Typography>
-            <Stack spacing={0.25} sx={{ mt: 0.5 }}>
-              {stagedDuplicates.map(({ item, resolution }) => (
-                <Typography key={item.id} variant="caption" component="div">
-                  <strong>{resolution.originalName}</strong> →{' '}
-                  <strong>{resolution.resolvedName}</strong>
-                </Typography>
-              ))}
-            </Stack>
-          </Box>
-        </Alert>
-      )}
-
-      {canUploadEvidence && duplicateUploadNotices.length > 0 && (
-        <Alert
-          severity="info"
-          sx={{ mt: 1.5, borderRadius: '8px' }}
-          onClose={onClearDuplicateNotices}
-        >
-          <Box>
-            <Typography variant="body2" sx={{ fontWeight: 600 }}>
-              {t('Duplicate filename notice — automatically renamed on upload:')}
-            </Typography>
-            <Stack spacing={0.25} sx={{ mt: 0.5 }}>
-              {duplicateUploadNotices.map((notice) => (
-                <Typography key={notice.id} variant="caption" component="div">
-                  <strong>{notice.originalName}</strong> → <strong>{notice.resolvedName}</strong>
-                </Typography>
-              ))}
-            </Stack>
-          </Box>
-        </Alert>
-      )}
 
       {canUploadEvidence &&
         Object.entries(fileErrors)

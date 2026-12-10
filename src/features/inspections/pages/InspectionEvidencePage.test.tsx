@@ -891,8 +891,8 @@ describe('InspectionEvidencePage', () => {
       target: { files: [first, second] },
     });
 
-    // Duplicate notice appears when staged, predicts (1) & (2), and Upload remains enabled.
-    expect(screen.getByText(/Duplicate filename detected/i)).toBeTruthy();
+    // Duplicate filename prediction renders cleanly inline without an extra banner, and Upload stays enabled.
+    expect(screen.queryByText(/Duplicate filename detected/i)).toBeNull();
     expect(screen.getAllByText(/span \(1\)\.png/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/span \(2\)\.png/).length).toBeGreaterThan(0);
     const uploadButton = screen.getByRole('button', { name: /^Upload$/i }) as HTMLButtonElement;
@@ -901,9 +901,7 @@ describe('InspectionEvidencePage', () => {
     fireEvent.click(uploadButton);
 
     await waitFor(() => expect(mocks.upload.mutateAsync).toHaveBeenCalledTimes(2));
-    expect(await screen.findByText(/Duplicate filename notice — automatically renamed on upload/i)).toBeTruthy();
-    expect(screen.getByText('span (1).png')).toBeTruthy();
-    expect(screen.getByText('span (2).png')).toBeTruthy();
+    expect(screen.queryByText(/Duplicate filename notice/i)).toBeNull();
   });
 
   it('displays a clickable View on map action instead of raw GPS coordinates and opens the map dialog', async () => {
@@ -996,8 +994,10 @@ describe('InspectionEvidencePage', () => {
     expect(
       curtainBucketBtn.compareDocumentPosition(othersBucketBtn) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    expect(curtainBucketBtn.textContent).toContain('1 saved');
-    expect(othersBucketBtn.textContent).toContain('1 saved');
+    expect(curtainBucketBtn.textContent).toContain('1');
+    expect(curtainBucketBtn.textContent).not.toContain('saved');
+    expect(othersBucketBtn.textContent).toContain('1');
+    expect(othersBucketBtn.textContent).not.toContain('saved');
     expect(screen.getByText('1/1 items covered')).toBeTruthy();
 
     // Curtain Wall is auto-focused with east-facade.png visible inside its stage; clicking Others switches captures.
@@ -1079,7 +1079,7 @@ describe('InspectionEvidencePage', () => {
     );
   });
 
-  it('supports All captures (View all), thumbnail filmstrip stepping, and scoped bottom pagination', () => {
+  it('supports All captures, clean thumbnail filmstrip stepping, and multi-page footer pagination', () => {
     mocks.inspectionData = {
       id: 'inspection-1',
       inspectionItems: ['Metal Roofing', 'Rainwater Gutters', 'Solar PV Arrays'],
@@ -1118,19 +1118,30 @@ describe('InspectionEvidencePage', () => {
 
     renderWithRouter(<InspectionEvidencePage />);
 
-    // Open bucket 02 (8 captures): filmstrip shows 1 / 8 and footer shows 1–8 of 8 (never 1–12 of 12).
+    // Open bucket 02 (8 captures): filmstrip shows 1 / 8 without #1 overlays or redundant single-page footer.
     const guttersCard = screen.getByRole('button', { name: /02.*Rainwater Gutters/i });
     fireEvent.click(guttersCard);
-    expect(screen.getByRole('button', { name: 'Select all (8)' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Select all' })).toBeTruthy();
     expect(screen.getByText('1 / 8')).toBeTruthy();
-    expect(screen.getByText('1–8 of 8')).toBeTruthy();
+    expect(screen.queryByText('#1')).toBeNull();
+    expect(screen.queryByText('1–8 of 8')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Next page' })).toBeNull();
+
+    // Clicking Select all enters focused batch mode (hides redundant single-item Move and Choose files).
+    fireEvent.click(screen.getByRole('button', { name: 'Select all' }));
+    expect(screen.getByRole('button', { name: 'Deselect all' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Assign category' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Delete all \(8\)/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Move to category' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Choose files' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Deselect all' }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Next capture' }));
     expect(screen.getByText('2 / 8')).toBeTruthy();
     expect(screen.getAllByText('gutter-02.jpg').length).toBeGreaterThan(0);
 
-    // Switch to All captures (View all): keeps the active capture focused (3 / 12) and pages 1–8 of 12 -> 9–12 of 12.
-    const viewAllBtn = screen.getByRole('button', { name: /All captures \(View all\)/i });
+    // Switch to All captures: keeps the active capture focused (3 / 12) and renders scoped pagination 1–8 of 12 -> 9–12 of 12.
+    const viewAllBtn = screen.getByRole('button', { name: /All captures/i });
     fireEvent.click(viewAllBtn);
     expect(viewAllBtn.getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByText('3 / 12')).toBeTruthy();
@@ -1141,9 +1152,9 @@ describe('InspectionEvidencePage', () => {
     expect(screen.getByText('9–12 of 12')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'solar-01.jpg' })).toBeTruthy();
 
-    // Switching back to Bucket 01 resets scoped footer to 1–1 of 1 and hides filmstrip for single capture.
+    // Switching back to Bucket 01 (single capture) hides both filmstrip and footer pagination.
     fireEvent.click(screen.getByRole('button', { name: /01.*Metal Roofing/i }));
-    expect(screen.getByText('1–1 of 1')).toBeTruthy();
+    expect(screen.queryByText('1–1 of 1')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Next capture' })).toBeNull();
   });
 });

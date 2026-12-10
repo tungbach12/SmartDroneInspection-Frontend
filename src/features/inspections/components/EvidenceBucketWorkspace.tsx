@@ -64,12 +64,14 @@ interface EvidenceBucketWorkspaceProps {
   totalEvidenceCount: number;
   displayedEvidenceCount: number;
   categoryOptions: string[];
+  uploading: boolean;
   savedUploads: Record<string, SavedUploadRef>;
   stagedResolutionById: Map<string, DuplicateFilenameResolution>;
   fileErrors: Record<string, { label: string; message: string }>;
   fileProgress: Record<string, number>;
   activeUploadSession: { queueId: string; fileName: string; sessionId: string } | null;
   onStageFilesForBucket: (files: File[], targetCategory: string | null) => void;
+  onUploadQueue: () => void;
   onUpdateQueueItemCategory: (itemId: string, nextCategory: string | null) => void;
   onCancelResumableUpload: (item: QueuedUploadFile) => void;
   onRemoveFromQueue: (itemId: string) => void;
@@ -77,14 +79,20 @@ interface EvidenceBucketWorkspaceProps {
     selected: EvidenceItem,
     toolbarAction?: ReactNode,
     showCategoryBadge?: boolean,
+    captureNav?: {
+      currentIndex: number;
+      totalCount: number;
+      onPrevious: () => void;
+      onNext: () => void;
+    },
   ) => ReactNode;
 }
 
 /**
  * Option 01 2-Column Step 5 workspace:
- * - Left rail: `All captures (View all)` + clickable/droppable item bucket cards (`01..0N` + `Others`)
+ * - Left rail: `All captures` + clickable/droppable item bucket cards (`01..0N` + `Others`)
  * - Right stage: Header actions, clean borderless media stage, 1-row thumbnail filmstrip + `1 / N` stepper
- * - Bottom bar: Scoped pagination footer (`Showing 1–8 of 8 in Item 02` / `All captures`)
+ * - Bottom bar: Conditional pagination footer shown when scope exceeds a single page
  */
 export function EvidenceBucketWorkspace({
   inspectionId,
@@ -109,12 +117,14 @@ export function EvidenceBucketWorkspace({
   totalEvidenceCount,
   displayedEvidenceCount,
   categoryOptions,
+  uploading,
   savedUploads,
   stagedResolutionById,
   fileErrors,
   fileProgress,
   activeUploadSession,
   onStageFilesForBucket,
+  onUploadQueue,
   onUpdateQueueItemCategory,
   onCancelResumableUpload,
   onRemoveFromQueue,
@@ -138,11 +148,6 @@ export function EvidenceBucketWorkspace({
   const scopeItems = isAllScope ? allItems : activeBucket!.items;
   const scopeStagedItems = isAllScope ? allStagedItems : activeBucket!.stagedItems;
   const targetDropCategory = isAllScope ? null : activeBucket!.inspectionItemValue;
-  const scopeShortName = isAllScope
-    ? t('All captures')
-    : activeBucket!.isUncategorized
-      ? t('Others')
-      : `${t('Item')} ${activeBucket!.code}`;
 
   const activeItemsInScope = scopeItems.filter((item) => !item.isDeleted);
   const showMultiSelect = activeItemsInScope.length >= 2;
@@ -165,6 +170,8 @@ export function EvidenceBucketWorkspace({
   const selectedScopeIndex = selectedInPage
     ? scopeItems.findIndex((item) => item.id === selectedInPage.id)
     : -1;
+  const showPaginationFooter =
+    scopeItems.length > 0 && (totalPages > 1 || scopeItems.length > 8 || listPageSize !== 8);
 
   const emptyTitle =
     totalEvidenceCount === 0
@@ -182,7 +189,22 @@ export function EvidenceBucketWorkspace({
       size="small"
       startIcon={<CloudUploadOutlined fontSize="small" />}
       aria-label={t('Choose files')}
-      sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600, minHeight: 34 }}
+      sx={(theme) => ({
+        borderRadius: '8px',
+        textTransform: 'none',
+        fontWeight: 600,
+        minHeight: 32,
+        ...(scopeItems.length > 0
+          ? {
+              borderColor: alpha(theme.palette.primary.main, 0.35),
+              bgcolor: alpha(theme.palette.primary.main, 0.04),
+              '&:hover': {
+                borderColor: theme.palette.primary.main,
+                bgcolor: alpha(theme.palette.primary.main, 0.08),
+              },
+            }
+          : {}),
+      })}
     >
       {t('Choose files')}
       <input
@@ -204,13 +226,20 @@ export function EvidenceBucketWorkspace({
       {canEditEvidence && showMultiSelect && (
         <Button
           size="small"
-          variant="outlined"
+          variant="text"
           onClick={() => onToggleSelectAllInScope(activeItemsInScope)}
-          sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600, minHeight: 34 }}
+          sx={{
+            borderRadius: '8px',
+            textTransform: 'none',
+            fontWeight: 600,
+            minHeight: 32,
+            px: 0.9,
+            flexShrink: 0,
+            whiteSpace: 'nowrap',
+            color: hasBatchSelection ? 'primary.main' : 'text.secondary',
+          }}
         >
-          {allScopeActiveSelected
-            ? t('Deselect all')
-            : `${t('Select all')} (${activeItemsInScope.length})`}
+          {allScopeActiveSelected ? t('Deselect all') : t('Select all')}
         </Button>
       )}
       {canEditEvidence && hasBatchSelection && (
@@ -219,7 +248,15 @@ export function EvidenceBucketWorkspace({
             size="small"
             variant="outlined"
             onClick={onOpenAssignCategory}
-            sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600, minHeight: 34 }}
+            sx={{
+              borderRadius: '8px',
+              textTransform: 'none',
+              fontWeight: 600,
+              minHeight: 32,
+              px: 1.1,
+              flexShrink: 0,
+              whiteSpace: 'nowrap',
+            }}
           >
             {t('Assign category')}
           </Button>
@@ -230,13 +267,21 @@ export function EvidenceBucketWorkspace({
             startIcon={<DeleteOutlineRounded fontSize="small" />}
             disabled={deleting}
             onClick={onOpenDeleteConfirm}
-            sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600, minHeight: 34 }}
+            sx={{
+              borderRadius: '8px',
+              textTransform: 'none',
+              fontWeight: 600,
+              minHeight: 32,
+              px: 1.1,
+              flexShrink: 0,
+              whiteSpace: 'nowrap',
+            }}
           >
             {deleting ? t('Deleting…') : deleteButtonLabel}
           </Button>
         </>
       )}
-      {chooseFilesButton}
+      {!hasBatchSelection && chooseFilesButton}
     </>
   );
 
@@ -327,14 +372,13 @@ export function EvidenceBucketWorkspace({
               gap: 1,
               px: 1.15,
               py: 0.9,
-              mb: 0.25,
+              mb: 0.4,
               borderRadius: '8px',
-              border: '1px',
-              borderStyle: isAllScope || dragOverKey === ALL_BUCKETS_KEY ? 'solid' : 'dashed',
+              border: '1px solid',
               borderColor:
                 isAllScope || dragOverKey === ALL_BUCKETS_KEY
                   ? theme.palette.primary.main
-                  : alpha(theme.palette.text.primary, 0.14),
+                  : alpha(theme.palette.text.primary, 0.09),
               bgcolor: isAllScope
                 ? alpha(theme.palette.primary.main, 0.07)
                 : theme.palette.background.paper,
@@ -380,7 +424,7 @@ export function EvidenceBucketWorkspace({
                   color: 'text.primary',
                 }}
               >
-                {t('All captures (View all)')}
+                {t('All captures')}
               </Typography>
             </Stack>
             <Box
@@ -397,7 +441,7 @@ export function EvidenceBucketWorkspace({
                 whiteSpace: 'nowrap',
               })}
             >
-              {allItems.length} {t('total')}
+              {allItems.length}
             </Box>
           </ButtonBase>
 
@@ -523,33 +567,15 @@ export function EvidenceBucketWorkspace({
                   </Typography>
                 </Stack>
 
-                <Stack spacing={0.35} sx={{ alignItems: 'flex-end', flexShrink: 0 }}>
-                  {savedCount > 0 && (
-                    <Box
-                      component="span"
-                      sx={(theme) => ({
-                        px: 0.7,
-                        py: 0.15,
-                        borderRadius: '5px',
-                        fontSize: '0.675rem',
-                        fontWeight: 700,
-                        fontVariantNumeric: 'tabular-nums',
-                        bgcolor: alpha(theme.palette.success.main, 0.12),
-                        color: theme.palette.success.dark,
-                        whiteSpace: 'nowrap',
-                      })}
-                    >
-                      {savedCount} {t('saved')}
-                    </Box>
-                  )}
+                <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', flexShrink: 0 }}>
                   {stagedCount > 0 && (
                     <Box
                       component="span"
                       sx={(theme) => ({
-                        px: 0.7,
+                        px: 0.65,
                         py: 0.15,
                         borderRadius: '5px',
-                        fontSize: '0.675rem',
+                        fontSize: '0.67rem',
                         fontWeight: 700,
                         fontVariantNumeric: 'tabular-nums',
                         bgcolor: alpha(theme.palette.primary.main, 0.12),
@@ -558,6 +584,26 @@ export function EvidenceBucketWorkspace({
                       })}
                     >
                       {stagedCount} {t('staged')}
+                    </Box>
+                  )}
+                  {savedCount > 0 && (
+                    <Box
+                      component="span"
+                      sx={(theme) => ({
+                        px: 0.75,
+                        py: 0.15,
+                        minWidth: 24,
+                        textAlign: 'center',
+                        borderRadius: '5px',
+                        fontSize: '0.685rem',
+                        fontWeight: 700,
+                        fontVariantNumeric: 'tabular-nums',
+                        bgcolor: alpha(theme.palette.success.main, 0.12),
+                        color: theme.palette.success.dark,
+                        whiteSpace: 'nowrap',
+                      })}
+                    >
+                      {savedCount}
                     </Box>
                   )}
                   {savedCount === 0 && stagedCount === 0 && (
@@ -634,6 +680,8 @@ export function EvidenceBucketWorkspace({
             fileProgress={fileProgress}
             activeUploadSession={activeUploadSession}
             showCategorySelect={isAllScope}
+            uploading={uploading}
+            onUploadQueue={canUploadEvidence ? onUploadQueue : undefined}
             onUpdateQueueItemCategory={onUpdateQueueItemCategory}
             onCancelResumableUpload={onCancelResumableUpload}
             onRemoveFromQueue={onRemoveFromQueue}
@@ -689,21 +737,29 @@ export function EvidenceBucketWorkspace({
             </Stack>
           ) : (
             <Stack spacing={1.5} sx={{ flex: 1 }}>
-              {selectedInPage && renderPreviewStage(selectedInPage, rightToolbarActions, isAllScope)}
+              {selectedInPage &&
+                renderPreviewStage(
+                  selectedInPage,
+                  rightToolbarActions,
+                  isAllScope,
+                  scopeItems.length >= 2
+                    ? {
+                        currentIndex: Math.max(0, selectedScopeIndex),
+                        totalCount: scopeItems.length,
+                        onPrevious: () => stepCapture(-1),
+                        onNext: () => stepCapture(1),
+                      }
+                    : undefined,
+                )}
 
-              {/* Option 01 Filmstrip Row + 1 / N Counter (shown when >= 2 captures in scope) */}
+              {/* Option 01 Clean Filmstrip Row (shown when >= 2 captures in scope) */}
               {scopeItems.length >= 2 && (
                 <Stack
                   direction="row"
-                  spacing={1.25}
-                  sx={{ alignItems: 'center', justifyContent: 'space-between', pt: 0.25 }}
+                  spacing={1}
+                  sx={{ overflowX: 'auto', py: 0.25, px: 0.25 }}
                 >
-                  <Stack
-                    direction="row"
-                    spacing={1}
-                    sx={{ overflowX: 'auto', flex: 1, py: 0.25, px: 0.25 }}
-                  >
-                    {pagedItems.map((item, idx) => {
+                  {pagedItems.map((item) => {
                       const isSelected = selectedInPage?.id === item.id;
                       const isChecked = selectedBatchIds.includes(item.id);
                       const isImage = item.contentType.startsWith('image/');
@@ -722,7 +778,11 @@ export function EvidenceBucketWorkspace({
                             border: isSelected ? '2px solid' : '1px solid',
                             borderColor: isSelected
                               ? theme.palette.primary.main
-                              : alpha(theme.palette.text.primary, 0.14),
+                              : isChecked
+                                ? alpha(theme.palette.primary.main, 0.6)
+                                : item.isDeleted
+                                  ? alpha(theme.palette.error.main, 0.45)
+                                  : alpha(theme.palette.text.primary, 0.14),
                             bgcolor: alpha(theme.palette.text.primary, 0.03),
                             boxShadow: isSelected
                               ? `0 0 0 2px ${alpha(theme.palette.primary.main, 0.18)}`
@@ -732,6 +792,9 @@ export function EvidenceBucketWorkspace({
                               borderColor: isSelected
                                 ? theme.palette.primary.main
                                 : alpha(theme.palette.text.primary, 0.3),
+                            },
+                            '&:hover .evidence-thumb-checkbox, &:focus-within .evidence-thumb-checkbox': {
+                              opacity: 1,
                             },
                           })}
                         >
@@ -785,6 +848,7 @@ export function EvidenceBucketWorkspace({
 
                           {canEditEvidence && showMultiSelect && !item.isDeleted && (
                             <Checkbox
+                              className="evidence-thumb-checkbox"
                               size="small"
                               checked={isChecked}
                               slotProps={{
@@ -794,85 +858,42 @@ export function EvidenceBucketWorkspace({
                               onChange={(event) => onToggleBatchItem(item.id, event.target.checked)}
                               sx={{
                                 position: 'absolute',
-                                top: 2,
-                                left: 2,
+                                top: 3,
+                                left: 3,
                                 p: 0,
                                 borderRadius: '4px',
-                                bgcolor: 'rgba(255, 255, 255, 0.85)',
-                                '& .MuiSvgIcon-root': { fontSize: 16 },
+                                bgcolor: 'rgba(255, 255, 255, 0.9)',
+                                boxShadow: '0 1px 2px rgba(15, 23, 42, 0.18)',
+                                opacity: hasBatchSelection || isChecked ? 1 : 0,
+                                transition: 'opacity 130ms ease',
+                                '& .MuiSvgIcon-root': { fontSize: 15 },
                               }}
                             />
                           )}
 
-                          <Box
-                            component="span"
-                            sx={{
-                              position: 'absolute',
-                              bottom: 2,
-                              right: 3,
-                              px: 0.45,
-                              borderRadius: '4px',
-                              fontSize: '0.625rem',
-                              fontWeight: 700,
-                              lineHeight: 1.4,
-                              bgcolor: item.isDeleted
-                                ? 'rgba(220, 38, 38, 0.85)'
-                                : 'rgba(15, 23, 42, 0.72)',
-                              color: '#ffffff',
-                              pointerEvents: 'none',
-                            }}
-                          >
-                            {item.sourceVideoEvidenceId
-                              ? formatMmSs(item.sourceTimestampSeconds)
-                              : `#${startDisplay + idx}`}
-                          </Box>
+                          {item.sourceVideoEvidenceId && item.sourceTimestampSeconds != null && (
+                            <Box
+                              component="span"
+                              sx={{
+                                position: 'absolute',
+                                bottom: 2,
+                                right: 3,
+                                px: 0.45,
+                                borderRadius: '4px',
+                                fontSize: '0.625rem',
+                                fontWeight: 700,
+                                lineHeight: 1.4,
+                                bgcolor: 'rgba(15, 23, 42, 0.72)',
+                                color: '#ffffff',
+                                pointerEvents: 'none',
+                              }}
+                            >
+                              {formatMmSs(item.sourceTimestampSeconds)}
+                            </Box>
+                          )}
                         </Box>
                       );
                     })}
-                  </Stack>
-
-                  {/* Filmstrip Counter Stepper ‹ 1 / 8 › */}
-                  <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexShrink: 0 }}>
-                    <IconButton
-                      size="small"
-                      aria-label={t('Previous capture')}
-                      disabled={selectedScopeIndex <= 0}
-                      onClick={() => stepCapture(-1)}
-                      sx={(theme) => ({
-                        width: 28,
-                        height: 28,
-                        borderRadius: '7px',
-                        border: `1px solid ${alpha(theme.palette.text.primary, 0.14)}`,
-                      })}
-                    >
-                      <ChevronLeftRounded fontSize="small" />
-                    </IconButton>
-                    <Typography
-                      variant="caption"
-                      sx={{
-                        fontWeight: 600,
-                        fontVariantNumeric: 'tabular-nums',
-                        minWidth: 38,
-                        textAlign: 'center',
-                      }}
-                    >
-                      {`${selectedScopeIndex + 1} / ${scopeItems.length}`}
-                    </Typography>
-                    <IconButton
-                      size="small"
-                      aria-label={t('Next capture')}
-                      disabled={selectedScopeIndex < 0 || selectedScopeIndex >= scopeItems.length - 1}
-                      onClick={() => stepCapture(1)}
-                      sx={(theme) => ({
-                        width: 28,
-                        height: 28,
-                        borderRadius: '7px',
-                        border: `1px solid ${alpha(theme.palette.text.primary, 0.14)}`,
-                      })}
-                    >
-                      <ChevronRightRounded fontSize="small" />
-                    </IconButton>
-                  </Stack>
                 </Stack>
               )}
             </Stack>
@@ -880,108 +901,99 @@ export function EvidenceBucketWorkspace({
         </Stack>
       </Box>
 
-      {/* Scoped Bottom Pagination Footer Bar */}
-      <Stack
-        direction="row"
-        useFlexGap
-        spacing={1.5}
-        sx={(theme) => ({
-          px: { xs: 1.5, sm: 2.25 },
-          py: 1,
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          borderTop: `1px solid ${alpha(theme.palette.text.primary, 0.08)}`,
-          bgcolor: 'background.paper',
-        })}
-      >
-        <Typography
-          variant="caption"
-          color="text.secondary"
-          sx={{ fontSize: '0.78rem', fontVariantNumeric: 'tabular-nums' }}
+      {/* Scoped Bottom Pagination Footer Bar (only rendered when multi-page pagination is needed) */}
+      {showPaginationFooter && (
+        <Stack
+          direction="row"
+          useFlexGap
+          spacing={1.5}
+          sx={(theme) => ({
+            px: { xs: 1.5, sm: 2.25 },
+            py: 1,
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            borderTop: `1px solid ${alpha(theme.palette.text.primary, 0.08)}`,
+            bgcolor: 'background.paper',
+          })}
         >
-          {t('Showing')}{' '}
-          <Box component="strong" sx={{ color: 'text.primary', fontWeight: 700 }}>
-            {`${startDisplay}–${endDisplay} of ${scopeItems.length}`}
-          </Box>{' '}
-          {t('in')}{' '}
-          <Box component="strong" sx={{ color: 'text.primary', fontWeight: 700 }}>
-            {scopeShortName}
-          </Box>
-          {selectedBatchIds.length > 0 && (
-            <>
-              {' · '}
-              <Box component="strong" sx={{ color: 'primary.main', fontWeight: 700 }}>
-                {`${selectedBatchIds.length} ${t('selected')}`}
-              </Box>
-            </>
-          )}
-        </Typography>
-
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-          <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
-            <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.78rem' }}>
-              {t('Per page:')}
-            </Typography>
-            <Select
-              size="small"
-              value={listPageSize}
-              inputProps={{ 'aria-label': t('Rows per page') }}
-              onChange={(event) => {
-                setListPageSize(Number(event.target.value));
-                setPageState({ scopeKey, page: 1 });
-              }}
-              sx={{
-                height: 28,
-                fontSize: '0.78rem',
-                borderRadius: '7px',
-                '& .MuiSelect-select': { py: 0.25, px: 1 },
-              }}
-            >
-              <MenuItem value={4}>4</MenuItem>
-              <MenuItem value={8}>8</MenuItem>
-              <MenuItem value={12}>12</MenuItem>
-              <MenuItem value={24}>24</MenuItem>
-              <MenuItem value={999}>{t('All')}</MenuItem>
-            </Select>
-          </Stack>
-          <IconButton
-            size="small"
-            aria-label={t('Previous page')}
-            disabled={currentPage <= 1}
-            onClick={() => switchPage(currentPage - 1)}
-            sx={(theme) => ({
-              width: 28,
-              height: 28,
-              borderRadius: '7px',
-              border: `1px solid ${alpha(theme.palette.text.primary, 0.14)}`,
-            })}
-          >
-            <ChevronLeftRounded fontSize="small" />
-          </IconButton>
           <Typography
             variant="caption"
             color="text.secondary"
-            sx={{ minWidth: 36, textAlign: 'center', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}
+            sx={{ fontSize: '0.78rem', fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}
           >
-            {`${currentPage} / ${totalPages}`}
+            {`${startDisplay}–${endDisplay} of ${scopeItems.length}`}
           </Typography>
-          <IconButton
-            size="small"
-            aria-label={t('Next page')}
-            disabled={currentPage >= totalPages}
-            onClick={() => switchPage(currentPage + 1)}
-            sx={(theme) => ({
-              width: 28,
-              height: 28,
-              borderRadius: '7px',
-              border: `1px solid ${alpha(theme.palette.text.primary, 0.14)}`,
-            })}
-          >
-            <ChevronRightRounded fontSize="small" />
-          </IconButton>
+
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+            <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
+              <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.78rem' }}>
+                {t('Per page:')}
+              </Typography>
+              <Select
+                size="small"
+                value={listPageSize}
+                inputProps={{ 'aria-label': t('Rows per page') }}
+                onChange={(event) => {
+                  setListPageSize(Number(event.target.value));
+                  setPageState({ scopeKey, page: 1 });
+                }}
+                sx={{
+                  height: 28,
+                  fontSize: '0.78rem',
+                  borderRadius: '7px',
+                  '& .MuiSelect-select': { py: 0.25, px: 1 },
+                }}
+              >
+                <MenuItem value={4}>4</MenuItem>
+                <MenuItem value={8}>8</MenuItem>
+                <MenuItem value={12}>12</MenuItem>
+                <MenuItem value={24}>24</MenuItem>
+                <MenuItem value={999}>{t('All')}</MenuItem>
+              </Select>
+            </Stack>
+            {totalPages > 1 && (
+              <>
+                <IconButton
+                  size="small"
+                  aria-label={t('Previous page')}
+                  disabled={currentPage <= 1}
+                  onClick={() => switchPage(currentPage - 1)}
+                  sx={(theme) => ({
+                    width: 28,
+                    height: 28,
+                    borderRadius: '7px',
+                    border: `1px solid ${alpha(theme.palette.text.primary, 0.14)}`,
+                  })}
+                >
+                  <ChevronLeftRounded fontSize="small" />
+                </IconButton>
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                  sx={{ minWidth: 36, textAlign: 'center', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}
+                >
+                  {`${currentPage} / ${totalPages}`}
+                </Typography>
+                <IconButton
+                  size="small"
+                  aria-label={t('Next page')}
+                  disabled={currentPage >= totalPages}
+                  onClick={() => switchPage(currentPage + 1)}
+                  sx={(theme) => ({
+                    width: 28,
+                    height: 28,
+                    borderRadius: '7px',
+                    border: `1px solid ${alpha(theme.palette.text.primary, 0.14)}`,
+                  })}
+                >
+                  <ChevronRightRounded fontSize="small" />
+                </IconButton>
+              </>
+            )}
+          </Stack>
         </Stack>
-      </Stack>
+      )}
     </Box>
   );
 }

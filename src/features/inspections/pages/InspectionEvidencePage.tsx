@@ -51,7 +51,6 @@ import { EvidenceGpsMapDialog } from '../components/EvidenceGpsMapDialog';
 import { EvidencePreviewStage } from '../components/EvidencePreviewStage';
 import {
   EvidenceUploadToolbar,
-  type DuplicateUploadNotice,
   type QueuedUploadFile,
   type SavedUploadRef,
 } from '../components/EvidenceUploadToolbar';
@@ -181,7 +180,6 @@ export default function InspectionEvidencePage() {
   const [uploading, setUploading] = useState(false);
   const [fileErrors, setFileErrors] = useState<Record<string, { label: string; message: string }>>({});
   const [fileProgress, setFileProgress] = useState<Record<string, number>>({});
-  const [duplicateUploadNotices, setDuplicateUploadNotices] = useState<DuplicateUploadNotice[]>([]);
   const [activeUploadSession, setActiveUploadSession] = useState<{
     queueId: string;
     fileName: string;
@@ -539,22 +537,14 @@ export default function InspectionEvidencePage() {
       const { file } = item;
       if (cancelledFilesRef.current.has(item.id)) continue;
       try {
-        let resolvedName: string | null = null;
         if (file.type === 'video/mp4') {
-          resolvedName = await uploadResumableVideo(item);
+          await uploadResumableVideo(item);
         } else {
-          const uploaded = await upload.mutateAsync({
+          await upload.mutateAsync({
             file,
             ...(completedFieldSessionId ? { fieldSessionId: completedFieldSessionId } : {}),
             ...(item.inspectionItem ? { inspectionItem: item.inspectionItem } : {}),
           });
-          resolvedName = uploaded?.fileName ?? null;
-        }
-        if (resolvedName && resolvedName !== file.name) {
-          setDuplicateUploadNotices((prev) => [
-            ...prev,
-            { id: item.id, originalName: file.name, resolvedName },
-          ]);
         }
         if (!cancelledFilesRef.current.has(item.id)) {
           setQueue((prev) => prev.filter((queued) => queued.id !== item.id));
@@ -703,9 +693,6 @@ export default function InspectionEvidencePage() {
   for (const item of queue) {
     stagedResolutionById.set(item.id, resolveUniqueEvidenceFileName(item.file.name, takenLowerNames));
   }
-  const stagedDuplicates = queue
-    .map((item) => ({ item, resolution: stagedResolutionById.get(item.id)! }))
-    .filter(({ resolution }) => resolution.isDuplicate);
 
   const allScopedActiveSelected =
     scopedActiveItems.length > 0 &&
@@ -911,6 +898,12 @@ export default function InspectionEvidencePage() {
     targetEvidence: EvidenceItem,
     toolbarAction?: ReactNode,
     showCategoryBadge = false,
+    captureNav?: {
+      currentIndex: number;
+      totalCount: number;
+      onPrevious: () => void;
+      onNext: () => void;
+    },
   ) => {
     const isTargetPlaying = videoPlayback.evidenceId === targetEvidence.id;
     return (
@@ -946,6 +939,7 @@ export default function InspectionEvidencePage() {
         compact={bucketMode}
         hideCategoryChip={bucketMode && !showCategoryBadge}
         toolbarAction={toolbarAction}
+        captureNav={captureNav}
         onVideoStateChange={setVideoPlayback}
         onOpenVideoAtTimestamp={openVideoAtTimestamp}
         onSeekCurrentVideo={seekCurrentVideo}
@@ -1029,16 +1023,19 @@ export default function InspectionEvidencePage() {
         <EvidenceUploadToolbar
           canUploadEvidence={canUploadEvidence}
           bucketMode={bucketMode}
+          showInlineUploadInToolbar={
+            !bucketMode ||
+            (queue.length > 0 &&
+              resolvedActiveBucketKey !== ALL_BUCKETS_KEY &&
+              (activeBucket?.stagedItems.length ?? 0) === 0)
+          }
           coveredTargetCount={coveredTargetCount}
           totalTargetCount={categoryOptions.length}
           categoryOptions={categoryOptions}
           queue={queue}
           uploading={uploading}
           savedUploads={savedUploads}
-          stagedDuplicates={stagedDuplicates}
           stagedResolutionById={stagedResolutionById}
-          duplicateUploadNotices={duplicateUploadNotices}
-          onClearDuplicateNotices={() => setDuplicateUploadNotices([])}
           fileErrors={fileErrors}
           onDismissFileError={(key) =>
             setFileErrors((prev) => {
@@ -1199,12 +1196,14 @@ export default function InspectionEvidencePage() {
               totalEvidenceCount={totalEvidenceCount}
               displayedEvidenceCount={displayedEvidenceItems.length}
               categoryOptions={categoryOptions}
+              uploading={uploading}
               savedUploads={savedUploads}
               stagedResolutionById={stagedResolutionById}
               fileErrors={fileErrors}
               fileProgress={fileProgress}
               activeUploadSession={activeUploadSession}
               onStageFilesForBucket={handleStageFiles}
+              onUploadQueue={() => void uploadQueue()}
               onUpdateQueueItemCategory={(itemId, nextCategory) =>
                 setQueue((prev) =>
                   prev.map((q) => (q.id === itemId ? { ...q, inspectionItem: nextCategory } : q)),
