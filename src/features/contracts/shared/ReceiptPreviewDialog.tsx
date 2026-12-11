@@ -15,6 +15,7 @@ import {
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
+import { InlinePdfViewer } from '@/shared/ui/InlinePdfViewer';
 import { extractContractErrorText } from './contractStage';
 
 interface ReceiptPreviewDialogProps {
@@ -113,18 +114,11 @@ export function ReceiptPreviewDialog({
         )}
         {!loading && error && <Alert severity="error">{error}</Alert>}
         {!loading && !error && objectUrl && isPdf && (
-          <Box
-            component="iframe"
-            title={fileName}
+          <InlinePdfViewer
             src={objectUrl}
-            sx={{
-              width: '100%',
-              height: 520,
-              border: '1px solid',
-              borderColor: 'divider',
-              borderRadius: '8px',
-              bgcolor: '#fff',
-            }}
+            blob={blob}
+            title={fileName}
+            height={520}
           />
         )}
         {!loading && !error && objectUrl && !isPdf && isImage && (

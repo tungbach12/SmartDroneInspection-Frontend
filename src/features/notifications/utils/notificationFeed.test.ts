@@ -145,5 +145,17 @@ describe('notificationFeed', () => {
         'vi',
       ),
     ).toBe('Inspector Alpha · Tower (Giấy phép bay / vùng trời): Delayed');
+    expect(
+      sanitizeNotificationDisplayText(
+        'MALL-B · Monthly inspection cho ngày 2027-01-15 đang chờ Quản lý tiếp nhận.',
+        'vi',
+      ),
+    ).toBe('MALL-B · Kiểm tra hàng tháng cho ngày 2027-01-15 đang chờ Quản lý tiếp nhận.');
+    expect(
+      sanitizeNotificationDisplayText(
+        '2 buildings · Every 3-month inspection cho ngày 2027-02-01 đang chờ Quản lý tiếp nhận.',
+        'vi',
+      ),
+    ).toBe('2 công trình · Kiểm tra mỗi 3 tháng cho ngày 2027-02-01 đang chờ Quản lý tiếp nhận.');
   });
 });

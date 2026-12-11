@@ -1,6 +1,11 @@
 import type { Asset } from '@/features/assets/api/assetApi';
 import { formatLocationLabel } from '@/shared/ui/formatLocation';
-import type { ServiceRequest, ServiceRequestAssetSummary } from '../api/contractApi';
+import type {
+  AssetQuoteBreakdown,
+  ServiceRequest,
+  ServiceRequestAssetSummary,
+  ServiceRequestQuote,
+} from '../api/contractApi';
 
 export type ContractRole = 'CUSTOMER' | 'MANAGER';
 
@@ -221,6 +226,71 @@ export function isContractDepositSatisfied(request: ServiceRequest): boolean {
   );
 }
 
+export function allocatePerAssetQuoteTotals(
+  assets: Array<{ assetId: string; directSubtotal: number; itemCount: number; assetName?: string | null; assetCode?: string | null }>,
+  sharedTotal: number,
+): { cycleTotalVnd: number; breakdowns: AssetQuoteBreakdown[] } {
+  const directSum = assets.reduce((sum, item) => sum + item.directSubtotal, 0);
+  const safeShared = Math.max(0, sharedTotal);
+  let allocatedSoFar = 0;
+  const breakdowns: AssetQuoteBreakdown[] = assets.map((asset, idx) => {
+    let sharedShare = 0;
+    if (safeShared > 0 && assets.length > 0) {
+      if (idx === assets.length - 1) {
+        sharedShare = Math.max(0, Math.round(safeShared - allocatedSoFar));
+      } else if (directSum > 0) {
+        sharedShare = Math.round((safeShared * asset.directSubtotal) / directSum);
+        if (allocatedSoFar + sharedShare > safeShared) {
+          sharedShare = Math.max(0, Math.round(safeShared - allocatedSoFar));
+        }
+      } else {
+        sharedShare = Math.round(safeShared / assets.length);
+      }
+      allocatedSoFar += sharedShare;
+    }
+    return {
+      assetId: asset.assetId,
+      assetName: asset.assetName ?? null,
+      assetCode: asset.assetCode ?? null,
+      itemsSubtotalVnd: asset.directSubtotal,
+      sharedAllocatedVnd: sharedShare,
+      totalVnd: asset.directSubtotal + sharedShare,
+      itemCount: asset.itemCount,
+    };
+  });
+  return {
+    cycleTotalVnd: directSum + safeShared,
+    breakdowns,
+  };
+}
+
+export function resolveQuoteCycleTotalVnd(
+  request: ServiceRequest,
+  quote: ServiceRequestQuote | null | undefined,
+  explicitBuildingCount?: number,
+): number {
+  if (!quote) return 0;
+  if (quote.cycleTotalVnd != null && Number(quote.cycleTotalVnd) > 0) {
+    return Number(quote.cycleTotalVnd);
+  }
+  if (quote.assetBreakdowns && quote.assetBreakdowns.length > 0) {
+    const sum = quote.assetBreakdowns.reduce((acc, item) => acc + Number(item.totalVnd ?? 0), 0);
+    if (sum > 0) return sum;
+  }
+  if (quote.perAssetPricing && quote.lineItems && quote.lineItems.length > 0) {
+    return quote.lineItems.reduce(
+      (sum, item) => sum + Number(item.lineTotalVnd ?? item.unitPriceVnd * item.quantity),
+      0,
+    );
+  }
+  const unitPrice = Number(quote.pricePerOccurrenceVnd ?? quote.pricePerOccurrenceUsd ?? 0);
+  const buildingCount = Math.max(
+    1,
+    explicitBuildingCount ?? request.requestAssets?.length ?? request.assetIds?.length ?? 1,
+  );
+  return unitPrice * buildingCount;
+}
+
 export function computeContractDepositPreview(
   request: ServiceRequest,
   fallbackDepositRate = 30,
@@ -240,7 +310,6 @@ export function computeContractDepositPreview(
     0,
   );
   const quote = resolveCurrentQuote(request);
-  const unitPrice = Number(quote?.pricePerOccurrenceVnd ?? quote?.pricePerOccurrenceUsd ?? 0);
   const buildingCount = Math.max(
     1,
     request.requestAssets?.length ?? request.assetIds?.length ?? 1,
@@ -248,7 +317,9 @@ export function computeContractDepositPreview(
   const cycleCount =
     request.requestType === 'RECURRING' ? Math.max(1, request.occurrenceCount ?? 1) : 1;
   const count = allOccurrences.length > 0 ? allOccurrences.length : cycleCount * buildingCount;
-  const totalContractVnd = occurrenceTotal > 0 ? occurrenceTotal : unitPrice * count;
+  const cycleTotalVnd = resolveQuoteCycleTotalVnd(request, quote, buildingCount);
+  const totalContractVnd =
+    occurrenceTotal > 0 ? occurrenceTotal : cycleTotalVnd * cycleCount;
   const depositAmount =
     request.depositAmount != null
       ? Number(request.depositAmount)
@@ -282,6 +353,88 @@ export function resolveActiveStepIndex(
     default:
       return 0;
   }
+}
+
+export interface MultiAssetCheckpointItem {
+  label: string;
+  unitDetail?: string | null;
+}
+
+export interface MultiAssetCheckpointGroup {
+  assetId: string;
+  assetCode?: string | null;
+  assetName?: string | null;
+  items: MultiAssetCheckpointItem[];
+}
+
+export function resolveMultiAssetCheckpoints(
+  request: ServiceRequest,
+  primaryAsset?: Asset | null,
+): {
+  groups: MultiAssetCheckpointGroup[];
+  totalCount: number;
+  source: 'QUOTED_PER_ASSET' | 'ASSET_PROFILES' | 'REQUEST';
+} {
+  const assets = resolveRequestAssets(request);
+  const lineItems = request.currentQuote?.lineItems ?? [];
+  const perAssetQuoteItems = lineItems.filter(
+    (item) => Boolean(item.assetId) && Boolean(item.itemLabel?.trim()),
+  );
+  if (perAssetQuoteItems.length > 0 && assets.length > 1) {
+    const groups: MultiAssetCheckpointGroup[] = assets.map((asset) => {
+      const items = perAssetQuoteItems
+        .filter((item) => item.assetId === asset.assetId)
+        .map((item) => {
+          const trimmedUnit = item.unitLabel?.trim() || '';
+          const unitDetail = trimmedUnit
+            ? `${item.quantity} × ${trimmedUnit}`
+            : item.quantity > 1
+              ? `× ${item.quantity}`
+              : null;
+          return {
+            label: item.itemLabel.trim(),
+            unitDetail,
+          };
+        });
+      return {
+        assetId: asset.assetId,
+        assetCode: asset.assetCode ?? null,
+        assetName: asset.assetName ?? null,
+        items,
+      };
+    });
+    const totalCount = groups.reduce((sum, group) => sum + group.items.length, 0);
+    return { groups, totalCount, source: 'QUOTED_PER_ASSET' };
+  }
+
+  if (assets.length > 1) {
+    const profileGroups: MultiAssetCheckpointGroup[] = assets.map((asset) => {
+      const rawItems =
+        asset.inspectionItems && asset.inspectionItems.length > 0
+          ? asset.inspectionItems
+          : asset.assetId === request.assetId && primaryAsset?.inspectionItems?.length
+            ? primaryAsset.inspectionItems
+            : [];
+      const items = normalizeCheckpointLabels(rawItems).map((label) => ({ label }));
+      return {
+        assetId: asset.assetId,
+        assetCode: asset.assetCode ?? null,
+        assetName: asset.assetName ?? null,
+        items,
+      };
+    });
+    const profileTotal = profileGroups.reduce((sum, group) => sum + group.items.length, 0);
+    if (profileTotal > 0) {
+      return { groups: profileGroups, totalCount: profileTotal, source: 'ASSET_PROFILES' };
+    }
+  }
+
+  const requestCheckpoints = normalizeCheckpointLabels(request.inspectionItems);
+  return {
+    groups: [],
+    totalCount: requestCheckpoints.length,
+    source: 'REQUEST',
+  };
 }
 
 export function resolveAssetDisplay(request: ServiceRequest, asset?: Asset | null) {
@@ -340,8 +493,6 @@ export function formatQuotedPriceSummary(
 ): string | null {
   const quote = resolveCurrentQuote(request);
   if (!quote) return null;
-  const unitPrice = Number(quote.pricePerOccurrenceVnd ?? quote.pricePerOccurrenceUsd ?? 0);
-  const base = formatVndPerOccurrence(unitPrice, locale);
   const buildingCount = Math.max(
     1,
     request.requestAssets?.length ?? request.assetIds?.length ?? 1,
@@ -353,9 +504,24 @@ export function formatQuotedPriceSummary(
           ? Math.max(1, Math.round(request.occurrences.length / buildingCount))
           : 0))
       : 1;
+  const localeTag = locale === 'vi' ? 'vi-VN' : 'en-US';
+  if (quote.perAssetPricing) {
+    const cycleTotal = resolveQuoteCycleTotalVnd(request, quote, buildingCount);
+    const effectiveCycles = cycles > 0 ? cycles : 1;
+    const contractTotal = cycleTotal * effectiveCycles;
+    const cycleText = `${cycleTotal.toLocaleString(localeTag)} VND / ${
+      locale === 'vi' ? `đợt (${buildingCount} công trình)` : `cycle (${buildingCount} bldg)`
+    }`;
+    if (effectiveCycles <= 1) return cycleText;
+    return `${cycleText} · ${effectiveCycles} ${
+      locale === 'vi' ? 'chu kỳ' : 'cycles'
+    } = ${contractTotal.toLocaleString(localeTag)} VND`;
+  }
+  const unitPrice = Number(quote.pricePerOccurrenceVnd ?? quote.pricePerOccurrenceUsd ?? 0);
+  const base = formatVndPerOccurrence(unitPrice, locale);
   const count = cycles > 0 ? cycles * buildingCount : buildingCount;
   if (count <= 1) return base;
-  const total = (unitPrice * count).toLocaleString(locale === 'vi' ? 'vi-VN' : 'en-US');
+  const total = (unitPrice * count).toLocaleString(localeTag);
   return `${base} (${count} ${locale === 'vi' ? 'đợt' : 'occurrences'} · ${total} VND)`;
 }
 
@@ -448,33 +614,71 @@ export function resolveRequestAssets(request: ServiceRequest): ServiceRequestAss
   return [];
 }
 
+const AUTO_CADENCE_PATTERN = /^(Monthly inspection|Every \d+-month inspection|Inspection)$/i;
+
+/**
+ * Localizes backend auto-generated schedule cadence suffixes (`Inspection`,
+ * `Monthly inspection`, `Every N-month inspection`) for display in Vietnamese.
+ */
+export function localizeCadenceLabel(cadenceRaw: string | undefined, locale: string): string {
+  const cadence = (cadenceRaw ?? '').trim() || 'Inspection';
+  if (locale !== 'vi') return cadence;
+  if (/^Monthly inspection$/i.test(cadence)) {
+    return 'Kiểm tra hàng tháng';
+  }
+  const intervalMatch = cadence.match(/^Every (\d+)-month inspection$/i);
+  if (intervalMatch) {
+    return `Kiểm tra mỗi ${intervalMatch[1]} tháng`;
+  }
+  if (/^Inspection$/i.test(cadence)) {
+    return 'Kiểm tra';
+  }
+  return cadence;
+}
+
+/**
+ * Translates backend auto-generated service request descriptions such as
+ * `"MALL-B · Monthly inspection"` or `"2 buildings · Monthly inspection"` into the
+ * active locale while leaving custom customer-authored descriptions intact.
+ */
+export function localizeAutoRequestDescription(
+  rawDescription: string | null | undefined,
+  locale: string,
+): string {
+  const raw = (rawDescription ?? '').trim();
+  if (!raw || locale !== 'vi') return raw;
+  const separatorIdx = raw.lastIndexOf(' · ');
+  if (separatorIdx <= 0) return raw;
+  const prefix = raw.slice(0, separatorIdx).trim();
+  const suffix = raw.slice(separatorIdx + 3).trim();
+  if (!AUTO_CADENCE_PATTERN.test(suffix)) return raw;
+  const localizedCadence = localizeCadenceLabel(suffix, 'vi');
+  const multiPrefixMatch = prefix.match(/^(\d+)\s+buildings?$/i);
+  if (multiPrefixMatch) {
+    return `${localizedCadence} · ${multiPrefixMatch[1]} công trình`;
+  }
+  return `${prefix} · ${localizedCadence}`;
+}
+
 /**
  * Normalizes multi-building request titles so system-generated descriptions treat all included
- * buildings equally instead of showcasing only the first building with `(+N)`. Preserves custom
- * customer-authored descriptions verbatim.
+ * buildings equally instead of showcasing only the first building with `(+N)`, and localizes
+ * backend auto-generated cadence suffixes for single- and multi-building requests.
  */
 export function resolveRequestDisplayTitle(request: ServiceRequest, locale: string): string {
   const raw = (request.description ?? '').trim();
   const assets = resolveRequestAssets(request);
   if (assets.length <= 1) {
-    return raw || request.assetName || '—';
+    return localizeAutoRequestDescription(raw, locale) || request.assetName || '—';
   }
   const autoMatch =
     raw.match(/^.+ \(\+\d+\) · (.+)$/) ?? raw.match(/^\d+ buildings? · (.+)$/i);
   if (raw && !autoMatch) {
     return raw;
   }
-  const cadenceRaw = autoMatch?.[1]?.trim();
+  const cadenceLabel = localizeCadenceLabel(autoMatch?.[1], locale);
   if (locale === 'vi') {
-    if (cadenceRaw && /^Monthly inspection$/i.test(cadenceRaw)) {
-      return `Kiểm tra định kỳ · ${assets.length} công trình`;
-    }
-    const intervalMatch = cadenceRaw?.match(/^Every (\d+)-month inspection$/i);
-    if (intervalMatch) {
-      return `Kiểm tra mỗi ${intervalMatch[1]} tháng · ${assets.length} công trình`;
-    }
-    return `Kiểm tra ${assets.length} công trình`;
+    return `${cadenceLabel} · ${assets.length} công trình`;
   }
-  const cadenceLabel = cadenceRaw || 'Inspection';
   return `${assets.length} buildings · ${cadenceLabel}`;
 }

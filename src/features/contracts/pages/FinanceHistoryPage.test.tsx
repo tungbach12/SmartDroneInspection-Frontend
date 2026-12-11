@@ -420,6 +420,7 @@ describe('finance history page', () => {
     expect(screen.getByText('VNP-LIVE-2026-01')).toBeTruthy();
     expect(screen.getAllByRole('button', { name: 'View receipt' })).toHaveLength(2);
     expect(screen.getAllByRole('button', { name: 'Download' })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: 'Open contract' })).toHaveLength(2);
     expect(screen.queryByText('No payment history yet')).toBeNull();
   });
 
@@ -595,5 +596,97 @@ describe('finance history page', () => {
     expect(screen.getByText('1 transactions')).toBeTruthy();
     expect(screen.getAllByText(/30,000,000/).length).toBeGreaterThan(0);
     expect(screen.queryByText('No revenue records yet')).toBeNull();
+  });
+
+  it('renders Customer deposit cards cleanly without fixed table colgroups on narrow mobile viewports', async () => {
+    mocks.roles = ['CLIENT'];
+    mocks.listCustomer.mockResolvedValue({
+      content: [],
+      contractDeposits: [
+        {
+          requestId: 'req-mob-1',
+          requestDescription: '3 buildings · Inspection',
+          assetId: 'asset-mob-1',
+          assetName: 'Commercial Mall B',
+          customerId: 'cust-1',
+          customerName: 'Demo Customer',
+          currency: 'VND',
+          depositRate: 30,
+          amount: 15750000,
+          depositMethod: 'SEPAY',
+          reference: 'SEPAY-MOCK-01',
+          receiptFileName: 'contract-deposit-receipt-c08d80aa.pdf',
+          confirmedAt: '2026-12-09T08:07:00Z',
+        },
+      ],
+      totalElements: 0,
+      page: 0,
+      size: 20,
+    });
+
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: true,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    try {
+      renderPage();
+      expect(await screen.findByText('Commercial Mall B')).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'View receipt' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Download' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Open contract' })).toBeTruthy();
+      expect(document.querySelector('colgroup')).toBeNull();
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
+  });
+
+  it('paginates Customer contract deposits 10 per page with PaginationFooter', async () => {
+    mocks.roles = ['CLIENT'];
+    const deposits = Array.from({ length: 12 }, (_, index) => {
+      const num = String(index + 1).padStart(2, '0');
+      const day = String(20 - index).padStart(2, '0');
+      return {
+        requestId: `req-page-${num}`,
+        requestDescription: `Contract #${num}`,
+        assetId: `asset-page-${num}`,
+        assetName: `Deposit Asset ${num}`,
+        customerId: 'cust-1',
+        customerName: 'Demo Customer',
+        currency: 'VND',
+        depositRate: 30,
+        amount: 3000000,
+        depositMethod: 'SEPAY',
+        reference: `SEP-PG-${num}`,
+        receiptFileName: `contract-deposit-receipt-${num}.pdf`,
+        confirmedAt: `2026-12-${day}T08:00:00Z`,
+      };
+    });
+
+    mocks.listCustomer.mockResolvedValue({
+      content: [],
+      contractDeposits: deposits,
+      totalElements: 0,
+      page: 0,
+      size: 20,
+    });
+
+    renderPage();
+    expect(await screen.findByText('Deposit Asset 01')).toBeTruthy();
+    expect(screen.getByText('Showing 1–10 of 12')).toBeTruthy();
+    expect(screen.queryByText('Deposit Asset 11')).toBeNull();
+
+    const page2Button = screen.getByRole('button', { name: 'Go to page 2' });
+    fireEvent.click(page2Button);
+    expect(await screen.findByText('Deposit Asset 11')).toBeTruthy();
+    expect(screen.getByText('Deposit Asset 12')).toBeTruthy();
+    expect(screen.getByText('Showing 11–12 of 12')).toBeTruthy();
+    expect(screen.queryByText('Deposit Asset 01')).toBeNull();
   });
 });

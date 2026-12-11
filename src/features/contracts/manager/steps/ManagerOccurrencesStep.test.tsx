@@ -199,4 +199,58 @@ describe('ManagerOccurrencesStep', () => {
     expect(screen.queryByText('Adjusted')).toBeNull();
     expect(findBtn.disabled).toBe(false);
   });
+
+  it('uses Flight by building wording on ONE_TIME multi-building requests while keeping Occurrence wording for RECURRING', () => {
+    const oneTimeMulti = assignedRequest();
+    oneTimeMulti.requestType = 'ONE_TIME';
+    oneTimeMulti.occurrences = [
+      {
+        ...oneTimeMulti.occurrences[0]!,
+        id: 'occ-b1',
+        occurrenceIndex: 1,
+        assetId: 'b1',
+        assetCode: 'MALL-B',
+        assetName: 'Commercial Mall B',
+      },
+      {
+        ...oneTimeMulti.occurrences[0]!,
+        id: 'occ-b2',
+        occurrenceIndex: 2,
+        assetId: 'b2',
+        assetCode: 'TOWER-A',
+        assetName: 'High-Rise Office A',
+      },
+      {
+        ...oneTimeMulti.occurrences[0]!,
+        id: 'occ-b3',
+        occurrenceIndex: 3,
+        assetId: 'b3',
+        assetCode: 'WAREHOUSE-C',
+        assetName: 'Logistics Hub C',
+      },
+    ];
+
+    const firstView = renderOccurrencesStep(oneTimeMulti);
+    expect(screen.getByText('Flights by building & assignment')).toBeTruthy();
+    expect(screen.getByText('3 flights')).toBeTruthy();
+    expect(screen.getByText('Flight 1')).toBeTruthy();
+    expect(screen.getByText('Flight 2')).toBeTruthy();
+    expect(screen.getByText('Flight 3')).toBeTruthy();
+    expect(screen.queryByText('Occurrences and assignment')).toBeNull();
+    expect(screen.queryByText('Occurrence 1')).toBeNull();
+    firstView.unmount();
+
+    const recurring = assignedRequest();
+    recurring.requestType = 'RECURRING';
+    recurring.occurrenceCount = 2;
+    recurring.occurrences = [
+      { ...recurring.occurrences[0]!, id: 'occ-r1', occurrenceIndex: 1 },
+      { ...recurring.occurrences[0]!, id: 'occ-r2', occurrenceIndex: 2 },
+    ];
+    renderOccurrencesStep(recurring);
+    expect(screen.getByText('Occurrences and assignment')).toBeTruthy();
+    expect(screen.getByText('2 occurrences')).toBeTruthy();
+    expect(screen.getByText('Occurrence 1')).toBeTruthy();
+    expect(screen.getByText('Occurrence 2')).toBeTruthy();
+  });
 });

@@ -17,13 +17,13 @@ import CheckCircleRounded from '@mui/icons-material/CheckCircleRounded';
 import CloseRounded from '@mui/icons-material/CloseRounded';
 import DescriptionOutlined from '@mui/icons-material/DescriptionOutlined';
 import DownloadRounded from '@mui/icons-material/DownloadRounded';
-import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded';
 import PrintRounded from '@mui/icons-material/PrintRounded';
 import {
   inspectionApi,
   type FlightPermitVerificationStatus,
 } from '../api/inspectionApi';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
+import { InlinePdfViewer } from '@/shared/ui/InlinePdfViewer';
 
 const uploadedPermitCache = new Map<string, File>();
 
@@ -247,11 +247,13 @@ export function FlightPermitPreviewDialog({
               />
             </Box>
           ) : (
-            <Box sx={{ height: '72vh', minHeight: 460, width: '100%' }}>
-              <iframe
+            <Box sx={{ p: 1.5 }}>
+              <InlinePdfViewer
                 src={blobUrl}
+                blob={blobData}
                 title={effectiveFileName}
-                style={{ width: '100%', height: '100%', border: 'none', display: 'block' }}
+                height="68vh"
+                minHeight={420}
               />
             </Box>
           )
@@ -437,28 +439,17 @@ export function FlightPermitPreviewDialog({
       <DialogActions sx={{ px: 2.5, py: 1.5, justifyContent: 'space-between' }}>
         <Box>
           {blobUrl && !useRecordSheetFallback ? (
-            <Stack direction="row" spacing={1}>
+            blobData ? (
               <Button
                 size="small"
                 variant="outlined"
-                startIcon={<OpenInNewRounded fontSize="small" />}
-                onClick={() => window.open(blobUrl, '_blank', 'noopener,noreferrer')}
+                startIcon={<DownloadRounded fontSize="small" />}
+                onClick={() => triggerDownload(blobData, effectiveFileName)}
                 sx={{ textTransform: 'none', fontWeight: 600 }}
               >
-                {t('Open in new tab')}
+                {t('Download permit')}
               </Button>
-              {blobData && (
-                <Button
-                  size="small"
-                  variant="outlined"
-                  startIcon={<DownloadRounded fontSize="small" />}
-                  onClick={() => triggerDownload(blobData, effectiveFileName)}
-                  sx={{ textTransform: 'none', fontWeight: 600 }}
-                >
-                  {t('Download permit')}
-                </Button>
-              )}
-            </Stack>
+            ) : null
           ) : (
             <Button
               size="small"

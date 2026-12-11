@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { Add, EditOutlined } from '@mui/icons-material';
+import { Add, EditOutlined, PriceChangeOutlined, CategoryOutlined } from '@mui/icons-material';
 import {
   Alert,
   Box,
@@ -32,6 +32,7 @@ import { QueryState } from '@/shared/ui/QueryState';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { AdminTableToolbar } from '@/features/admin/components/AdminTableToolbar';
 import { ChecklistTemplateCrudList } from '../components/ChecklistTemplateCrudList';
+import { UnifiedPriceCatalogPanel } from '../components/UnifiedPriceCatalogPanel';
 import {
   useCategories,
   useChecklistTemplates,
@@ -42,6 +43,7 @@ import type { Category } from '../api/catalogApi';
 
 type CheckpointFilter = 'ALL' | 'HAS_ITEMS' | 'EMPTY';
 type SortOption = 'NAME_ASC' | 'MOST_ITEMS' | 'CODE_ASC';
+type CatalogViewMode = 'categories' | 'pricing';
 
 export default function AssetCatalogPage() {
   const { locale, t } = useLocale();
@@ -52,6 +54,7 @@ export default function AssetCatalogPage() {
   // One request powers the per-category checkpoint counts in the table.
   const checklistQuery = useChecklistTemplates({ type: 'CATEGORY_INSPECTION_ITEM' }, true);
 
+  const [viewMode, setViewMode] = useState<CatalogViewMode>('categories');
   const [search, setSearch] = useState('');
   const [checkpointFilter, setCheckpointFilter] = useState<CheckpointFilter>('ALL');
   const [sort, setSort] = useState<SortOption>('NAME_ASC');
@@ -224,7 +227,58 @@ export default function AssetCatalogPage() {
         }
       />
 
-      <AdminTableToolbar
+      <Box
+        role="group"
+        aria-label={t('Catalog views')}
+        sx={{
+          display: 'inline-flex',
+          gap: 0.5,
+          p: 0.5,
+          mb: 2,
+          borderRadius: '10px',
+          border: '1px solid',
+          borderColor: 'divider',
+          bgcolor: 'background.default',
+        }}
+      >
+        <Button
+          size="small"
+          variant={viewMode === 'categories' ? 'contained' : 'text'}
+          color={viewMode === 'categories' ? 'primary' : 'inherit'}
+          disableElevation
+          startIcon={<CategoryOutlined fontSize="small" />}
+          onClick={() => setViewMode('categories')}
+          sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 650 }}
+        >
+          {t('Categories')}
+        </Button>
+        <Button
+          size="small"
+          variant={viewMode === 'pricing' ? 'contained' : 'text'}
+          color={viewMode === 'pricing' ? 'primary' : 'inherit'}
+          disableElevation
+          startIcon={<PriceChangeOutlined fontSize="small" />}
+          onClick={() => setViewMode('pricing')}
+          sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 650 }}
+        >
+          {t('Master price catalog')}
+        </Button>
+      </Box>
+
+      {viewMode === 'pricing' ? (
+        <UnifiedPriceCatalogPanel
+          categories={categoryList}
+          templates={checklistQuery.data ?? []}
+          isLoading={categoriesQuery.isLoading || checklistQuery.isLoading}
+          error={categoriesQuery.error ?? checklistQuery.error}
+          onRetry={() => {
+            void categoriesQuery.refetch();
+            void checklistQuery.refetch();
+          }}
+        />
+      ) : (
+        <>
+          <AdminTableToolbar
         searchValue={search}
         onSearchChange={(value) => {
           setSearch(value);
@@ -418,6 +472,8 @@ export default function AssetCatalogPage() {
           />
         </Paper>
       </QueryState>
+        </>
+      )}
 
       <Dialog open={Boolean(selectedCategory)} onClose={closeCategory} fullWidth maxWidth="md">
         {selectedCategory && (

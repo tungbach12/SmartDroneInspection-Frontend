@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import ContractsPage from './ContractsPage';
+import { LOCALE_STORAGE_KEY, LocaleProvider } from '@/shared/i18n/LocaleProvider';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import * as contractsHook from '../hooks/useContracts';
 import * as assetsHook from '@/features/assets/hooks/useAssets';
@@ -11,7 +12,11 @@ import * as catalogHook from '@/features/assets/hooks/useCatalog';
 import * as inspectionsHook from '@/features/inspections/hooks/useInspections';
 import { mf1ReviewApi } from '@/features/admin/api/mf1ReviewApi';
 import { inspectorProfileApi } from '@/features/admin/api/inspectorProfileApi';
-import type { PartnerCandidate } from '../api/contractApi';
+import { contractApi, type PartnerCandidate } from '../api/contractApi';
+import {
+  localizeAutoRequestDescription,
+  resolveRequestDisplayTitle,
+} from '../shared/contractStage';
 
 vi.mock('../hooks/useContracts');
 vi.mock('@/features/assets/hooks/useAssets');
@@ -2362,10 +2367,25 @@ describe('ContractsPage', () => {
 
     expect(await screen.findByText('Deposit 30% settled.')).toBeTruthy();
     expect(screen.getByText('Deposit 30% settled')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Receipt PDF' })).toBeTruthy();
+    const receiptBtn = screen.getByRole('button', { name: 'Receipt PDF' });
+    expect(receiptBtn).toBeTruthy();
+
+    const createObjectUrlSpy = vi.fn(() => 'blob:mock-receipt');
+    const revokeObjectUrlSpy = vi.fn();
+    Object.defineProperty(URL, 'createObjectURL', { value: createObjectUrlSpy, configurable: true });
+    Object.defineProperty(URL, 'revokeObjectURL', { value: revokeObjectUrlSpy, configurable: true });
+    vi.spyOn(contractApi, 'downloadDepositReceipt').mockResolvedValue(
+      new Blob(['%PDF-1.4'], { type: 'application/pdf' }),
+    );
+
+    fireEvent.click(receiptBtn);
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Contract deposit receipt')).toBeTruthy();
+    expect(contractApi.downloadDepositReceipt).toHaveBeenCalledWith('req-paid-1');
+    expect(await within(dialog).findByRole('button', { name: 'Download' })).toBeTruthy();
   });
 
-  it('applies quick flight slot chips and itemized checkpoint pricing in the Bento quote workspace', async () => {
+  it('updates first occurrence schedule and itemized checkpoint pricing in the Bento quote workspace', async () => {
     useAuthStore.setState({
       status: 'authenticated',
       roles: ['MANAGER'],
@@ -2426,7 +2446,12 @@ describe('ContractsPage', () => {
     renderPage();
     openTrackProgress();
 
-    fireEvent.click(screen.getByRole('button', { name: '14:00 – 16:00' }));
+    fireEvent.change(screen.getByLabelText('First occurrence start'), {
+      target: { value: '2026-12-31T14:00' },
+    });
+    fireEvent.change(screen.getByLabelText('First occurrence end'), {
+      target: { value: '2026-12-31T16:00' },
+    });
     expect((screen.getByLabelText('First occurrence start') as HTMLInputElement).value).toBe(
       '2026-12-31T14:00',
     );
@@ -2987,5 +3012,754 @@ describe('ContractsPage', () => {
     expect(screen.getByText('BTH-01 · District 1')).toBeTruthy();
     expect(screen.queryByText('Curtain wall survey')).toBeNull();
     expect(screen.queryByText('Ben Thanh Tower · Curtain wall survey')).toBeNull();
+  });
+
+  it('prices multiple buildings independently with dimension units, shared fees, and building coverage validation', async () => {
+    useAuthStore.setState({
+      status: 'authenticated',
+      roles: ['MANAGER'],
+      userId: 'manager-1',
+      userName: 'Manager One',
+      email: 'manager@test.local',
+    });
+    const mutateAsync = vi.fn().mockResolvedValue({ id: 'req-multi-quote' });
+    vi.spyOn(contractsHook, 'useIssueServiceQuote').mockReturnValue({
+      mutateAsync,
+      isPending: false,
+    } as any);
+    vi.spyOn(contractsHook, 'useContractDepositPolicy').mockReturnValue({
+      data: { depositRate: 30 },
+      isError: false,
+    } as any);
+    vi.spyOn(assetsHook, 'useAsset').mockReturnValue({
+      data: {
+        id: 'b1',
+        name: 'Tower A',
+        code: 'BLD-A',
+        status: 'ACTIVE',
+        categoryId: 'cat-1',
+        footprintAreaSquareMeters: 450,
+        structureHeightMeters: 25,
+        inspectionItems: [],
+      },
+      isPending: false,
+      isError: false,
+      error: null,
+    } as any);
+
+    const multiReq = {
+      id: 'req-multi-quote',
+      ownerCustomerId: 'org-1',
+      assetId: 'b1',
+      assetIds: ['b1', 'b2'],
+      requestAssets: [
+        {
+          assetId: 'b1',
+          assetName: 'Tower A',
+          assetCode: 'BLD-A',
+          footprintAreaSquareMeters: 450,
+          structureHeightMeters: 25,
+        },
+        {
+          assetId: 'b2',
+          assetName: 'Pylon B',
+          assetCode: 'PYL-B',
+          footprintAreaSquareMeters: 120,
+          structureHeightMeters: 60,
+        },
+      ],
+      assetName: 'Tower A',
+      assetCode: 'BLD-A',
+      description: 'Multi-building structural sweep',
+      requestedFrom: '2027-02-01',
+      requestedUntil: '2027-02-01',
+      timezone: 'Asia/Ho_Chi_Minh',
+      windowStart: '08:00',
+      windowEnd: '17:00',
+      requestType: 'ONE_TIME' as const,
+      recurrenceUnit: null,
+      recurrenceInterval: null,
+      occurrenceCount: null,
+      recurrenceEndDate: null,
+      status: 'OPEN' as const,
+      acceptedQuoteId: null,
+      acceptedAt: null,
+      acceptedByUserId: null,
+      acceptedTermsSnapshot: null,
+      contractFileName: null,
+      contractContentType: null,
+      contractSizeBytes: null,
+      contractUploadedAt: null,
+      createdAt: '2026-12-01T00:00:00Z',
+      assignedManagerId: 'manager-1',
+      currentQuote: null,
+      occurrences: [],
+      messages: [],
+    };
+    vi.spyOn(contractsHook, 'useServiceRequests').mockReturnValue({
+      data: [multiReq],
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as any);
+    vi.spyOn(contractsHook, 'useServiceRequest').mockReturnValue({
+      data: multiReq as any,
+      isFetching: false,
+    } as any);
+
+    renderPage();
+    openTrackProgress();
+
+    const sectionA = screen.getByRole('region', { name: 'BLD-A · Tower A' });
+    const sectionB = screen.getByRole('region', { name: 'PYL-B · Pylon B' });
+    const sharedSection = screen.getByRole('region', {
+      name: /Shared contract fees/i,
+    });
+
+    // Add an item to Building A only and verify validation blocks missing Building B
+    fireEvent.change(within(sectionA).getByLabelText('Add custom checkpoint'), {
+      target: { value: 'Roof thermal sweep' },
+    });
+    fireEvent.click(within(sectionA).getByRole('button', { name: 'Add item' }));
+    // Apply area m² basis from Building A dimensions (450 m²) via MUI Select
+    fireEvent.mouseDown(within(sectionA).getByRole('combobox'));
+    fireEvent.click(screen.getByRole('option', { name: 'm² (450)' }));
+    fireEvent.change(within(sectionA).getByLabelText('Unit price (VND)'), {
+      target: { value: '10000' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save quote' }));
+    expect(
+      screen.getByText(/Each building needs at least one priced item \(> 0 VND\): PYL-B Pylon B/i),
+    ).toBeTruthy();
+    expect(mutateAsync).not.toHaveBeenCalled();
+
+    // Add height-based item to Building B (60 m)
+    fireEvent.change(within(sectionB).getByLabelText('Add custom checkpoint'), {
+      target: { value: 'Column vertical scan' },
+    });
+    fireEvent.click(within(sectionB).getByRole('button', { name: 'Add item' }));
+    fireEvent.mouseDown(within(sectionB).getByRole('combobox'));
+    fireEvent.click(screen.getByRole('option', { name: 'H (60 m)' }));
+    fireEvent.change(within(sectionB).getByLabelText('Unit price (VND)'), {
+      target: { value: '50000' },
+    });
+
+    // Add shared contract fee (allocated pro-rata across A and B)
+    fireEvent.click(within(sharedSection).getByRole('button', { name: 'Add optional shared fee' }));
+    expect(within(sharedSection).queryByLabelText('Add shared fee')).toBeTruthy();
+    fireEvent.change(within(sharedSection).getByLabelText('Add shared fee'), {
+      target: { value: 'Mobilization' },
+    });
+    fireEvent.click(within(sharedSection).getByRole('button', { name: 'Add shared fee' }));
+    expect(within(sharedSection).getByText('FEE ITEM')).toBeTruthy();
+    expect(within(sharedSection).queryByText('CHECKPOINT ITEM')).toBeNull();
+    fireEvent.change(within(sharedSection).getByLabelText('Unit price (VND)'), {
+      target: { value: '500000' },
+    });
+    expect(within(sectionA).queryByText(/shared$/i)).toBeNull();
+
+    // Total = (450 * 10,000) + (60 * 50,000) + 500,000 = 8,000,000 VND
+    expect(screen.getByText('Cycle total')).toBeTruthy();
+    expect(screen.getByText('8,000,000 ₫')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save quote' }));
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1));
+    const savedPayload = mutateAsync.mock.calls[0]?.[0];
+    expect(savedPayload).toEqual(
+      expect.objectContaining({
+        pricePerOccurrenceVnd: 4000000,
+        lineItems: [
+          {
+            assetId: 'b1',
+            itemLabel: 'Roof thermal sweep',
+            unitLabel: 'm²',
+            quantity: 450,
+            unitPriceVnd: 10000,
+          },
+          {
+            assetId: 'b2',
+            itemLabel: 'Column vertical scan',
+            unitLabel: 'm',
+            quantity: 60,
+            unitPriceVnd: 50000,
+          },
+          {
+            itemLabel: 'Mobilization',
+            quantity: 1,
+            unitPriceVnd: 500000,
+          },
+        ],
+      }),
+    );
+    expect(savedPayload).not.toHaveProperty('inspectionItems');
+  });
+
+  it('shows customer deposit preview and per-building totals for per-asset multi-building quote', () => {
+    vi.spyOn(contractsHook, 'useContractDepositPolicy').mockReturnValue({
+      data: { depositRate: 30 },
+      isError: false,
+    } as any);
+    const quotedMultiReq = {
+      id: 'req-customer-multi-quote',
+      ownerCustomerId: 'org-1',
+      assetId: 'b1',
+      assetIds: ['b1', 'b2'],
+      requestAssets: [
+        { assetId: 'b1', assetName: 'Tower A', assetCode: 'BLD-A' },
+        { assetId: 'b2', assetName: 'Pylon B', assetCode: 'PYL-B' },
+      ],
+      assetName: 'Tower A',
+      assetCode: 'BLD-A',
+      description: 'Quoted multi-asset inspection',
+      requestedFrom: '2027-04-01',
+      requestedUntil: '2027-04-01',
+      timezone: 'Asia/Ho_Chi_Minh',
+      windowStart: '08:00',
+      windowEnd: '17:00',
+      requestType: 'ONE_TIME' as const,
+      recurrenceUnit: null,
+      recurrenceInterval: null,
+      occurrenceCount: null,
+      recurrenceEndDate: null,
+      status: 'QUOTED' as const,
+      acceptedQuoteId: null,
+      acceptedAt: null,
+      acceptedByUserId: null,
+      acceptedTermsSnapshot: null,
+      contractFileName: null,
+      contractContentType: null,
+      contractSizeBytes: null,
+      contractUploadedAt: null,
+      createdAt: '2026-12-01T00:00:00Z',
+      assignedManagerId: 'manager-1',
+      currentQuote: {
+        id: 'q-multi-1',
+        scopeSnapshot: 'Tower A + Pylon B sweep',
+        firstOccurrenceStartAt: '2027-04-01T08:00:00+07:00',
+        firstOccurrenceEndAt: '2027-04-01T10:00:00+07:00',
+        pricePerOccurrenceVnd: 4000000,
+        pricePerOccurrenceUsd: null,
+        cycleTotalVnd: 8000000,
+        perAssetPricing: true,
+        assetBreakdowns: [
+          {
+            assetId: 'b1',
+            assetName: 'Tower A',
+            assetCode: 'BLD-A',
+            itemsSubtotalVnd: 4500000,
+            sharedAllocatedVnd: 300000,
+            totalVnd: 4800000,
+            itemCount: 1,
+          },
+          {
+            assetId: 'b2',
+            assetName: 'Pylon B',
+            assetCode: 'PYL-B',
+            itemsSubtotalVnd: 3000000,
+            sharedAllocatedVnd: 200000,
+            totalVnd: 3200000,
+            itemCount: 1,
+          },
+        ],
+        lineItems: [
+          {
+            id: 'li-1',
+            assetId: 'b1',
+            itemLabel: 'Roof thermal sweep',
+            unitLabel: 'm²',
+            quantity: 450,
+            unitPriceVnd: 10000,
+            lineTotalVnd: 4500000,
+          },
+          {
+            id: 'li-2',
+            assetId: 'b2',
+            itemLabel: 'Column vertical scan',
+            unitLabel: 'm',
+            quantity: 60,
+            unitPriceVnd: 50000,
+            lineTotalVnd: 3000000,
+          },
+          {
+            id: 'li-s',
+            assetId: null,
+            itemLabel: 'Mobilization',
+            quantity: 1,
+            unitPriceVnd: 500000,
+            lineTotalVnd: 500000,
+          },
+        ],
+        requiredDroneFeatureCodes: [],
+        issuedByUserId: 'manager-1',
+        rowVersion: 1,
+      },
+      occurrences: [],
+      messages: [],
+    };
+    vi.spyOn(contractsHook, 'useServiceRequests').mockReturnValue({
+      data: [quotedMultiReq],
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as any);
+    vi.spyOn(contractsHook, 'useServiceRequest').mockReturnValue({
+      data: quotedMultiReq as any,
+      isFetching: false,
+    } as any);
+
+    renderPage();
+    openTrackProgress();
+
+    expect(screen.getByText('Cycle total (VND)')).toBeTruthy();
+    expect(screen.getByText(/8,000,000 VND/)).toBeTruthy();
+    expect(screen.getByText(/2,400,000 ₫/)).toBeTruthy();
+    expect(screen.getByText('BLD-A · Tower A')).toBeTruthy();
+    expect(screen.getByText('PYL-B · Pylon B')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /PYL-B · Pylon B/i, expanded: false }));
+    expect(screen.getByText(/Column vertical scan \(60 m\)/)).toBeTruthy();
+  });
+
+  it('auto-matches catalog unit basis & isolates Pick from catalog suggestions and badge per building', async () => {
+    useAuthStore.setState({
+      status: 'authenticated',
+      roles: ['MANAGER'],
+      userId: 'manager-1',
+      userName: 'Manager One',
+      email: 'mgr@test.com',
+    });
+    vi.spyOn(contractsHook, 'useContractDepositPolicy').mockReturnValue({
+      data: { depositRate: 30 },
+      isError: false,
+    } as any);
+    vi.spyOn(catalogHook, 'useChecklistTemplates').mockReturnValue({
+      data: [
+        {
+          id: 'tpl-1',
+          templateType: 'CATEGORY_INSPECTION_ITEM',
+          categoryId: 'cat-mall',
+          label: 'Curtain wall facade check',
+          sortOrder: 1,
+          active: true,
+          required: true,
+          defaultUnitBasis: 'AREA_BLOCK_100',
+          defaultUnitPriceVnd: 250000,
+        },
+      ],
+      isPending: false,
+      isLoading: false,
+      isError: false,
+    } as any);
+    const multiReq = {
+      id: 'req-catalog-isolation',
+      ownerCustomerId: 'org-1',
+      assetId: 'b1',
+      assetIds: ['b1', 'b2'],
+      requestAssets: [
+        {
+          assetId: 'b1',
+          assetName: 'Tower A',
+          assetCode: 'TOWER-A',
+          categoryId: 'cat-office',
+          footprintAreaSquareMeters: 800,
+          structureHeightMeters: 50,
+          inspectionItems: ['Helipad structural audit'],
+        },
+        {
+          assetId: 'b2',
+          assetName: 'Commercial Mall B',
+          assetCode: 'MALL-B',
+          categoryId: 'cat-mall',
+          footprintAreaSquareMeters: 1200,
+          structureHeightMeters: 20,
+          inspectionItems: ['Curtain wall facade check'],
+        },
+      ],
+      assetName: 'Tower A',
+      assetCode: 'TOWER-A',
+      assignedManagerId: 'manager-1',
+      description: '2 buildings catalog matching',
+      requestedFrom: '2027-04-01',
+      requestedUntil: '2027-04-05',
+      timezone: 'Asia/Ho_Chi_Minh',
+      windowStart: '08:00',
+      windowEnd: '17:00',
+      requestType: 'ONE_TIME' as const,
+      recurrenceUnit: null,
+      recurrenceInterval: null,
+      occurrenceCount: null,
+      recurrenceEndDate: null,
+      status: 'OPEN' as const,
+      acceptedQuoteId: null,
+      acceptedAt: null,
+      acceptedByUserId: null,
+      acceptedTermsSnapshot: null,
+      contractFileName: null,
+      contractContentType: null,
+      contractSizeBytes: null,
+      contractUploadedAt: null,
+      createdAt: '2026-12-01T00:00:00Z',
+      inspectionItems: ['Helipad structural audit', 'Mobilization'],
+      currentQuote: null,
+      occurrences: [],
+      messages: [],
+    };
+    vi.spyOn(contractsHook, 'useServiceRequests').mockReturnValue({
+      data: [multiReq],
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as any);
+    vi.spyOn(contractsHook, 'useServiceRequest').mockReturnValue({
+      data: multiReq as any,
+      isFetching: false,
+    } as any);
+
+    renderPage();
+    openTrackProgress();
+
+    // Add Tower A item and a shared mobilization fee
+    const sectionA = screen.getByRole('region', { name: 'TOWER-A · Tower A' });
+    fireEvent.change(within(sectionA).getByLabelText('Add custom checkpoint'), {
+      target: { value: 'Helipad structural audit' },
+    });
+    fireEvent.click(within(sectionA).getByRole('button', { name: 'Add item' }));
+    const sharedSection = screen.getByRole('region', { name: /Shared contract fees/i });
+    fireEvent.click(within(sharedSection).getByRole('button', { name: 'Add optional shared fee' }));
+    fireEvent.change(within(sharedSection).getByLabelText('Add shared fee'), {
+      target: { value: 'Mobilization' },
+    });
+    fireEvent.click(within(sharedSection).getByRole('button', { name: 'Add shared fee' }));
+
+    // Open Pick from catalog specifically for MALL-B (0 items yet)
+    const sectionB = screen.getByRole('region', { name: 'MALL-B · Commercial Mall B' });
+    fireEvent.click(within(sectionB).getByRole('button', { name: 'Pick from catalog' }));
+
+    const dialog = await screen.findByRole('dialog');
+    // Badge shows 0 items for MALL-B instead of 2 total quote lines across Tower A + Shared fees
+    expect(within(dialog).getByText('MALL-B · Commercial Mall B')).toBeTruthy();
+    expect(within(dialog).getByText('0')).toBeTruthy();
+    // Cross-building item ('Helipad structural audit') and shared fee ('Mobilization') are NOT leaked to MALL-B
+    expect(within(dialog).queryByText('Helipad structural audit')).toBeNull();
+    expect(within(dialog).queryByText('Mobilization')).toBeNull();
+    // MALL-B catalog suggestion displays both price and unit basis, and clicking auto-sizes 1,200 m² -> 12 x block 100 m² @ 250,000 = 3,000,000 VND
+    expect(within(dialog).getByText(/250,000 ₫ \/ block 100 m²/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Curtain wall facade check' }));
+    expect(within(dialog).getByText('1')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
+
+    expect(within(sectionB).getByText('100m² (12)')).toBeTruthy();
+    expect(within(sectionB).getByDisplayValue('12')).toBeTruthy();
+    expect(within(sectionB).getByDisplayValue('250000')).toBeTruthy();
+    expect(within(sectionB).getAllByText('3,000,000 ₫').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('shows customer reference catalog estimate and itemized rates inside CreateRequestDialog', async () => {
+    useAuthStore.setState({
+      status: 'authenticated',
+      roles: ['CUSTOMER'],
+      userId: 'customer-1',
+      userName: 'Customer One',
+      email: 'cust@test.com',
+    });
+    vi.spyOn(catalogHook, 'useChecklistTemplates').mockReturnValue({
+      data: [
+        {
+          id: 'tpl-cust-1',
+          templateType: 'CATEGORY_INSPECTION_ITEM',
+          categoryId: 'cat-mall',
+          label: 'Curtain wall facade',
+          sortOrder: 1,
+          active: true,
+          required: true,
+          defaultUnitBasis: 'AREA_BLOCK_100',
+          defaultUnitPriceVnd: 250000,
+        },
+        {
+          id: 'tpl-cust-2',
+          templateType: 'CATEGORY_INSPECTION_ITEM',
+          categoryId: 'cat-mall',
+          label: 'Facade height scan',
+          sortOrder: 2,
+          active: true,
+          required: true,
+          defaultUnitBasis: 'HEIGHT_M',
+          defaultUnitPriceVnd: 50000,
+        },
+      ],
+      isPending: false,
+      isLoading: false,
+      isError: false,
+    } as any);
+    vi.spyOn(assetsHook, 'useAssets').mockReturnValue({
+      data: {
+        items: [
+          {
+            id: 'mall-1',
+            code: 'MALL-B',
+            name: 'Commercial Mall B',
+            status: 'ACTIVE',
+            categoryId: 'cat-mall',
+            footprintAreaSquareMeters: 1200,
+            structureHeightMeters: 20,
+            inspectionItems: ['Curtain wall facade', 'Facade height scan'],
+          },
+        ],
+        total: 1,
+      },
+      isPending: false,
+      isError: false,
+    } as any);
+    vi.spyOn(contractsHook, 'useServiceRequests').mockReturnValue({
+      data: [],
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as any);
+
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'New service request' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Commercial Mall B/i }));
+
+    // 12 block 100 m² * 250,000 + 20 m * 50,000 = 3,000,000 + 1,000,000 = 4,000,000 VND
+    expect(within(dialog).getByText('Reference catalog estimate')).toBeTruthy();
+    expect(within(dialog).getByText('~ 4,000,000 ₫')).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'View listed rates' }));
+    expect(within(dialog).getByText(/Curtain wall facade \(12 × block 100 m²\)/)).toBeTruthy();
+    expect(within(dialog).getByText(/Facade height scan \(20 × m\)/)).toBeTruthy();
+  });
+
+  it('shows recurring <2 / >100 warnings immediately in CreateRequestDialog and uses singular Every 1 month', async () => {
+    vi.spyOn(contractsHook, 'useServiceRequests').mockReturnValue({
+      data: [],
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as any);
+
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'New service request' }));
+    const dialog = await screen.findByRole('dialog');
+
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Bridge 1/i }));
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Recurring inspection' }));
+
+    expect(within(dialog).getByText('Every 1 month')).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'First expected inspection date' }));
+    const nextMonthBtn = await screen.findByRole('button', { name: 'Next month' });
+    fireEvent.click(nextMonthBtn);
+    fireEvent.click(nextMonthBtn);
+    const dayButtons = (await screen.findAllByRole('button')).filter(
+      (btn) => btn.getAttribute('aria-disabled') === 'false' && /^[A-Za-z]+ \d+, \d{4}$/.test(btn.getAttribute('aria-label') ?? ''),
+    );
+    const pickedDay = dayButtons.find((btn) => (btn.getAttribute('aria-label') ?? '').includes(' 15, ')) ?? dayButtons[0];
+    expect(pickedDay).toBeTruthy();
+    fireEvent.click(pickedDay!);
+
+    fireEvent.change(within(dialog).getByLabelText('Total planned inspections'), {
+      target: { value: '1' },
+    });
+    expect(
+      within(dialog).getByText('A recurring request must contain between 2 and 100 occurrences.'),
+    ).toBeTruthy();
+    expect(within(dialog).queryByText(/Estimated schedule/)).toBeNull();
+
+    fireEvent.mouseDown(within(dialog).getByRole('combobox', { name: 'Schedule ends' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'On an end date' }));
+
+    fireEvent.change(within(dialog).getByLabelText('Schedule end date'), {
+      target: { value: '2026-01-01' },
+    });
+    expect(
+      within(dialog).getByText('The selected date range must contain at least two inspection dates.'),
+    ).toBeTruthy();
+    expect(within(dialog).queryByText(/Estimated schedule/)).toBeNull();
+
+    fireEvent.change(within(dialog).getByLabelText('Schedule end date'), {
+      target: { value: '2040-01-01' },
+    });
+    expect(
+      within(dialog).getByText('A recurring request cannot contain more than 100 occurrences.'),
+    ).toBeTruthy();
+    expect(within(dialog).queryByText(/Estimated schedule/)).toBeNull();
+  });
+
+  it('translates Messages on CustomerWaitingQuoteStep and catalog estimate labels in Vietnamese locale', async () => {
+    window.localStorage.setItem(LOCALE_STORAGE_KEY, 'vi');
+    try {
+      vi.spyOn(catalogHook, 'useChecklistTemplates').mockReturnValue({
+        data: [
+          {
+            id: 'tpl-vi-1',
+            templateType: 'CATEGORY_INSPECTION_ITEM',
+            categoryId: 'cat-mall',
+            label: 'Curtain wall facade',
+            labelVi: 'Mặt dựng kính cường lực',
+            sortOrder: 1,
+            active: true,
+            required: true,
+            defaultUnitBasis: 'FIXED',
+            defaultUnitPriceVnd: 2500000,
+          },
+        ],
+        isPending: false,
+        isLoading: false,
+        isError: false,
+      } as any);
+      vi.spyOn(assetsHook, 'useAssets').mockReturnValue({
+        data: {
+          items: [
+            {
+              id: 'mall-1',
+              code: 'MALL-B',
+              name: 'Commercial Mall B',
+              status: 'ACTIVE',
+              categoryId: 'cat-mall',
+              inspectionItems: ['Curtain wall facade'],
+            },
+            {
+              id: 'mall-2',
+              code: 'MALL-D',
+              name: 'Commercial Mall D',
+              status: 'ACTIVE',
+              categoryId: 'cat-mall',
+              inspectionItems: ['Curtain wall facade'],
+            },
+          ],
+          total: 2,
+        },
+        isPending: false,
+        isError: false,
+      } as any);
+      const openReq = {
+        id: 'req-open-vi',
+        ownerCustomerId: 'customer-1',
+        assetId: 'mall-1',
+        assetName: 'Commercial Mall B',
+        assetCode: 'MALL-B',
+        description: 'Recurring VI test',
+        requestedFrom: '2027-01-31',
+        requestedUntil: '2027-03-31',
+        timezone: 'Asia/Ho_Chi_Minh',
+        windowStart: '08:00',
+        windowEnd: '17:00',
+        requestType: 'RECURRING',
+        recurrenceUnit: 'MONTH',
+        recurrenceInterval: 1,
+        occurrenceCount: 3,
+        recurrenceEndDate: null,
+        status: 'OPEN',
+        acceptedQuoteId: null,
+        acceptedAt: null,
+        acceptedByUserId: null,
+        acceptedTermsSnapshot: null,
+        contractFileName: null,
+        contractContentType: null,
+        contractSizeBytes: null,
+        contractUploadedAt: null,
+        createdAt: '2026-12-11T00:00:00Z',
+        currentQuote: null,
+        assignedManagerId: null,
+        canClaim: false,
+        serviceManager: null,
+        occurrences: [],
+        messages: [],
+      };
+      vi.spyOn(contractsHook, 'useServiceRequests').mockReturnValue({
+        data: [openReq],
+        isPending: false,
+        isError: false,
+        error: null,
+        refetch: vi.fn(),
+      } as any);
+      vi.spyOn(contractsHook, 'useServiceRequest').mockReturnValue({
+        data: openReq,
+        isFetching: false,
+      } as any);
+
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+      render(
+        <QueryClientProvider client={queryClient}>
+          <LocaleProvider>
+            <MemoryRouter initialEntries={['/client/contracts?requestId=req-open-vi']}>
+              <ContractsPage />
+            </MemoryRouter>
+          </LocaleProvider>
+        </QueryClientProvider>,
+      );
+
+      expect(await screen.findByRole('button', { name: 'Tin nhắn' })).toBeTruthy();
+
+      cleanup();
+      render(
+        <QueryClientProvider client={queryClient}>
+          <LocaleProvider>
+            <MemoryRouter initialEntries={['/client/contracts']}>
+              <ContractsPage />
+            </MemoryRouter>
+          </LocaleProvider>
+        </QueryClientProvider>,
+      );
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Tạo yêu cầu mới' }));
+      const dialog = await screen.findByRole('dialog');
+      fireEvent.click(within(dialog).getByRole('radio', { name: /Commercial Mall D/i }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Xem đơn giá niêm yết' }));
+      expect(within(dialog).getByText(/Mặt dựng kính cường lực \(1 × Trọn gói\)/)).toBeTruthy();
+
+      expect(
+        resolveRequestDisplayTitle(
+          { ...openReq, description: 'Commercial Mall B · Monthly inspection' } as any,
+          'vi',
+        ),
+      ).toBe('Commercial Mall B · Kiểm tra hàng tháng');
+      expect(
+        resolveRequestDisplayTitle(
+          { ...openReq, description: 'Commercial Mall B · Every 3-month inspection' } as any,
+          'vi',
+        ),
+      ).toBe('Commercial Mall B · Kiểm tra mỗi 3 tháng');
+      expect(
+        resolveRequestDisplayTitle(
+          { ...openReq, description: 'Commercial Mall B · Inspection' } as any,
+          'vi',
+        ),
+      ).toBe('Commercial Mall B · Kiểm tra');
+      expect(
+        resolveRequestDisplayTitle(
+          {
+            ...openReq,
+            requestAssets: [{ assetId: 'mall-1' }, { assetId: 'mall-2' }],
+            description: '2 buildings · Monthly inspection',
+          } as any,
+          'vi',
+        ),
+      ).toBe('Kiểm tra hàng tháng · 2 công trình');
+      expect(
+        resolveRequestDisplayTitle(
+          { ...openReq, description: 'Ghi chú tùy chỉnh · không thay đổi' } as any,
+          'vi',
+        ),
+      ).toBe('Ghi chú tùy chỉnh · không thay đổi');
+      expect(localizeAutoRequestDescription('2 buildings · Every 6-month inspection', 'vi')).toBe(
+        'Kiểm tra mỗi 6 tháng · 2 công trình',
+      );
+      expect(localizeAutoRequestDescription('2 buildings · Every 6-month inspection', 'en')).toBe(
+        '2 buildings · Every 6-month inspection',
+      );
+    } finally {
+      window.localStorage.removeItem(LOCALE_STORAGE_KEY);
+    }
   });
 });

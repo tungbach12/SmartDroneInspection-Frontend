@@ -194,6 +194,7 @@ export function ServiceRequestListView({
     const matchesSearch =
       !needle ||
       (req.description ?? '').toLowerCase().includes(needle) ||
+      resolveRequestDisplayTitle(req, locale).toLowerCase().includes(needle) ||
       (req.assetName ?? '').toLowerCase().includes(needle) ||
       (req.assetCode ?? '').toLowerCase().includes(needle) ||
       matchesAssetList ||

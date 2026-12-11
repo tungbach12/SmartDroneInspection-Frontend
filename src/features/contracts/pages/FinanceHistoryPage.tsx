@@ -28,6 +28,8 @@ import {
   TextField,
   Tooltip,
   Typography,
+  useMediaQuery,
+  useTheme,
 } from '@mui/material';
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
@@ -43,6 +45,7 @@ import { PageHeader } from '@/shared/ui/PageHeader';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { LoadingButton } from '@/shared/ui/LoadingButton';
 import { MetricCard } from '@/shared/ui/MetricCard';
+import { PaginationFooter } from '@/shared/ui/PaginationFooter';
 import { StatusChip } from '@/shared/ui/StatusChip';
 import { useToastStore } from '@/shared/ui/Toast';
 import { getErrorMessage } from '@/shared/api/errorMessage';
@@ -73,9 +76,17 @@ import {
   type RevenueTypeFilter,
 } from '../components/managerRevenueLedger';
 import { ReceiptPreviewDialog } from '../shared/ReceiptPreviewDialog';
-import { extractContractErrorText } from '../shared/contractStage';
+import {
+  extractContractErrorText,
+  localizeAutoRequestDescription,
+  localizeCadenceLabel,
+} from '../shared/contractStage';
 
-function formatConciseSubtitle(assetName: string | null, description: string | null): string | null {
+function formatConciseSubtitle(
+  assetName: string | null,
+  description: string | null,
+  locale: string,
+): string | null {
   if (!description) return null;
   const trimmed = description.trim();
   if (!trimmed) return null;
@@ -85,10 +96,10 @@ function formatConciseSubtitle(assetName: string | null, description: string | n
     if (descLower === assetLower || descLower === `${assetLower} · inspection` || descLower.startsWith(`${assetLower} ·`)) {
       const remainder = trimmed.slice(assetName.trim().length).replace(/^\s*·\s*/, '').trim();
       if (!remainder || remainder.toLowerCase() === 'inspection') return null;
-      return remainder;
+      return localizeCadenceLabel(remainder, locale);
     }
   }
-  return trimmed;
+  return localizeAutoRequestDescription(trimmed, locale);
 }
 
 function money(value: number | null | undefined, locale: string, currency = 'VND') {
@@ -147,6 +158,8 @@ export default function FinanceHistoryPage({
   mode?: 'revenue' | 'payouts' | undefined;
 } = {}) {
   const { locale, t, formatDate, formatDateTime } = useLocale();
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down('sm'), { noSsr: true });
   const roles = useAuthStore((state) => state.roles);
   const currentUser = useAuthStore((state) => state.user);
   const inspector = roles.includes('INSPECTOR');
@@ -161,6 +174,8 @@ export default function FinanceHistoryPage({
   const [bankDialogOpen, setBankDialogOpen] = useState(false);
   const [params, setParams] = useSearchParams();
   const page = Math.max(0, Number(params.get('page') ?? '0') || 0);
+  const [depositPage, setDepositPage] = useState(1);
+  const DEPOSIT_PAGE_SIZE = 10;
   const [payoutFilter, setPayoutFilter] = useState<PayoutFilter>('ALL');
   const [revenueTypeFilter, setRevenueTypeFilter] = useState<RevenueTypeFilter>('ALL');
   const [revenueFilter, setRevenueFilter] = useState<RevenueFilter>('ALL');
@@ -176,6 +191,7 @@ export default function FinanceHistoryPage({
   const [requestError, setRequestError] = useState<string | null>(null);
 
   const resetPageParam = () => {
+    setDepositPage(1);
     setParams((current) => {
       if (!current.has('page')) return current;
       const next = new URLSearchParams(current);
@@ -442,6 +458,19 @@ export default function FinanceHistoryPage({
       return rightTs - leftTs;
     });
   }, [contractDeposits, inspector, manager]);
+  const depositTotalPages = Math.max(
+    1,
+    Math.ceil(filteredCustomerDeposits.length / DEPOSIT_PAGE_SIZE),
+  );
+  const safeDepositPage = Math.min(Math.max(1, depositPage), depositTotalPages);
+  const paginatedCustomerDeposits = useMemo(
+    () =>
+      filteredCustomerDeposits.slice(
+        (safeDepositPage - 1) * DEPOSIT_PAGE_SIZE,
+        safeDepositPage * DEPOSIT_PAGE_SIZE,
+      ),
+    [filteredCustomerDeposits, safeDepositPage],
+  );
 
   const triggerDepositReceiptDownload = async (requestId: string, fileName: string) => {
     try {
@@ -565,6 +594,8 @@ export default function FinanceHistoryPage({
   const formatTime = (value: string | null) => value ? formatDateTime(value) : '—';
   const formatShortDate = (value: string | null) =>
     value ? formatDate(value, { dateStyle: 'medium' }) : '—';
+  const formatShortTimeOnly = (value: string | null) =>
+    value ? formatDate(value, { timeStyle: 'short' }) : '';
   const dashboardPath = readOnlyAdmin
     ? '/admin/dashboard'
     : manager
@@ -786,13 +817,24 @@ export default function FinanceHistoryPage({
 
         {!manager && (
           <Paper variant="outlined" sx={{ p: 1.5, borderRadius: '10px' }}>
-            <Stack
-              direction={{ xs: 'column', md: 'row' }}
-              spacing={1.25}
-              sx={{ alignItems: { md: 'center' }, flexWrap: 'wrap', gap: 1.25 }}
+            <Box
+              sx={{
+                display: 'grid',
+                gap: 1.25,
+                alignItems: 'center',
+                gridTemplateColumns: {
+                  xs: '1fr',
+                  sm: 'repeat(2, minmax(0, 1fr))',
+                  md: 'repeat(4, minmax(0, 1fr))',
+                  lg: hasCustomerInspectorFilter
+                    ? 'minmax(200px, 1.5fr) minmax(130px, 1fr) minmax(130px, 1fr) minmax(140px, 1fr) minmax(140px, 1fr) auto'
+                    : 'minmax(200px, 1.5fr) minmax(130px, 1fr) minmax(130px, 1fr) minmax(140px, 1fr) minmax(140px, 1fr)',
+                },
+              }}
             >
               <TextField
                 size="small"
+                fullWidth
                 label={t('Search')}
                 placeholder={t('Asset, contract, ref…')}
                 value={historySearch}
@@ -800,18 +842,18 @@ export default function FinanceHistoryPage({
                   setHistorySearch(e.target.value);
                   resetPageParam();
                 }}
-                sx={{ minWidth: 200, flex: 1 }}
+                sx={{ gridColumn: { xs: '1 / -1', lg: 'auto' } }}
               />
               <TextField
                 select
                 size="small"
+                fullWidth
                 label={t('Status')}
                 value={historyStatusFilter}
                 onChange={(e) => {
                   setHistoryStatusFilter(e.target.value);
                   resetPageParam();
                 }}
-                sx={{ minWidth: 140 }}
               >
                 <MenuItem value="ALL">{t('All statuses')}</MenuItem>
                 <MenuItem value="PAID">{t('PAID')}</MenuItem>
@@ -821,13 +863,13 @@ export default function FinanceHistoryPage({
               <TextField
                 select
                 size="small"
+                fullWidth
                 label={t('Method')}
                 value={historyMethodFilter}
                 onChange={(e) => {
                   setHistoryMethodFilter(e.target.value);
                   resetPageParam();
                 }}
-                sx={{ minWidth: 135 }}
               >
                 <MenuItem value="ALL">{t('All')}</MenuItem>
                 <MenuItem value="SEPAY">Sepay (VietQR)</MenuItem>
@@ -835,6 +877,7 @@ export default function FinanceHistoryPage({
               </TextField>
               <TextField
                 size="small"
+                fullWidth
                 type="date"
                 label={t('From')}
                 value={historyFromDate}
@@ -843,10 +886,10 @@ export default function FinanceHistoryPage({
                   resetPageParam();
                 }}
                 slotProps={{ inputLabel: { shrink: true } }}
-                sx={{ width: 145 }}
               />
               <TextField
                 size="small"
+                fullWidth
                 type="date"
                 label={t('To')}
                 value={historyToDate}
@@ -855,7 +898,6 @@ export default function FinanceHistoryPage({
                   resetPageParam();
                 }}
                 slotProps={{ inputLabel: { shrink: true } }}
-                sx={{ width: 145 }}
               />
               {hasCustomerInspectorFilter && (
                 <Button
@@ -868,12 +910,17 @@ export default function FinanceHistoryPage({
                     setHistoryToDate('');
                     resetPageParam();
                   }}
-                  sx={{ textTransform: 'none', fontWeight: 600 }}
+                  sx={{
+                    textTransform: 'none',
+                    fontWeight: 600,
+                    gridColumn: { xs: '1 / -1', lg: 'auto' },
+                    justifySelf: { xs: 'start', lg: 'end' },
+                  }}
                 >
                   {t('Clear')}
                 </Button>
               )}
-            </Stack>
+            </Box>
           </Paper>
         )}
 
@@ -909,40 +956,42 @@ export default function FinanceHistoryPage({
               </Typography>
               <Chip size="small" color="warning" label={pendingCustomerItems.length} />
             </Stack>
-            <Table size="small">
-              <TableBody>
-                {pendingCustomerItems.map((pItem) => (
-                  <TableRow key={pItem.occurrenceId} hover>
-                    <TableCell>
-                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                        {pItem.assetName ?? t('Asset')} · #{pItem.occurrenceIndex}
-                      </Typography>
-                    </TableCell>
-                    <TableCell>
-                      <StatusChip
-                        status={pItem.status}
-                        tone={pItem.status === 'OVERDUE' ? 'error' : 'warning'}
-                        label={pItem.status}
-                      />
-                    </TableCell>
-                    <TableCell align="right" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
-                      {money(pItem.amount, locale, pItem.currency)}
-                    </TableCell>
-                    <TableCell align="right">
-                      <Button
-                        size="small"
-                        variant="contained"
-                        color="warning"
-                        onClick={() => navigate(`/client/contracts?requestId=${pItem.requestId}`)}
-                        sx={{ textTransform: 'none', fontWeight: 600 }}
-                      >
-                        {t('Pay now')}
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <TableContainer sx={{ overflowX: 'auto' }}>
+              <Table size="small">
+                <TableBody>
+                  {pendingCustomerItems.map((pItem) => (
+                    <TableRow key={pItem.occurrenceId} hover>
+                      <TableCell>
+                        <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                          {pItem.assetName ?? t('Asset')} · #{pItem.occurrenceIndex}
+                        </Typography>
+                      </TableCell>
+                      <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                        <StatusChip
+                          status={pItem.status}
+                          tone={pItem.status === 'OVERDUE' ? 'error' : 'warning'}
+                          label={pItem.status}
+                        />
+                      </TableCell>
+                      <TableCell align="right" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                        {money(pItem.amount, locale, pItem.currency)}
+                      </TableCell>
+                      <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                        <Button
+                          size="small"
+                          variant="contained"
+                          color="warning"
+                          onClick={() => navigate(`/client/contracts?requestId=${pItem.requestId}`)}
+                          sx={{ textTransform: 'none', fontWeight: 600, whiteSpace: 'nowrap' }}
+                        >
+                          {t('Pay now')}
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
           </Paper>
         )}
 
@@ -992,55 +1041,37 @@ export default function FinanceHistoryPage({
                 {filteredCustomerDeposits.length} {t('records')}
               </Typography>
             </Stack>
-            <Box sx={{ overflowX: 'auto' }}>
-              <Table
-                size="small"
-                sx={{
-                  tableLayout: 'fixed',
-                  minWidth: 880,
-                  '& th, & td': { px: 1 },
-                  '& th': { whiteSpace: 'nowrap' },
-                }}
-              >
-                <colgroup>
-                  <col style={{ width: '16%' }} />
-                  <col style={{ width: '19%' }} />
-                  <col style={{ width: '14%' }} />
-                  <col style={{ width: '10%' }} />
-                  <col style={{ width: '14%' }} />
-                  <col style={{ width: '11%' }} />
-                  <col style={{ width: '16%' }} />
-                </colgroup>
-                <TableHead>
-                  <TableRow>
-                    <TableCell>{t('Asset / Contract')}</TableCell>
-                    <TableCell>{t('Type')}</TableCell>
-                    <TableCell>{t('Method')}</TableCell>
-                    <TableCell align="right">{t('Amount')}</TableCell>
-                    <TableCell>{t('Reference / Receipt')}</TableCell>
-                    <TableCell>{t('Confirmed at')}</TableCell>
-                    <TableCell align="right">{t('Actions')}</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {filteredCustomerDeposits.map((deposit) => {
-                    const methodLabel = resolvePaymentMethodLabel(deposit.depositMethod, t);
-                    const receiptFileName =
-                      deposit.receiptFileName ??
-                      `contract-deposit-receipt-${deposit.requestId.slice(0, 8)}.pdf`;
-                    return (
-                      <TableRow key={deposit.requestId} hover>
-                        <TableCell sx={{ overflow: 'hidden' }}>
-                          <Typography variant="body2" noWrap title={deposit.assetName ?? undefined} sx={{ fontWeight: 600 }}>
-                            {deposit.assetName ?? t('Asset')}
-                          </Typography>
-                          {deposit.requestDescription && (
-                            <Typography variant="caption" noWrap color="text.secondary" sx={{ display: 'block' }}>
-                              {formatConciseSubtitle(deposit.assetName, deposit.requestDescription) ?? deposit.requestDescription}
+            {isMobile ? (
+              <Stack spacing={1.25} sx={{ p: 1.5 }}>
+                {paginatedCustomerDeposits.map((deposit) => {
+                  const methodLabel = resolvePaymentMethodLabel(deposit.depositMethod, t);
+                  const receiptFileName =
+                    deposit.receiptFileName ??
+                    `contract-deposit-receipt-${deposit.requestId.slice(0, 8)}.pdf`;
+                  return (
+                    <Paper
+                      key={deposit.requestId}
+                      variant="outlined"
+                      sx={{ p: 1.5, borderRadius: '8px', bgcolor: 'background.default', boxShadow: 'none' }}
+                    >
+                      <Stack spacing={1}>
+                        <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 1 }}>
+                          <Box sx={{ minWidth: 0 }}>
+                            <Typography variant="body2" noWrap sx={{ fontWeight: 700 }}>
+                              {deposit.assetName ?? t('Asset')}
                             </Typography>
-                          )}
-                        </TableCell>
-                        <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                            {deposit.requestDescription && (
+                              <Typography variant="caption" noWrap color="text.secondary" sx={{ display: 'block' }}>
+                                {formatConciseSubtitle(deposit.assetName, deposit.requestDescription, locale) ??
+                                  localizeAutoRequestDescription(deposit.requestDescription, locale)}
+                              </Typography>
+                            )}
+                          </Box>
+                          <Typography variant="body2" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                            {money(deposit.amount, locale, deposit.currency)}
+                          </Typography>
+                        </Stack>
+                        <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                           <StatusChip
                             status="paid"
                             tone="info"
@@ -1050,72 +1081,192 @@ export default function FinanceHistoryPage({
                                 : t('Contract deposit')
                             }
                           />
-                        </TableCell>
-                        <TableCell sx={{ overflow: 'hidden' }}>
-                          <Typography variant="body2" noWrap sx={{ fontWeight: 500 }}>
-                            {methodLabel}
+                          <Typography variant="caption" color="text.secondary">
+                            {methodLabel} · {formatTime(deposit.confirmedAt)}
                           </Typography>
-                        </TableCell>
-                        <TableCell align="right" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
-                          {money(deposit.amount, locale, deposit.currency)}
-                        </TableCell>
-                        <TableCell sx={{ overflow: 'hidden' }}>
-                          <Typography variant="body2" noWrap title={deposit.reference ?? undefined} sx={{ fontFamily: 'monospace', fontSize: '0.78rem' }}>
-                            {deposit.reference ?? '—'}
-                          </Typography>
-                          <Typography variant="caption" noWrap title={receiptFileName} color="text.secondary" sx={{ display: 'block' }}>
-                            {receiptFileName}
-                          </Typography>
-                        </TableCell>
-                        <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                          <Typography variant="body2" color="text.secondary">
-                            {formatTime(deposit.confirmedAt)}
-                          </Typography>
-                        </TableCell>
-                        <TableCell align="right">
-                          <Stack direction="row" spacing={0.25} useFlexGap sx={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-                            <Button
-                              size="small"
-                              startIcon={<VisibilityOutlinedIcon fontSize="small" />}
-                              onClick={() =>
-                                setReceiptPreview({
-                                  title: t('Contract deposit receipt'),
-                                  fileName: receiptFileName,
-                                  fetchBlob: () => contractApi.downloadDepositReceipt(deposit.requestId),
-                                })
-                              }
-                              sx={{ textTransform: 'none', fontWeight: 600, fontSize: '0.76rem', whiteSpace: 'nowrap', px: 0.5 }}
-                            >
-                              {t('View receipt')}
-                            </Button>
-                            <Button
-                              size="small"
-                              startIcon={<DownloadRoundedIcon fontSize="small" />}
-                              onClick={() =>
-                                void triggerDepositReceiptDownload(deposit.requestId, receiptFileName)
-                              }
-                              sx={{ textTransform: 'none', fontWeight: 600, fontSize: '0.76rem', whiteSpace: 'nowrap', px: 0.5 }}
-                            >
-                              {t('Download')}
-                            </Button>
-                            <Button
-                              size="small"
-                              endIcon={<OpenInNewRoundedIcon fontSize="small" />}
-                              onClick={() =>
-                                navigate(`/client/contracts?requestId=${deposit.requestId}`)
-                              }
-                              sx={{ textTransform: 'none', fontWeight: 600, fontSize: '0.76rem', whiteSpace: 'nowrap', px: 0.5 }}
-                            >
-                              {t('Open contract')}
-                            </Button>
-                          </Stack>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </Box>
+                        </Stack>
+                        <Typography variant="caption" color="text.secondary" noWrap sx={{ fontFamily: 'monospace' }}>
+                          {deposit.reference ?? '—'} · {receiptFileName}
+                        </Typography>
+                        <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap', pt: 0.25 }}>
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            startIcon={<VisibilityOutlinedIcon fontSize="small" />}
+                            onClick={() =>
+                              setReceiptPreview({
+                                title: t('Contract deposit receipt'),
+                                fileName: receiptFileName,
+                                fetchBlob: () => contractApi.downloadDepositReceipt(deposit.requestId),
+                              })
+                            }
+                            sx={{ textTransform: 'none', fontWeight: 600, fontSize: '0.75rem', borderRadius: '8px' }}
+                          >
+                            {t('View receipt')}
+                          </Button>
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            startIcon={<DownloadRoundedIcon fontSize="small" />}
+                            onClick={() =>
+                              void triggerDepositReceiptDownload(deposit.requestId, receiptFileName)
+                            }
+                            sx={{ textTransform: 'none', fontWeight: 600, fontSize: '0.75rem', borderRadius: '8px' }}
+                          >
+                            {t('Download')}
+                          </Button>
+                          <Button
+                            size="small"
+                            endIcon={<OpenInNewRoundedIcon fontSize="small" />}
+                            onClick={() =>
+                              navigate(`/client/contracts?requestId=${deposit.requestId}`)
+                            }
+                            sx={{ textTransform: 'none', fontWeight: 600, fontSize: '0.75rem', borderRadius: '8px' }}
+                          >
+                            {t('Open contract')}
+                          </Button>
+                        </Stack>
+                      </Stack>
+                    </Paper>
+                  );
+                })}
+              </Stack>
+            ) : (
+              <TableContainer sx={{ overflowX: 'auto' }}>
+                <Table
+                  size="small"
+                  sx={{
+                    '&& .MuiTableHead-root .MuiTableCell-root, && .MuiTableBody-root .MuiTableCell-root': {
+                      px: 1.25,
+                      py: 1.25,
+                    },
+                    '&& .MuiTableHead-root .MuiTableCell-root': { whiteSpace: 'nowrap' },
+                    '&& .MuiTableHead-root .MuiTableCell-root:first-of-type, && .MuiTableBody-root .MuiTableCell-root:first-of-type': {
+                      pl: 2,
+                    },
+                    '&& .MuiTableHead-root .MuiTableCell-root:last-of-type, && .MuiTableBody-root .MuiTableCell-root:last-of-type': {
+                      pr: 1.75,
+                    },
+                  }}
+                >
+                  <TableHead>
+                    <TableRow sx={{ bgcolor: 'background.default' }}>
+                      <TableCell>{t('Date')}</TableCell>
+                      <TableCell>{t('Asset / Contract')}</TableCell>
+                      <TableCell>{t('Method & Reference')}</TableCell>
+                      <TableCell align="right">{t('Amount')}</TableCell>
+                      <TableCell align="right">{t('Actions')}</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {paginatedCustomerDeposits.map((deposit) => {
+                      const methodLabel = resolvePaymentMethodLabel(deposit.depositMethod, t);
+                      const receiptFileName =
+                        deposit.receiptFileName ??
+                        `contract-deposit-receipt-${deposit.requestId.slice(0, 8)}.pdf`;
+                      return (
+                        <TableRow key={deposit.requestId} hover>
+                          <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                            <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
+                              {formatShortDate(deposit.confirmedAt)}
+                            </Typography>
+                            {deposit.confirmedAt && (
+                              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', whiteSpace: 'nowrap' }}>
+                                {formatShortTimeOnly(deposit.confirmedAt)}
+                              </Typography>
+                            )}
+                          </TableCell>
+                          <TableCell sx={{ maxWidth: 150, overflow: 'hidden' }}>
+                            <Typography variant="body2" noWrap title={deposit.assetName ?? undefined} sx={{ fontWeight: 600 }}>
+                              {deposit.assetName ?? t('Asset')}
+                            </Typography>
+                            {deposit.requestDescription && (
+                              <Typography variant="caption" noWrap color="text.secondary" sx={{ display: 'block' }}>
+                                {formatConciseSubtitle(deposit.assetName, deposit.requestDescription, locale) ??
+                                  localizeAutoRequestDescription(deposit.requestDescription, locale)}
+                              </Typography>
+                            )}
+                          </TableCell>
+                          <TableCell sx={{ maxWidth: 190, overflow: 'hidden' }}>
+                            <Stack direction="row" spacing={0.75} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                              <Typography variant="body2" sx={{ fontWeight: 500, whiteSpace: 'nowrap' }}>
+                                {methodLabel}
+                              </Typography>
+                              <StatusChip
+                                status="paid"
+                                tone="info"
+                                label={
+                                  deposit.depositRate != null
+                                    ? `${t('Deposit')} (${deposit.depositRate}%)`
+                                    : t('Deposit')
+                                }
+                              />
+                            </Stack>
+                            <Typography variant="caption" noWrap title={deposit.reference ?? receiptFileName} color="text.secondary" sx={{ fontFamily: 'monospace', display: 'block' }}>
+                              {deposit.reference ?? receiptFileName}
+                            </Typography>
+                          </TableCell>
+                          <TableCell align="right" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                            {money(deposit.amount, locale, deposit.currency)}
+                          </TableCell>
+                          <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                            <Stack direction="row" spacing={0.25} sx={{ justifyContent: 'flex-end', alignItems: 'center' }}>
+                              <Tooltip title={t('View receipt')}>
+                                <IconButton
+                                  size="small"
+                                  aria-label={t('View receipt')}
+                                  onClick={() =>
+                                    setReceiptPreview({
+                                      title: t('Contract deposit receipt'),
+                                      fileName: receiptFileName,
+                                      fetchBlob: () => contractApi.downloadDepositReceipt(deposit.requestId),
+                                    })
+                                  }
+                                  sx={{ color: 'primary.main' }}
+                                >
+                                  <VisibilityOutlinedIcon sx={{ fontSize: 18 }} />
+                                </IconButton>
+                              </Tooltip>
+                              <Tooltip title={t('Download')}>
+                                <IconButton
+                                  size="small"
+                                  aria-label={t('Download')}
+                                  onClick={() =>
+                                    void triggerDepositReceiptDownload(deposit.requestId, receiptFileName)
+                                  }
+                                  sx={{ color: 'primary.main' }}
+                                >
+                                  <DownloadRoundedIcon sx={{ fontSize: 18 }} />
+                                </IconButton>
+                              </Tooltip>
+                              <Tooltip title={t('Open contract')}>
+                                <IconButton
+                                  size="small"
+                                  aria-label={t('Open contract')}
+                                  onClick={() =>
+                                    navigate(`/client/contracts?requestId=${deposit.requestId}`)
+                                  }
+                                  sx={{ color: 'primary.main' }}
+                                >
+                                  <OpenInNewRoundedIcon sx={{ fontSize: 18 }} />
+                                </IconButton>
+                              </Tooltip>
+                            </Stack>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            )}
+            <PaginationFooter
+              page={safeDepositPage}
+              pageSize={DEPOSIT_PAGE_SIZE}
+              totalCount={filteredCustomerDeposits.length}
+              onPageChange={setDepositPage}
+              ariaLabel={t('Contract deposits pagination')}
+            />
           </Paper>
         )}
 
@@ -1319,24 +1470,19 @@ export default function FinanceHistoryPage({
                     <Table
                       size="small"
                       sx={{
-                        tableLayout: 'fixed',
-                        minWidth: 920,
-                        '& th, & td': { px: 1, py: 1.25 },
-                        '& th': { whiteSpace: 'nowrap' },
-                        '& th:first-of-type, & td:first-of-type': { pl: 2 },
-                        '& th:last-of-type, & td:last-of-type': { pr: 1.5 },
+                        '&& .MuiTableHead-root .MuiTableCell-root, && .MuiTableBody-root .MuiTableCell-root': {
+                          px: 1.25,
+                          py: 1.25,
+                        },
+                        '&& .MuiTableHead-root .MuiTableCell-root': { whiteSpace: 'nowrap' },
+                        '&& .MuiTableHead-root .MuiTableCell-root:first-of-type, && .MuiTableBody-root .MuiTableCell-root:first-of-type': {
+                          pl: 2,
+                        },
+                        '&& .MuiTableHead-root .MuiTableCell-root:last-of-type, && .MuiTableBody-root .MuiTableCell-root:last-of-type': {
+                          pr: 1.5,
+                        },
                       }}
                     >
-                      <colgroup>
-                        <col style={{ width: '9%' }} />
-                        <col style={{ width: '16%' }} />
-                        <col style={{ width: '14%' }} />
-                        <col style={{ width: '16%' }} />
-                        <col style={{ width: '16%' }} />
-                        <col style={{ width: '11%' }} />
-                        <col style={{ width: '10%' }} />
-                        <col style={{ width: '8%' }} />
-                      </colgroup>
                       <TableHead>
                         <TableRow sx={{ bgcolor: 'background.default' }}>
                           <TableCell>{t('Date')}</TableCell>
@@ -1345,7 +1491,7 @@ export default function FinanceHistoryPage({
                           <TableCell>{t('Payment type')}</TableCell>
                           <TableCell>{t('Method & Reference')}</TableCell>
                           <TableCell align="right">{t('Collected')}</TableCell>
-                          <TableCell align="right" sx={{ whiteSpace: 'normal', lineHeight: 1.2 }}>{t('Platform commission')}</TableCell>
+                          <TableCell align="right" sx={{ whiteSpace: 'normal', minWidth: 115, lineHeight: 1.2 }}>{t('Platform commission')}</TableCell>
                           <TableCell align="right">{t('Actions')}</TableCell>
                         </TableRow>
                       </TableHead>
@@ -1554,16 +1700,17 @@ export default function FinanceHistoryPage({
                     />
                   </Box>
                 ) : (
-                  <TableContainer>
+                  <TableContainer sx={{ overflowX: 'auto' }}>
                     <Table
                       size="medium"
                       sx={{
                         '& th, & td': { px: 1.5 },
+                        '& th': { whiteSpace: 'nowrap' },
                       }}
                     >
                       <TableHead>
                         <TableRow sx={{ bgcolor: 'background.default' }}>
-                          <TableCell sx={{ whiteSpace: 'nowrap' }}>{t('Date')}</TableCell>
+                          <TableCell>{t('Date')}</TableCell>
                           <TableCell>{t('Inspector')}</TableCell>
                           <TableCell>{t('Inspection')}</TableCell>
                           <TableCell align="right">{t('Inspector net payout')}</TableCell>
@@ -1575,7 +1722,7 @@ export default function FinanceHistoryPage({
                         {filteredManagerItems.map((item) => {
                           const chipMeta = resolvePayoutChipMeta(item.payoutStatus);
                           const isEligible = (item.payoutStatus ?? '').toUpperCase() === 'ELIGIBLE';
-                          const subtitle = formatConciseSubtitle(item.assetName, item.requestDescription);
+                          const subtitle = formatConciseSubtitle(item.assetName, item.requestDescription, locale);
                           return (
                             <TableRow
                               key={item.occurrenceId}
@@ -1676,71 +1823,66 @@ export default function FinanceHistoryPage({
                 )}
               </>
             ) : (
-              <Table size="medium">
-                <TableHead><TableRow>
-                  <TableCell>{t('Date')}</TableCell>
-                  <TableCell>{t('Inspection')}</TableCell>
-                  {inspector && <TableCell>{t('Customer')}</TableCell>}
-                  <TableCell align="right">{amountLabel}</TableCell>
-                  <TableCell>{t('Method')}</TableCell>
-                  <TableCell>{t('Status')}</TableCell>
-                  <TableCell />
-                </TableRow></TableHead>
-                <TableBody>{(items as OccurrenceFinanceHistoryItem[]).map((item) => (
-                  <TableRow key={item.occurrenceId} hover sx={{ cursor: 'pointer' }} onClick={() => void openDetail(item)}>
-                    <TableCell>{formatTime(item.confirmedAt)}</TableCell>
-                    <TableCell>
-                      <Typography sx={{ fontWeight: 600 }}>{item.assetName ?? t('Asset')}</Typography>
-                      <Typography variant="caption" color="text.secondary">{item.requestDescription ?? `${t('Occurrence')} #${item.occurrenceIndex}`}</Typography>
-                    </TableCell>
-                    {inspector && <TableCell>{item.counterpartyName ?? '—'}</TableCell>}
-                    <TableCell align="right" sx={{ fontWeight: 700 }}>{money(item.amount, locale, item.currency)}</TableCell>
-                    <TableCell>{item.paymentMethod ?? '—'}</TableCell>
-                    <TableCell><Chip size="small" color="success" label={t(item.status)} /></TableCell>
-                    <TableCell><Button size="small">{t('Details')}</Button></TableCell>
-                  </TableRow>
-                ))}</TableBody>
-              </Table>
+              <TableContainer sx={{ overflowX: 'auto' }}>
+                <Table
+                  size="medium"
+                  sx={{
+                    '& th': { whiteSpace: 'nowrap' },
+                  }}
+                >
+                  <TableHead><TableRow sx={{ bgcolor: 'background.default' }}>
+                    <TableCell>{t('Date')}</TableCell>
+                    <TableCell>{t('Inspection')}</TableCell>
+                    {inspector && <TableCell>{t('Customer')}</TableCell>}
+                    <TableCell align="right">{amountLabel}</TableCell>
+                    <TableCell>{t('Method')}</TableCell>
+                    <TableCell>{t('Status')}</TableCell>
+                    <TableCell />
+                  </TableRow></TableHead>
+                  <TableBody>{(items as OccurrenceFinanceHistoryItem[]).map((item) => (
+                    <TableRow key={item.occurrenceId} hover sx={{ cursor: 'pointer' }} onClick={() => void openDetail(item)}>
+                      <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatTime(item.confirmedAt)}</TableCell>
+                      <TableCell sx={{ maxWidth: 240, overflow: 'hidden' }}>
+                        <Typography noWrap title={item.assetName ?? undefined} sx={{ fontWeight: 600 }}>{item.assetName ?? t('Asset')}</Typography>
+                        <Typography variant="caption" noWrap color="text.secondary" sx={{ display: 'block' }}>
+                          {item.requestDescription
+                            ? localizeAutoRequestDescription(item.requestDescription, locale)
+                            : `${t('Occurrence')} #${item.occurrenceIndex}`}
+                        </Typography>
+                      </TableCell>
+                      {inspector && <TableCell sx={{ maxWidth: 180, overflow: 'hidden' }}><Typography variant="body2" noWrap>{item.counterpartyName ?? '—'}</Typography></TableCell>}
+                      <TableCell align="right" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{money(item.amount, locale, item.currency)}</TableCell>
+                      <TableCell sx={{ whiteSpace: 'nowrap' }}>{item.paymentMethod ?? '—'}</TableCell>
+                      <TableCell sx={{ whiteSpace: 'nowrap' }}><Chip size="small" color="success" label={t(item.status)} /></TableCell>
+                      <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}><Button size="small" sx={{ whiteSpace: 'nowrap' }}>{t('Details')}</Button></TableCell>
+                    </TableRow>
+                  ))}</TableBody>
+                </Table>
+              </TableContainer>
             )}
-            <Stack
-              direction="row"
-              sx={{
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                px: 2.5,
-                py: 1.5,
-                borderTop: '1px solid',
-                borderColor: 'divider',
-              }}
-            >
-              <Typography variant="body2" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                {manager && !isPayoutView
-                  ? `${t('Showing')} ${filteredManagerRevenueRows.length} ${t('of')} ${total + contractDeposits.length} ${t('records')}`
-                  : manager
-                    ? `${t('Showing')} ${filteredManagerItems.length} ${t('of')} ${total} ${t('records')}`
-                    : `${total} ${t('records')}`}
-              </Typography>
-              <Stack direction="row" sx={{ gap: 1 }}>
-                <Button
-                  size="small"
-                  variant="outlined"
-                  disabled={page === 0}
-                  onClick={() => setParams({ page: String(page - 1) })}
-                  sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}
-                >
-                  {t('Previous')}
-                </Button>
-                <Button
-                  size="small"
-                  variant="outlined"
-                  disabled={(page + 1) * pageSize >= total}
-                  onClick={() => setParams({ page: String(page + 1) })}
-                  sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}
-                >
-                  {t('Next')}
-                </Button>
-              </Stack>
-            </Stack>
+            <PaginationFooter
+              page={page + 1}
+              pageSize={pageSize}
+              totalCount={
+                manager && !isPayoutView
+                  ? hasActiveFilter
+                    ? filteredManagerRevenueRows.length
+                    : total + contractDeposits.length
+                  : total
+              }
+              onPageChange={(nextPage) =>
+                setParams((current) => {
+                  const next = new URLSearchParams(current);
+                  if (nextPage <= 1) {
+                    next.delete('page');
+                  } else {
+                    next.set('page', String(nextPage - 1));
+                  }
+                  return next;
+                })
+              }
+              ariaLabel={t('Payment history pagination')}
+            />
           </Paper>
           </Stack>
         )}

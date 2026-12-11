@@ -20,6 +20,67 @@ export interface CategoryInput {
 
 export type ChecklistTemplateType = 'CATEGORY_INSPECTION_ITEM' | 'PRE_FLIGHT' | 'POST_FLIGHT';
 
+export type DefaultUnitBasis = 'FIXED' | 'AREA_M2' | 'AREA_BLOCK_100' | 'HEIGHT_M';
+
+export const DEFAULT_UNIT_BASIS_VALUES: readonly DefaultUnitBasis[] = [
+  'FIXED',
+  'AREA_M2',
+  'AREA_BLOCK_100',
+  'HEIGHT_M',
+] as const;
+
+export function normalizeDefaultUnitBasis(value?: string | null): DefaultUnitBasis {
+  const normalized = value?.trim().toUpperCase();
+  if (
+    normalized === 'AREA_M2' ||
+    normalized === 'AREA_BLOCK_100' ||
+    normalized === 'HEIGHT_M'
+  ) {
+    return normalized;
+  }
+  return 'FIXED';
+}
+
+export function formatUnitBasisShortLabel(
+  basis: DefaultUnitBasis | string | null | undefined,
+  locale: 'en' | 'vi' = 'en',
+): string {
+  const normalized = normalizeDefaultUnitBasis(basis);
+  if (normalized === 'AREA_M2') return 'm²';
+  if (normalized === 'AREA_BLOCK_100') return 'block 100 m²';
+  if (normalized === 'HEIGHT_M') return 'H (m)';
+  return locale === 'vi' ? 'Trọn gói' : 'Fixed';
+}
+
+export function resolveCatalogLineSizing(
+  basis: DefaultUnitBasis | string | null | undefined,
+  dims: { areaM2?: number | null | undefined; heightM?: number | null | undefined },
+): { unitBasis: DefaultUnitBasis; quantity: number; unitLabel: string } {
+  const unitBasis = normalizeDefaultUnitBasis(basis);
+  if (unitBasis === 'AREA_M2') {
+    const quantity =
+      dims.areaM2 != null && Number.isFinite(dims.areaM2) && dims.areaM2 > 0
+        ? Math.max(1, Math.round(dims.areaM2))
+        : 1;
+    return { unitBasis, quantity, unitLabel: 'm²' };
+  }
+  if (unitBasis === 'AREA_BLOCK_100') {
+    const quantity =
+      dims.areaM2 != null && Number.isFinite(dims.areaM2) && dims.areaM2 > 0
+        ? Math.max(1, Math.ceil(dims.areaM2 / 100))
+        : 1;
+    return { unitBasis, quantity, unitLabel: 'block 100 m²' };
+  }
+  if (unitBasis === 'HEIGHT_M') {
+    const quantity =
+      dims.heightM != null && Number.isFinite(dims.heightM) && dims.heightM > 0
+        ? Math.max(1, Math.round(dims.heightM))
+        : 1;
+    return { unitBasis, quantity, unitLabel: 'm' };
+  }
+  return { unitBasis: 'FIXED', quantity: 1, unitLabel: '' };
+}
+
 export interface ChecklistTemplate {
   id: string;
   templateType: ChecklistTemplateType;
@@ -35,6 +96,7 @@ export interface ChecklistTemplate {
   active: boolean;
   required: boolean;
   defaultUnitPriceVnd?: number | null;
+  defaultUnitBasis?: DefaultUnitBasis | null;
 }
 
 export interface CreateChecklistTemplateInput {
@@ -50,6 +112,7 @@ export interface CreateChecklistTemplateInput {
   sortOrder?: number;
   required?: boolean;
   defaultUnitPriceVnd?: number | null;
+  defaultUnitBasis?: DefaultUnitBasis | null;
 }
 
 export interface UpdateChecklistTemplateInput {
@@ -65,6 +128,7 @@ export interface UpdateChecklistTemplateInput {
   required?: boolean;
   defaultUnitPriceVnd?: number | null;
   clearDefaultUnitPrice?: boolean;
+  defaultUnitBasis?: DefaultUnitBasis | null;
 }
 
 export const catalogKeys = {

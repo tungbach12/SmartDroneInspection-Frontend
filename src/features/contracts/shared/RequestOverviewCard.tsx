@@ -31,6 +31,7 @@ import {
   getEffectiveRequestStatus,
   getStatusLabel,
   resolveAssetDisplay,
+  resolveMultiAssetCheckpoints,
   resolveRequestAssets,
   resolveRequestDisplayTitle,
   statusTone,
@@ -215,14 +216,29 @@ export function RequestOverviewCard({
     : '—';
   const activeOccurrences = (request.occurrences ?? []).filter((occ) => occ.status !== 'CANCELLED');
 
+  const multiCheckpoints = isMultiAsset
+    ? resolveMultiAssetCheckpoints(request, assetQuery.data)
+    : null;
+  const checkpointCountByAssetId =
+    multiCheckpoints && multiCheckpoints.groups.length > 0
+      ? new Map(multiCheckpoints.groups.map((group) => [group.assetId, group.items.length]))
+      : undefined;
   const hasRequestCheckpoints = (request.inspectionItems ?? []).some((item) => Boolean(item.trim()));
-  const checkpointCount = assetDisplay.checkpointLabels.length;
-  const checkpointsCountLabel =
-    checkpointCount === 1
+  const checkpointCount = isMultiAsset
+    ? (multiCheckpoints?.totalCount ?? 0)
+    : assetDisplay.checkpointLabels.length;
+  const hasGroupedAssets = Boolean(multiCheckpoints && multiCheckpoints.groups.length > 1);
+  const checkpointsCountLabel = isMultiAsset
+    ? checkpointCount > 0
+      ? `${checkpointCount} ${checkpointCount === 1 ? t('checkpoint') : t('checkpoints')} · ${requestAssets.length} ${locale === 'vi' ? 'công trình' : 'buildings'}`
+      : locale === 'vi'
+        ? 'Theo từng công trình'
+        : 'Per building'
+    : checkpointCount === 1
       ? `1 ${t('checkpoint')}`
       : `${checkpointCount} ${t('checkpoints')}`;
   const checkpointsValue: ReactNode =
-    isMultiAsset && !hasRequestCheckpoints ? (
+    isMultiAsset && checkpointCount === 0 && !hasRequestCheckpoints ? (
       <Typography
         component="span"
         variant="body2"
@@ -230,7 +246,7 @@ export function RequestOverviewCard({
       >
         {locale === 'vi' ? 'Theo từng công trình' : 'Per building'}
       </Typography>
-    ) : checkpointCount === 0 ? (
+    ) : !isMultiAsset && checkpointCount === 0 ? (
       '—'
     ) : (
       <ButtonBase
@@ -541,6 +557,7 @@ export function RequestOverviewCard({
             <RequestBuildingCards
               assets={requestAssets}
               onSelectAsset={(item) => setSelectedDialogAsset(item)}
+              checkpointCountByAssetId={checkpointCountByAssetId}
             />
           )}
 
@@ -588,6 +605,8 @@ export function RequestOverviewCard({
         onClose={() => setCheckpointsDialogOpen(false)}
         items={assetDisplay.checkpointLabels}
         source={assetDisplay.checkpointsSource}
+        assetGroups={hasGroupedAssets ? multiCheckpoints?.groups : undefined}
+        groupSource={hasGroupedAssets ? multiCheckpoints?.source : undefined}
       />
       <CustomerOverviewDialog
         open={customerDialogOpen}

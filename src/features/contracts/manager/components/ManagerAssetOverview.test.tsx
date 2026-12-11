@@ -557,4 +557,132 @@ describe('ManagerAssetOverview', () => {
     expect(screen.getByText('Assigned')).toBeTruthy();
     expect(screen.queryByText('Contract Signed')).toBeNull();
   });
+
+  it('groups multi-asset checkpoints by building in CheckpointsOverviewDialog and excludes shared fees', () => {
+    const req = assignedRequest();
+    req.assetId = 'b1';
+    req.assetIds = ['b1', 'b2', 'b3'];
+    req.requestAssets = [
+      { assetId: 'b1', assetCode: 'MALL-B', assetName: 'Commercial Mall B' },
+      { assetId: 'b2', assetCode: 'TOWER-A', assetName: 'High-Rise Office A' },
+      { assetId: 'b3', assetCode: 'WAREHOUSE-C', assetName: 'Logistics Hub C' },
+    ];
+    req.inspectionItems = [
+      'Curtain wall facade',
+      'Roof truss thermal sweep',
+      'Phí huy động thiết bị',
+    ];
+    req.currentQuote = {
+      id: 'q-multi',
+      scopeSnapshot: '3 buildings · Inspection',
+      firstOccurrenceStartAt: '2026-12-01T08:00:00Z',
+      firstOccurrenceEndAt: '2026-12-01T10:00:00Z',
+      inspectorId: '',
+      droneId: '',
+      pricePerOccurrenceVnd: 3333333,
+      pricePerOccurrenceUsd: 0,
+      createdAt: '2026-11-20T00:00:00Z',
+      updatedAt: '2026-11-20T00:00:00Z',
+      updatedByUserId: 'manager-1',
+      perAssetPricing: true,
+      lineItems: [
+        {
+          id: 'li-1',
+          assetId: 'b1',
+          itemLabel: 'Curtain wall facade',
+          unitLabel: 'block 100 m²',
+          quantity: 12,
+          unitPriceVnd: 250000,
+          lineTotalVnd: 3000000,
+        },
+        {
+          id: 'li-2',
+          assetId: 'b2',
+          itemLabel: 'Hệ vách kính mặt dựng',
+          unitLabel: 'm²',
+          quantity: 600,
+          unitPriceVnd: 10000,
+          lineTotalVnd: 6000000,
+        },
+        {
+          id: 'li-3',
+          assetId: 'b3',
+          itemLabel: 'Roof truss thermal sweep',
+          unitLabel: null,
+          quantity: 1,
+          unitPriceVnd: 1800000,
+          lineTotalVnd: 1800000,
+        },
+        {
+          id: 'li-s',
+          assetId: null,
+          itemLabel: 'Phí huy động thiết bị',
+          unitLabel: null,
+          quantity: 1,
+          unitPriceVnd: 700000,
+          lineTotalVnd: 700000,
+        },
+      ],
+      requiredDroneFeatureCodes: [],
+      issuedByUserId: 'manager-1',
+      rowVersion: 1,
+    };
+
+    render(<ManagerAssetOverview request={req} />);
+
+    expect(screen.getByText('3 checkpoints · 3 buildings')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /View checkpoints: 3 checkpoints · 3 buildings/i }));
+
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('Quoted per building')).toBeTruthy();
+    const mallSection = within(dialog).getByRole('region', { name: 'MALL-B · Commercial Mall B' });
+    expect(within(mallSection).getByText('Curtain wall facade')).toBeTruthy();
+    expect(within(mallSection).getByText('12 × block 100 m²')).toBeTruthy();
+    const towerSection = within(dialog).getByRole('region', { name: 'TOWER-A · High-Rise Office A' });
+    expect(within(towerSection).getByText('Hệ vách kính mặt dựng')).toBeTruthy();
+    const warehouseSection = within(dialog).getByRole('region', { name: 'WAREHOUSE-C · Logistics Hub C' });
+    expect(within(warehouseSection).getByText('Roof truss thermal sweep')).toBeTruthy();
+    expect(dialog.textContent).not.toContain('Phí huy động thiết bị');
+  });
+
+  it('groups OPEN multi-asset request checkpoints from each building profile before a quote exists', () => {
+    const req = assignedRequest();
+    req.status = 'OPEN';
+    req.currentQuote = null;
+    req.assetId = 'b1';
+    req.assetIds = ['b1', 'b2'];
+    req.requestAssets = [
+      {
+        assetId: 'b1',
+        assetCode: 'MALL-B',
+        assetName: 'Commercial Mall B',
+        inspectionItems: ['Skylight canopy', 'Facade ACP'],
+      },
+      {
+        assetId: 'b2',
+        assetCode: 'TOWER-A',
+        assetName: 'High-Rise Office A',
+        inspectionItems: ['Helipad markings'],
+      },
+    ];
+    req.inspectionItems = [];
+
+    render(<ManagerAssetOverview request={req} />);
+
+    expect(screen.getByText('3 checkpoints · 2 buildings')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /View checkpoints: 3 checkpoints · 2 buildings/i }));
+
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('By building')).toBeTruthy();
+    expect(
+      within(within(dialog).getByRole('region', { name: 'MALL-B · Commercial Mall B' })).getByText(
+        'Skylight canopy',
+      ),
+    ).toBeTruthy();
+    expect(
+      within(within(dialog).getByRole('region', { name: 'TOWER-A · High-Rise Office A' })).getByText(
+        'Helipad markings',
+      ),
+    ).toBeTruthy();
+  });
 });

@@ -12,7 +12,7 @@ export function CustomerWaitingQuoteStep({
   request,
   onOpenInbox,
 }: CustomerWaitingQuoteStepProps) {
-  const { locale } = useLocale();
+  const { locale, t } = useLocale();
 
   return (
     <Box
@@ -49,7 +49,7 @@ export function CustomerWaitingQuoteStep({
             flexShrink: 0,
           }}
         >
-          Messages
+          {t('Messages')}
         </Button>
       </Stack>
     </Box>

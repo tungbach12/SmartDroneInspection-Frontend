@@ -40,10 +40,22 @@ export interface ServiceManagerContact {
 
 export interface QuoteLineItem {
   id?: string;
+  assetId?: string | null;
   itemLabel: string;
+  unitLabel?: string | null;
   unitPriceVnd: number;
   quantity: number;
   lineTotalVnd?: number;
+}
+
+export interface AssetQuoteBreakdown {
+  assetId: string;
+  assetName?: string | null;
+  assetCode?: string | null;
+  itemsSubtotalVnd: number;
+  sharedAllocatedVnd: number;
+  totalVnd: number;
+  itemCount: number;
 }
 
 export interface ServiceRequestAssetSummary {
@@ -51,6 +63,10 @@ export interface ServiceRequestAssetSummary {
   assetName?: string | null;
   assetCode?: string | null;
   assetLocationText?: string | null;
+  categoryId?: string | null;
+  structureHeightMeters?: number | null;
+  footprintAreaSquareMeters?: number | null;
+  inspectionItems?: string[];
 }
 
 export interface ServiceRequestQuote {
@@ -70,6 +86,9 @@ export interface ServiceRequestQuote {
   rowVersion: number;
   requiredDroneFeatureCodes: string[];
   lineItems?: QuoteLineItem[];
+  cycleTotalVnd?: number | null;
+  perAssetPricing?: boolean;
+  assetBreakdowns?: AssetQuoteBreakdown[];
 }
 
 export interface ServiceInvoiceSummary {

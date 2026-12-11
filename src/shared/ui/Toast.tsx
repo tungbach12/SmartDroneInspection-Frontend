@@ -1,6 +1,7 @@
 import { Alert, Snackbar } from '@mui/material';
 import type { AlertColor } from '@mui/material';
 import { create } from 'zustand';
+import { useLocale } from '@/shared/i18n/LocaleProvider';
 
 interface ToastState {
   open: boolean;
@@ -21,6 +22,7 @@ export const useToastStore = create<ToastState>((set) => ({
 
 export function ToastHost() {
   const { open, message, severity, hideToast } = useToastStore();
+  const { t } = useLocale();
 
   return (
     <Snackbar
@@ -35,7 +37,7 @@ export function ToastHost() {
         onClose={hideToast}
         sx={{ minWidth: 280 }}
       >
-        {message}
+        {t(message)}
       </Alert>
     </Snackbar>
   );

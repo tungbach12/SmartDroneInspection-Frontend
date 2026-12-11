@@ -85,8 +85,9 @@ export function ManagerOccurrencesStep({
   const partnerDronesQuery = usePartnerDrones(Boolean(detailDrone));
   const assetQuery = useAsset(request.assetId);
 
-  const isOneTime =
-    request.requestType === 'ONE_TIME' && request.occurrences.length <= 1;
+  const isOneTimeSchedule = request.requestType === 'ONE_TIME';
+  const isOneTime = isOneTimeSchedule && request.occurrences.length <= 1;
+  const isOneTimeMultiBuilding = isOneTimeSchedule && request.occurrences.length > 1;
   const depositPaid = isContractDepositSatisfied(request);
 
   return (
@@ -120,11 +121,14 @@ export function ManagerOccurrencesStep({
             <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700 }}>
               {isOneTime
                 ? t('Scheduled flight & assignment')
-                : t('Occurrences and assignment')}
+                : isOneTimeMultiBuilding
+                  ? t('Flights by building & assignment')
+                  : t('Occurrences and assignment')}
             </Typography>
             {!isOneTime && request.occurrences.length > 0 && (
               <Typography variant="caption" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                {request.occurrences.length} {t('occurrences')}
+                {request.occurrences.length}{' '}
+                {isOneTimeMultiBuilding ? t('flights') : t('occurrences')}
               </Typography>
             )}
           </Stack>
@@ -248,6 +252,7 @@ function ManagerOccurrenceRow({
   const startTimePart = start.slice(11, 16);
   const endTimePart = end.slice(11, 16);
   const isOneTimeSchedule = request.requestType === 'ONE_TIME';
+  const isOneTimeMultiBuilding = isOneTimeSchedule && request.occurrences.length > 1;
   const scheduleValidationError = (() => {
     if (!start || !end) return t('Choose a valid start and end time.');
     if (start.slice(0, 10) !== end.slice(0, 10) || end <= start) {
@@ -351,9 +356,11 @@ function ManagerOccurrenceRow({
         title={
           isOneTime
             ? t('Select partner Inspector and drone')
-            : `${t('Select partner Inspector and drone')} · ${t('Occurrence')} ${occurrence.occurrenceIndex}`
+            : isOneTimeMultiBuilding
+              ? `${t('Select partner Inspector and drone')} · ${occurrence.assetCode ?? `${t('Flight')} ${occurrence.occurrenceIndex}`}`
+              : `${t('Select partner Inspector and drone')} · ${t('Occurrence')} ${occurrence.occurrenceIndex}`
         }
-        backLabel={isOneTime ? t('Back to assignment') : t('Back to occurrence')}
+        backLabel={isOneTimeSchedule ? t('Back to assignment') : t('Back to occurrence')}
         onBackToForm={() => setStepOpen(false)}
         onSelectPair={(candidate) => {
           setInspector(candidate.inspectorId);
@@ -426,7 +433,9 @@ function ManagerOccurrenceRow({
               <Typography sx={{ fontWeight: 700, fontSize: '0.9375rem', color: 'text.primary' }}>
                 {isOneTime
                   ? t('Inspection flight')
-                  : `${t('Occurrence')} ${occurrence.occurrenceIndex}`}
+                  : isOneTimeMultiBuilding
+                    ? `${t('Flight')} ${occurrence.occurrenceIndex}`
+                    : `${t('Occurrence')} ${occurrence.occurrenceIndex}`}
               </Typography>
               {occurrence.assetName && (
                 <Chip
@@ -532,7 +541,8 @@ function ManagerOccurrenceRow({
                 display: 'grid',
                 gridTemplateColumns: {
                   xs: 'minmax(0, 1fr)',
-                  md: 'minmax(0, 1fr) minmax(0, 1fr) auto',
+                  md: 'minmax(0, 1fr) minmax(0, 1fr)',
+                  xl: 'minmax(0, 1fr) minmax(0, 1fr) auto',
                 },
                 gap: { xs: 1.5, md: 2 },
                 alignItems: 'center',
@@ -766,7 +776,13 @@ function ManagerOccurrenceRow({
               <Stack
                 direction="row"
                 spacing={1}
-                sx={{ flexWrap: 'wrap', gap: 1, flexShrink: 0, justifySelf: { md: 'end' } }}
+                sx={{
+                  flexWrap: 'wrap',
+                  gap: 1,
+                  flexShrink: 0,
+                  gridColumn: { md: '1 / -1', xl: 'auto' },
+                  justifySelf: { md: 'start', xl: 'end' },
+                }}
               >
                 {remainingUnassignedOther.length > 0 &&
                   occurrence.inspectorId &&

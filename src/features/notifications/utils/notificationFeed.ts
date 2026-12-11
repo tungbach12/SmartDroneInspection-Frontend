@@ -2,6 +2,10 @@ import type { PortalId } from '@/app/permissions/accessPolicy';
 import { canAccessMessageChannel, getSectionPath } from '@/app/permissions/accessPolicy';
 import type { Role } from '@/features/auth/store/authStore';
 import type { UnreadChatNotification } from '@/features/contracts/hooks/useContracts';
+import {
+  localizeAutoRequestDescription,
+  localizeCadenceLabel,
+} from '@/features/contracts/shared/contractStage';
 import type { Locale } from '@/shared/i18n/LocaleProvider';
 import type { NotificationItem } from '../api/notificationApi';
 import { resolveSafeNotificationRoute } from './targetPath';
@@ -115,7 +119,16 @@ export function sanitizeNotificationDisplayText(text: string, locale: Locale): s
       .replace(/\s+#[0-9a-f]{6,12}\b/gi, VIETNAMESE_CHAR_PATTERN.test(result) ? ' đợt kiểm tra này' : ' this inspection')
       .replace(UUID_PATTERN, '');
 
-    result = translateLegacyEnglishNotificationToVi(normalizedEnTokens);
+    result = translateLegacyEnglishNotificationToVi(normalizedEnTokens)
+      .replace(
+        /(\d+)\s+buildings?\s*·\s*(Monthly inspection|Every \d+-month inspection|Inspection)\b/gi,
+        (_m, count: string, cadence: string) =>
+          `${count} công trình · ${localizeCadenceLabel(cadence, 'vi')}`,
+      )
+      .replace(
+        /\s*·\s*(Monthly inspection|Every \d+-month inspection|Inspection)\b/gi,
+        (_m, cadence: string) => ` · ${localizeCadenceLabel(cadence, 'vi')}`,
+      );
   } else {
     result = result
       .replace(/Nhiệm vụ kiểm định\s+#?[0-9a-f]{6,12}\b/gi, 'this inspection')
@@ -267,7 +280,7 @@ export function buildUnifiedNotificationEntries(
         kind: 'chat',
         eventType: 'CONTRACT_CHAT_MESSAGE',
         category: 'message',
-        title: chat.requestDescription,
+        title: localizeAutoRequestDescription(chat.requestDescription, locale),
         body: `${chat.latestMessageAuthor}: ${chat.latestMessageBody}`,
         createdAt: chat.latestMessageTime || new Date().toISOString(),
         isUnread: true,
