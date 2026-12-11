@@ -123,6 +123,9 @@ const AdminAuditLogPage = lazyWithRetry(
 const AdminFlightLogsPage = lazyWithRetry(
   () => import('@/features/admin/pages/AdminFlightLogsPage'),
 );
+const AdminFlightLogDetailPage = lazyWithRetry(
+  () => import('@/features/admin/pages/AdminFlightLogDetailPage'),
+);
 const NotificationsPage = lazyWithRetry(
   () => import('@/features/notifications/pages/NotificationsPage'),
 );
@@ -374,6 +377,14 @@ const portalRoutes = PORTAL_IDS.map((portal: PortalId) => {
       },
       ...(portal === 'admin'
         ? [
+            {
+              path: 'flight-logs/:flightId',
+              element: (
+                <RequireAuth roles={['ADMIN']}>
+                  <AdminFlightLogDetailPage />
+                </RequireAuth>
+              ),
+            },
             ...Object.entries(LEGACY_ADMIN_REDIRECTS).map(([path, target]) => ({
               path,
               element: <Navigate to={target} replace />,

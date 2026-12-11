@@ -558,7 +558,9 @@ export function AppShell({ portal }: AppShellProps) {
                             ? location.pathname.startsWith(getSectionPath(portal, 'inspections')) &&
                               !isCalendarView &&
                               !isAssignmentsView
-                            : location.pathname === path;
+                            : section === 'flight-logs'
+                              ? location.pathname === path || location.pathname.startsWith(`${path}/`)
+                              : location.pathname === path;
                     return (
                       <ListItemButton
                         key={section}

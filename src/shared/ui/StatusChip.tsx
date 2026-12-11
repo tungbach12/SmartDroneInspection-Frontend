@@ -101,9 +101,14 @@ const STATUS_MAP: Record<string, StatusVariant> = {
   assigned: 'info',
   ready_for_flight: 'info',
   planned: 'info',
+  in_flight: 'info',
+  returning: 'warning',
+  landed: 'success',
 
   inactive: 'default',
   superseded: 'default',
+  no_flight: 'default',
+  unknown: 'default',
 };
 
 const STATUS_LABELS: Record<string, string> = {
@@ -127,6 +132,13 @@ const STATUS_LABELS: Record<string, string> = {
   cancelled: 'Cancelled',
   draft: 'Draft',
   closed: 'Closed',
+  ready: 'Ready',
+  planned: 'Planned',
+  in_flight: 'In Flight',
+  returning: 'Returning',
+  landed: 'Landed',
+  no_flight: 'No Flight',
+  unknown: 'Unknown',
 };
 
 export interface StatusChipProps {
