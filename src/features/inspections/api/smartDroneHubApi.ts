@@ -82,6 +82,9 @@ export interface SmartDroneHubFlightDebugSummary {
   ch1Max: number | null;
   ch2Min: number | null;
   ch2Max: number | null;
+  minBoardVoltageV?: number | null;
+  minRadioTxBuf?: number | null;
+  maxRadioRxErrors?: number | null;
 }
 
 export interface SmartDroneHubFlightDebugEvent {
@@ -122,6 +125,14 @@ export interface SmartDroneHubFlightDebugSample {
   ekfCompassVariance: number | null;
   ekfPosHorizVariance: number | null;
   ekfPosVertVariance: number | null;
+  boardVoltageV?: number | null;
+  servo1?: number | null;
+  servo2?: number | null;
+  radioRssi?: number | null;
+  radioRemRssi?: number | null;
+  radioTxBuf?: number | null;
+  radioRxErrors?: number | null;
+  ekfVelocityVariance?: number | null;
 }
 
 export interface SmartDroneHubFlightDebugLog {

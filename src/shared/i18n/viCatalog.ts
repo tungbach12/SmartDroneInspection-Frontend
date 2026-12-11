@@ -3812,6 +3812,9 @@
   "Peak vibration (X/Y/Z) & clipping": "Rung tối đa (X/Y/Z) & clipping",
   "EKF max variance (Mag / PosH)": "Sai lệch EKF max (La bàn / Vị trí)",
   "RC trim range (CH1 / CH2 PWM)": "Dải PWM tay cầm (CH1 / CH2)",
+  "FC 5V rail / Radio link": "Nguồn 5V FC / Sóng ELRS",
+  "Radio (RSSI/Rem/TxBuf/Err)": "Sóng Radio (RSSI/Rem/TxBuf/Lỗi)",
+  "Servos (PWM)": "Động cơ S1–S6 (PWM)",
   "Controller & bridge events": "Sự kiện từ bộ điều khiển bay & bridge",
   "No diagnostic events recorded during this flight.":
     "Không ghi nhận sự kiện bất thường hoặc STATUSTEXT trong chuyến bay này.",

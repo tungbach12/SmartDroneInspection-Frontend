@@ -450,6 +450,9 @@ describe('FlightOperationsReportView', () => {
           ch1Max: 1512,
           ch2Min: 1495,
           ch2Max: 1506,
+          minBoardVoltageV: 4.91,
+          minRadioTxBuf: 84,
+          maxRadioRxErrors: 1,
         },
         events: [
           {
@@ -491,6 +494,14 @@ describe('FlightOperationsReportView', () => {
             ekfCompassVariance: 0.121,
             ekfPosHorizVariance: 0.064,
             ekfPosVertVariance: 0.052,
+            boardVoltageV: 4.92,
+            servo1: 1380,
+            servo2: 1395,
+            radioRssi: 192,
+            radioRemRssi: 186,
+            radioTxBuf: 88,
+            radioRxErrors: 1,
+            ekfVelocityVariance: 0.025,
           },
         ],
       },
@@ -510,7 +521,11 @@ describe('FlightOperationsReportView', () => {
     expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
     expect(await screen.findByText('PreArm: Check mag field slightly elevated')).toBeTruthy();
     expect(screen.getByText('CH1 1488–1512')).toBeTruthy();
+    expect(screen.getByText('4.91 V · TxBuf 84%')).toBeTruthy();
+    expect(screen.getByText('RxErr: 1')).toBeTruthy();
     expect(screen.getByText('1492/1500/1520/1501 · c5:1900 · rssi:98')).toBeTruthy();
+    expect(screen.getByText('192/186 · buf:88% · err:1')).toBeTruthy();
+    expect(screen.getByText('1380/1395/1410/1425/1430/1405')).toBeTruthy();
   });
 
   it('distinguishes entered no-fly zone vs proximity alerts and omits internal BQP zone references', async () => {
