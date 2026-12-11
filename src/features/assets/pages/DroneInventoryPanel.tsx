@@ -67,7 +67,7 @@ export function DroneInventoryPanel() {
     { id: 'model', label: 'Model', render: (drone) => drone.model || '—' },
     {
       id: 'category',
-      label: 'MTOW Category (NĐ 288)',
+      label: 'MTOW Category',
       render: (drone) => {
         const tier = classifyDroneByMtow(
           [drone.model, drone.payloadMetadata].filter(Boolean).join(' '),

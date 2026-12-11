@@ -3,9 +3,12 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FlightOperationsReportView } from './FlightOperationsReportView';
 
-const mocks = vi.hoisted(() => ({ report: vi.fn() }));
+const mocks = vi.hoisted(() => ({ report: vi.fn(), violations: vi.fn().mockResolvedValue([]) }));
 vi.mock('@/features/inspections/api/smartDroneHubApi', () => ({
-  smartDroneHubApi: { flightReport: mocks.report },
+  smartDroneHubApi: {
+    flightReport: mocks.report,
+    listAirspaceViolations: mocks.violations,
+  },
 }));
 vi.mock('./MapLibreFlightTrajectoryCanvas', () => ({
   MapLibreFlightTrajectoryCanvas: ({
@@ -49,6 +52,8 @@ describe('FlightOperationsReportView', () => {
   afterEach(() => {
     cleanup();
     mocks.report.mockReset();
+    mocks.violations.mockReset();
+    mocks.violations.mockResolvedValue([]);
   });
 
   it('shows a manual declaration without inventing a telemetry path, battery reading, or landing proof', async () => {
@@ -506,6 +511,106 @@ describe('FlightOperationsReportView', () => {
     expect(await screen.findByText('PreArm: Check mag field slightly elevated')).toBeTruthy();
     expect(screen.getByText('CH1 1488–1512')).toBeTruthy();
     expect(screen.getByText('1492/1500/1520/1501 · c5:1900 · rssi:98')).toBeTruthy();
+  });
+
+  it('distinguishes entered no-fly zone vs proximity alerts and omits internal BQP zone references', async () => {
+    mocks.report.mockResolvedValueOnce({
+      inspectionId: 'inspection-1',
+      fieldSessionId: 'session-1',
+      telemetrySource: 'MISSION_PLANNER_MAVLINK',
+      startedAt: '2026-11-10T01:00:00Z',
+      endedAt: '2026-11-10T01:05:00Z',
+      durationSeconds: 300,
+      distanceFlownMeters: 142.5,
+      maxAltitudeMeters: 35.0,
+      startBatteryPercent: 92,
+      endBatteryPercent: 78,
+      finalState: 'LANDED',
+      note: 'Recorded from MAVLink stream.',
+      flightTrace: [
+        {
+          latitude: 10.875,
+          longitude: 106.8,
+          altitudeMeters: 30.0,
+          groundSpeedMps: 3.5,
+          headingDeg: 90,
+          batteryPercent: 90,
+          flightMode: 'AUTO',
+          waypoint: 1,
+          recordedAt: '2026-11-10T01:00:00Z',
+        },
+      ],
+    });
+    mocks.violations.mockResolvedValueOnce([
+      ...Array.from({ length: 42 }, (_, idx) => ({
+        id: `v-bqp-${idx}`,
+        inspectionId: 'inspection-1',
+        fieldSessionId: 'session-1',
+        flightId: null,
+        inspectorId: 'insp-1',
+        droneId: null,
+        zoneCode: 'BQP-44238',
+        zoneName: 'Vùng Cấm Bay BQP #44238',
+        zoneType: 'MILITARY',
+        violationSeverity: 'NO_FLY_BREACH',
+        distanceToZoneMeters: 0,
+        latitude: 10.875,
+        longitude: 106.8,
+        altitudeMeters: 30,
+        detectionSource: 'LIVE_TELEMETRY',
+        detectedAt: '2026-12-10T10:00:00Z',
+        acknowledgedAt: null,
+        acknowledgedByUserId: null,
+      })),
+      {
+        id: 'v-bqp-prox-1',
+        inspectionId: 'inspection-1',
+        fieldSessionId: 'session-1',
+        flightId: null,
+        inspectorId: 'insp-1',
+        droneId: null,
+        zoneCode: 'BQP-44238',
+        zoneName: 'Vùng Cấm Bay BQP #44238',
+        zoneType: 'MILITARY',
+        violationSeverity: 'PROXIMITY_50M',
+        distanceToZoneMeters: 18,
+        latitude: 10.8755,
+        longitude: 106.8005,
+        altitudeMeters: 30,
+        detectionSource: 'LIVE_TELEMETRY',
+        detectedAt: '2026-12-10T10:00:30Z',
+        acknowledgedAt: null,
+        acknowledgedByUserId: null,
+      },
+      {
+        id: 'v-prox-1',
+        inspectionId: 'inspection-1',
+        fieldSessionId: 'session-1',
+        flightId: null,
+        inspectorId: 'insp-1',
+        droneId: null,
+        zoneCode: 'RESTRICT-B',
+        zoneName: 'Sector B Buffer',
+        zoneType: 'RESTRICTED',
+        violationSeverity: 'PROXIMITY_50M',
+        distanceToZoneMeters: 24,
+        latitude: 10.876,
+        longitude: 106.801,
+        altitudeMeters: 30,
+        detectionSource: 'LIVE_TELEMETRY',
+        detectedAt: '2026-12-10T10:01:00Z',
+        acknowledgedAt: null,
+        acknowledgedByUserId: null,
+      },
+    ]);
+
+    renderReport();
+
+    expect(await screen.findByText('Airspace Geofence Alerts')).toBeTruthy();
+    expect(screen.getAllByText('Entered No-Fly Zone · 42×')).toHaveLength(1);
+    expect(screen.getAllByText('Near No-Fly Zone · 18m')).toHaveLength(1);
+    expect(screen.getAllByText('Near No-Fly Zone · Sector B Buffer · 24m')).toHaveLength(1);
+    expect(screen.queryByText(/BQP|44238|⛔|⚠️/)).toBeNull();
   });
 });
 

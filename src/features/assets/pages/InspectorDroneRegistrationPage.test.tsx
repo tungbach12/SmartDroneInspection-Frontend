@@ -117,11 +117,21 @@ describe('InspectorDroneRegistrationPage Capabilities & Safety Checklist', () =>
     renderPage();
 
     const droneTitle = await screen.findByText('Matrice 350 RTK');
+    // Detailed specs, legal classification, and capabilities stay hidden on summary cards until opening detail.
+    expect(screen.queryByText(/Declared max altitude/i)).toBeNull();
+    expect(screen.queryByText(/Requires Class B/i)).toBeNull();
+    expect(screen.queryByText('Custom Thermal Payload')).toBeNull();
+    expect(screen.getByRole('button', { name: 'View details' })).toBeTruthy();
+
     fireEvent.click(droneTitle);
 
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('DJI-M350-TEST-01')).toBeTruthy();
     expect(within(dialog).getByText('VN-DRONE-M350-2026')).toBeTruthy();
+    expect(within(dialog).getByText(/500 m · Zoom 20x/)).toBeTruthy();
+    expect(within(dialog).getByText(/Loại 3 \(2 – < 25 kg\)/)).toBeTruthy();
+    expect(within(dialog).getByText('Class B required')).toBeTruthy();
+    expect(within(dialog).queryByText(/288|Điều/i)).toBeNull();
     expect(within(dialog).getByText('Custom Thermal Payload')).toBeTruthy();
     expect(within(dialog).getAllByRole('button', { name: /^Close$/i }).length).toBeGreaterThanOrEqual(1);
   });
