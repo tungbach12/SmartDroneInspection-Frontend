@@ -6,7 +6,12 @@ import {
 } from '@tanstack/react-query';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { canAccessMessageChannel, type MessageChannel, type PortalId } from '@/app/permissions/accessPolicy';
+import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { useToastStore } from '@/shared/ui/Toast';
+import {
+  localizeAutoRequestDescription,
+  resolveRequestDisplayTitle,
+} from '../shared/contractStage';
 import {
   contractApi,
   contractQueryKeys,
@@ -578,6 +583,7 @@ export function useMarkPartnerMessagesRead(requestId: string, inspectorId: strin
 }
 
 export function useUnreadChatSummary(portal: PortalId) {
+  const { locale, t } = useLocale();
   const currentUser = useAuthStore((state) => state.user);
   const status = useAuthStore((state) => state.status);
   const roles = useAuthStore((state) => state.roles);
@@ -619,7 +625,9 @@ export function useUnreadChatSummary(portal: PortalId) {
           items.push({
             channel: 'requests',
             requestId: req.id,
-            requestDescription: req.description || 'Service request',
+            requestDescription: req.description
+              ? resolveRequestDisplayTitle(req, locale)
+              : req.assetName || t('Service request'),
             unreadCount: unreadForThis,
             latestMessageBody: latestIncoming?.body || '',
             latestMessageAuthor: latestIncoming?.authorName || 'Partner',
@@ -668,7 +676,10 @@ export function useUnreadChatSummary(portal: PortalId) {
             channel: 'partners',
             requestId: thread.requestId,
             inspectorId: thread.inspectorId,
-            requestDescription: thread.requestDescription || thread.assetName || 'Partner dispatch',
+            requestDescription:
+              localizeAutoRequestDescription(thread.requestDescription, locale) ||
+              thread.assetName ||
+              t('Partner dispatch'),
             unreadCount: unreadForThis,
             latestMessageBody: latestIncoming?.body || '',
             latestMessageAuthor: latestIncoming?.authorName || thread.counterpartName || 'Partner',
@@ -682,5 +693,5 @@ export function useUnreadChatSummary(portal: PortalId) {
       return { totalUnread: 0, items: [] as UnreadChatNotification[] };
     }
   }, [requests, inspectionThreads, partnerThreads, currentUser, isAuth, portal,
-    canAccessContracts, canAccessInspectionChat, canAccessPartnerChat]);
+    canAccessContracts, canAccessInspectionChat, canAccessPartnerChat, locale, t]);
 }

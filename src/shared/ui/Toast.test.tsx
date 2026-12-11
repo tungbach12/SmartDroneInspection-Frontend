@@ -3,6 +3,7 @@ import { ThemeProvider } from '@mui/material/styles';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createAppTheme } from '@/app/theme/theme';
+import { LOCALE_STORAGE_KEY, LocaleProvider } from '@/shared/i18n/LocaleProvider';
 import { ToastHost, useToastStore } from './Toast';
 
 describe('ToastHost & inset soft icon alerts', () => {
@@ -59,5 +60,27 @@ describe('ToastHost & inset soft icon alerts', () => {
     >;
     expect(alertRootStyle.borderRadius).toBe(10);
     expect(alertRootStyle.borderLeft).toBeUndefined();
+  });
+
+  it('translates contract toast messages when locale is Vietnamese', () => {
+    const theme = createAppTheme();
+    window.localStorage.setItem(LOCALE_STORAGE_KEY, 'vi');
+    try {
+      render(
+        <ThemeProvider theme={theme}>
+          <LocaleProvider>
+            <ToastHost />
+          </LocaleProvider>
+        </ThemeProvider>,
+      );
+
+      act(() => {
+        useToastStore.getState().showToast('Inspection request submitted.', 'success');
+      });
+
+      expect(screen.getByRole('alert').textContent).toContain('Đã gửi yêu cầu kiểm định.');
+    } finally {
+      window.localStorage.removeItem(LOCALE_STORAGE_KEY);
+    }
   });
 });

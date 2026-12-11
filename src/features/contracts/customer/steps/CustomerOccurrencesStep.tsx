@@ -46,6 +46,37 @@ export function CustomerOccurrencesStep({
     request.depositReceiptFileName ?? `contract-deposit-receipt-${request.id.slice(0, 8)}.pdf`;
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'), { noSsr: true });
+
+  const formatOccurrenceWindow = (startIso: string, endIso: string) => {
+    const localeTag = locale === 'vi' ? 'vi-VN' : 'en-US';
+    const startDate = new Date(startIso);
+    const endDate = new Date(endIso);
+    const dateFormatter = new Intl.DateTimeFormat(localeTag, {
+      timeZone: request.timezone,
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+    });
+    const timeFormatter = new Intl.DateTimeFormat(localeTag, {
+      timeZone: request.timezone,
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+    const startDay = dateFormatter.format(startDate);
+    const endDay = dateFormatter.format(endDate);
+    const startTime = timeFormatter.format(startDate);
+    const endTime = timeFormatter.format(endDate);
+    if (startDay === endDay) {
+      return {
+        datePart: startDay,
+        timePart: `${startTime} – ${endTime}`,
+        inline: `${startDay} · ${startTime} – ${endTime}`,
+      };
+    }
+    const inline = `${startDay} ${startTime} – ${endDay} ${endTime}`;
+    return { datePart: `${startDay} – ${endDay}`, timePart: `${startTime} – ${endTime}`, inline };
+  };
   const isOneTimeSchedule = request.requestType === 'ONE_TIME';
   const isOneTime = isOneTimeSchedule && request.occurrences.length <= 1;
   const isOneTimeMultiBuilding = isOneTimeSchedule && request.occurrences.length > 1;
@@ -248,13 +279,7 @@ export function CustomerOccurrencesStep({
                   </Stack>
 
                   <Typography variant="caption" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                    {new Date(occurrence.plannedStartAt).toLocaleString(undefined, {
-                      timeZone: request.timezone,
-                    })}{' '}
-                    –{' '}
-                    {new Date(occurrence.plannedEndAt).toLocaleString(undefined, {
-                      timeZone: request.timezone,
-                    })}
+                    {formatOccurrenceWindow(occurrence.plannedStartAt, occurrence.plannedEndAt).inline}
                   </Typography>
 
                   <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
@@ -290,21 +315,21 @@ export function CustomerOccurrencesStep({
           })}
           </Box>
         ) : (
-          <TableContainer>
+          <TableContainer sx={{ overflowX: 'auto' }}>
           <Table size="small">
             <TableHead>
               <TableRow sx={{ bgcolor: 'background.default' }}>
-                <TableCell sx={{ fontWeight: 700, fontSize: '0.75rem', color: 'text.secondary' }}>
+                <TableCell sx={{ px: 1, fontWeight: 700, fontSize: '0.75rem', color: 'text.secondary' }}>
                   {isOneTime ? t('Inspection') : isOneTimeMultiBuilding ? t('Flight') : t('Occurrence')}
                 </TableCell>
-                <TableCell sx={{ fontWeight: 700, fontSize: '0.75rem', color: 'text.secondary' }}>
+                <TableCell sx={{ px: 1, fontWeight: 700, fontSize: '0.75rem', color: 'text.secondary' }}>
                   {t('Requested window')}
                 </TableCell>
-                <TableCell sx={{ fontWeight: 700, fontSize: '0.75rem', color: 'text.secondary' }}>{t('Status')}</TableCell>
-                <TableCell sx={{ fontWeight: 700, fontSize: '0.75rem', color: 'text.secondary' }}>
+                <TableCell sx={{ px: 1, fontWeight: 700, fontSize: '0.75rem', color: 'text.secondary' }}>{t('Status')}</TableCell>
+                <TableCell sx={{ px: 1, fontWeight: 700, fontSize: '0.75rem', color: 'text.secondary' }}>
                   {t('Service invoice')}
                 </TableCell>
-                <TableCell align="right" sx={{ fontWeight: 700, fontSize: '0.75rem', color: 'text.secondary' }}>
+                <TableCell align="right" sx={{ px: 1, fontWeight: 700, fontSize: '0.75rem', color: 'text.secondary' }}>
                   {t('Action')}
                 </TableCell>
               </TableRow>
@@ -320,41 +345,60 @@ export function CustomerOccurrencesStep({
                     ? `${formatNumber(occurrence.totalPrice)} ₫`
                     : '—';
 
+                const windowParts = formatOccurrenceWindow(
+                  occurrence.plannedStartAt,
+                  occurrence.plannedEndAt,
+                );
                 return (
                   <TableRow key={occurrence.id} hover>
-                    <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
-                      <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
-                        <span>
+                    <TableCell sx={{ px: 1, fontWeight: 700, verticalAlign: 'top' }}>
+                      <Stack spacing={0.5} sx={{ alignItems: 'flex-start' }}>
+                        <Box component="span" sx={{ whiteSpace: 'nowrap' }}>
                           {isOneTime
                             ? t('Inspection flight')
                             : isOneTimeMultiBuilding
                               ? `${t('Flight')} ${occurrence.occurrenceIndex}`
                               : `${t('Occurrence')} ${occurrence.occurrenceIndex}`}
-                        </span>
+                        </Box>
                         {occurrence.assetName && (
                           <Chip
                             size="small"
                             variant="outlined"
+                            title={
+                              occurrence.assetCode
+                                ? `${occurrence.assetCode} · ${occurrence.assetName}`
+                                : occurrence.assetName
+                            }
                             label={
                               occurrence.assetCode
                                 ? `${occurrence.assetCode} · ${occurrence.assetName}`
                                 : occurrence.assetName
                             }
-                            sx={{ height: 22, fontSize: '0.72rem', fontWeight: 600 }}
+                            sx={{
+                              height: 22,
+                              maxWidth: 155,
+                              fontSize: '0.72rem',
+                              fontWeight: 600,
+                              '& .MuiChip-label': {
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                              },
+                            }}
                           />
                         )}
                       </Stack>
                     </TableCell>
-                    <TableCell sx={{ fontVariantNumeric: 'tabular-nums', color: 'text.secondary' }}>
-                      {new Date(occurrence.plannedStartAt).toLocaleString(undefined, {
-                        timeZone: request.timezone,
-                      })}{' '}
-                      –{' '}
-                      {new Date(occurrence.plannedEndAt).toLocaleString(undefined, {
-                        timeZone: request.timezone,
-                      })}
+                    <TableCell sx={{ px: 1, fontVariantNumeric: 'tabular-nums', color: 'text.secondary', verticalAlign: 'top' }}>
+                      <Stack spacing={0.25}>
+                        <Typography variant="body2" sx={{ fontSize: '0.8125rem', whiteSpace: 'nowrap' }}>
+                          {windowParts.datePart}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
+                          {windowParts.timePart}
+                        </Typography>
+                      </Stack>
                     </TableCell>
-                    <TableCell>
+                    <TableCell sx={{ px: 1, verticalAlign: 'top' }}>
                       <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', gap: 0.5 }}>
                         <StatusChip
                           status={occurrenceChip.status}
@@ -366,8 +410,8 @@ export function CustomerOccurrencesStep({
                         )}
                       </Stack>
                     </TableCell>
-                    <TableCell sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.5 }}>
+                    <TableCell sx={{ px: 1, fontVariantNumeric: 'tabular-nums', verticalAlign: 'top' }}>
+                      <Stack spacing={0.5} sx={{ alignItems: 'flex-start' }}>
                         <Typography variant="body2" sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}>
                           {feeVnd}
                         </Typography>
@@ -380,7 +424,7 @@ export function CustomerOccurrencesStep({
                         )}
                       </Stack>
                     </TableCell>
-                    <TableCell align="right">
+                    <TableCell align="right" sx={{ px: 1, verticalAlign: 'top' }}>
                       {!isCancelled && occurrence.inspectionId ? (
                         <Button
                           component={Link}

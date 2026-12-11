@@ -34,6 +34,7 @@ import {
   resolveCatalogLineSizing,
 } from '@/features/assets/api/catalogApi';
 import { useCategories, useChecklistTemplates } from '@/features/assets/hooks/useCatalog';
+import { localizeChecklistTemplateLabel } from '@/shared/i18n/inspectionItemsI18n';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { LoadingButton } from '@/shared/ui/LoadingButton';
 import { paginateItems } from '@/shared/ui/pagination';
@@ -709,6 +710,7 @@ export function CreateRequestDialog({
   };
 
   const changeStartDate = (value: string) => {
+    setValidationError('');
     setFrom(value);
     if (requestType === 'RECURRING' && recurrenceLimit === 'END_DATE' && isValidInterval) {
       setRecurrenceEndDate(addAnchoredMonths(value, intervalMonths));
@@ -716,6 +718,7 @@ export function CreateRequestDialog({
   };
 
   const changeIntervalPreset = (value: string) => {
+    setValidationError('');
     setIntervalPreset(value);
     if (value !== 'CUSTOM' && recurrenceLimit === 'END_DATE' && from) {
       setRecurrenceEndDate(addAnchoredMonths(from, Number(value)));
@@ -766,7 +769,7 @@ export function CreateRequestDialog({
           });
           const unitPriceVnd = Math.round(tpl.defaultUnitPriceVnd ?? 0);
           return {
-            label: tpl.label,
+            label: localizeChecklistTemplateLabel(tpl, locale),
             unitLabel: sizing.unitLabel || formatUnitBasisShortLabel('FIXED', locale),
             quantity: sizing.quantity,
             unitPriceVnd,
@@ -784,6 +787,7 @@ export function CreateRequestDialog({
     .filter((asset) => !activeAssetIds.has(asset.id))
     .map((asset) => asset.id);
   const toggleAssetSelection = (targetId: string) => {
+    setValidationError('');
     if (sourceInspectionId) {
       setSelectedAssetIds([targetId]);
       return;
@@ -839,6 +843,7 @@ export function CreateRequestDialog({
                 role="radio"
                 aria-checked={selected}
                 onClick={() => {
+                  setValidationError('');
                   setRequestType(option.value);
                   if (option.value === 'RECURRING' && from && isValidInterval) {
                     setRecurrenceEndDate(addAnchoredMonths(from, intervalMonths));
@@ -888,7 +893,7 @@ export function CreateRequestDialog({
               {t('Recurring schedule')}
             </Typography>
 
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.25}>
+            <Stack spacing={1.25}>
               <FormControl fullWidth size="small">
                 <InputLabel id="dialog-interval-label">{t('Repeat every')}</InputLabel>
                 <Select
@@ -899,7 +904,9 @@ export function CreateRequestDialog({
                 >
                   {RECURRENCE_PRESETS.map((months) => (
                     <MenuItem key={months} value={months}>
-                      {t('Every N months').replace('N', months)}
+                      {months === '1'
+                        ? t('Every 1 month')
+                        : t('Every N months').replace('N', months)}
                     </MenuItem>
                   ))}
                   <MenuItem value="CUSTOM">{t('Custom monthly interval')}</MenuItem>
@@ -913,6 +920,7 @@ export function CreateRequestDialog({
                   label={t('Months between inspections')}
                   value={customInterval}
                   onChange={(event) => {
+                    setValidationError('');
                     setCustomInterval(event.target.value);
                     if (recurrenceLimit === 'END_DATE' && from) {
                       const value = Number(event.target.value);
@@ -934,6 +942,7 @@ export function CreateRequestDialog({
                 value={recurrenceLimit}
                 onChange={(event) => {
                   const next = event.target.value as 'COUNT' | 'END_DATE';
+                  setValidationError('');
                   setRecurrenceLimit(next);
                   if (next === 'END_DATE' && from && isValidInterval) {
                     setRecurrenceEndDate(addAnchoredMonths(from, intervalMonths));
@@ -952,7 +961,10 @@ export function CreateRequestDialog({
                 size="small"
                 fullWidth
                 value={count}
-                onChange={(event) => setCount(event.target.value)}
+                onChange={(event) => {
+                  setValidationError('');
+                  setCount(event.target.value);
+                }}
                 slotProps={{ htmlInput: { min: 2, max: MAX_OCCURRENCES, step: 1 } }}
               />
             ) : (
@@ -962,13 +974,26 @@ export function CreateRequestDialog({
                 size="small"
                 fullWidth
                 value={recurrenceEndDate}
-                onChange={(event) => setRecurrenceEndDate(event.target.value)}
+                onChange={(event) => {
+                  setValidationError('');
+                  setRecurrenceEndDate(event.target.value);
+                }}
                 slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: earliestSecondOccurrence } }}
                 helperText={t('The schedule must include at least two inspection dates.')}
               />
             )}
 
-            {from && isValidInterval && recurrenceDates.length > 0 ? (
+            {requestType === 'RECURRING' &&
+            intervalPreset === 'CUSTOM' &&
+            customInterval.trim() !== '' &&
+            !isValidInterval ? (
+              <Alert severity="warning" sx={{ py: 0, '& .MuiAlert-message': { fontSize: '0.75rem' } }}>
+                {t('Enter a monthly interval between 1 and 120 months.')}
+              </Alert>
+            ) : from &&
+              isValidInterval &&
+              recurrenceDates.length >= 2 &&
+              recurrenceDates.length <= MAX_OCCURRENCES ? (
               <Box sx={{ p: 1.25, borderRadius: '8px', bgcolor: 'action.hover' }}>
                 <Typography variant="caption" sx={{ fontWeight: 700, display: 'block', mb: 0.5 }}>
                   {t('Estimated schedule')} · {recurrenceDates.length} {t('inspections')}
@@ -982,9 +1007,26 @@ export function CreateRequestDialog({
                   ))}
                 </Stack>
               </Box>
-            ) : requestType === 'RECURRING' && recurrenceLimit === 'END_DATE' && from && recurrenceEndDate ? (
+            ) : requestType === 'RECURRING' &&
+              from &&
+              isValidInterval &&
+              recurrenceLimit === 'END_DATE' &&
+              recurrenceEndDate ? (
               <Alert severity="warning" sx={{ py: 0, '& .MuiAlert-message': { fontSize: '0.75rem' } }}>
-                {t('The selected date range must contain at least two inspection dates.')}
+                {recurrenceDates.length > MAX_OCCURRENCES
+                  ? t('A recurring request cannot contain more than 100 occurrences.')
+                  : t('The selected date range must contain at least two inspection dates.')}
+              </Alert>
+            ) : requestType === 'RECURRING' &&
+              from &&
+              isValidInterval &&
+              recurrenceLimit === 'COUNT' &&
+              count.trim() !== '' &&
+              (!Number.isInteger(Number(count)) ||
+                Number(count) < 2 ||
+                Number(count) > MAX_OCCURRENCES) ? (
+              <Alert severity="warning" sx={{ py: 0, '& .MuiAlert-message': { fontSize: '0.75rem' } }}>
+                {t('A recurring request must contain between 2 and 100 occurrences.')}
               </Alert>
             ) : null}
 
@@ -1185,13 +1227,14 @@ export function CreateRequestDialog({
                         {!sourceInspectionId && readyAssetIds.length > 1 && (
                           <Button
                             size="small"
-                            onClick={() =>
+                            onClick={() => {
+                              setValidationError('');
                               setSelectedAssetIds(
                                 activeAssetIdsSelected.length === readyAssetIds.length
                                   ? []
                                   : readyAssetIds,
-                              )
-                            }
+                              );
+                            }}
                             sx={{ textTransform: 'none', fontWeight: 600, minWidth: 0, px: 0.75, fontSize: '0.78rem' }}
                           >
                             {activeAssetIdsSelected.length === readyAssetIds.length
@@ -1435,7 +1478,10 @@ export function CreateRequestDialog({
                       <IconButton
                         size="small"
                         aria-label={locale === 'vi' ? 'Bỏ chọn' : 'Clear selection'}
-                        onClick={() => setSelectedAssetIds([])}
+                        onClick={() => {
+                          setValidationError('');
+                          setSelectedAssetIds([]);
+                        }}
                       >
                         <CloseRounded sx={{ fontSize: 16 }} />
                       </IconButton>
@@ -1457,7 +1503,7 @@ export function CreateRequestDialog({
                       <Stack
                         direction="row"
                         spacing={1}
-                        sx={{ alignItems: 'center', justifyContent: 'space-between' }}
+                        sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}
                       >
                         <Box sx={{ minWidth: 0 }}>
                           <Typography
@@ -1474,6 +1520,7 @@ export function CreateRequestDialog({
                               color: 'primary.main',
                               fontVariantNumeric: 'tabular-nums',
                               lineHeight: 1.3,
+                              whiteSpace: 'nowrap',
                             }}
                           >
                             ~ {referenceEstimate.totalVnd.toLocaleString(locale === 'vi' ? 'vi-VN' : 'en-US')} ₫

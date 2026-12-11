@@ -541,7 +541,8 @@ function ManagerOccurrenceRow({
                 display: 'grid',
                 gridTemplateColumns: {
                   xs: 'minmax(0, 1fr)',
-                  md: 'minmax(0, 1fr) minmax(0, 1fr) auto',
+                  md: 'minmax(0, 1fr) minmax(0, 1fr)',
+                  xl: 'minmax(0, 1fr) minmax(0, 1fr) auto',
                 },
                 gap: { xs: 1.5, md: 2 },
                 alignItems: 'center',
@@ -775,7 +776,13 @@ function ManagerOccurrenceRow({
               <Stack
                 direction="row"
                 spacing={1}
-                sx={{ flexWrap: 'wrap', gap: 1, flexShrink: 0, justifySelf: { md: 'end' } }}
+                sx={{
+                  flexWrap: 'wrap',
+                  gap: 1,
+                  flexShrink: 0,
+                  gridColumn: { md: '1 / -1', xl: 'auto' },
+                  justifySelf: { md: 'start', xl: 'end' },
+                }}
               >
                 {remainingUnassignedOther.length > 0 &&
                   occurrence.inspectorId &&

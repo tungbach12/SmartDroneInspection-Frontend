@@ -8,7 +8,7 @@ import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { AuthenticatedImage } from '@/shared/ui/AuthenticatedImage';
 import { formatLocationLabel } from '@/shared/ui/formatLocation';
 import type { ServiceRequest, ServiceRequestAssetSummary } from '../api/contractApi';
-import { resolveRequestAssets } from './contractStage';
+import { resolveRequestAssets, resolveRequestDisplayTitle } from './contractStage';
 
 interface AssetPhotoThumbnailProps {
   assetId: string;
@@ -274,7 +274,7 @@ export function RequestRowSummary({ request }: { request: ServiceRequest }) {
   const singleCode = single?.assetCode?.trim() || request.assetCode?.trim() || '';
   const rawLocation = single?.assetLocationText ?? request.assetLocationText ?? '';
   const shortLocation = rawLocation ? formatLocationLabel(rawLocation, '') : '';
-  const singleTitle = singleAssetName || request.description?.trim() || single?.assetId || '—';
+  const singleTitle = singleAssetName || resolveRequestDisplayTitle(request, locale);
   const singleSubtitle =
     [singleCode, shortLocation].filter(Boolean).join(' · ') || `#${request.id.slice(0, 8)}`;
 

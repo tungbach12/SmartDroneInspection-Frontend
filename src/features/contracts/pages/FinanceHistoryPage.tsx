@@ -76,9 +76,17 @@ import {
   type RevenueTypeFilter,
 } from '../components/managerRevenueLedger';
 import { ReceiptPreviewDialog } from '../shared/ReceiptPreviewDialog';
-import { extractContractErrorText } from '../shared/contractStage';
+import {
+  extractContractErrorText,
+  localizeAutoRequestDescription,
+  localizeCadenceLabel,
+} from '../shared/contractStage';
 
-function formatConciseSubtitle(assetName: string | null, description: string | null): string | null {
+function formatConciseSubtitle(
+  assetName: string | null,
+  description: string | null,
+  locale: string,
+): string | null {
   if (!description) return null;
   const trimmed = description.trim();
   if (!trimmed) return null;
@@ -88,10 +96,10 @@ function formatConciseSubtitle(assetName: string | null, description: string | n
     if (descLower === assetLower || descLower === `${assetLower} · inspection` || descLower.startsWith(`${assetLower} ·`)) {
       const remainder = trimmed.slice(assetName.trim().length).replace(/^\s*·\s*/, '').trim();
       if (!remainder || remainder.toLowerCase() === 'inspection') return null;
-      return remainder;
+      return localizeCadenceLabel(remainder, locale);
     }
   }
-  return trimmed;
+  return localizeAutoRequestDescription(trimmed, locale);
 }
 
 function money(value: number | null | undefined, locale: string, currency = 'VND') {
@@ -1054,7 +1062,8 @@ export default function FinanceHistoryPage({
                             </Typography>
                             {deposit.requestDescription && (
                               <Typography variant="caption" noWrap color="text.secondary" sx={{ display: 'block' }}>
-                                {formatConciseSubtitle(deposit.assetName, deposit.requestDescription) ?? deposit.requestDescription}
+                                {formatConciseSubtitle(deposit.assetName, deposit.requestDescription, locale) ??
+                                  localizeAutoRequestDescription(deposit.requestDescription, locale)}
                               </Typography>
                             )}
                           </Box>
@@ -1173,7 +1182,8 @@ export default function FinanceHistoryPage({
                             </Typography>
                             {deposit.requestDescription && (
                               <Typography variant="caption" noWrap color="text.secondary" sx={{ display: 'block' }}>
-                                {formatConciseSubtitle(deposit.assetName, deposit.requestDescription) ?? deposit.requestDescription}
+                                {formatConciseSubtitle(deposit.assetName, deposit.requestDescription, locale) ??
+                                  localizeAutoRequestDescription(deposit.requestDescription, locale)}
                               </Typography>
                             )}
                           </TableCell>
@@ -1712,7 +1722,7 @@ export default function FinanceHistoryPage({
                         {filteredManagerItems.map((item) => {
                           const chipMeta = resolvePayoutChipMeta(item.payoutStatus);
                           const isEligible = (item.payoutStatus ?? '').toUpperCase() === 'ELIGIBLE';
-                          const subtitle = formatConciseSubtitle(item.assetName, item.requestDescription);
+                          const subtitle = formatConciseSubtitle(item.assetName, item.requestDescription, locale);
                           return (
                             <TableRow
                               key={item.occurrenceId}
@@ -1834,7 +1844,11 @@ export default function FinanceHistoryPage({
                       <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatTime(item.confirmedAt)}</TableCell>
                       <TableCell sx={{ maxWidth: 240, overflow: 'hidden' }}>
                         <Typography noWrap title={item.assetName ?? undefined} sx={{ fontWeight: 600 }}>{item.assetName ?? t('Asset')}</Typography>
-                        <Typography variant="caption" noWrap color="text.secondary" sx={{ display: 'block' }}>{item.requestDescription ?? `${t('Occurrence')} #${item.occurrenceIndex}`}</Typography>
+                        <Typography variant="caption" noWrap color="text.secondary" sx={{ display: 'block' }}>
+                          {item.requestDescription
+                            ? localizeAutoRequestDescription(item.requestDescription, locale)
+                            : `${t('Occurrence')} #${item.occurrenceIndex}`}
+                        </Typography>
                       </TableCell>
                       {inspector && <TableCell sx={{ maxWidth: 180, overflow: 'hidden' }}><Typography variant="body2" noWrap>{item.counterpartyName ?? '—'}</Typography></TableCell>}
                       <TableCell align="right" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{money(item.amount, locale, item.currency)}</TableCell>

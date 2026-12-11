@@ -37,6 +37,9 @@ import {
   getEffectiveRequestStatus,
   getInspectionStatusLabel,
   getStatusLabel,
+  localizeAutoRequestDescription,
+  resolveRequestAssets,
+  resolveRequestDisplayTitle,
 } from '../shared/contractStage';
 
 type InboxFilter = 'ALL' | 'UNREAD';
@@ -254,17 +257,24 @@ export default function ContractInboxPage() {
         const avatarUrl = isManager ? item.ownerCustomerAvatarUrl : item.serviceManager?.avatarUrl;
         const latestBody = item.messages[item.messages.length - 1]?.body ?? '';
 
+        const displayTitle = resolveRequestDisplayTitle(item, locale);
+        const contextTitle =
+          resolveRequestAssets(item).length > 1
+            ? displayTitle
+            : item.assetName || displayTitle;
+
         return {
           personKey,
           personName,
           avatarUrl,
           fallbackActivityIso: item.createdAt,
-          singleTitle: item.description,
+          singleTitle: displayTitle,
           singleMeta: `${statusLabel} · ${item.requestedFrom}`,
           formatMultiLabel: (count) =>
             locale === 'vi' ? `${count} yêu cầu` : `${count} requests`,
           searchTokens: [
             item.description,
+            displayTitle,
             item.assetName ?? '',
             item.ownerCustomerName ?? '',
             item.serviceManager?.fullName ?? '',
@@ -275,7 +285,7 @@ export default function ContractInboxPage() {
           ],
           contextItem: {
             id: item.id,
-            title: item.assetName || item.description,
+            title: contextTitle,
             subtitle: `${statusLabel} · ${item.requestedFrom}`,
             actionTo: `/${isManager ? 'manager' : 'client'}/contracts?requestId=${item.id}`,
             unreadCount: 0,
@@ -343,18 +353,24 @@ export default function ContractInboxPage() {
         const latestBody = thread.messages[thread.messages.length - 1]?.body ?? '';
         const key = `${thread.requestId}:${thread.inspectorId}`;
 
+        const localizedRequestDescription = localizeAutoRequestDescription(
+          thread.requestDescription,
+          locale,
+        );
+
         return {
           personKey,
           personName,
           avatarUrl: thread.counterpartAvatarUrl,
           fallbackActivityIso: thread.nextPlannedStartAt ?? '',
           singleTitle: thread.assetName,
-          singleMeta: thread.customerName || thread.requestDescription,
+          singleMeta: thread.customerName || localizedRequestDescription,
           formatMultiLabel: (count) =>
             locale === 'vi' ? `${count} đơn phối hợp` : `${count} assignments`,
           searchTokens: [
             thread.assetName,
             thread.requestDescription,
+            localizedRequestDescription,
             personName,
             thread.customerName ?? '',
             latestBody,
@@ -363,7 +379,7 @@ export default function ContractInboxPage() {
           contextItem: {
             id: key,
             title: thread.assetName,
-            subtitle: thread.requestDescription,
+            subtitle: localizedRequestDescription,
             meta: thread.customerName || undefined,
             actionTo: isManager
               ? `/manager/contracts?requestId=${thread.requestId}`

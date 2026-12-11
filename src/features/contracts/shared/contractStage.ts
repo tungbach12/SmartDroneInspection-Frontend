@@ -614,33 +614,71 @@ export function resolveRequestAssets(request: ServiceRequest): ServiceRequestAss
   return [];
 }
 
+const AUTO_CADENCE_PATTERN = /^(Monthly inspection|Every \d+-month inspection|Inspection)$/i;
+
+/**
+ * Localizes backend auto-generated schedule cadence suffixes (`Inspection`,
+ * `Monthly inspection`, `Every N-month inspection`) for display in Vietnamese.
+ */
+export function localizeCadenceLabel(cadenceRaw: string | undefined, locale: string): string {
+  const cadence = (cadenceRaw ?? '').trim() || 'Inspection';
+  if (locale !== 'vi') return cadence;
+  if (/^Monthly inspection$/i.test(cadence)) {
+    return 'Kiểm tra hàng tháng';
+  }
+  const intervalMatch = cadence.match(/^Every (\d+)-month inspection$/i);
+  if (intervalMatch) {
+    return `Kiểm tra mỗi ${intervalMatch[1]} tháng`;
+  }
+  if (/^Inspection$/i.test(cadence)) {
+    return 'Kiểm tra';
+  }
+  return cadence;
+}
+
+/**
+ * Translates backend auto-generated service request descriptions such as
+ * `"MALL-B · Monthly inspection"` or `"2 buildings · Monthly inspection"` into the
+ * active locale while leaving custom customer-authored descriptions intact.
+ */
+export function localizeAutoRequestDescription(
+  rawDescription: string | null | undefined,
+  locale: string,
+): string {
+  const raw = (rawDescription ?? '').trim();
+  if (!raw || locale !== 'vi') return raw;
+  const separatorIdx = raw.lastIndexOf(' · ');
+  if (separatorIdx <= 0) return raw;
+  const prefix = raw.slice(0, separatorIdx).trim();
+  const suffix = raw.slice(separatorIdx + 3).trim();
+  if (!AUTO_CADENCE_PATTERN.test(suffix)) return raw;
+  const localizedCadence = localizeCadenceLabel(suffix, 'vi');
+  const multiPrefixMatch = prefix.match(/^(\d+)\s+buildings?$/i);
+  if (multiPrefixMatch) {
+    return `${localizedCadence} · ${multiPrefixMatch[1]} công trình`;
+  }
+  return `${prefix} · ${localizedCadence}`;
+}
+
 /**
  * Normalizes multi-building request titles so system-generated descriptions treat all included
- * buildings equally instead of showcasing only the first building with `(+N)`. Preserves custom
- * customer-authored descriptions verbatim.
+ * buildings equally instead of showcasing only the first building with `(+N)`, and localizes
+ * backend auto-generated cadence suffixes for single- and multi-building requests.
  */
 export function resolveRequestDisplayTitle(request: ServiceRequest, locale: string): string {
   const raw = (request.description ?? '').trim();
   const assets = resolveRequestAssets(request);
   if (assets.length <= 1) {
-    return raw || request.assetName || '—';
+    return localizeAutoRequestDescription(raw, locale) || request.assetName || '—';
   }
   const autoMatch =
     raw.match(/^.+ \(\+\d+\) · (.+)$/) ?? raw.match(/^\d+ buildings? · (.+)$/i);
   if (raw && !autoMatch) {
     return raw;
   }
-  const cadenceRaw = autoMatch?.[1]?.trim();
+  const cadenceLabel = localizeCadenceLabel(autoMatch?.[1], locale);
   if (locale === 'vi') {
-    if (cadenceRaw && /^Monthly inspection$/i.test(cadenceRaw)) {
-      return `Kiểm tra định kỳ · ${assets.length} công trình`;
-    }
-    const intervalMatch = cadenceRaw?.match(/^Every (\d+)-month inspection$/i);
-    if (intervalMatch) {
-      return `Kiểm tra mỗi ${intervalMatch[1]} tháng · ${assets.length} công trình`;
-    }
-    return `Kiểm tra ${assets.length} công trình`;
+    return `${cadenceLabel} · ${assets.length} công trình`;
   }
-  const cadenceLabel = cadenceRaw || 'Inspection';
   return `${assets.length} buildings · ${cadenceLabel}`;
 }

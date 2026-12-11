@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import ContractsPage from './ContractsPage';
+import { LOCALE_STORAGE_KEY, LocaleProvider } from '@/shared/i18n/LocaleProvider';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import * as contractsHook from '../hooks/useContracts';
 import * as assetsHook from '@/features/assets/hooks/useAssets';
@@ -12,6 +13,10 @@ import * as inspectionsHook from '@/features/inspections/hooks/useInspections';
 import { mf1ReviewApi } from '@/features/admin/api/mf1ReviewApi';
 import { inspectorProfileApi } from '@/features/admin/api/inspectorProfileApi';
 import { contractApi, type PartnerCandidate } from '../api/contractApi';
+import {
+  localizeAutoRequestDescription,
+  resolveRequestDisplayTitle,
+} from '../shared/contractStage';
 
 vi.mock('../hooks/useContracts');
 vi.mock('@/features/assets/hooks/useAssets');
@@ -3529,5 +3534,232 @@ describe('ContractsPage', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'View listed rates' }));
     expect(within(dialog).getByText(/Curtain wall facade \(12 × block 100 m²\)/)).toBeTruthy();
     expect(within(dialog).getByText(/Facade height scan \(20 × m\)/)).toBeTruthy();
+  });
+
+  it('shows recurring <2 / >100 warnings immediately in CreateRequestDialog and uses singular Every 1 month', async () => {
+    vi.spyOn(contractsHook, 'useServiceRequests').mockReturnValue({
+      data: [],
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as any);
+
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'New service request' }));
+    const dialog = await screen.findByRole('dialog');
+
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Bridge 1/i }));
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Recurring inspection' }));
+
+    expect(within(dialog).getByText('Every 1 month')).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'First expected inspection date' }));
+    const nextMonthBtn = await screen.findByRole('button', { name: 'Next month' });
+    fireEvent.click(nextMonthBtn);
+    fireEvent.click(nextMonthBtn);
+    const dayButtons = (await screen.findAllByRole('button')).filter(
+      (btn) => btn.getAttribute('aria-disabled') === 'false' && /^[A-Za-z]+ \d+, \d{4}$/.test(btn.getAttribute('aria-label') ?? ''),
+    );
+    const pickedDay = dayButtons.find((btn) => (btn.getAttribute('aria-label') ?? '').includes(' 15, ')) ?? dayButtons[0];
+    expect(pickedDay).toBeTruthy();
+    fireEvent.click(pickedDay!);
+
+    fireEvent.change(within(dialog).getByLabelText('Total planned inspections'), {
+      target: { value: '1' },
+    });
+    expect(
+      within(dialog).getByText('A recurring request must contain between 2 and 100 occurrences.'),
+    ).toBeTruthy();
+    expect(within(dialog).queryByText(/Estimated schedule/)).toBeNull();
+
+    fireEvent.mouseDown(within(dialog).getByRole('combobox', { name: 'Schedule ends' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'On an end date' }));
+
+    fireEvent.change(within(dialog).getByLabelText('Schedule end date'), {
+      target: { value: '2026-01-01' },
+    });
+    expect(
+      within(dialog).getByText('The selected date range must contain at least two inspection dates.'),
+    ).toBeTruthy();
+    expect(within(dialog).queryByText(/Estimated schedule/)).toBeNull();
+
+    fireEvent.change(within(dialog).getByLabelText('Schedule end date'), {
+      target: { value: '2040-01-01' },
+    });
+    expect(
+      within(dialog).getByText('A recurring request cannot contain more than 100 occurrences.'),
+    ).toBeTruthy();
+    expect(within(dialog).queryByText(/Estimated schedule/)).toBeNull();
+  });
+
+  it('translates Messages on CustomerWaitingQuoteStep and catalog estimate labels in Vietnamese locale', async () => {
+    window.localStorage.setItem(LOCALE_STORAGE_KEY, 'vi');
+    try {
+      vi.spyOn(catalogHook, 'useChecklistTemplates').mockReturnValue({
+        data: [
+          {
+            id: 'tpl-vi-1',
+            templateType: 'CATEGORY_INSPECTION_ITEM',
+            categoryId: 'cat-mall',
+            label: 'Curtain wall facade',
+            labelVi: 'Mặt dựng kính cường lực',
+            sortOrder: 1,
+            active: true,
+            required: true,
+            defaultUnitBasis: 'FIXED',
+            defaultUnitPriceVnd: 2500000,
+          },
+        ],
+        isPending: false,
+        isLoading: false,
+        isError: false,
+      } as any);
+      vi.spyOn(assetsHook, 'useAssets').mockReturnValue({
+        data: {
+          items: [
+            {
+              id: 'mall-1',
+              code: 'MALL-B',
+              name: 'Commercial Mall B',
+              status: 'ACTIVE',
+              categoryId: 'cat-mall',
+              inspectionItems: ['Curtain wall facade'],
+            },
+            {
+              id: 'mall-2',
+              code: 'MALL-D',
+              name: 'Commercial Mall D',
+              status: 'ACTIVE',
+              categoryId: 'cat-mall',
+              inspectionItems: ['Curtain wall facade'],
+            },
+          ],
+          total: 2,
+        },
+        isPending: false,
+        isError: false,
+      } as any);
+      const openReq = {
+        id: 'req-open-vi',
+        ownerCustomerId: 'customer-1',
+        assetId: 'mall-1',
+        assetName: 'Commercial Mall B',
+        assetCode: 'MALL-B',
+        description: 'Recurring VI test',
+        requestedFrom: '2027-01-31',
+        requestedUntil: '2027-03-31',
+        timezone: 'Asia/Ho_Chi_Minh',
+        windowStart: '08:00',
+        windowEnd: '17:00',
+        requestType: 'RECURRING',
+        recurrenceUnit: 'MONTH',
+        recurrenceInterval: 1,
+        occurrenceCount: 3,
+        recurrenceEndDate: null,
+        status: 'OPEN',
+        acceptedQuoteId: null,
+        acceptedAt: null,
+        acceptedByUserId: null,
+        acceptedTermsSnapshot: null,
+        contractFileName: null,
+        contractContentType: null,
+        contractSizeBytes: null,
+        contractUploadedAt: null,
+        createdAt: '2026-12-11T00:00:00Z',
+        currentQuote: null,
+        assignedManagerId: null,
+        canClaim: false,
+        serviceManager: null,
+        occurrences: [],
+        messages: [],
+      };
+      vi.spyOn(contractsHook, 'useServiceRequests').mockReturnValue({
+        data: [openReq],
+        isPending: false,
+        isError: false,
+        error: null,
+        refetch: vi.fn(),
+      } as any);
+      vi.spyOn(contractsHook, 'useServiceRequest').mockReturnValue({
+        data: openReq,
+        isFetching: false,
+      } as any);
+
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+      render(
+        <QueryClientProvider client={queryClient}>
+          <LocaleProvider>
+            <MemoryRouter initialEntries={['/client/contracts?requestId=req-open-vi']}>
+              <ContractsPage />
+            </MemoryRouter>
+          </LocaleProvider>
+        </QueryClientProvider>,
+      );
+
+      expect(await screen.findByRole('button', { name: 'Tin nhắn' })).toBeTruthy();
+
+      cleanup();
+      render(
+        <QueryClientProvider client={queryClient}>
+          <LocaleProvider>
+            <MemoryRouter initialEntries={['/client/contracts']}>
+              <ContractsPage />
+            </MemoryRouter>
+          </LocaleProvider>
+        </QueryClientProvider>,
+      );
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Tạo yêu cầu mới' }));
+      const dialog = await screen.findByRole('dialog');
+      fireEvent.click(within(dialog).getByRole('radio', { name: /Commercial Mall D/i }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Xem đơn giá niêm yết' }));
+      expect(within(dialog).getByText(/Mặt dựng kính cường lực \(1 × Trọn gói\)/)).toBeTruthy();
+
+      expect(
+        resolveRequestDisplayTitle(
+          { ...openReq, description: 'Commercial Mall B · Monthly inspection' } as any,
+          'vi',
+        ),
+      ).toBe('Commercial Mall B · Kiểm tra hàng tháng');
+      expect(
+        resolveRequestDisplayTitle(
+          { ...openReq, description: 'Commercial Mall B · Every 3-month inspection' } as any,
+          'vi',
+        ),
+      ).toBe('Commercial Mall B · Kiểm tra mỗi 3 tháng');
+      expect(
+        resolveRequestDisplayTitle(
+          { ...openReq, description: 'Commercial Mall B · Inspection' } as any,
+          'vi',
+        ),
+      ).toBe('Commercial Mall B · Kiểm tra');
+      expect(
+        resolveRequestDisplayTitle(
+          {
+            ...openReq,
+            requestAssets: [{ assetId: 'mall-1' }, { assetId: 'mall-2' }],
+            description: '2 buildings · Monthly inspection',
+          } as any,
+          'vi',
+        ),
+      ).toBe('Kiểm tra hàng tháng · 2 công trình');
+      expect(
+        resolveRequestDisplayTitle(
+          { ...openReq, description: 'Ghi chú tùy chỉnh · không thay đổi' } as any,
+          'vi',
+        ),
+      ).toBe('Ghi chú tùy chỉnh · không thay đổi');
+      expect(localizeAutoRequestDescription('2 buildings · Every 6-month inspection', 'vi')).toBe(
+        'Kiểm tra mỗi 6 tháng · 2 công trình',
+      );
+      expect(localizeAutoRequestDescription('2 buildings · Every 6-month inspection', 'en')).toBe(
+        '2 buildings · Every 6-month inspection',
+      );
+    } finally {
+      window.localStorage.removeItem(LOCALE_STORAGE_KEY);
+    }
   });
 });
