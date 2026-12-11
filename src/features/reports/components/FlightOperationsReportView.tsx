@@ -2079,6 +2079,15 @@ function FlightDebugLogSection({
                   value={`CH1 ${fmtDebugInt(summary.ch1Min)}–${fmtDebugInt(summary.ch1Max)}`}
                   sub={`CH2 ${fmtDebugInt(summary.ch2Min)}–${fmtDebugInt(summary.ch2Max)}`}
                 />
+                {(summary.minBoardVoltageV != null ||
+                  summary.minRadioTxBuf != null ||
+                  summary.maxRadioRxErrors != null) && (
+                  <StatTile
+                    label={t('FC 5V rail / Radio link')}
+                    value={`${summary.minBoardVoltageV != null ? `${fmtDebugNum(summary.minBoardVoltageV, 2)} V` : '—'} · TxBuf ${summary.minRadioTxBuf != null ? `${fmtDebugInt(summary.minRadioTxBuf)}%` : '—'}`}
+                    sub={`RxErr: ${summary.maxRadioRxErrors ?? 0}`}
+                  />
+                )}
               </Box>
             </Box>
           )}
@@ -2153,7 +2162,8 @@ function FlightDebugLogSection({
                       <TableCell>{t('GPS')}</TableCell>
                       <TableCell>{t('Attitude (R/P/Y)')}</TableCell>
                       <TableCell>{t('RC CH1–CH4 / CH5 · RSSI')}</TableCell>
-                      <TableCell>{t('Servos (S3–S6 PWM)')}</TableCell>
+                      <TableCell>{t('Radio (RSSI/Rem/TxBuf/Err)')}</TableCell>
+                      <TableCell>{t('Servos (PWM)')}</TableCell>
                       <TableCell>{t('Vibration & Clip')}</TableCell>
                       <TableCell>{t('EKF (Mag / PosH / PosV)')}</TableCell>
                     </TableRow>
@@ -2170,6 +2180,7 @@ function FlightDebugLogSection({
                         </TableCell>
                         <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.75rem', whiteSpace: 'nowrap' }}>
                           {fmtDebugNum(smp.batteryVoltageV, 2)}V / {fmtDebugNum(smp.batteryCurrentA, 1)}A / {fmtDebugInt(smp.batteryPercent)}%
+                          {smp.boardVoltageV != null ? ` · 5V:${fmtDebugNum(smp.boardVoltageV, 2)}V` : ''}
                         </TableCell>
                         <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.75rem', whiteSpace: 'nowrap' }}>
                           F{fmtDebugInt(smp.gpsFixType)} · {fmtDebugInt(smp.satellitesVisible)}sat · {fmtDebugNum(smp.hdop, 2)}
@@ -2181,6 +2192,10 @@ function FlightDebugLogSection({
                           {fmtDebugInt(smp.rcCh1)}/{fmtDebugInt(smp.rcCh2)}/{fmtDebugInt(smp.rcCh3)}/{fmtDebugInt(smp.rcCh4)} · c5:{fmtDebugInt(smp.rcCh5)} · rssi:{fmtDebugInt(smp.rcRssi)}
                         </TableCell>
                         <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.75rem', whiteSpace: 'nowrap' }}>
+                          {fmtDebugInt(smp.radioRssi)}/{fmtDebugInt(smp.radioRemRssi)} · buf:{smp.radioTxBuf != null ? `${fmtDebugInt(smp.radioTxBuf)}%` : '—'} · err:{smp.radioRxErrors ?? '—'}
+                        </TableCell>
+                        <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.75rem', whiteSpace: 'nowrap' }}>
+                          {(smp.servo1 != null || smp.servo2 != null) ? `${fmtDebugInt(smp.servo1)}/${fmtDebugInt(smp.servo2)}/` : ''}
                           {fmtDebugInt(smp.servo3)}/{fmtDebugInt(smp.servo4)}/{fmtDebugInt(smp.servo5)}/{fmtDebugInt(smp.servo6)}
                         </TableCell>
                         <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.75rem', whiteSpace: 'nowrap' }}>
@@ -2188,6 +2203,7 @@ function FlightDebugLogSection({
                         </TableCell>
                         <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.75rem', whiteSpace: 'nowrap' }}>
                           {fmtDebugNum(smp.ekfCompassVariance, 3)} / {fmtDebugNum(smp.ekfPosHorizVariance, 3)} / {fmtDebugNum(smp.ekfPosVertVariance, 3)}
+                          {smp.ekfVelocityVariance != null ? ` / v:${fmtDebugNum(smp.ekfVelocityVariance, 3)}` : ''}
                         </TableCell>
                       </TableRow>
                     ))}
