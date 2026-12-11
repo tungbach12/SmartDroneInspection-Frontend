@@ -99,13 +99,7 @@ function FlightReportSummary({
   const detail = isManual ? t('Inspector estimates') : selectedFile?.name ?? sourceLabel;
 
   return (
-    <Alert
-      severity="success"
-      variant="outlined"
-      icon={false}
-      role="status"
-      sx={{ borderColor: 'divider', borderRadius: '8px', color: 'text.primary', py: 0.5, alignItems: 'center' }}
-    >
+    <Alert severity="success" role="status">
       <Typography variant="body2" sx={{ fontWeight: 600 }}>
         {isManual ? t('Manual declaration saved') : t('Flight log saved')}
       </Typography>
@@ -590,17 +584,30 @@ export function SmartDroneHubTelemetryPanel({
   const isSaving = importFlightLog.isPending || declareManualFlight.isPending;
 
   const autoPairedFlightRef = useRef<Record<string, boolean>>({});
+  const wasBridgeStreamingRef = useRef<Record<string, boolean>>({});
   const { mutate: triggerBridgePair, isPending: isPairingBridge } = pairLocalBridgeMutation;
 
   useEffect(() => {
-    if (!localBridge?.installed || !localBridge.mavlinkConnected || isLiveTelemetryCompleted) {
+    if (localBridge?.streaming) {
+      wasBridgeStreamingRef.current[activeFlightKey] = true;
+      return;
+    }
+    if (
+      !localBridge?.installed ||
+      !localBridge.mavlinkConnected ||
+      isLiveTelemetryCompleted ||
+      (wasBridgeStreamingRef.current[activeFlightKey] && !localBridge.lastError)
+    ) {
       delete autoPairedFlightRef.current[activeFlightKey];
+      delete wasBridgeStreamingRef.current[activeFlightKey];
     }
   }, [
     activeFlightKey,
     isLiveTelemetryCompleted,
     localBridge?.installed,
+    localBridge?.lastError,
     localBridge?.mavlinkConnected,
+    localBridge?.streaming,
   ]);
 
   useEffect(() => {
@@ -612,6 +619,7 @@ export function SmartDroneHubTelemetryPanel({
       !localBridge?.installed ||
       !localBridge.mavlinkConnected ||
       localBridge.streaming ||
+      Boolean(localBridge.lastError) ||
       data?.telemetrySource === 'SMARTDRONEHUB_SIMULATION' ||
       startMission.isPending ||
       isPairingBridge ||
@@ -629,6 +637,7 @@ export function SmartDroneHubTelemetryPanel({
     isMissionStarted,
     isPairingBridge,
     localBridge?.installed,
+    localBridge?.lastError,
     localBridge?.mavlinkConnected,
     localBridge?.streaming,
     sessionActive,
@@ -692,7 +701,7 @@ export function SmartDroneHubTelemetryPanel({
         ) : null}
 
         {!sessionActive ? (
-          <Alert severity="info" icon={false}>
+          <Alert severity="info">
             {t('Field session closed.')}
           </Alert>
         ) : null}
@@ -780,13 +789,13 @@ export function SmartDroneHubTelemetryPanel({
               <Stack spacing={1}>
                 {showConnectingFeedback ? (
                   <Stack spacing={1}>
-                    <Alert severity="info" icon={false}>
+                    <Alert severity="info">
                       {t('Connecting to drone… Keep your flight app open.')}
                     </Alert>
                     <LinearProgress sx={{ borderRadius: 1 }} />
                   </Stack>
                 ) : (
-                  <Alert severity="warning" icon={false}>
+                  <Alert severity="warning">
                     {t('No drone signal detected. Open your flight app.')}
                   </Alert>
                 )}
@@ -804,13 +813,24 @@ export function SmartDroneHubTelemetryPanel({
                     bgcolor: 'background.paper',
                   }}
                 >
-                  <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.8125rem' }}>
-                    {localBridge?.installed
-                      ? localBridge.mavlinkConnected
-                        ? t('Companion bridge ready with drone signal.')
-                        : t('Companion bridge detected. Open your flight app or pair again.')
-                      : t('Using the Windows bridge (.exe)? Connect it directly or download it below.')}
-                  </Typography>
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.8125rem', display: 'block' }}>
+                      {localBridge?.installed
+                        ? localBridge.mavlinkConnected
+                          ? t('Companion bridge ready with drone signal.')
+                          : t('Companion bridge detected. Open your flight app or pair again.')
+                        : t('Using the Windows bridge (.exe)? Connect it directly or download it below.')}
+                    </Typography>
+                    {localBridge?.installed && !handshakePending && localBridge.lastError && (
+                      <Typography
+                        variant="caption"
+                        color="error.main"
+                        sx={{ fontSize: '0.75rem', display: 'block', mt: 0.25, overflowWrap: 'anywhere' }}
+                      >
+                        {localBridge.lastError}
+                      </Typography>
+                    )}
+                  </Box>
                   <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', flexShrink: 0 }}>
                     <Button
                       variant="outlined"
@@ -910,7 +930,7 @@ export function SmartDroneHubTelemetryPanel({
               </Stack>
             </Stack>
             {telemetry.isError && !isConnected && (
-              <Alert severity="warning" icon={false}>
+              <Alert severity="warning">
                 {t('Flight data unavailable. Check your flight connection.')}
               </Alert>
             )}
@@ -1079,7 +1099,7 @@ export function SmartDroneHubTelemetryPanel({
                         {t('SRT, CSV, KML or GPX · Max 15 MB')}
                       </Typography>
                     </Stack>
-                    {uploadError && <Alert severity="error" icon={false} role="alert">{uploadError}</Alert>}
+                    {uploadError && <Alert severity="error" role="alert">{uploadError}</Alert>}
                     <MutationProblemAlert error={importFlightLog.error} isError={importFlightLog.isError} fallbackMessage={t('The flight log could not be parsed. Check the format and GPS data, then try again.')} />
                     <Button
                       variant="text"
@@ -1091,7 +1111,7 @@ export function SmartDroneHubTelemetryPanel({
                     </Button>
                     {manualOpen && (
                       <Stack spacing={1.5}>
-                        <Alert severity="info" icon={false}>{t('Saved as your estimate only (no flight trace).')}</Alert>
+                        <Alert severity="info">{t('Saved as your estimate only (no flight trace).')}</Alert>
                         <TextField select label={t('Reason for no live tracking')} value={reasonCode} onChange={(event) => setReasonCode(event.target.value)} slotProps={{ select: { native: true } }}>
                           <option value="NO_MAVLINK_SUPPORT">{t('Drone does not support live tracking')}</option>
                           <option value="PROPRIETARY_APP">{t('Manufacturer app does not export a supported log')}</option>

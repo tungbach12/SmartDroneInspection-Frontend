@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link as RouterLink, useParams } from 'react-router-dom';
 import {
   Alert,
@@ -9,13 +9,12 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  MenuItem,
   Paper,
   Stack,
-  TextField,
   TablePagination,
   Typography,
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded';
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import { useAuthStore } from '@/features/auth/store/authStore';
@@ -42,17 +41,20 @@ import {
   useUpdateReinspectionVerification,
 } from '../hooks/useInspections';
 import { EvidenceCaptureList } from '../components/EvidenceCaptureList';
+import {
+  ALL_BUCKETS_KEY,
+  EvidenceBucketWorkspace,
+  type EvidenceItemBucket,
+} from '../components/EvidenceBucketWorkspace';
 import { CategorySelectField } from '../components/CategorySelectField';
 import { EvidenceGpsMapDialog } from '../components/EvidenceGpsMapDialog';
 import { EvidencePreviewStage } from '../components/EvidencePreviewStage';
 import {
   EvidenceUploadToolbar,
-  type DuplicateUploadNotice,
   type QueuedUploadFile,
   type SavedUploadRef,
 } from '../components/EvidenceUploadToolbar';
 import { TargetFlightShotList } from '../components/TargetFlightShotList';
-import { CategoryScopeBar } from '../components/CategoryScopeBar';
 import { VideoFrameCropDialog } from '../components/VideoFrameCropDialog';
 import { StepActionBar } from '../components/StepActionBar';
 import type { MediaSeekRequest } from '@/shared/ui/AuthenticatedMedia';
@@ -116,21 +118,30 @@ export default function InspectionEvidencePage() {
   const { inspectionId = '' } = useParams();
   const isInspector = useAuthStore((state) => state.roles.includes('INSPECTOR'));
 
-  const [filterMode, setFilterMode] = useState<EvidenceQueryFilters['status']>('ACTIVE');
-  const [fileTypeFilter, setFileTypeFilter] = useState<EvidenceQueryFilters['mediaType']>('ALL');
-  const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
+  const [filterMode, setFilterMode] =
+    useState<NonNullable<EvidenceQueryFilters['status']>>('ACTIVE');
+  const [fileTypeFilter, setFileTypeFilter] =
+    useState<NonNullable<EvidenceQueryFilters['mediaType']>>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
+  const allEvidence = useInspectionEvidence(inspectionId);
+  const inspectionQuery = useInspection?.(inspectionId);
+  const inspection = inspectionQuery?.data;
+  const rawKnownItems = Array.isArray(allEvidence.data)
+    ? allEvidence.data
+    : ((allEvidence.data as { items?: EvidenceItem[] } | undefined)?.items ?? []);
+  const hasCategoryWorkspace =
+    (inspection?.inspectionItems?.length ?? 0) > 0 ||
+    rawKnownItems.some((item) => Boolean(normalizeEvidenceCategory(item.inspectionItem)));
+
   const evidence = useInspectionEvidenceQuery(inspectionId, {
     status: filterMode,
     mediaType: fileTypeFilter,
     search: searchQuery,
-    ...(categoryFilter !== 'ALL' ? { inspectionItem: categoryFilter } : {}),
-    page,
-    pageSize,
+    page: hasCategoryWorkspace ? 1 : page,
+    pageSize: hasCategoryWorkspace ? 200 : pageSize,
   });
-  const allEvidence = useInspectionEvidence(inspectionId);
   const workflow = useInspectionWorkflowState(inspectionId);
   const findingsQuery = useInspectionFindings(inspectionId);
   const sessionHistory = useFieldSessions(inspectionId, isInspector);
@@ -143,8 +154,6 @@ export default function InspectionEvidencePage() {
   const updateEvidenceCategory = useUpdateEvidenceCategory?.(inspectionId);
   const bulkUpdateEvidenceCategory = useBulkUpdateEvidenceCategory?.(inspectionId);
 
-  const inspectionQuery = useInspection?.(inspectionId);
-  const inspection = inspectionQuery?.data;
   const isReinspection = inspection?.inspectionType === 'RE_INSPECTION';
   const reinspectionVerifications = useReinspectionVerifications?.(
     isReinspection ? inspectionId : '',
@@ -165,13 +174,12 @@ export default function InspectionEvidencePage() {
   };
 
   const [queue, setQueue] = useState<QueuedUploadFile[]>([]);
-  const [uploadCategory, setUploadCategory] = useState<string | null>(null);
+  const [activeBucketKey, setActiveBucketKey] = useState<string | null>(null);
   const [showBulkCategoryDialog, setShowBulkCategoryDialog] = useState(false);
   const [bulkCategoryDraft, setBulkCategoryDraft] = useState<string>('');
   const [uploading, setUploading] = useState(false);
   const [fileErrors, setFileErrors] = useState<Record<string, { label: string; message: string }>>({});
   const [fileProgress, setFileProgress] = useState<Record<string, number>>({});
-  const [duplicateUploadNotices, setDuplicateUploadNotices] = useState<DuplicateUploadNotice[]>([]);
   const [activeUploadSession, setActiveUploadSession] = useState<{
     queueId: string;
     fileName: string;
@@ -242,23 +250,13 @@ export default function InspectionEvidencePage() {
     (workflow.data?.status === 'FIELD_COMPLETED' ||
       hasCompletedFieldSession) &&
     !evidenceLocked;
-  const selectedEvidence =
-    displayedEvidenceItems.find((item) => item.id === selectedEvidenceId) ??
-    displayedEvidenceItems[0] ??
-    null;
-  const isPlaybackForSelected = Boolean(
-    selectedEvidence && videoPlayback.evidenceId === selectedEvidence.id,
-  );
-  const activeVideoTime = isPlaybackForSelected ? videoPlayback.currentTime : 0;
-  const activeVideoDuration = isPlaybackForSelected ? videoPlayback.duration : 0;
-  const activeVideoPaused = isPlaybackForSelected ? videoPlayback.paused : true;
-
   const hasPendingProcessing = displayedEvidenceItems.some(
     (item) => item.processingStatus === 'PENDING' || item.processingStatus === 'PROCESSING',
   );
 
   useEffect(() => {
     setSavedUploads(readSavedUploads(inspectionId));
+    setActiveBucketKey(null);
   }, [inspectionId]);
 
   useEffect(() => {
@@ -269,29 +267,34 @@ export default function InspectionEvidencePage() {
     return () => window.clearInterval(timer);
   }, [hasPendingProcessing, evidence]);
 
-  const updateStatus = (value: EvidenceQueryFilters['status']) => {
+  const updateStatus = (value: NonNullable<EvidenceQueryFilters['status']>) => {
     setFilterMode(value);
     setPage(1);
+    setActiveBucketKey(null);
     setSelectedBatchIds([]);
     setShowDeleteConfirm(false);
   };
-  const updateMediaType = (value: EvidenceQueryFilters['mediaType']) => {
+  const updateMediaType = (value: NonNullable<EvidenceQueryFilters['mediaType']>) => {
     setFileTypeFilter(value);
     setPage(1);
+    setActiveBucketKey(null);
     setSelectedBatchIds([]);
     setShowDeleteConfirm(false);
   };
   const updateSearch = (value: string) => {
     setSearchQuery(value);
     setPage(1);
+    setActiveBucketKey(null);
     setSelectedBatchIds([]);
     setShowDeleteConfirm(false);
   };
-  const updateCategoryFilter = (value: string) => {
-    setCategoryFilter(value);
-    setPage(1);
+
+  const handleSelectBucket = (nextBucketKey: string) => {
+    setActiveBucketKey(nextBucketKey);
     setSelectedBatchIds([]);
     setShowDeleteConfirm(false);
+    setVideoActionError(null);
+    setVideoCaptureNotice(null);
   };
 
   const updateSavedUploadMap = (
@@ -304,7 +307,7 @@ export default function InspectionEvidencePage() {
     });
   };
 
-  const handleStageFiles = (chosen: File[]) => {
+  const handleStageFiles = (chosen: File[], targetCategory: string | null = null) => {
     if (chosen.length === 0) return;
     const existingVideoBytes = queue
       .filter((item) => item.file.type === 'video/mp4')
@@ -341,7 +344,7 @@ export default function InspectionEvidencePage() {
       accepted.push({
         id: `${file.name}::${file.size}::${queueCounterRef.current++}`,
         file,
-        inspectionItem: uploadCategory,
+        inspectionItem: targetCategory,
       });
     }
 
@@ -534,22 +537,14 @@ export default function InspectionEvidencePage() {
       const { file } = item;
       if (cancelledFilesRef.current.has(item.id)) continue;
       try {
-        let resolvedName: string | null = null;
         if (file.type === 'video/mp4') {
-          resolvedName = await uploadResumableVideo(item);
+          await uploadResumableVideo(item);
         } else {
-          const uploaded = await upload.mutateAsync({
+          await upload.mutateAsync({
             file,
             ...(completedFieldSessionId ? { fieldSessionId: completedFieldSessionId } : {}),
             ...(item.inspectionItem ? { inspectionItem: item.inspectionItem } : {}),
           });
-          resolvedName = uploaded?.fileName ?? null;
-        }
-        if (resolvedName && resolvedName !== file.name) {
-          setDuplicateUploadNotices((prev) => [
-            ...prev,
-            { id: item.id, originalName: file.name, resolvedName },
-          ]);
         }
         if (!cancelledFilesRef.current.has(item.id)) {
           setQueue((prev) => prev.filter((queued) => queued.id !== item.id));
@@ -590,49 +585,98 @@ export default function InspectionEvidencePage() {
     inspection,
     knownEvidenceItems.map((item) => item.inspectionItem),
   );
+  const bucketMode = categoryOptions.length > 0;
   const statusScopedKnownItems = knownEvidenceItems.filter((item) => {
     if (filterMode === 'ACTIVE') return !item.isDeleted;
     if (filterMode === 'RETIRED') return item.isDeleted;
     return true;
   });
-  const uncategorizedKnownCount = statusScopedKnownItems.filter(
-    (item) => resolveCategoryMatch(item.inspectionItem, categoryOptions).compareKey === UNCATEGORIZED_CATEGORY,
-  ).length;
-  const categoryScopeOptions =
-    categoryOptions.length > 0
-      ? [
-          { key: 'ALL', label: t('All'), count: statusScopedKnownItems.length },
-          ...categoryOptions.map((option) => {
-            const targetKey = resolveCategoryMatch(option, categoryOptions).compareKey;
-            const count = statusScopedKnownItems.filter(
+
+  const buckets: EvidenceItemBucket[] = bucketMode
+    ? [
+        ...categoryOptions.map((option, index) => {
+          const targetKey = resolveCategoryMatch(option, categoryOptions).compareKey;
+          return {
+            key: targetKey,
+            code: String(index + 1).padStart(2, '0'),
+            label: formatEvidenceCategoryLabel(option, locale, t),
+            inspectionItemValue: option,
+            items: displayedEvidenceItems.filter(
               (item) =>
                 resolveCategoryMatch(item.inspectionItem, categoryOptions).compareKey === targetKey,
-            ).length;
-            return {
-              key: option,
-              label: formatEvidenceCategoryLabel(option, locale, t),
-              count,
-            };
-          }),
-          ...(uncategorizedKnownCount > 0 || categoryFilter === UNCATEGORIZED_CATEGORY
-            ? [
-                {
-                  key: UNCATEGORIZED_CATEGORY,
-                  label: t('Others'),
-                  count: uncategorizedKnownCount,
-                },
-              ]
-            : []),
-        ]
-      : [];
-  const handleScopeCategoryChange = (nextKey: string) => {
-    updateCategoryFilter(nextKey);
-    if (canUploadEvidence && queue.length === 0) {
-      setUploadCategory(
-        nextKey === 'ALL' || nextKey === UNCATEGORIZED_CATEGORY ? null : nextKey,
-      );
-    }
-  };
+            ),
+            stagedItems: queue.filter(
+              (q) =>
+                resolveCategoryMatch(q.inspectionItem, categoryOptions).compareKey === targetKey,
+            ),
+          };
+        }),
+        {
+          key: UNCATEGORIZED_CATEGORY,
+          code: '••',
+          label:
+            locale === 'vi'
+              ? 'Khác / Tổng quan hiện trường'
+              : t('Others / General Site Context'),
+          inspectionItemValue: null,
+          isUncategorized: true,
+          items: displayedEvidenceItems.filter(
+            (item) =>
+              resolveCategoryMatch(item.inspectionItem, categoryOptions).compareKey ===
+              UNCATEGORIZED_CATEGORY,
+          ),
+          stagedItems: queue.filter(
+            (q) =>
+              resolveCategoryMatch(q.inspectionItem, categoryOptions).compareKey ===
+              UNCATEGORIZED_CATEGORY,
+          ),
+        },
+      ]
+    : [];
+
+  const coveredTargetCount = bucketMode
+    ? buckets
+        .filter((bucket) => !bucket.isUncategorized)
+        .filter((bucket) =>
+          statusScopedKnownItems.some(
+            (item) =>
+              resolveCategoryMatch(item.inspectionItem, categoryOptions).compareKey === bucket.key,
+          ),
+        ).length
+    : 0;
+
+  const resolvedActiveBucketKey =
+    activeBucketKey === ALL_BUCKETS_KEY
+      ? ALL_BUCKETS_KEY
+      : activeBucketKey && buckets.some((bucket) => bucket.key === activeBucketKey)
+        ? activeBucketKey
+        : (buckets.find((bucket) => bucket.items.length > 0 || bucket.stagedItems.length > 0)?.key ??
+          buckets[0]?.key ??
+          UNCATEGORIZED_CATEGORY);
+  const allBucketSortedItems = bucketMode ? buckets.flatMap((bucket) => bucket.items) : [];
+  const activeBucket =
+    bucketMode && resolvedActiveBucketKey !== ALL_BUCKETS_KEY
+      ? (buckets.find((bucket) => bucket.key === resolvedActiveBucketKey) ?? buckets[0] ?? null)
+      : null;
+
+  const scopedEvidencePool = bucketMode
+    ? resolvedActiveBucketKey === ALL_BUCKETS_KEY
+      ? allBucketSortedItems
+      : (activeBucket?.items ?? [])
+    : displayedEvidenceItems;
+  const scopedActiveItems = bucketMode
+    ? scopedEvidencePool.filter((item) => !item.isDeleted)
+    : currentEvidenceItems;
+  const selectedEvidence =
+    scopedEvidencePool.find((item) => item.id === selectedEvidenceId) ??
+    scopedEvidencePool[0] ??
+    null;
+  const isPlaybackForSelected = Boolean(
+    selectedEvidence && videoPlayback.evidenceId === selectedEvidence.id,
+  );
+  const activeVideoTime = isPlaybackForSelected ? videoPlayback.currentTime : 0;
+  const activeVideoDuration = isPlaybackForSelected ? videoPlayback.duration : 0;
+
   const groupedDisplayedEvidence = groupAndSortByCategory(
     displayedEvidenceItems,
     inspection?.inspectionItems,
@@ -649,16 +693,14 @@ export default function InspectionEvidencePage() {
   for (const item of queue) {
     stagedResolutionById.set(item.id, resolveUniqueEvidenceFileName(item.file.name, takenLowerNames));
   }
-  const stagedDuplicates = queue
-    .map((item) => ({ item, resolution: stagedResolutionById.get(item.id)! }))
-    .filter(({ resolution }) => resolution.isDuplicate);
 
-  const allPageActiveSelected =
-    currentEvidenceItems.length > 0 && selectedBatchIds.length === currentEvidenceItems.length;
+  const allScopedActiveSelected =
+    scopedActiveItems.length > 0 &&
+    scopedActiveItems.every((item) => selectedBatchIds.includes(item.id));
 
   const hasBatchSelection = selectedBatchIds.length > 0;
-  const deleteButtonLabel = allPageActiveSelected
-    ? `${t('Delete all')} (${currentEvidenceItems.length})`
+  const deleteButtonLabel = allScopedActiveSelected
+    ? `${t('Delete all')} (${scopedActiveItems.length})`
     : hasBatchSelection
       ? `${t('Delete selected')} (${selectedBatchIds.length})`
       : t('Delete evidence');
@@ -666,7 +708,7 @@ export default function InspectionEvidencePage() {
   const deleteTargetIds = hasBatchSelection
     ? selectedBatchIds.length > 0
       ? selectedBatchIds
-      : currentEvidenceItems.map((e) => e.id)
+      : scopedActiveItems.map((e) => e.id)
     : selectedEvidence && !selectedEvidence.isDeleted
       ? [selectedEvidence.id]
       : [];
@@ -794,6 +836,12 @@ export default function InspectionEvidencePage() {
     if (fileTypeFilter === 'IMAGE') {
       setFileTypeFilter('ALL');
     }
+    const sourceVideo = displayedEvidenceItems.find((item) => item.id === videoEvidenceId);
+    if (sourceVideo && bucketMode) {
+      setActiveBucketKey(
+        resolveCategoryMatch(sourceVideo.inspectionItem, categoryOptions).compareKey,
+      );
+    }
     setSelectedEvidenceId(videoEvidenceId);
     setSeekRequest({ timestampSeconds, nonce: nextSeekNonce() });
     setVideoPlayback((prev) => ({
@@ -846,10 +894,72 @@ export default function InspectionEvidencePage() {
     }
   };
 
-  const selectedHasGps = hasValidGps(selectedEvidence?.latitude, selectedEvidence?.longitude);
+  const renderPreviewStage = (
+    targetEvidence: EvidenceItem,
+    toolbarAction?: ReactNode,
+    showCategoryBadge = false,
+    captureNav?: {
+      currentIndex: number;
+      totalCount: number;
+      onPrevious: () => void;
+      onNext: () => void;
+    },
+  ) => {
+    const isTargetPlaying = videoPlayback.evidenceId === targetEvidence.id;
+    return (
+      <EvidencePreviewStage
+        previewStageRef={previewStageRef}
+        inspectionId={inspectionId}
+        selectedEvidence={targetEvidence}
+        displayedEvidenceItems={displayedEvidenceItems}
+        categoryOptions={categoryOptions}
+        canUploadEvidence={canUploadEvidence}
+        canEditEvidence={canEditEvidence}
+        hasBatchSelection={hasBatchSelection}
+        selectedHasGps={hasValidGps(targetEvidence.latitude, targetEvidence.longitude)}
+        videoRef={videoRef}
+        seekRequest={seekRequest}
+        activeVideoTime={isTargetPlaying ? videoPlayback.currentTime : 0}
+        activeVideoDuration={isTargetPlaying ? videoPlayback.duration : 0}
+        activeVideoPaused={isTargetPlaying ? videoPlayback.paused : true}
+        videoCaptureNotice={videoCaptureNotice}
+        videoActionError={videoActionError}
+        retryingProcessing={retryProcessing.isPending}
+        updatingCategory={Boolean(updateEvidenceCategory?.isPending)}
+        deleting={deletingLinkedFindings || retire.isPending || bulkRetire.isPending}
+        deleteButtonLabel={deleteButtonLabel}
+        retireErrorMessage={
+          retire.isError ? getErrorMessage(retire.error, 'The capture was not deleted.') : null
+        }
+        bulkRetireErrorMessage={
+          bulkRetire.isError
+            ? getErrorMessage(bulkRetire.error, 'Bulk delete was not completed.')
+            : null
+        }
+        compact={bucketMode}
+        hideCategoryChip={bucketMode && !showCategoryBadge}
+        toolbarAction={toolbarAction}
+        captureNav={captureNav}
+        onVideoStateChange={setVideoPlayback}
+        onOpenVideoAtTimestamp={openVideoAtTimestamp}
+        onSeekCurrentVideo={seekCurrentVideo}
+        onStepVideoTime={stepVideoTime}
+        onToggleVideoPlayPause={handleToggleVideoPlayPause}
+        onOpenCropFromVideo={handleOpenCropFromVideo}
+        onDismissVideoCaptureNotice={() => setVideoCaptureNotice(null)}
+        onDismissVideoActionError={() => setVideoActionError(null)}
+        onRetryProcessing={(id) => retryProcessing.mutate(id)}
+        onOpenMapDialog={setMapDialogEvidence}
+        onUpdateCategory={(evidenceId, inspectionItem) =>
+          updateEvidenceCategory?.mutate({ evidenceId, inspectionItem })
+        }
+        onOpenDeleteConfirm={handleOpenDeleteConfirm}
+      />
+    );
+  };
 
   return (
-    <Stack className="trace-ledger-workspace" spacing={2}>
+    <Stack className="trace-ledger-workspace" spacing={2} sx={{ width: '100%' }}>
       {isReinspection && (
         <TargetFlightShotList
           mode="evidence-assignment"
@@ -886,27 +996,46 @@ export default function InspectionEvidencePage() {
       <Paper
         variant="outlined"
         className="trace-stage-panel trace-evidence-register"
-        sx={{
-          borderRadius: '10px',
-          borderColor: 'divider',
+        sx={(theme) => ({
+          width: '100%',
+          borderRadius: '12px',
+          border: `1px solid ${alpha(theme.palette.text.primary, 0.09)}`,
           bgcolor: 'background.paper',
-          boxShadow: 'none',
+          boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)',
           overflow: 'hidden',
-        }}
+          '& .MuiOutlinedInput-notchedOutline': {
+            borderColor: `${alpha(theme.palette.text.primary, 0.12)} !important`,
+          },
+          '& .MuiOutlinedInput-root:hover .MuiOutlinedInput-notchedOutline': {
+            borderColor: `${alpha(theme.palette.text.primary, 0.24)} !important`,
+          },
+          '& .MuiButton-outlined:not(.MuiButton-colorError):not(.MuiButton-colorWarning)': {
+            borderColor: alpha(theme.palette.text.primary, 0.14),
+            color: theme.palette.text.primary,
+          },
+          '& .MuiButton-outlined:not(.MuiButton-colorError):not(.MuiButton-colorWarning):hover': {
+            borderColor: alpha(theme.palette.text.primary, 0.28),
+            backgroundColor: theme.palette.action.hover,
+          },
+        })}
       >
-        {/* Top Workspace Header & Intake Toolbar */}
+        {/* Unified Top Header Bar */}
         <EvidenceUploadToolbar
           canUploadEvidence={canUploadEvidence}
+          bucketMode={bucketMode}
+          showInlineUploadInToolbar={
+            !bucketMode ||
+            (queue.length > 0 &&
+              resolvedActiveBucketKey !== ALL_BUCKETS_KEY &&
+              (activeBucket?.stagedItems.length ?? 0) === 0)
+          }
+          coveredTargetCount={coveredTargetCount}
+          totalTargetCount={categoryOptions.length}
           categoryOptions={categoryOptions}
-          uploadCategory={uploadCategory}
-          onChangeUploadCategory={setUploadCategory}
           queue={queue}
           uploading={uploading}
           savedUploads={savedUploads}
-          stagedDuplicates={stagedDuplicates}
           stagedResolutionById={stagedResolutionById}
-          duplicateUploadNotices={duplicateUploadNotices}
-          onClearDuplicateNotices={() => setDuplicateUploadNotices([])}
           fileErrors={fileErrors}
           onDismissFileError={(key) =>
             setFileErrors((prev) => {
@@ -917,7 +1046,15 @@ export default function InspectionEvidencePage() {
           }
           fileProgress={fileProgress}
           activeUploadSession={activeUploadSession}
-          onStageFiles={handleStageFiles}
+          searchQuery={searchQuery}
+          onSearchChange={updateSearch}
+          fileTypeFilter={fileTypeFilter}
+          onFileTypeChange={updateMediaType}
+          filterMode={filterMode}
+          onFilterModeChange={updateStatus}
+          activeCount={activeCount}
+          retiredCount={retiredCount}
+          onStageFiles={(chosen) => handleStageFiles(chosen, null)}
           onUploadQueue={() => void uploadQueue()}
           onUpdateQueueItemCategory={(itemId, nextCategory) =>
             setQueue((prev) =>
@@ -928,165 +1065,155 @@ export default function InspectionEvidencePage() {
           onRemoveFromQueue={removeFromQueue}
         />
 
-        {categoryScopeOptions.length > 0 && (
+        {!bucketMode && canEditEvidence && currentEvidenceItems.length > 0 && (
           <Box
             sx={{
               px: { xs: 1.5, sm: 2.25 },
-              py: 1.25,
+              py: 1,
               borderBottom: '1px solid',
               borderColor: 'divider',
               bgcolor: 'background.paper',
             }}
           >
-            <CategoryScopeBar
-              value={categoryFilter}
-              onChange={handleScopeCategoryChange}
-              options={categoryScopeOptions}
-              ariaLabel={t('Inspection items')}
-            />
-          </Box>
-        )}
-
-        {/* Filter & Batch Toolbar */}
-        <Box
-          sx={{
-            px: { xs: 1.5, sm: 2.25 },
-            py: 1.25,
-            borderBottom: '1px solid',
-            borderColor: 'divider',
-            bgcolor: 'background.paper',
-          }}
-        >
-          <Stack
-            direction={{ xs: 'column', lg: 'row' }}
-            useFlexGap
-            spacing={1.25}
-            sx={{ alignItems: { lg: 'center' }, justifyContent: 'space-between' }}
-          >
             <Stack
               direction="row"
               useFlexGap
               spacing={1}
-              sx={{ flexWrap: 'wrap', flex: 1, minWidth: 0 }}
+              sx={{ alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}
             >
-              <TextField
+              <Button
                 size="small"
-                label={t('Search evidence')}
-                value={searchQuery}
-                onChange={(event) => updateSearch(event.target.value)}
-                sx={{ flex: '1 1 200px', minWidth: 160 }}
-              />
-              <TextField
-                select
-                size="small"
-                label={t('File type')}
-                value={fileTypeFilter}
-                onChange={(event) => updateMediaType(event.target.value as typeof fileTypeFilter)}
-                sx={{ flex: '0 1 135px', minWidth: 120 }}
+                variant="outlined"
+                onClick={() => {
+                  if (allScopedActiveSelected) {
+                    setSelectedBatchIds([]);
+                  } else {
+                    setSelectedBatchIds(currentEvidenceItems.map((e) => e.id));
+                  }
+                }}
+                sx={{
+                  borderRadius: '8px',
+                  textTransform: 'none',
+                  fontWeight: 600,
+                  minHeight: 34,
+                }}
               >
-                <MenuItem value="ALL">{t('All types')}</MenuItem>
-                <MenuItem value="IMAGE">{t('Images')}</MenuItem>
-                <MenuItem value="VIDEO">Video</MenuItem>
-                <MenuItem value="DOCUMENT">{t('Documents')}</MenuItem>
-              </TextField>
-              <TextField
-                select
-                size="small"
-                label={t('Evidence status')}
-                value={filterMode}
-                onChange={(event) => updateStatus(event.target.value as typeof filterMode)}
-                sx={{ flex: '0 1 165px', minWidth: 145 }}
-              >
-                <MenuItem value="ACTIVE">
-                  {t('Active only (')}
-                  {activeCount})
-                </MenuItem>
-                <MenuItem value="RETIRED">
-                  {t('Deleted (')}
-                  {retiredCount})
-                </MenuItem>
-                <MenuItem value="ALL">
-                  {t('All evidence (')}
-                  {activeCount + retiredCount})
-                </MenuItem>
-              </TextField>
+                {allScopedActiveSelected
+                  ? t('Deselect all')
+                  : `${t('Select all')} (${currentEvidenceItems.length})`}
+              </Button>
+              {hasBatchSelection && (
+                <>
+                  <Chip
+                    size="small"
+                    label={`${selectedBatchIds.length} ${t('selected')}`}
+                    sx={{ height: 26, borderRadius: '6px', fontSize: '0.75rem', fontWeight: 600 }}
+                  />
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    disabled={bulkUpdateEvidenceCategory?.isPending}
+                    onClick={() => {
+                      setBulkCategoryDraft('');
+                      setShowBulkCategoryDialog(true);
+                    }}
+                    sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600, minHeight: 34 }}
+                  >
+                    {t('Assign category')}
+                  </Button>
+                  <Button
+                    size="small"
+                    color="error"
+                    variant="outlined"
+                    startIcon={<DeleteOutlineRounded fontSize="small" />}
+                    disabled={deletingLinkedFindings || retire.isPending || bulkRetire.isPending}
+                    onClick={handleOpenDeleteConfirm}
+                    sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600, minHeight: 34 }}
+                  >
+                    {deletingLinkedFindings || retire.isPending || bulkRetire.isPending
+                      ? t('Deleting…')
+                      : deleteButtonLabel}
+                  </Button>
+                </>
+              )}
             </Stack>
-
-            {canEditEvidence && currentEvidenceItems.length > 0 && (
-              <Stack
-                direction="row"
-                useFlexGap
-                spacing={1}
-                sx={{ alignItems: 'center', flexWrap: 'wrap', flexShrink: 0 }}
-              >
-                <Button
-                  size="small"
-                  variant="outlined"
-                  onClick={() => {
-                    if (allPageActiveSelected) {
-                      setSelectedBatchIds([]);
-                    } else {
-                      setSelectedBatchIds(currentEvidenceItems.map((e) => e.id));
-                    }
-                  }}
-                  sx={{
-                    borderRadius: '8px',
-                    textTransform: 'none',
-                    fontWeight: 600,
-                    minHeight: 36,
-                  }}
-                >
-                  {allPageActiveSelected
-                    ? t('Deselect all')
-                    : `${t('Select all')} (${currentEvidenceItems.length})`}
-                </Button>
-                {hasBatchSelection && (
-                  <>
-                    <Chip
-                      size="small"
-                      label={`${selectedBatchIds.length} ${t('selected')}`}
-                      sx={{ height: 26, borderRadius: '6px', fontSize: '0.75rem', fontWeight: 600 }}
-                    />
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      disabled={bulkUpdateEvidenceCategory?.isPending}
-                      onClick={() => {
-                        setBulkCategoryDraft('');
-                        setShowBulkCategoryDialog(true);
-                      }}
-                      sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600, minHeight: 36 }}
-                    >
-                      {t('Assign category')}
-                    </Button>
-                    <Button
-                      size="small"
-                      color="error"
-                      variant="outlined"
-                      startIcon={<DeleteOutlineRounded fontSize="small" />}
-                      disabled={deletingLinkedFindings || retire.isPending || bulkRetire.isPending}
-                      onClick={handleOpenDeleteConfirm}
-                      sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600, minHeight: 36 }}
-                    >
-                      {deletingLinkedFindings || retire.isPending || bulkRetire.isPending
-                        ? t('Deleting…')
-                        : deleteButtonLabel}
-                    </Button>
-                  </>
-                )}
-              </Stack>
-            )}
-          </Stack>
-        </Box>
+          </Box>
+        )}
 
         <QueryState
           isLoading={evidence.isLoading}
           error={evidence.error}
           onRetry={() => void evidence.refetch()}
-          isEmpty={totalEvidenceCount === 0 && !evidence.isLoading}
+          isEmpty={!bucketMode && totalEvidenceCount === 0 && !evidence.isLoading}
           empty={<EmptyState title={t('No evidence recorded')} description="" />}
         >
-          {displayedEvidenceItems.length === 0 && totalEvidenceCount > 0 ? (
+          {bucketMode ? (
+            <EvidenceBucketWorkspace
+              inspectionId={inspectionId}
+              buckets={buckets}
+              allItems={allBucketSortedItems}
+              allStagedItems={queue}
+              activeBucketKey={resolvedActiveBucketKey}
+              onSelectBucket={handleSelectBucket}
+              selectedEvidence={selectedEvidence}
+              onSelectEvidence={(item) => {
+                setVideoActionError(null);
+                setVideoCaptureNotice(null);
+                setSelectedEvidenceId(item.id);
+                if (
+                  typeof window !== 'undefined' &&
+                  window.matchMedia?.('(max-width: 899px)').matches
+                ) {
+                  previewStageRef.current?.scrollIntoView?.({
+                    behavior: 'smooth',
+                    block: 'nearest',
+                  });
+                }
+              }}
+              selectedBatchIds={selectedBatchIds}
+              onToggleBatchItem={(itemId, checked) =>
+                setSelectedBatchIds((prev) =>
+                  checked ? [...prev, itemId] : prev.filter((id) => id !== itemId),
+                )
+              }
+              onToggleSelectAllInScope={(scopeActiveItems) => {
+                const allSelected =
+                  scopeActiveItems.length > 0 &&
+                  scopeActiveItems.every((item) => selectedBatchIds.includes(item.id));
+                setSelectedBatchIds(allSelected ? [] : scopeActiveItems.map((e) => e.id));
+              }}
+              allScopeActiveSelected={allScopedActiveSelected}
+              hasBatchSelection={hasBatchSelection}
+              onOpenAssignCategory={() => {
+                setBulkCategoryDraft('');
+                setShowBulkCategoryDialog(true);
+              }}
+              onOpenDeleteConfirm={handleOpenDeleteConfirm}
+              deleteButtonLabel={deleteButtonLabel}
+              deleting={deletingLinkedFindings || retire.isPending || bulkRetire.isPending}
+              canUploadEvidence={canUploadEvidence}
+              canEditEvidence={canEditEvidence}
+              totalEvidenceCount={totalEvidenceCount}
+              displayedEvidenceCount={displayedEvidenceItems.length}
+              categoryOptions={categoryOptions}
+              uploading={uploading}
+              savedUploads={savedUploads}
+              stagedResolutionById={stagedResolutionById}
+              fileErrors={fileErrors}
+              fileProgress={fileProgress}
+              activeUploadSession={activeUploadSession}
+              onStageFilesForBucket={handleStageFiles}
+              onUploadQueue={() => void uploadQueue()}
+              onUpdateQueueItemCategory={(itemId, nextCategory) =>
+                setQueue((prev) =>
+                  prev.map((q) => (q.id === itemId ? { ...q, inspectionItem: nextCategory } : q)),
+                )
+              }
+              onCancelResumableUpload={(item) => void handleCancelResumableUpload(item)}
+              onRemoveFromQueue={removeFromQueue}
+              renderPreviewStage={renderPreviewStage}
+            />
+          ) : displayedEvidenceItems.length === 0 && totalEvidenceCount > 0 ? (
             <EmptyState title={t('No evidence matches these filters')} description="" />
           ) : (
             <Box
@@ -1122,92 +1249,40 @@ export default function InspectionEvidencePage() {
                 }
               />
 
-              {selectedEvidence && (
-                <EvidencePreviewStage
-                  previewStageRef={previewStageRef}
-                  inspectionId={inspectionId}
-                  selectedEvidence={selectedEvidence}
-                  displayedEvidenceItems={displayedEvidenceItems}
-                  categoryOptions={categoryOptions}
-                  canUploadEvidence={canUploadEvidence}
-                  canEditEvidence={canEditEvidence}
-                  hasBatchSelection={hasBatchSelection}
-                  selectedHasGps={selectedHasGps}
-                  videoRef={videoRef}
-                  seekRequest={seekRequest}
-                  activeVideoTime={activeVideoTime}
-                  activeVideoDuration={activeVideoDuration}
-                  activeVideoPaused={activeVideoPaused}
-                  videoCaptureNotice={videoCaptureNotice}
-                  videoActionError={videoActionError}
-                  retryingProcessing={retryProcessing.isPending}
-                  updatingCategory={Boolean(updateEvidenceCategory?.isPending)}
-                  deleting={deletingLinkedFindings || retire.isPending || bulkRetire.isPending}
-                  deleteButtonLabel={deleteButtonLabel}
-                  retireErrorMessage={
-                    retire.isError
-                      ? getErrorMessage(retire.error, 'The capture was not deleted.')
-                      : null
-                  }
-                  bulkRetireErrorMessage={
-                    bulkRetire.isError
-                      ? getErrorMessage(bulkRetire.error, 'Bulk delete was not completed.')
-                      : null
-                  }
-                  onVideoStateChange={setVideoPlayback}
-                  onOpenVideoAtTimestamp={openVideoAtTimestamp}
-                  onSeekCurrentVideo={seekCurrentVideo}
-                  onStepVideoTime={stepVideoTime}
-                  onToggleVideoPlayPause={handleToggleVideoPlayPause}
-                  onOpenCropFromVideo={handleOpenCropFromVideo}
-                  onDismissVideoCaptureNotice={() => setVideoCaptureNotice(null)}
-                  onDismissVideoActionError={() => setVideoActionError(null)}
-                  onRetryProcessing={(id) => retryProcessing.mutate(id)}
-                  onOpenMapDialog={setMapDialogEvidence}
-                  onUpdateCategory={(evidenceId, inspectionItem) =>
-                    updateEvidenceCategory?.mutate({ evidenceId, inspectionItem })
-                  }
-                  onOpenDeleteConfirm={handleOpenDeleteConfirm}
-                />
-              )}
-
-
-
-
-
-
-
+              {selectedEvidence && renderPreviewStage(selectedEvidence)}
             </Box>
           )}
-          <Box sx={{ borderTop: '1px solid', borderColor: 'divider' }}>
-            <TablePagination
-              component="div"
-              count={totalEvidenceCount}
-              page={page - 1}
-              onPageChange={(_event, nextPage) => {
-                setSelectedBatchIds([]);
-                setPage(nextPage + 1);
-              }}
-              rowsPerPage={pageSize}
-              onRowsPerPageChange={(event) => {
-                setPageSize(Number(event.target.value));
-                setPage(1);
-              }}
-              rowsPerPageOptions={[25, 50, 100]}
-              sx={{
-                '& .MuiTablePagination-toolbar': {
-                  flexWrap: 'wrap',
-                  justifyContent: { xs: 'space-between', sm: 'flex-end' },
-                  gap: 0.5,
-                  px: { xs: 1.5, sm: 2 },
-                  minHeight: 48,
-                },
-                '& .MuiTablePagination-spacer': {
-                  display: { xs: 'none', sm: 'block' },
-                },
-              }}
-            />
-          </Box>
+          {!bucketMode && (
+            <Box sx={{ borderTop: '1px solid', borderColor: 'divider' }}>
+              <TablePagination
+                component="div"
+                count={totalEvidenceCount}
+                page={page - 1}
+                onPageChange={(_event, nextPage) => {
+                  setSelectedBatchIds([]);
+                  setPage(nextPage + 1);
+                }}
+                rowsPerPage={pageSize}
+                onRowsPerPageChange={(event) => {
+                  setPageSize(Number(event.target.value));
+                  setPage(1);
+                }}
+                rowsPerPageOptions={[25, 50, 100]}
+                sx={{
+                  '& .MuiTablePagination-toolbar': {
+                    flexWrap: 'wrap',
+                    justifyContent: { xs: 'space-between', sm: 'flex-end' },
+                    gap: 0.5,
+                    px: { xs: 1.5, sm: 2 },
+                    minHeight: 48,
+                  },
+                  '& .MuiTablePagination-spacer': {
+                    display: { xs: 'none', sm: 'block' },
+                  },
+                }}
+              />
+            </Box>
+          )}
         </QueryState>
       </Paper>
 

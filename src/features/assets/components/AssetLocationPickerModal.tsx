@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent, type WheelEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type WheelEvent } from 'react';
 import {
   Alert,
   Box,
   Button,
+  ButtonBase,
   Chip,
   CircularProgress,
   Dialog,
@@ -35,8 +36,8 @@ import UndoRounded from '@mui/icons-material/UndoRounded';
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import PolylineOutlined from '@mui/icons-material/PolylineOutlined';
 import { api } from '@/shared/api/client';
-import { BqpAirspaceLegend } from '@/shared/airspace/BqpAirspaceLegend';
 import { CambayTileCanvasOverlay } from '@/shared/airspace/CambayTileCanvasOverlay';
+import type { CambayLayerId } from '@/shared/airspace/cambayTilesClient';
 import { SlippyAirspaceMap } from '@/shared/airspace/SlippyAirspaceMap';
 import { useRemoteAirspaceEvaluation } from '@/shared/airspace/useRemoteAirspaceEvaluation';
 import {
@@ -47,7 +48,6 @@ import {
   slippyTileUrl,
   worldXToLon,
   worldYToLat,
-  type SlippyMapTileStyle,
 } from '@/shared/airspace/webMercator';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import {
@@ -220,19 +220,127 @@ function LocationPinMarker({
   );
 }
 
+function buildVisibleCambayLayerIds(
+  showNoFlyZones: boolean,
+  showRestrictedZones: boolean,
+): Set<CambayLayerId> {
+  const next = new Set<CambayLayerId>();
+  if (showNoFlyZones) next.add(1);
+  if (showRestrictedZones) next.add(2);
+  return next;
+}
+
+interface AirspaceZoneVisibilityControlsProps {
+  showNoFlyZones: boolean;
+  showRestrictedZones: boolean;
+  onToggleNoFlyZones: () => void;
+  onToggleRestrictedZones: () => void;
+  locale: string;
+}
+
+/**
+ * Compact interactive legend pill to show/hide BQP no-fly and restricted airspace layers.
+ */
+function AirspaceZoneVisibilityControls({
+  showNoFlyZones,
+  showRestrictedZones,
+  onToggleNoFlyZones,
+  onToggleRestrictedZones,
+  locale,
+}: AirspaceZoneVisibilityControlsProps) {
+  const isVi = locale === 'vi';
+  const zoneToggles = [
+    {
+      key: 'no-fly',
+      visible: showNoFlyZones,
+      onToggle: onToggleNoFlyZones,
+      label: isVi ? 'Vùng cấm bay' : 'No-fly zone',
+      tooltip: isVi ? 'Bấm để ẩn/hiện vùng cấm bay' : 'Click to show/hide no-fly zones',
+      dotColor: '#dc2626',
+      activeBg: 'rgba(220, 38, 38, 0.10)',
+      activeText: '#991b1b',
+    },
+    {
+      key: 'restricted',
+      visible: showRestrictedZones,
+      onToggle: onToggleRestrictedZones,
+      label: isVi ? 'Vùng hạn chế bay' : 'Restricted zone',
+      tooltip: isVi ? 'Bấm để ẩn/hiện vùng hạn chế bay' : 'Click to show/hide restricted zones',
+      dotColor: '#d97706',
+      activeBg: 'rgba(217, 119, 6, 0.11)',
+      activeText: '#92400e',
+    },
+  ] as const;
+
+  return (
+    <Stack direction="row" sx={{ alignItems: 'center' }}>
+      {zoneToggles.map((item, idx) => (
+        <Box key={item.key} sx={{ display: 'inline-flex', alignItems: 'center' }}>
+          {idx > 0 && (
+            <Box
+              aria-hidden="true"
+              sx={{ width: '1px', height: 12, bgcolor: 'rgba(15, 23, 42, 0.14)', mx: 0.35 }}
+            />
+          )}
+          <Tooltip title={item.tooltip} describeChild>
+            <ButtonBase
+              type="button"
+              aria-pressed={item.visible}
+              onClick={item.onToggle}
+              sx={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 0.55,
+                px: 0.75,
+                py: 0.3,
+                borderRadius: '6px',
+                fontSize: '0.72rem',
+                lineHeight: 1.2,
+                fontWeight: item.visible ? 600 : 500,
+                color: item.visible ? item.activeText : 'text.secondary',
+                bgcolor: item.visible ? item.activeBg : 'transparent',
+                opacity: item.visible ? 1 : 0.65,
+                transition: 'background-color 140ms ease, opacity 140ms ease',
+                '&:hover': {
+                  bgcolor: item.visible ? item.activeBg : 'rgba(15, 23, 42, 0.06)',
+                },
+              }}
+            >
+              <Box
+                component="span"
+                aria-hidden="true"
+                sx={{
+                  width: 7,
+                  height: 7,
+                  borderRadius: '50%',
+                  bgcolor: item.visible ? item.dotColor : 'transparent',
+                  border: item.visible ? 'none' : '1.5px solid #94a3b8',
+                  flexShrink: 0,
+                }}
+              />
+              {item.label}
+            </ButtonBase>
+          </Tooltip>
+        </Box>
+      ))}
+    </Stack>
+  );
+}
+
 function renderAssetBoundaryShapes(
   vertices: LatLonPoint[],
   projectLatLon: (lat: number, lon: number) => { x: number; y: number },
   classification?: string,
+  showVertices = true,
 ) {
   if (vertices.length === 0) return null;
   const isNoFly = classification === 'NO_FLY_ZONE';
   const isRestricted = classification === 'RESTRICTED_ZONE';
   const fillColor = isNoFly
-    ? 'rgba(239, 68, 68, 0.28)'
+    ? 'rgba(239, 68, 68, 0.24)'
     : isRestricted
-      ? 'rgba(245, 158, 11, 0.24)'
-      : 'rgba(2, 132, 199, 0.24)';
+      ? 'rgba(245, 158, 11, 0.20)'
+      : 'rgba(2, 132, 199, 0.20)';
   const strokeColor = isNoFly ? '#dc2626' : isRestricted ? '#d97706' : '#0284c7';
   const projected = vertices.map((pt) => projectLatLon(pt.lat, pt.lon));
   const pointsAttr = projected.map((pt) => `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`).join(' ');
@@ -245,17 +353,18 @@ function renderAssetBoundaryShapes(
       {vertices.length === 2 && (
         <polyline points={pointsAttr} fill="none" stroke="#0284c7" strokeWidth={2} />
       )}
-      {projected.map((pt, idx) => (
-        <circle
-          key={`vertex-${idx}-${vertices[idx]?.lat}-${vertices[idx]?.lon}`}
-          cx={pt.x}
-          cy={pt.y}
-          r={5}
-          fill="#ffffff"
-          stroke={strokeColor}
-          strokeWidth={2.5}
-        />
-      ))}
+      {showVertices &&
+        projected.map((pt, idx) => (
+          <circle
+            key={`vertex-${idx}-${vertices[idx]?.lat}-${vertices[idx]?.lon}`}
+            cx={pt.x}
+            cy={pt.y}
+            r={5}
+            fill="#ffffff"
+            stroke={strokeColor}
+            strokeWidth={2.5}
+          />
+        ))}
     </>
   );
 }
@@ -274,42 +383,13 @@ export function GoogleMapsLocationCard({
   const hasCoordinates = latitude != null && longitude != null;
   const mapLang = locale === 'vi' ? 'vi' : 'en';
   const polyPoints = toLatLonPoints(boundaryPolygon);
-  const coordKey = hasCoordinates ? `${latitude},${longitude}` : '';
-  const [prevCoordKey, setPrevCoordKey] = useState(coordKey);
-  const [previewCenter, setPreviewCenter] = useState(() => ({
-    lat: latitude ?? DEFAULT_CENTER.lat,
-    lon: longitude ?? DEFAULT_CENTER.lon,
-  }));
-  const [previewZoom, setPreviewZoom] = useState(15);
-  const [previewLayer, setPreviewLayer] = useState<SlippyMapTileStyle>('roadmap');
-
-  if (prevCoordKey !== coordKey) {
-    setPrevCoordKey(coordKey);
-    if (hasCoordinates) {
-      setPreviewCenter({ lat: latitude, lon: longitude });
-      setPreviewZoom(15);
-    }
-  }
-  const localAirspace =
-    polyPoints.length >= 3
-      ? evaluateAirspacePolygon(polyPoints)
-      : hasCoordinates
-        ? evaluateAirspace(latitude, longitude)
-        : null;
-  const remoteAirspace = useRemoteAirspaceEvaluation(
-    hasCoordinates ? latitude : null,
-    hasCoordinates ? longitude : null,
-    polyPoints.length >= 3 ? polyPoints : undefined,
-    hasCoordinates || polyPoints.length >= 3,
+  const previewCenter = useMemo(
+    () => ({
+      lat: latitude ?? DEFAULT_CENTER.lat,
+      lon: longitude ?? DEFAULT_CENTER.lon,
+    }),
+    [latitude, longitude],
   );
-  const airspace = remoteAirspace ?? localAirspace;
-  const isNoFlyZone = airspace?.classification === 'NO_FLY_ZONE';
-  const isRestrictedZone = airspace?.classification === 'RESTRICTED_ZONE';
-  const noFlyZoneNames =
-    airspace?.matchingZones
-      .filter((z) => z.zoneType === 'NO_FLY_ZONE')
-      .map((z) => z.name)
-      .join(', ') ?? '';
   const showErrorFeedback = Boolean(gpsFeedback && !gpsFeedback.startsWith('✓'));
 
   return (
@@ -318,7 +398,7 @@ export function GoogleMapsLocationCard({
         p: 1.5,
         borderRadius: '10px',
         border: '1px solid',
-        borderColor: isNoFlyZone ? 'error.main' : isRestrictedZone ? 'warning.main' : 'divider',
+        borderColor: 'divider',
         bgcolor: 'action.hover',
       }}
     >
@@ -328,12 +408,7 @@ export function GoogleMapsLocationCard({
         sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 1, flexWrap: 'wrap', gap: 0.75 }}
       >
         <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
-          <PlaceRounded
-            sx={{
-              fontSize: 18,
-              color: isNoFlyZone ? 'error.main' : isRestrictedZone ? 'warning.main' : 'primary.main',
-            }}
-          />
+          <PlaceRounded sx={{ fontSize: 18, color: 'primary.main' }} />
           <Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'text.primary' }}>
             {t('Google Maps Location')}
           </Typography>
@@ -345,15 +420,16 @@ export function GoogleMapsLocationCard({
         </Stack>
         <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
           {hasCoordinates && onClearLocation && (
-            <Button
-              size="small"
-              color="inherit"
-              startIcon={<ClearRounded sx={{ fontSize: 14 }} />}
-              onClick={onClearLocation}
-              sx={{ textTransform: 'none', fontSize: '0.75rem', borderRadius: '8px' }}
-            >
-              {t('Clear')}
-            </Button>
+            <Tooltip title={t('Clear')}>
+              <IconButton
+                size="small"
+                aria-label={t('Clear')}
+                onClick={onClearLocation}
+                sx={{ color: 'text.secondary' }}
+              >
+                <ClearRounded sx={{ fontSize: 16 }} />
+              </IconButton>
+            </Tooltip>
           )}
           <Button
             size="small"
@@ -399,14 +475,6 @@ export function GoogleMapsLocationCard({
         </Alert>
       )}
 
-      {isNoFlyZone && (
-        <Alert severity="error" sx={{ mb: 1, py: 0.25, borderRadius: '8px', fontSize: '0.78rem' }}>
-          {locale === 'vi'
-            ? `Vị trí nằm trong Vùng Cấm Bay (${noFlyZoneNames}).`
-            : `Location falls inside No-Fly Zone (${noFlyZoneNames}).`}
-        </Alert>
-      )}
-
       {hasCoordinates ? (
         <Box
           sx={{
@@ -421,61 +489,24 @@ export function GoogleMapsLocationCard({
           <SlippyAirspaceMap
             testId="asset-location-preview-map"
             center={previewCenter}
-            zoom={previewZoom}
+            zoom={15}
             minZoom={7}
             maxZoom={19}
-            onCenterChange={setPreviewCenter}
-            onZoomChange={setPreviewZoom}
             wheelZoom={false}
-            tileStyle={previewLayer}
-            onTileStyleChange={setPreviewLayer}
-            styleOptions={[
-              { value: 'roadmap', label: t('Map view') },
-              { value: 'satellite_hybrid', label: t('Satellite view') },
-            ]}
+            tileStyle="street_clean"
             language={mapLang}
             showBqpOverlay
-            showBqpDefaultLegendItems={false}
-            showControls
-            showLegend
-            legendDarkSurface={previewLayer !== 'roadmap'}
-            legendItems={[
-              { label: locale === 'vi' ? 'Vùng cấm bay' : 'No-fly zone', color: '#dc2626' },
-              { label: locale === 'vi' ? 'Vùng hạn chế bay' : 'Restricted zone', color: '#d97706' },
-            ]}
+            bqpFillOpacityScale={0.55}
+            showControls={false}
+            showLegend={false}
             height={200}
             fallbackWidth={560}
             fallbackHeight={200}
             cursor="pointer"
             onMapClick={() => onOpenMapPicker()}
             sx={{ borderRadius: 0 }}
-            topLeftOverlay={
-              <Button
-                component="a"
-                size="small"
-                variant="contained"
-                href={buildGoogleMapsExternalUrl(latitude, longitude)}
-                target="_blank"
-                rel="noopener noreferrer"
-                endIcon={<OpenInNewRounded sx={{ fontSize: 13 }} />}
-                sx={{
-                  bgcolor: 'rgba(255, 255, 255, 0.94)',
-                  color: '#1d4ed8',
-                  textTransform: 'none',
-                  fontSize: '0.72rem',
-                  fontWeight: 600,
-                  px: 1.1,
-                  py: 0.35,
-                  minHeight: 'auto',
-                  boxShadow: '0 2px 6px rgba(15, 23, 42, 0.16)',
-                  '&:hover': { bgcolor: '#ffffff' },
-                }}
-              >
-                {t('Open Google Maps')}
-              </Button>
-            }
             renderSvgLayer={({ projectLatLon }) =>
-              renderAssetBoundaryShapes(polyPoints, projectLatLon, airspace?.classification)
+              renderAssetBoundaryShapes(polyPoints, projectLatLon, undefined, false)
             }
             renderMarkers={({ projectLatLon }) => {
               const pinPx = projectLatLon(latitude, longitude);
@@ -553,6 +584,12 @@ export function AssetLocationPickerModal({
   const [centerLon, setCenterLon] = useState<number>(pinLon);
   const [zoom, setZoom] = useState<number>(16);
   const [mapLayer, setMapLayer] = useState<'m' | 'y'>('m');
+  const [showNoFlyZones, setShowNoFlyZones] = useState(true);
+  const [showRestrictedZones, setShowRestrictedZones] = useState(true);
+  const visibleLayerIds = useMemo(
+    () => buildVisibleCambayLayerIds(showNoFlyZones, showRestrictedZones),
+    [showNoFlyZones, showRestrictedZones],
+  );
 
   const [gpsLoading, setGpsLoading] = useState(false);
   const [userGpsCoords, setUserGpsCoords] = useState<{ lat: number; lon: number } | null>(null);
@@ -1364,14 +1401,17 @@ export function AssetLocationPickerModal({
             ))}
 
             {/* BQP official cambay.mod.gov.vn PMTiles vector overlay (18,716 zones, z0-z11) */}
-            <CambayTileCanvasOverlay
-              width={mapSize.width}
-              height={mapSize.height}
-              zoom={zoom}
-              topLeftWorldX={topLeftWorldX}
-              topLeftWorldY={topLeftWorldY}
-              zIndex={6}
-            />
+            {(showNoFlyZones || showRestrictedZones) && (
+              <CambayTileCanvasOverlay
+                width={mapSize.width}
+                height={mapSize.height}
+                zoom={zoom}
+                topLeftWorldX={topLeftWorldX}
+                topLeftWorldY={topLeftWorldY}
+                visibleLayerIds={visibleLayerIds}
+                zIndex={6}
+              />
+            )}
 
             {/* Asset Boundary Polygon SVG Overlay */}
             <svg
@@ -1395,9 +1435,47 @@ export function AssetLocationPickerModal({
             {/* THE MOVABLE PIN (KIM ĐỊNH VỊ CÔNG TRÌNH) */}
             <LocationPinMarker left={pinPixelX} top={pinPixelY} />
 
+            {/* OPEN IN GOOGLE MAPS */}
+            <Button
+              component="a"
+              size="small"
+              variant="contained"
+              href={buildGoogleMapsExternalUrl(effectivePinLat, effectivePinLon)}
+              target="_blank"
+              rel="noopener noreferrer"
+              onMouseDown={(e) => e.stopPropagation()}
+              onMouseUp={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+              endIcon={<OpenInNewRounded sx={{ fontSize: 13 }} />}
+              sx={{
+                position: 'absolute',
+                left: 10,
+                top: 10,
+                zIndex: 30,
+                bgcolor: 'rgba(255, 255, 255, 0.92)',
+                color: '#1d4ed8',
+                backdropFilter: 'blur(8px)',
+                border: '1px solid rgba(15, 23, 42, 0.12)',
+                borderRadius: '8px',
+                textTransform: 'none',
+                fontSize: '0.72rem',
+                fontWeight: 600,
+                px: 1.1,
+                py: 0.4,
+                minHeight: 'auto',
+                boxShadow: '0 2px 8px rgba(15, 23, 42, 0.12)',
+                '&:hover': { bgcolor: '#ffffff' },
+              }}
+            >
+              {t('Open Google Maps')}
+            </Button>
+
             {/* MAP CONTROLS (+ / - ZOOM, SATELLITE TOGGLE, RE-CENTER) */}
             <Stack
               spacing={0.5}
+              onMouseDown={(e) => e.stopPropagation()}
+              onMouseUp={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
               sx={{
                 position: 'absolute',
                 right: 12,
@@ -1446,23 +1524,31 @@ export function AssetLocationPickerModal({
               </Tooltip>
             </Stack>
 
-            {/* Compact BQP Airspace Legend */}
+            {/* Airspace Zone Show/Hide Legend Controls */}
             <Box
+              onMouseDown={(e) => e.stopPropagation()}
+              onMouseUp={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
               sx={{
                 position: 'absolute',
                 left: 10,
                 bottom: 10,
                 zIndex: 30,
-                pointerEvents: 'none',
+                px: 0.45,
+                py: 0.35,
+                borderRadius: '8px',
+                bgcolor: 'rgba(255, 255, 255, 0.92)',
+                border: '1px solid rgba(15, 23, 42, 0.12)',
+                backdropFilter: 'blur(8px)',
+                boxShadow: '0 2px 8px rgba(15, 23, 42, 0.12)',
               }}
             >
-              <BqpAirspaceLegend
-                showBqpDefaultItems={false}
-                darkSurface={false}
-                items={[
-                  { label: locale === 'vi' ? 'Vùng cấm bay' : 'No-fly zone', color: '#dc2626' },
-                  { label: locale === 'vi' ? 'Vùng hạn chế bay' : 'Restricted zone', color: '#d97706' },
-                ]}
+              <AirspaceZoneVisibilityControls
+                showNoFlyZones={showNoFlyZones}
+                showRestrictedZones={showRestrictedZones}
+                onToggleNoFlyZones={() => setShowNoFlyZones((prev) => !prev)}
+                onToggleRestrictedZones={() => setShowRestrictedZones((prev) => !prev)}
+                locale={locale}
               />
             </Box>
           </Box>

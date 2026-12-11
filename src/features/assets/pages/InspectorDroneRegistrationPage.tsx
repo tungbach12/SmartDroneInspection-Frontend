@@ -146,8 +146,8 @@ function parseDroneModelDisplay(rawModel?: string | null): {
 
 function classifyDroneByMtow(rawText?: string | number | null): {
   categoryCode: string;
-  categoryLabel: string;
-  requiredLicenseLabel: string;
+  requiredLicenseVi: string;
+  requiredLicenseEn: string;
   requiresClassB: boolean;
 } | null {
   if (rawText == null || rawText === '') return null;
@@ -165,39 +165,39 @@ function classifyDroneByMtow(rawText?: string | number | null): {
   if (mtow < 0.25) {
     return {
       categoryCode: 'Loại 1 (< 0.25 kg)',
-      categoryLabel: 'Loại 1 (< 0.25 kg) · Điều 4 NĐ 288/2025/NĐ-CP',
-      requiredLicenseLabel: 'Hạng A (bay kiểm định thương mại vẫn bắt buộc có Phép bay)',
+      requiredLicenseVi: 'Hạng A',
+      requiredLicenseEn: 'Class A',
       requiresClassB: false,
     };
   }
   if (mtow < 2) {
     return {
       categoryCode: 'Loại 2 (0.25 – < 2 kg)',
-      categoryLabel: 'Loại 2 (0.25 – < 2 kg) · Điều 4 NĐ 288/2025/NĐ-CP',
-      requiredLicenseLabel: 'Bằng lái Hạng A (VLOS) hoặc Hạng B (BVLOS)',
+      requiredLicenseVi: 'Hạng A (VLOS) / Hạng B (BVLOS)',
+      requiredLicenseEn: 'Class A (VLOS) / Class B (BVLOS)',
       requiresClassB: false,
     };
   }
   if (mtow < 25) {
     return {
       categoryCode: 'Loại 3 (2 – < 25 kg)',
-      categoryLabel: 'Loại 3 (2 – < 25 kg) · Điều 4 NĐ 288/2025/NĐ-CP',
-      requiredLicenseLabel: 'Bắt buộc Bằng lái Hạng B (Điều 27 NĐ 288/2025/NĐ-CP)',
+      requiredLicenseVi: 'Hạng B',
+      requiredLicenseEn: 'Class B required',
       requiresClassB: true,
     };
   }
   if (mtow < 150) {
     return {
       categoryCode: 'Loại 4 (25 – < 150 kg)',
-      categoryLabel: 'Loại 4 (25 – < 150 kg) · Điều 4 NĐ 288/2025/NĐ-CP',
-      requiredLicenseLabel: 'Bắt buộc Bằng lái Hạng B (Điều 27 NĐ 288/2025/NĐ-CP)',
+      requiredLicenseVi: 'Hạng B',
+      requiredLicenseEn: 'Class B required',
       requiresClassB: true,
     };
   }
   return {
     categoryCode: 'Loại 5 (≥ 150 kg)',
-    categoryLabel: 'Loại 5 (≥ 150 kg) · Điều 4 NĐ 288/2025/NĐ-CP',
-    requiredLicenseLabel: 'Bắt buộc Bằng lái Hạng B (Điều 27 NĐ 288/2025/NĐ-CP)',
+    requiredLicenseVi: 'Hạng B',
+    requiredLicenseEn: 'Class B required',
     requiresClassB: true,
   };
 }
@@ -982,8 +982,8 @@ export default function InspectorDroneRegistrationPage() {
                             {(drone.primaryImageKey || (drone.imageFileKeys && drone.imageFileKeys.length > 0)) && (
                               <Box
                                 sx={{
-                                  width: 76,
-                                  height: 76,
+                                  width: 68,
+                                  height: 68,
                                   flexShrink: 0,
                                   borderRadius: '8px',
                                   overflow: 'hidden',
@@ -996,18 +996,13 @@ export default function InspectorDroneRegistrationPage() {
                                 <AuthenticatedImage
                                   src={`/api/v1/drone-registration-applications/drones/${drone.id}/image?index=0`}
                                   alt={drone.model || drone.serialNumber}
-                                  maxHeight={76}
+                                  maxHeight={68}
                                 />
                               </Box>
                             )}
                             <Box sx={{ minWidth: 0 }}>
                               {(() => {
                                 const parsed = parseDroneModelDisplay(drone.model);
-                                const displayCamera = drone.cameraSensor ?? parsed.camera;
-                                const displayFlightTime =
-                                  drone.maxFlightTimeMinutes != null
-                                    ? `${drone.maxFlightTimeMinutes} ${tr('phút', 'min')}`
-                                    : parsed.flightTime;
                                 return (
                                   <>
                                     <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700, color: 'text.primary', lineHeight: 1.3 }}>
@@ -1016,31 +1011,8 @@ export default function InspectorDroneRegistrationPage() {
                                     <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 0.25 }}>
                                       {tr('Hãng sản xuất:', 'Manufacturer:')}{' '}
                                       <strong>{drone.manufacturer || tr('Chưa cập nhật', 'Not specified')}</strong>
-                                      {displayCamera ? ` · Cam: ${displayCamera}` : ''}
-                                      {displayFlightTime ? ` · ${displayFlightTime}` : ''}
                                     </Typography>
                                   </>
-                                );
-                              })()}
-                              {(() => {
-                                const legalClass = classifyDroneByMtow(drone.mtowKg ?? drone.model);
-                                if (!legalClass) return null;
-                                return (
-                                  <Stack direction="row" spacing={0.75} sx={{ mt: 0.75, flexWrap: 'wrap', gap: 0.5 }}>
-                                    <Chip
-                                      size="small"
-                                      variant="outlined"
-                                      color={legalClass.requiresClassB ? 'info' : 'default'}
-                                      label={legalClass.categoryCode}
-                                      sx={{ height: 22, fontSize: '0.75rem', fontWeight: 600, borderRadius: '6px' }}
-                                    />
-                                    <Chip
-                                      size="small"
-                                      variant="outlined"
-                                      label={legalClass.requiresClassB ? tr('Yêu cầu Bằng Hạng B', 'Requires Class B') : tr('Bằng Hạng A/B', 'Class A/B')}
-                                      sx={{ height: 22, fontSize: '0.75rem', fontWeight: 600, borderRadius: '6px' }}
-                                    />
-                                  </Stack>
                                 );
                               })()}
                             </Box>
@@ -1140,71 +1112,37 @@ export default function InspectorDroneRegistrationPage() {
                               </Stack>
                             </Box>
                           )}
-                          {(drone.maxWindResistanceMps != null || drone.maxAltitudeMeters != null || (drone.opticalZoomLevel && !['1', '1x', 'NONE_1X'].includes(drone.opticalZoomLevel))) && (
-                            <Box sx={{ gridColumn: '1 / -1' }}>
-                              <Typography variant="caption" color="text.secondary">
-                                {[
-                                  drone.maxWindResistanceMps != null ? `${tr('Kháng gió', 'Wind')}: ${drone.maxWindResistanceMps} m/s` : null,
-                                  drone.maxAltitudeMeters != null ? `${tr('Trần bay khai báo', 'Declared max altitude')}: ${drone.maxAltitudeMeters} m` : null,
-                                  drone.opticalZoomLevel && !['1', '1x', 'NONE_1X'].includes(drone.opticalZoomLevel)
-                                    ? `Zoom: ${drone.opticalZoomLevel}`
-                                    : null,
-                                ]
-                                  .filter(Boolean)
-                                  .join(' · ')}
-                              </Typography>
-                            </Box>
-                          )}
-                          {(drone.hasThermalCamera || drone.hasRtk || (drone.features && drone.features.length > 0)) && (
-                            <Box sx={{ gridColumn: '1 / -1', display: 'flex', gap: 0.75, flexWrap: 'wrap', mt: 0.25 }}>
-                              {drone.features && drone.features.length > 0 ? (
-                                drone.features.map((code) => {
-                                  const f = effectiveFeatures.find((item) => item.code === code);
-                                  const label = f ? (locale === 'vi' ? f.nameVi : f.nameEn) : code;
-                                  return (
-                                    <Chip
-                                      key={code}
-                                      size="small"
-                                      label={label}
-                                      sx={{
-                                        height: 22,
-                                        fontSize: '0.75rem',
-                                        fontWeight: 500,
-                                        borderRadius: '6px',
-                                        bgcolor: 'action.hover',
-                                        color: 'text.primary',
-                                      }}
-                                    />
-                                  );
-                                })
-                              ) : (
-                                <>
-                                  {drone.hasThermalCamera && (
-                                    <Chip size="small" label={tr('Camera nhiệt', 'Thermal')} sx={{ height: 22, fontSize: '0.75rem', borderRadius: '6px', bgcolor: 'action.hover' }} />
-                                  )}
-                                  {drone.hasRtk && (
-                                    <Chip size="small" label="RTK GNSS" sx={{ height: 22, fontSize: '0.75rem', borderRadius: '6px', bgcolor: 'action.hover' }} />
-                                  )}
-                                </>
-                              )}
-                            </Box>
-                          )}
                         </Box>
                       </Box>
 
                       <Box
                         onClick={(e) => e.stopPropagation()}
                         sx={{
-                          mt: 2.5,
-                          pt: 1.5,
+                          mt: 2,
+                          pt: 1.25,
                           borderTop: '1px dashed',
                           borderColor: 'divider',
                           display: 'flex',
-                          justifyContent: 'flex-end',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
                           flexWrap: 'wrap',
                           gap: 1,
                         }}
                       >
+                        <Button
+                          size="small"
+                          variant="text"
+                          onClick={() => openDroneDetail(drone)}
+                          sx={{
+                            textTransform: 'none',
+                            fontWeight: 600,
+                            px: 0.75,
+                            color: 'text.secondary',
+                          }}
+                        >
+                          {tr('Xem chi tiết', 'View details')}
+                        </Button>
+                        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                         {(() => {
                           const isActive = drone.serviceability === 'ACTIVE';
                           const isSuspended = drone.serviceability === 'SUSPENDED';
@@ -1285,6 +1223,7 @@ export default function InspectorDroneRegistrationPage() {
                         >
                           {tr('Cập nhật', 'Update')}
                         </Button>
+                        </Stack>
                       </Box>
                     </Card>
                   ))}
@@ -1382,37 +1321,6 @@ export default function InspectorDroneRegistrationPage() {
                         <Box sx={{ minWidth: 0, flex: 1 }}>
                           {(() => {
                             const parsed = parseDroneModelDisplay(app.model);
-                            const displayMtow =
-                              app.mtowKg != null ? `${app.mtowKg} kg` : parsed.mtow;
-                            const displayFlightTime =
-                              app.maxFlightTimeMinutes != null
-                                ? `${app.maxFlightTimeMinutes} ${tr('phút', 'min')}`
-                                : parsed.flightTime;
-                            const displayCamera = app.cameraSensor ?? parsed.camera;
-                            const specSummary = [
-                              displayMtow,
-                              displayFlightTime,
-                              displayCamera,
-                              app.maxWindResistanceMps != null ? `${tr('Gió', 'Wind')} ${app.maxWindResistanceMps} m/s` : null,
-                              app.maxAltitudeMeters != null ? `${tr('Trần bay tối đa', 'Maximum altitude')} ${app.maxAltitudeMeters} m` : null,
-                              app.opticalZoomLevel && !['1', '1x', 'NONE_1X'].includes(app.opticalZoomLevel)
-                                ? `Zoom ${app.opticalZoomLevel}`
-                                : null,
-                            ]
-                              .filter(Boolean)
-                              .join(' · ');
-
-                            const featureLabels =
-                              app.features && app.features.length > 0
-                                ? app.features.map((code) => {
-                                  const f = effectiveFeatures.find((item) => item.code === code);
-                                  return { code, label: f ? (locale === 'vi' ? f.nameVi : f.nameEn) : code };
-                                })
-                                : [
-                                  ...(app.hasRtk ? [{ code: 'RTK_POSITIONING', label: 'RTK GNSS' }] : []),
-                                  ...(app.hasThermalCamera ? [{ code: 'THERMAL_CAMERA', label: tr('Camera nhiệt', 'Thermal Camera') }] : []),
-                                ];
-
                             return (
                               <>
                                 <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, flexWrap: 'wrap' }}>
@@ -1431,32 +1339,6 @@ export default function InspectorDroneRegistrationPage() {
                                   {tr('Nộp:', 'Submitted:')}{' '}
                                   {new Date(app.createdAt).toLocaleDateString(locale === 'vi' ? 'vi-VN' : 'en-US')}
                                 </Typography>
-
-                                {specSummary && (
-                                  <Typography variant="caption" sx={{ display: 'block', color: 'text.secondary', mt: 0.5 }}>
-                                    {specSummary}
-                                  </Typography>
-                                )}
-
-                                {featureLabels.length > 0 && (
-                                  <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', mt: 1 }}>
-                                    {featureLabels.map((item) => (
-                                      <Chip
-                                        key={item.code}
-                                        size="small"
-                                        label={item.label}
-                                        sx={{
-                                          height: 22,
-                                          fontSize: '0.75rem',
-                                          fontWeight: 500,
-                                          borderRadius: '6px',
-                                          bgcolor: 'action.hover',
-                                          color: 'text.primary',
-                                        }}
-                                      />
-                                    ))}
-                                  </Box>
-                                )}
                               </>
                             );
                           })()}
@@ -2394,18 +2276,27 @@ export default function InspectorDroneRegistrationPage() {
                           .join(' · ') || '—'}
                       </Typography>
                     </Box>
+                    {legalClass && (
+                      <>
+                        <Box>
+                          <Typography variant="caption" color="text.secondary">
+                            {tr('Phân loại', 'Category')}
+                          </Typography>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                            {legalClass.categoryCode}
+                          </Typography>
+                        </Box>
+                        <Box>
+                          <Typography variant="caption" color="text.secondary">
+                            {tr('Yêu cầu bằng lái', 'Required license')}
+                          </Typography>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                            {tr(legalClass.requiredLicenseVi, legalClass.requiredLicenseEn)}
+                          </Typography>
+                        </Box>
+                      </>
+                    )}
                   </Box>
-
-                  {legalClass && (
-                    <Box sx={{ p: 1.5, borderRadius: '8px', bgcolor: 'action.hover' }}>
-                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                        {legalClass.categoryLabel}
-                      </Typography>
-                      <Typography variant="caption" color="text.secondary">
-                        {tr('Yêu cầu bằng lái:', 'Required pilot license:')} {legalClass.requiredLicenseLabel}
-                      </Typography>
-                    </Box>
-                  )}
 
                   {featureItems.length > 0 && (
                     <Box>

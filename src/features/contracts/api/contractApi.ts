@@ -394,7 +394,7 @@ export interface ServiceRequestOccurrence {
 
 export interface ServiceRequest {
   id: string;
-  ownerCustomerId: string;
+  ownerCustomerId: string | null;
   ownerCustomerName?: string | null;
   ownerCustomerAvatarUrl?: string | null;
   ownerCustomerEmail?: string | null;

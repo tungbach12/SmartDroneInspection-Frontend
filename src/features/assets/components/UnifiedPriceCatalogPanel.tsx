@@ -21,6 +21,10 @@ import {
   Typography,
 } from '@mui/material';
 import { getErrorMessage } from '@/shared/api/errorMessage';
+import {
+  localizeCategoryName,
+  localizeChecklistTemplateLabel,
+} from '@/shared/i18n/inspectionItemsI18n';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { PaginationFooter } from '@/shared/ui/PaginationFooter';
 import { paginateItems } from '@/shared/ui/pagination';
@@ -131,7 +135,9 @@ export function UnifiedPriceCatalogPanel({
       const cat = item.categoryId ? categoryById.get(item.categoryId) : undefined;
       return (
         item.label.toLowerCase().includes(query) ||
+        (item.labelVi ?? '').toLowerCase().includes(query) ||
         (cat?.name ?? '').toLowerCase().includes(query) ||
+        (cat?.nameVi ?? '').toLowerCase().includes(query) ||
         (cat?.code ?? '').toLowerCase().includes(query)
       );
     });
@@ -166,6 +172,7 @@ export function UnifiedPriceCatalogPanel({
         id: item.id,
         input: {
           label: trimmedLabel,
+          ...(item.labelVi !== undefined ? { labelVi: item.labelVi } : {}),
           sortOrder: item.sortOrder,
           active: item.active,
           defaultUnitBasis: editingUnitBasis,
@@ -295,7 +302,7 @@ export function UnifiedPriceCatalogPanel({
               <MenuItem value="ALL">{t('All categories')}</MenuItem>
               {categories.map((category) => (
                 <MenuItem key={category.id} value={category.id}>
-                  {category.name}
+                  {localizeCategoryName(category, locale)}
                 </MenuItem>
               ))}
             </Select>
@@ -355,7 +362,7 @@ export function UnifiedPriceCatalogPanel({
               >
                 {categories.map((category) => (
                   <MenuItem key={category.id} value={category.id}>
-                    {category.name}
+                    {localizeCategoryName(category, locale)}
                   </MenuItem>
                 ))}
               </Select>
@@ -484,7 +491,7 @@ export function UnifiedPriceCatalogPanel({
                       <TableRow key={item.id} hover>
                         <TableCell sx={{ py: 1.25, px: 2, verticalAlign: 'middle' }}>
                           <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                            {cat?.name ?? '—'}
+                            {cat ? localizeCategoryName(cat, locale) : '—'}
                           </Typography>
                           {cat?.code && (
                             <Typography
@@ -508,7 +515,7 @@ export function UnifiedPriceCatalogPanel({
                             />
                           ) : (
                             <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                              {item.label}
+                              {localizeChecklistTemplateLabel(item, locale)}
                             </Typography>
                           )}
                         </TableCell>

@@ -26,6 +26,7 @@ import { buildGoogleMapsExternalUrl } from '@/features/assets/components/AssetLo
 import { useAssetDocuments } from '@/features/assets/hooks/useAssetDocuments';
 import { useCategories } from '@/features/assets/hooks/useCatalog';
 import { evaluateAirspace } from '@/shared/airspace/airspaceZones';
+import { localizeCategoryName } from '@/shared/i18n/inspectionItemsI18n';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { AuthenticatedImage } from '@/shared/ui/AuthenticatedImage';
 import { formatLocationLabel } from '@/shared/ui/formatLocation';
@@ -58,8 +59,8 @@ function AssetOverviewDialogBody({
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [downloadError, setDownloadError] = useState('');
 
-  const categoryName =
-    categoriesQuery.data?.find((cat) => cat.id === asset?.categoryId)?.name ?? null;
+  const matchedCategory = categoriesQuery.data?.find((cat) => cat.id === asset?.categoryId);
+  const categoryName = matchedCategory ? localizeCategoryName(matchedCategory, locale) : null;
   const locationLabel = formatLocationLabel(asset?.locationText ?? fallbackLocation);
   const hasCoordinates = asset?.latitude != null && asset?.longitude != null;
   const airspace =

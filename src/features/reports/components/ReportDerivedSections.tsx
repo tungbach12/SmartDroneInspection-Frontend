@@ -1626,6 +1626,11 @@ export function ReportDerivedSections({
                         }}
                       >
                         {catGroup.items.map((item) => {
+                    const hasGps =
+                      item.latitude != null &&
+                      item.longitude != null &&
+                      Number.isFinite(Number(item.latitude)) &&
+                      Number.isFinite(Number(item.longitude));
                     const hasSourceVideo =
                       Boolean(item.sourceVideoEvidenceId) &&
                       evidenceList.some((ev) => ev.id === item.sourceVideoEvidenceId);
@@ -1654,7 +1659,7 @@ export function ReportDerivedSections({
                           sx={{
                             fontWeight: 650,
                             fontSize: '0.875rem',
-                            mb: 0.5,
+                            mb: item.locationDescription || item.captureTime || hasGps || hasSourceVideo ? 0.5 : 0,
                             overflow: 'hidden',
                             textOverflow: 'ellipsis',
                             whiteSpace: 'nowrap',
@@ -1671,29 +1676,21 @@ export function ReportDerivedSections({
                           />
                         )}
 
-                        <Box
-                          sx={{
-                            mt: 'auto',
-                            pt: 1,
-                            borderTop: '1px solid',
-                            borderColor: 'divider',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            gap: 1,
-                            flexWrap: 'wrap',
-                          }}
-                        >
-                          <Chip
-                            size="small"
-                            variant="outlined"
-                            label={t('No confirmed findings')}
-                            sx={{ height: 20, fontSize: '0.75rem', color: 'text.secondary' }}
-                          />
-                          {item.latitude != null &&
-                            item.longitude != null &&
-                            Number.isFinite(Number(item.latitude)) &&
-                            Number.isFinite(Number(item.longitude)) && (
+                        {(hasGps || hasSourceVideo) && (
+                          <Box
+                            sx={{
+                              mt: 'auto',
+                              pt: 1,
+                              borderTop: '1px solid',
+                              borderColor: 'divider',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'flex-start',
+                              gap: 1,
+                              flexWrap: 'wrap',
+                            }}
+                          >
+                            {hasGps && (
                               <Chip
                                 size="small"
                                 variant="outlined"
@@ -1704,30 +1701,31 @@ export function ReportDerivedSections({
                                 sx={{ height: 22, fontSize: '0.72rem', fontWeight: 600, cursor: 'pointer' }}
                               />
                             )}
-                          {hasSourceVideo && (
-                            <Button
-                              size="small"
-                              variant="outlined"
-                              color="secondary"
-                              startIcon={<PlayCircleOutlineRounded sx={{ fontSize: '0.95rem !important' }} />}
-                              onClick={() =>
-                                openSourceVideoAtFrame(
-                                  item.sourceVideoEvidenceId!,
-                                  item.sourceTimestampSeconds ?? 0,
-                                )
-                              }
-                              sx={{
-                                py: 0.25,
-                                px: 1,
-                                fontSize: '0.72rem',
-                                fontWeight: 600,
-                                textTransform: 'none',
-                              }}
-                            >
-                              {`${t('Watch in video')} @ ${formatVideoMmSs(item.sourceTimestampSeconds)}`}
-                            </Button>
-                          )}
-                        </Box>
+                            {hasSourceVideo && (
+                              <Button
+                                size="small"
+                                variant="outlined"
+                                color="secondary"
+                                startIcon={<PlayCircleOutlineRounded sx={{ fontSize: '0.95rem !important' }} />}
+                                onClick={() =>
+                                  openSourceVideoAtFrame(
+                                    item.sourceVideoEvidenceId!,
+                                    item.sourceTimestampSeconds ?? 0,
+                                  )
+                                }
+                                sx={{
+                                  py: 0.25,
+                                  px: 1,
+                                  fontSize: '0.72rem',
+                                  fontWeight: 600,
+                                  textTransform: 'none',
+                                }}
+                              >
+                                {`${t('Watch in video')} @ ${formatVideoMmSs(item.sourceTimestampSeconds)}`}
+                              </Button>
+                            )}
+                          </Box>
+                        )}
                       </Box>
                     );
                   })}
@@ -2055,6 +2053,9 @@ export function ReportDerivedSections({
                               )}
                               {session.preFlightConditions.weatherSummary && (
                                 <Chip size="small" variant="outlined" label={session.preFlightConditions.weatherSummary} />
+                              )}
+                              {session.preFlightConditions.suitabilityVerdict === 'UNSAFE' && (
+                                <Chip size="small" color="warning" label={t('PIC Weather Override')} />
                               )}
                             </Stack>
                           )}

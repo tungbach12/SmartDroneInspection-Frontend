@@ -16,6 +16,7 @@ import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { contractQueryKeys } from '@/features/contracts/api/contractApi';
 import {
   DEFAULT_GEOFENCE_PROXIMITY_BUFFER_METERS,
+  DEFAULT_PRE_FLIGHT_VALIDITY_HOURS,
   GEOCODING_BUFFER_QUERY_KEY,
   operationsSettingsApi,
 } from '../api/operationsSettingsApi';
@@ -30,6 +31,8 @@ const MAX_API_TIMEOUT_SECONDS = 600;
 const DEFAULT_API_TIMEOUT_SECONDS = 120;
 const MIN_GEOFENCE_BUFFER_METERS = 10;
 const MAX_GEOFENCE_BUFFER_METERS = 5000;
+const MIN_PRE_FLIGHT_HOURS = 0;
+const MAX_PRE_FLIGHT_HOURS = 24;
 
 interface PlatformOperationsSettingsPageProps {
   /** Rendered inside the Platform settings hub, which owns the page header. */
@@ -61,6 +64,7 @@ export default function PlatformOperationsSettingsPage({
   const [leadDaysInput, setLeadDaysInput] = useState<string | null>(null);
   const [apiTimeoutInput, setApiTimeoutInput] = useState<string | null>(null);
   const [geofenceBufferInput, setGeofenceBufferInput] = useState<string | null>(null);
+  const [preFlightHoursInput, setPreFlightHoursInput] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
 
@@ -92,6 +96,13 @@ export default function PlatformOperationsSettingsPage({
         ? String(settingsQuery.data.geofenceProximityBufferMeters)
         : String(DEFAULT_GEOFENCE_PROXIMITY_BUFFER_METERS);
 
+  const effectivePreFlightHoursValue =
+    preFlightHoursInput !== null
+      ? preFlightHoursInput
+      : settingsQuery.data?.preFlightValidityHours != null
+        ? String(settingsQuery.data.preFlightValidityHours)
+        : String(DEFAULT_PRE_FLIGHT_VALIDITY_HOURS);
+
   const parsedHours = Number(effectiveValue);
   const isHoursInvalid =
     effectiveValue.trim() !== '' &&
@@ -120,8 +131,19 @@ export default function PlatformOperationsSettingsPage({
       parsedGeofenceBuffer < MIN_GEOFENCE_BUFFER_METERS ||
       parsedGeofenceBuffer > MAX_GEOFENCE_BUFFER_METERS);
 
+  const parsedPreFlightHours = Number(effectivePreFlightHoursValue);
+  const isPreFlightHoursInvalid =
+    effectivePreFlightHoursValue.trim() !== '' &&
+    (!Number.isInteger(parsedPreFlightHours) ||
+      parsedPreFlightHours < MIN_PRE_FLIGHT_HOURS ||
+      parsedPreFlightHours > MAX_PRE_FLIGHT_HOURS);
+
   const isInvalid =
-    isHoursInvalid || isLeadDaysInvalid || isApiTimeoutInvalid || isGeofenceBufferInvalid;
+    isHoursInvalid ||
+    isLeadDaysInvalid ||
+    isApiTimeoutInvalid ||
+    isGeofenceBufferInvalid ||
+    isPreFlightHoursInvalid;
 
   const handleSave = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -184,16 +206,32 @@ export default function PlatformOperationsSettingsPage({
       return;
     }
 
+    if (
+      effectivePreFlightHoursValue.trim() === '' ||
+      !Number.isInteger(parsedPreFlightHours) ||
+      parsedPreFlightHours < MIN_PRE_FLIGHT_HOURS ||
+      parsedPreFlightHours > MAX_PRE_FLIGHT_HOURS
+    ) {
+      setValidationError(
+        locale === 'vi'
+          ? `Thời hạn hiệu lực Pre-flight phải là số nguyên từ ${MIN_PRE_FLIGHT_HOURS} đến ${MAX_PRE_FLIGHT_HOURS} giờ.`
+          : `Pre-flight validity window must be a whole number between ${MIN_PRE_FLIGHT_HOURS} and ${MAX_PRE_FLIGHT_HOURS} hours.`,
+      );
+      return;
+    }
+
     await updateMutation.mutateAsync({
       assignmentAcceptanceTimeoutHours: parsedHours,
       serviceRequestLeadDays: parsedLeadDays,
       apiRequestTimeoutSeconds: parsedApiTimeout,
       geofenceProximityBufferMeters: parsedGeofenceBuffer,
+      preFlightValidityHours: parsedPreFlightHours,
     });
     setHoursInput(String(parsedHours));
     setLeadDaysInput(String(parsedLeadDays));
     setApiTimeoutInput(String(parsedApiTimeout));
     setGeofenceBufferInput(String(parsedGeofenceBuffer));
+    setPreFlightHoursInput(String(parsedPreFlightHours));
     setSaveSuccess(true);
   };
 
@@ -388,6 +426,46 @@ export default function PlatformOperationsSettingsPage({
                   htmlInput: {
                     min: MIN_GEOFENCE_BUFFER_METERS,
                     max: MAX_GEOFENCE_BUFFER_METERS,
+                    step: 1,
+                  },
+                }}
+                sx={{ maxWidth: 360 }}
+              />
+
+              <Divider />
+
+              <Box>
+                <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+                  {locale === 'vi'
+                    ? 'Thời hạn hiệu lực kiểm tra Pre-flight'
+                    : 'Pre-flight check validity window'}
+                </Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                  {locale === 'vi'
+                    ? 'Số giờ tối đa cho phép thêm chuyến bay con liên tiếp (thay pin) trước khi yêu cầu kiểm tra nhanh lại thời tiết và thiết bị (đặt 0 để kiểm tra lại ở mọi chuyến bay mới).'
+                    : 'Hours before adding another sortie (Flight #2+) prompts a quick weather & turnaround re-check (set 0 to require a quick check on every additional flight).'}
+                </Typography>
+              </Box>
+
+              <TextField
+                label={
+                  locale === 'vi'
+                    ? 'Thời hạn Pre-flight (giờ)'
+                    : 'Pre-flight validity window (hours)'
+                }
+                type="number"
+                value={effectivePreFlightHoursValue}
+                onChange={(e) => setPreFlightHoursInput(e.target.value)}
+                error={isPreFlightHoursInvalid}
+                helperText={
+                  locale === 'vi'
+                    ? `Giá trị hợp lệ: ${MIN_PRE_FLIGHT_HOURS}–${MAX_PRE_FLIGHT_HOURS} giờ (mặc định ${DEFAULT_PRE_FLIGHT_VALIDITY_HOURS} giờ).`
+                    : `Allowed range: ${MIN_PRE_FLIGHT_HOURS}–${MAX_PRE_FLIGHT_HOURS} hours (default ${DEFAULT_PRE_FLIGHT_VALIDITY_HOURS} hours).`
+                }
+                slotProps={{
+                  htmlInput: {
+                    min: MIN_PRE_FLIGHT_HOURS,
+                    max: MAX_PRE_FLIGHT_HOURS,
                     step: 1,
                   },
                 }}

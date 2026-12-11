@@ -225,17 +225,18 @@ describe('FieldSessionPage', () => {
   });
 
   it('shows flight numbers once and records new sorties with the current date and time', async () => {
+    const now = new Date();
+    const recentStart = new Date(now.getTime() - 15 * 60_000);
+    const today = new Intl.DateTimeFormat('sv-SE').format(now);
     const olderFlight = {
       id: 'flight-1',
       fieldSessionId: SESSION.id,
       flightNumber: 1,
-      flightDate: '2026-10-20',
+      flightDate: today,
       flightLabel: 'Flight #1',
-      startedAt: new Date(2026, 9, 20, 9, 30).toISOString(),
+      startedAt: recentStart.toISOString(),
       hasFlightReport: false,
     };
-    const now = new Date();
-    const today = new Intl.DateTimeFormat('sv-SE').format(now);
     const newFlight = {
       ...olderFlight,
       id: 'flight-2',
@@ -245,7 +246,12 @@ describe('FieldSessionPage', () => {
       startedAt: null,
       createdAt: now.toISOString(),
     };
-    const session = { ...SESSION, sessionDate: olderFlight.flightDate, flights: [olderFlight] };
+    const session = {
+      ...SESSION,
+      startedAt: recentStart.toISOString(),
+      sessionDate: olderFlight.flightDate,
+      flights: [olderFlight],
+    };
     mocks.list.mockResolvedValue([session]);
     mocks.createFlight.mockImplementation(async () => {
       mocks.list.mockResolvedValue([{ ...session, flights: [olderFlight, newFlight] }]);
@@ -266,6 +272,63 @@ describe('FieldSessionPage', () => {
     expect(mocks.createFlight).toHaveBeenCalledWith('inspection-1', SESSION.id, {
       flightDate: today,
     });
+  });
+
+  it('requires a quick turnaround check before adding a flight once the validity window has elapsed', async () => {
+    const now = new Date();
+    const staleStart = new Date(now.getTime() - 3 * 3_600_000);
+    const today = new Intl.DateTimeFormat('sv-SE').format(now);
+    const olderFlight = {
+      id: 'flight-1',
+      fieldSessionId: SESSION.id,
+      flightNumber: 1,
+      flightDate: today,
+      flightLabel: 'Flight #1',
+      startedAt: staleStart.toISOString(),
+      hasFlightReport: false,
+    };
+    const newFlight = {
+      ...olderFlight,
+      id: 'flight-2',
+      flightNumber: 2,
+      flightLabel: 'Flight #2',
+      startedAt: null,
+      createdAt: now.toISOString(),
+    };
+    const session = {
+      ...SESSION,
+      startedAt: staleStart.toISOString(),
+      sessionDate: today,
+      flights: [olderFlight],
+    };
+    mocks.list.mockResolvedValue([session]);
+    mocks.createFlight.mockImplementation(async () => {
+      mocks.list.mockResolvedValue([{ ...session, flights: [olderFlight, newFlight] }]);
+      return newFlight;
+    });
+
+    renderWithClient('flight');
+
+    expect(await screen.findByText('Flight 1')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Add flight' }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Quick turnaround check')).toBeTruthy();
+    const confirmButton = within(dialog).getByRole('button', { name: 'Confirm & add flight' });
+    expect((confirmButton as HTMLButtonElement).disabled).toBe(true);
+    expect(mocks.createFlight).not.toHaveBeenCalled();
+
+    const checkboxes = within(dialog).getAllByRole('checkbox');
+    expect(checkboxes.length).toBe(3);
+    checkboxes.forEach((checkbox) => fireEvent.click(checkbox));
+
+    expect((confirmButton as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(confirmButton);
+
+    const flight = await screen.findByRole('button', { name: /Flight 2/, pressed: true });
+    expect(flight).toBeTruthy();
+    expect(mocks.createFlight).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('shows the recorded report only while its flight is selected', async () => {
@@ -533,17 +596,18 @@ describe('FieldSessionPage', () => {
     ).toBe(true);
   });
 
-  it('requires the inspector own pre-flight note before starting a session', async () => {
+  it('requires required pre-flight checks before starting a session', async () => {
     mocks.list.mockResolvedValue([]);
     renderWithClient();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Start session' }));
 
-    const note = await screen.findByLabelText(/Pre-flight note/);
+    await screen.findByText(/Pre-flight safety checklist/);
+    expect(screen.queryByLabelText(/Pre-flight note/)).toBeNull();
     const submit = screen.getByRole('button', { name: 'Start session', hidden: false });
     expect((submit as HTMLButtonElement).disabled).toBe(true);
 
-    fireEvent.change(note, { target: { value: 'Checked assigned drone M350, site access clear.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Check all' }));
     await waitFor(() =>
       expect(
         (screen.getByRole('button', { name: 'Start session', hidden: false }) as HTMLButtonElement)
@@ -552,20 +616,19 @@ describe('FieldSessionPage', () => {
     );
   });
 
-  it('starts the session with the recorded pre-flight note', async () => {
+  it('starts the session with verified pre-flight checklist items', async () => {
     mocks.list.mockResolvedValue([]);
     renderWithClient();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Start session' }));
-    fireEvent.change(await screen.findByLabelText(/Pre-flight note/), {
-      target: { value: 'Checked assigned drone M350, site access clear.' },
-    });
+    await screen.findByText(/Pre-flight safety checklist/);
+    fireEvent.click(screen.getByRole('button', { name: 'Check all' }));
     fireEvent.click(screen.getByRole('button', { name: 'Start session', hidden: false }));
 
     await waitFor(() =>
       expect(mocks.start).toHaveBeenCalledWith(
         'inspection-1',
-        'Checked assigned drone M350, site access clear.',
+        expect.stringContaining('[✓] Airframe, propellers & gimbal mounting lock verified'),
       ),
     );
   });
@@ -603,20 +666,21 @@ describe('FieldSessionPage', () => {
     expect(screen.queryByText('Previous flight session was aborted')).toBeNull();
   });
 
-  it('records session completion with the inspector outcome notes and displays them when completed', async () => {
+  it('records session completion with checked building items and omits free-text Session notes', async () => {
     renderWithClient();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Complete session' }));
-    fireEvent.change(await screen.findByLabelText(/Session notes/), {
-      target: { value: 'All bridge spans surveyed.' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Complete session', hidden: false }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByLabelText(/Session notes/)).toBeNull();
+    fireEvent.click(within(dialog).getByText('Mố cầu'));
+    fireEvent.click(within(dialog).getByText('Dầm chính'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Complete session' }));
 
     await waitFor(() =>
       expect(mocks.complete).toHaveBeenCalledWith(
         'inspection-1',
         'session-1',
-        'All bridge spans surveyed.',
+        '[✓] Inspected: Mố cầu · [✓] Inspected: Dầm chính',
       ),
     );
   });
@@ -890,16 +954,13 @@ describe('FieldSessionPage', () => {
     renderWithClient('pre-flight');
 
     const hiddenStartNow = await screen.findByTestId('preflight-hidden-start-now-trigger');
-    fireEvent.change(screen.getByLabelText(/Pre-flight note/), {
-      target: { value: 'Immediate demo start requested' },
-    });
     fireEvent.click(hiddenStartNow);
 
     await waitFor(() =>
       expect(mocks.start).toHaveBeenCalledWith(
         'inspection-1',
         expect.objectContaining({
-          preFlightChecklistNote: 'Immediate demo start requested',
+          preFlightChecklistNote: expect.stringContaining('[✓]'),
           startNow: true,
           preFlightChecklistSnapshot: expect.any(Array),
         }),
@@ -1254,9 +1315,7 @@ describe('FieldSessionPage', () => {
     );
 
     expect(await screen.findByText('Post-flight & Inspection Items')).toBeTruthy();
-    expect((screen.getByLabelText(/Session notes/) as HTMLInputElement).value).toBe(
-      'Day 1 bridge span captured.',
-    );
+    expect(screen.queryByLabelText(/Session notes/)).toBeNull();
     expect(
       screen.getByRole('button', { name: 'Save changes & Continue to Evidence' }),
     ).toBeTruthy();
@@ -1310,16 +1369,11 @@ describe('FieldSessionPage', () => {
     );
 
     expect(await screen.findByText('Post-flight & Inspection Items')).toBeTruthy();
-    expect((screen.getByLabelText(/Session notes/) as HTMLInputElement).value).toBe(
-      'Initial field remark',
-    );
+    expect(screen.queryByLabelText(/Session notes/)).toBeNull();
     expect(screen.getByText('1/2')).toBeTruthy();
     expect(screen.getByText('1/4')).toBeTruthy();
 
     fireEvent.click(screen.getByText('Dầm chính'));
-    fireEvent.change(screen.getByLabelText(/Session notes/), {
-      target: { value: 'Updated post-flight remark' },
-    });
     fireEvent.click(screen.getByRole('button', { name: 'Save changes & Continue to Evidence' }));
 
     await waitFor(() =>
@@ -1327,7 +1381,7 @@ describe('FieldSessionPage', () => {
         'inspection-1',
         'session-1',
         expect.objectContaining({
-          outcomeNotes: expect.stringContaining('Updated post-flight remark'),
+          outcomeNotes: expect.stringContaining('[✓] Inspected: Dầm chính'),
           postFlightChecklistSnapshot: expect.arrayContaining([
             expect.objectContaining({ code: 'PO-01', checked: true }),
           ]),
@@ -1488,5 +1542,93 @@ describe('FieldSessionPage', () => {
     renderWithClient('pre-flight');
     expect(await screen.findByTestId('weather-suitability-card')).toBeTruthy();
     expect(mocks.weatherCheck).toHaveBeenCalledWith('inspection-1');
+  });
+
+  it('requires PIC confirmation and on-site reason before starting when weather is UNSAFE and exposes weather help trigger', async () => {
+    mocks.getById.mockResolvedValue({
+      ...INSPECTION,
+      status: 'SCHEDULED',
+      serviceRequestId: 'sr-1',
+      inspectorId: 'insp-user-1',
+      flightPermitVerificationStatus: 'APPROVED',
+      flightPermitFileName: 'permit.pdf',
+      flightPermitValidFrom: futureUtcIso(1, 0, 0),
+      flightPermitValidTo: futureUtcIso(30, 0, 0),
+    });
+    mocks.list.mockResolvedValue([]);
+    mocks.start.mockResolvedValue({ ...SESSION, id: 'session-unsafe-override' });
+    mocks.weatherCheck.mockResolvedValue({
+      inspectionId: 'inspection-1',
+      assetId: 'asset-1',
+      assetName: 'Red River Bridge',
+      latitude: 21.0285,
+      longitude: 105.8542,
+      droneId: 'drone-1',
+      droneModel: 'Matrice 350 RTK',
+      droneMaxWindResistanceMps: 12,
+      droneWindLimitAssumed: false,
+      verdict: 'UNSAFE',
+      reasons: ['WIND_ABOVE_DRONE_LIMIT'],
+      current: {
+        observedAt: '2026-10-20T01:00:00Z',
+        temperatureC: 28,
+        apparentTemperatureC: 30,
+        humidityPercent: 78,
+        windSpeedMs: 14.5,
+        windGustsMs: 18.0,
+        windDirectionDeg: 180,
+        precipitationMm: 0,
+        cloudCoverPercent: 50,
+        visibilityKm: 10,
+        wmoWeatherCode: 2,
+        conditionLabel: 'Partly cloudy',
+        providerName: 'Open-Meteo',
+        liveAvailable: true,
+      },
+    });
+
+    renderWithClient('pre-flight');
+
+    expect(await screen.findByTestId('unsafe-weather-override-gate')).toBeTruthy();
+    expect(screen.queryByTestId('unsafe-weather-override-reason')).toBeNull();
+    const startBtn = screen.getByRole('button', {
+      name: /Override & Start session/i,
+    }) as HTMLButtonElement;
+    expect(startBtn.disabled).toBe(true);
+
+    // Complete required Pre-flight checks — button must stay locked until PIC override check + reason
+    fireEvent.click(screen.getByRole('button', { name: 'Check all' }));
+    expect(startBtn.disabled).toBe(true);
+
+    // Clicking Request reschedule opens NeedHelpManagerDialog with Weather / site access preselected
+    fireEvent.click(screen.getByTestId('unsafe-weather-help-button'));
+    expect(await screen.findByRole('dialog', { name: 'Need help from Manager?' })).toBeTruthy();
+    expect(screen.getByText('Weather / site access')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    // Tick PIC confirmation + enter measured on-site reason -> unlocks start button
+    fireEvent.click(screen.getByTestId('unsafe-weather-override-checkbox'));
+    expect(startBtn.disabled).toBe(true);
+
+    fireEvent.change(screen.getByTestId('unsafe-weather-override-reason'), {
+      target: { value: 'Handheld anemometer 5.4 m/s on site' },
+    });
+    expect(startBtn.disabled).toBe(false);
+
+    fireEvent.click(startBtn);
+    await waitFor(() => {
+      expect(mocks.start).toHaveBeenCalledTimes(1);
+    });
+    expect(mocks.start).toHaveBeenCalledWith(
+      'inspection-1',
+      expect.objectContaining({
+        preFlightChecklistNote: expect.stringContaining(
+          '[PIC Weather Override: Handheld anemometer 5.4 m/s on site]',
+        ),
+        preFlightConditions: expect.objectContaining({
+          suitabilityVerdict: 'UNSAFE',
+        }),
+      }),
+    );
   });
 });

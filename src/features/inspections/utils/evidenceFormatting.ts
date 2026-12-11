@@ -37,6 +37,9 @@ export function formatMmSsTenths(seconds: number | null | undefined): string {
   return `${String(mins).padStart(2, '0')}:${secs.toFixed(1).padStart(4, '0')}`;
 }
 
+export const EVIDENCE_FILE_ACCEPT =
+  'image/png,image/jpeg,image/webp,image/tiff,video/mp4,application/pdf';
+
 export function hasValidGps(
   latitude: number | null | undefined,
   longitude: number | null | undefined,

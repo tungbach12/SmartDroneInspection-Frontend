@@ -3,6 +3,7 @@ import { useAuthStore } from '@/features/auth/store/authStore';
 import { api, setApiRequestTimeoutMs } from '@/shared/api/client';
 
 export const DEFAULT_GEOFENCE_PROXIMITY_BUFFER_METERS = 50;
+export const DEFAULT_PRE_FLIGHT_VALIDITY_HOURS = 2;
 export const GEOCODING_BUFFER_QUERY_KEY = ['platform', 'airspace-safety-policy'] as const;
 
 export interface PlatformOperationsSettings {
@@ -10,6 +11,7 @@ export interface PlatformOperationsSettings {
   serviceRequestLeadDays: number;
   apiRequestTimeoutSeconds: number;
   geofenceProximityBufferMeters?: number;
+  preFlightValidityHours?: number;
   updatedByUserId: string | null;
   updatedAt: string | null;
 }
@@ -19,11 +21,13 @@ export interface UpdatePlatformOperationsSettingsPayload {
   serviceRequestLeadDays: number;
   apiRequestTimeoutSeconds: number;
   geofenceProximityBufferMeters?: number;
+  preFlightValidityHours?: number;
 }
 
 export interface ClientTimeoutPolicy {
   apiRequestTimeoutSeconds: number;
   geofenceProximityBufferMeters?: number;
+  preFlightValidityHours?: number;
 }
 
 export const operationsSettingsApi = {
@@ -51,19 +55,31 @@ export const operationsSettingsApi = {
   },
 };
 
-export function useGeofenceProximityBufferMeters(): number {
+function useOperationsClientPolicy() {
   const isAuthenticated = useAuthStore(
     (state) => state.status === 'authenticated' && Boolean(state.accessToken),
   );
-  const { data } = useQuery({
+  return useQuery({
     queryKey: GEOCODING_BUFFER_QUERY_KEY,
     queryFn: () => operationsSettingsApi.getClientTimeout(),
     enabled: isAuthenticated,
     staleTime: 60_000,
     retry: false,
   });
+}
+
+export function useGeofenceProximityBufferMeters(): number {
+  const { data } = useOperationsClientPolicy();
   const value = data?.geofenceProximityBufferMeters;
   return typeof value === 'number' && Number.isFinite(value) && value >= 10
     ? value
     : DEFAULT_GEOFENCE_PROXIMITY_BUFFER_METERS;
+}
+
+export function usePreFlightValidityHours(): number {
+  const { data } = useOperationsClientPolicy();
+  const value = data?.preFlightValidityHours;
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 24
+    ? value
+    : DEFAULT_PRE_FLIGHT_VALIDITY_HOURS;
 }

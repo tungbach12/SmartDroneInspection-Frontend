@@ -94,25 +94,6 @@ export function FindingsFilterBar(props: FindingsFilterBarProps) {
         overflow: 'hidden',
       }}
     >
-      {props.categoryScopeOptions.length > 0 && (
-        <Box
-          sx={{
-            px: { xs: 1.5, sm: 2 },
-            pt: 0.5,
-            borderBottom: '1px solid',
-            borderColor: 'divider',
-            bgcolor: 'background.default',
-          }}
-        >
-          <CategoryScopeBar
-            value={props.categoryFilter}
-            onChange={props.onCategoryChange}
-            options={props.categoryScopeOptions}
-            ariaLabel={t('Inspection items')}
-          />
-        </Box>
-      )}
-
       <Stack spacing={1.25} sx={{ p: { xs: 1.5, sm: 2 } }}>
         {/* Search + Batch AI Actions */}
         <Stack
@@ -274,6 +255,19 @@ export function FindingsFilterBar(props: FindingsFilterBarProps) {
             spacing={1}
             sx={{ alignItems: 'center', flexWrap: 'wrap' }}
           >
+            {props.categoryScopeOptions.length > 0 && (
+              <CategoryScopeBar
+                value={props.categoryFilter}
+                onChange={props.onCategoryChange}
+                options={props.categoryScopeOptions}
+                ariaLabel={t('Inspection items')}
+                sx={{
+                  minWidth: { xs: '100%', sm: 200 },
+                  maxWidth: { xs: '100%', sm: 260 },
+                  bgcolor: 'background.paper',
+                }}
+              />
+            )}
             <Button
               size="small"
               variant={props.filtersOpen || props.advancedFilterCount > 0 ? 'outlined' : 'text'}

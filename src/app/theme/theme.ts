@@ -1,4 +1,5 @@
 import { createTheme } from '@mui/material/styles';
+import { ALERT_ICON_MAPPING } from './alertIcons';
 import { getThemePreset, type ThemePresetId } from './customTheme';
 import { fontStack, layoutTokens, paletteTokens, statusTokens } from './tokens';
 
@@ -209,31 +210,94 @@ export function createAppTheme(presetId: ThemePresetId = 'default') {
         },
       },
       MuiAlert: {
+        defaultProps: {
+          iconMapping: ALERT_ICON_MAPPING,
+        },
         styleOverrides: {
           root: {
             borderRadius: 10,
-            border: '1px solid',
+            border: '1px solid var(--mui-palette-divider)',
+            backgroundColor: 'var(--mui-palette-background-paper)',
+            backgroundImage: 'none',
+            color: 'var(--mui-palette-text-primary)',
             boxShadow: 'none',
-            fontSize: '0.875rem',
-            '&.MuiAlert-colorError': {
-              backgroundColor: 'color-mix(in srgb, var(--mui-palette-error-main) 10%, var(--mui-palette-background-paper))',
-              borderColor: 'color-mix(in srgb, var(--mui-palette-error-main) 30%, transparent)',
-              color: 'var(--mui-palette-text-primary)',
+            padding: '8px 12px',
+            alignItems: 'center',
+            fontSize: '0.8125rem',
+            lineHeight: 1.45,
+            fontWeight: 500,
+            '& .MuiAlert-icon': {
+              width: 24,
+              height: 24,
+              borderRadius: 7,
+              padding: 0,
+              marginRight: 10,
+              fontSize: 15,
+              display: 'grid',
+              placeItems: 'center',
+              flexShrink: 0,
+              alignItems: 'center',
+              '& svg': {
+                filter: 'none',
+              },
+              '& .MuiSvgIcon-root': {
+                fontSize: 16,
+                fill: 'currentColor',
+                filter: 'none',
+              },
             },
-            '&.MuiAlert-colorWarning': {
-              backgroundColor: 'color-mix(in srgb, var(--mui-palette-warning-main) 10%, var(--mui-palette-background-paper))',
-              borderColor: 'color-mix(in srgb, var(--mui-palette-warning-main) 30%, transparent)',
-              color: 'var(--mui-palette-text-primary)',
+            '& .MuiAlert-message': {
+              padding: '2px 0',
+              minWidth: 0,
             },
-            '&.MuiAlert-colorSuccess': {
-              backgroundColor: 'color-mix(in srgb, var(--mui-palette-success-main) 10%, var(--mui-palette-background-paper))',
-              borderColor: 'color-mix(in srgb, var(--mui-palette-success-main) 30%, transparent)',
-              color: 'var(--mui-palette-text-primary)',
+            '& .MuiAlert-action': {
+              padding: 0,
+              paddingLeft: 12,
+              marginRight: 0,
+              alignItems: 'center',
+              color: 'var(--mui-palette-text-secondary)',
+              '& .MuiIconButton-root': {
+                color: 'var(--mui-palette-text-secondary)',
+              },
             },
-            '&.MuiAlert-colorInfo': {
-              backgroundColor: 'color-mix(in srgb, var(--mui-palette-primary-main) 8%, var(--mui-palette-background-paper))',
-              borderColor: 'color-mix(in srgb, var(--mui-palette-primary-main) 25%, transparent)',
+            '&.MuiAlert-filled': {
+              boxShadow: '0 8px 24px rgba(15, 23, 42, 0.14)',
+            },
+            '&.MuiAlert-colorError, &.MuiAlert-standardError, &.MuiAlert-filledError, &.MuiAlert-outlinedError': {
+              backgroundColor: 'var(--mui-palette-background-paper)',
+              borderColor: 'var(--mui-palette-divider)',
               color: 'var(--mui-palette-text-primary)',
+              '& .MuiAlert-icon': {
+                backgroundColor: 'color-mix(in srgb, var(--mui-palette-error-main) 13%, transparent)',
+                color: 'var(--mui-palette-error-main)',
+              },
+            },
+            '&.MuiAlert-colorWarning, &.MuiAlert-standardWarning, &.MuiAlert-filledWarning, &.MuiAlert-outlinedWarning': {
+              backgroundColor: 'var(--mui-palette-background-paper)',
+              borderColor: 'var(--mui-palette-divider)',
+              color: 'var(--mui-palette-text-primary)',
+              '& .MuiAlert-icon': {
+                backgroundColor: 'color-mix(in srgb, var(--mui-palette-warning-main) 14%, transparent)',
+                color: 'var(--mui-palette-warning-main)',
+              },
+            },
+            '&.MuiAlert-colorSuccess, &.MuiAlert-standardSuccess, &.MuiAlert-filledSuccess, &.MuiAlert-outlinedSuccess': {
+              backgroundColor: 'var(--mui-palette-background-paper)',
+              borderColor: 'var(--mui-palette-divider)',
+              color: 'var(--mui-palette-text-primary)',
+              '& .MuiAlert-icon': {
+                backgroundColor: 'color-mix(in srgb, var(--mui-palette-success-main) 13%, transparent)',
+                color: 'var(--mui-palette-success-main)',
+              },
+            },
+            '&.MuiAlert-colorInfo, &.MuiAlert-standardInfo, &.MuiAlert-filledInfo, &.MuiAlert-outlinedInfo': {
+              backgroundColor: 'var(--mui-palette-background-paper)',
+              borderColor: 'var(--mui-palette-divider)',
+              color: 'var(--mui-palette-text-primary)',
+              '& .MuiAlert-icon': {
+                backgroundColor: 'color-mix(in srgb, var(--mui-palette-primary-main) 12%, transparent)',
+                color: 'var(--mui-palette-primary-main)',
+              },
             },
           },
         },
@@ -363,11 +427,33 @@ export function createAppTheme(presetId: ThemePresetId = 'default') {
           root: {
             borderRadius: 999,
             height: 6,
-            backgroundColor: 'color-mix(in srgb, var(--mui-palette-primary-main) 12%, transparent)',
+            '&.MuiLinearProgress-colorPrimary': {
+              backgroundColor: 'color-mix(in srgb, var(--mui-palette-primary-main) 12%, transparent)',
+            },
+            '&.MuiLinearProgress-colorSuccess': {
+              backgroundColor: 'color-mix(in srgb, var(--mui-palette-success-main) 14%, transparent)',
+            },
+            '&.MuiLinearProgress-colorWarning': {
+              backgroundColor: 'color-mix(in srgb, var(--mui-palette-warning-main) 16%, transparent)',
+            },
+            '&.MuiLinearProgress-colorError': {
+              backgroundColor: 'color-mix(in srgb, var(--mui-palette-error-main) 15%, transparent)',
+            },
           },
           bar: {
             borderRadius: 999,
-            backgroundColor: 'var(--mui-palette-primary-main)',
+            '.MuiLinearProgress-colorPrimary &': {
+              backgroundColor: 'var(--mui-palette-primary-main)',
+            },
+            '.MuiLinearProgress-colorSuccess &': {
+              backgroundColor: 'var(--mui-palette-success-main)',
+            },
+            '.MuiLinearProgress-colorWarning &': {
+              backgroundColor: 'var(--mui-palette-warning-main)',
+            },
+            '.MuiLinearProgress-colorError &': {
+              backgroundColor: 'var(--mui-palette-error-main)',
+            },
           },
         },
       },

@@ -30,6 +30,13 @@ export default defineConfig({
         target: process.env.VITE_PROXY_TARGET || 'http://localhost:8080',
         changeOrigin: true,
         ws: true,
+        configure: (proxy) => {
+          // .NET Framework ClientWebSocket sends "Connection: Upgrade,Keep-Alive", which causes
+          // Tomcat to echo "Connection: upgrade, keep-alive" on 101 and break .NET strict parsing.
+          proxy.on('proxyReqWs', (proxyReq) => {
+            proxyReq.setHeader('Connection', 'Upgrade');
+          });
+        },
       },
     },
   },

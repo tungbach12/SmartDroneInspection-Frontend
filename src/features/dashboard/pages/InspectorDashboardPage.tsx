@@ -325,12 +325,9 @@ export function InspectorDashboardPage() {
                   </Button>
                 }
                 sx={{
-                  borderRadius: '12px',
-                  px: 2.25,
-                  py: 1.5,
+                  px: 2,
+                  py: 1.35,
                   alignItems: { xs: 'flex-start', sm: 'center' },
-                  border: 1,
-                  borderColor: `${severity}.light`,
                   '& .MuiAlert-message': { py: 0.25, flex: 1 },
                   '& .MuiAlert-action': {
                     pt: 0,

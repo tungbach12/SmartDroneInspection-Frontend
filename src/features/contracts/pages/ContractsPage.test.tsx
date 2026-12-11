@@ -495,6 +495,63 @@ describe('ContractsPage', () => {
     }));
   });
 
+  it('renders Admin service request registry safely when backend redacts ownerCustomerId to null', () => {
+    useAuthStore.setState({
+      status: 'authenticated',
+      roles: ['ADMIN'],
+      userId: 'admin-1',
+      userName: 'Platform Admin',
+      email: 'admin@test.local',
+    });
+    vi.spyOn(contractsHook, 'useServiceRequests').mockReturnValue({
+      data: [{
+        id: 'req-admin-redacted',
+        ownerCustomerId: null,
+        ownerCustomerName: null,
+        assetId: 'asset-1',
+        assetName: null,
+        assetCode: null,
+        assetLocationText: null,
+        description: 'Redacted governance row',
+        requestedFrom: '2026-12-10',
+        requestedUntil: '2026-12-10',
+        timezone: 'Asia/Ho_Chi_Minh',
+        windowStart: '08:00',
+        windowEnd: '17:00',
+        requestType: 'ONE_TIME',
+        recurrenceUnit: null,
+        recurrenceInterval: null,
+        occurrenceCount: null,
+        recurrenceEndDate: null,
+        status: 'OPEN',
+        acceptedQuoteId: null,
+        acceptedAt: null,
+        acceptedByUserId: null,
+        acceptedTermsSnapshot: null,
+        contractFileName: null,
+        contractContentType: null,
+        contractSizeBytes: null,
+        contractUploadedAt: null,
+        createdAt: '2026-11-14T00:00:00Z',
+        currentQuote: null,
+        assignedManagerId: null,
+        canClaim: false,
+        serviceManager: null,
+        occurrences: [],
+        messages: [],
+      }],
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as any);
+    vi.spyOn(contractsHook, 'useServiceRequest').mockReturnValue({ data: undefined, isFetching: false } as any);
+
+    renderPage();
+    expect(screen.getByText('Redacted governance row')).toBeTruthy();
+    expect(screen.queryByRole('columnheader', { name: 'Customer' })).toBeNull();
+  });
+
   it('allows customer to download the signed contract attachment when recorded', () => {
     const mutateAsync = vi.fn().mockResolvedValue(new Blob(['pdf']));
     vi.spyOn(contractsHook, 'useServiceRequests').mockReturnValue({

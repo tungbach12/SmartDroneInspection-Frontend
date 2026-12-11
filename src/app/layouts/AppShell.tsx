@@ -1045,6 +1045,7 @@ export function AppShell({ portal }: AppShellProps) {
                   }
                 : {
                     overflowY: 'auto',
+                    scrollbarGutter: 'stable',
                     overscrollBehavior: 'contain',
                     scrollPaddingTop: { xs: 2, md: 3.5 },
                     px: layoutTokens.pageGutter,

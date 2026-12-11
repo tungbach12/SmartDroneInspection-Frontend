@@ -234,6 +234,76 @@ export function localizeInspectionItemLabel(rawItem: string, locale: Locale | st
   return `${localizedPrefix}: ${localizedCore}`;
 }
 
+const CATEGORY_NAME_PAIRS: ReadonlyArray<readonly [vi: string, en: string]> = [
+  ['Trung tâm thương mại & Khối đế', 'Commercial Mall & Podium'],
+  ['Tòa tháp Văn phòng & Kính mặt dựng', 'High-Rise Office & Curtain Wall'],
+  ['Tổ hợp Khách sạn, Bệnh viện & Công trình công cộng', 'Hotel, Hospital & Public Complex'],
+  ['Nhà xưởng công nghiệp & Kho vận', 'Industrial Factory & Logistics Warehouse'],
+  ['Tòa chung cư cao tầng', 'Residential Apartment Tower'],
+  ['Tháp viễn thông & Cột Anten trên mái tòa nhà', 'Rooftop Telecom Tower & Antenna Mast'],
+  ['Công trình Thương mại & Công nghiệp', 'Commercial & Industrial Buildings'],
+  ['Cầu & Hạ tầng Giao thông', 'Bridge & Highway Infrastructure'],
+  ['Cơ sở Năng lượng Tái tạo', 'Renewable Energy Facilities'],
+];
+
+const CATEGORY_VI_TO_EN = new Map<string, string>();
+const CATEGORY_EN_TO_VI = new Map<string, string>();
+
+for (const [vi, en] of CATEGORY_NAME_PAIRS) {
+  CATEGORY_VI_TO_EN.set(vi.trim().toLowerCase(), en);
+  CATEGORY_EN_TO_VI.set(en.trim().toLowerCase(), vi);
+}
+
+/**
+ * Resolves the display name of an asset category for the active UI locale using the explicit
+ * bilingual fields first and falling back to known EN/VI pairs.
+ */
+export function localizeCategoryName(
+  category: { name?: string | null; nameVi?: string | null } | null | undefined,
+  locale: Locale | string,
+): string {
+  const enName = category?.name?.trim() ?? '';
+  const viName = category?.nameVi?.trim() ?? '';
+  const isVi = locale.toLowerCase().startsWith('vi');
+  if (isVi) {
+    if (viName) return viName;
+    if (!enName) return '';
+    return CATEGORY_EN_TO_VI.get(enName.toLowerCase()) ?? enName;
+  }
+  if (enName) {
+    return CATEGORY_VI_TO_EN.get(enName.toLowerCase()) ?? enName;
+  }
+  return viName ? (CATEGORY_VI_TO_EN.get(viName.toLowerCase()) ?? viName) : '';
+}
+
+/**
+ * Resolves the display description of an asset category for the active UI locale.
+ */
+export function localizeCategoryDescription(
+  category: { description?: string | null; descriptionVi?: string | null } | null | undefined,
+  locale: Locale | string,
+): string {
+  const enDesc = category?.description?.trim() ?? '';
+  const viDesc = category?.descriptionVi?.trim() ?? '';
+  const isVi = locale.toLowerCase().startsWith('vi');
+  return isVi ? viDesc || enDesc : enDesc || viDesc;
+}
+
+/**
+ * Resolves a checklist template or category inspection checkpoint label for the active UI locale,
+ * preferring explicit Vietnamese copy when available before dictionary fallback.
+ */
+export function localizeChecklistTemplateLabel(
+  item: { label: string; labelVi?: string | null },
+  locale: Locale | string,
+): string {
+  const isVi = locale.toLowerCase().startsWith('vi');
+  if (isVi && item.labelVi?.trim()) {
+    return item.labelVi.trim();
+  }
+  return localizeInspectionItemLabel(item.label, locale);
+}
+
 /**
  * Translates any checklist item (pre-flight, post-flight, or target inspection item) bidirectionally
  * based on active UI locale, preserving any trailing parenthetical threshold like `(Site cleared)`.

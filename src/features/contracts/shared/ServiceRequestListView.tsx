@@ -178,8 +178,9 @@ export function ServiceRequestListView({
     closeActionMenu();
     if (requestCanOpenDetails(request)) onSelectRequest(request.id);
   };
+  const showCustomerColumn = role === 'MANAGER' && !isAdmin;
   const formatRequestCustomerSubtitle = (req: ServiceRequest) =>
-    role === 'MANAGER' ? req.ownerCustomerName?.trim() || null : null;
+    showCustomerColumn ? req.ownerCustomerName?.trim() || null : null;
 
   const filteredRequests = requests.filter((req) => {
     const effectiveStatus = getEffectiveRequestStatus(req);
@@ -192,13 +193,13 @@ export function ServiceRequestListView({
     );
     const matchesSearch =
       !needle ||
-      req.description.toLowerCase().includes(needle) ||
+      (req.description ?? '').toLowerCase().includes(needle) ||
       (req.assetName ?? '').toLowerCase().includes(needle) ||
       (req.assetCode ?? '').toLowerCase().includes(needle) ||
       matchesAssetList ||
       (req.ownerCustomerName ?? '').toLowerCase().includes(needle) ||
       effectiveStatus.toLowerCase().includes(needle) ||
-      req.requestType.toLowerCase().includes(needle);
+      (req.requestType ?? '').toLowerCase().includes(needle);
 
     const matchesStatus =
       statusFilter === 'ALL' || effectiveStatus === statusFilter || req.status === statusFilter;
@@ -513,12 +514,12 @@ export function ServiceRequestListView({
                         fontSize: '0.75rem',
                         textTransform: 'uppercase',
                         px: 1.5,
-                        width: role === 'MANAGER' ? '35%' : '48%',
+                        width: showCustomerColumn ? '35%' : '48%',
                       }}
                     >
                       {t('Request & Asset')}
                     </TableCell>
-                    {role === 'MANAGER' && (
+                    {showCustomerColumn && (
                       <TableCell
                         sx={{
                           fontWeight: 750,
@@ -537,7 +538,7 @@ export function ServiceRequestListView({
                         fontSize: '0.75rem',
                         textTransform: 'uppercase',
                         px: 1.5,
-                        width: role === 'MANAGER' ? '21%' : '22%',
+                        width: showCustomerColumn ? '21%' : '22%',
                       }}
                     >
                       {t('Schedule')}
@@ -548,7 +549,7 @@ export function ServiceRequestListView({
                         fontSize: '0.75rem',
                         textTransform: 'uppercase',
                         px: 1.5,
-                        width: role === 'MANAGER' ? '19%' : '22%',
+                        width: showCustomerColumn ? '19%' : '22%',
                       }}
                     >
                       {t('Stage')}
@@ -596,12 +597,12 @@ export function ServiceRequestListView({
                           <RequestRowSummary request={req} />
                         </TableCell>
 
-                        {role === 'MANAGER' && (
+                        {showCustomerColumn && (
                           <TableCell sx={{ px: 1.5, overflow: 'hidden' }}>
                             {(() => {
                               const customerLabel =
                                 formatRequestCustomerSubtitle(req) ||
-                                `#${req.ownerCustomerId.slice(0, 8)}`;
+                                (req.ownerCustomerId ? `#${req.ownerCustomerId.slice(0, 8)}` : '—');
                               return (
                                 <Stack direction="row" spacing={0.85} sx={{ alignItems: 'center', minWidth: 0 }}>
                                   <Avatar

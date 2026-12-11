@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import { useCustomTheme } from '@/app/theme/CustomThemeContext';
+import { applyDemoWeatherOverride } from '@/app/theme/demoWeather';
 import { useToastStore } from '@/shared/ui/Toast';
 import { getErrorMessage } from '@/shared/api/errorMessage';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
@@ -342,13 +344,24 @@ export function useInspectionFlights(inspectionId: string | null, enabled = true
 }
 
 export function useInspectionWeatherCheck(inspectionId: string | null, enabled = true) {
-  return useQuery({
+  const {
+    preferences: { demoWeather },
+  } = useCustomTheme();
+  const query = useQuery({
     queryKey: fieldSessionKeys.weatherForInspection(inspectionId ?? ''),
     queryFn: () => fieldSessionApi.weatherCheck(inspectionId!),
     enabled: Boolean(inspectionId) && enabled,
     staleTime: 60_000,
     retry: false,
   });
+  const data = useMemo(
+    () =>
+      query.data && demoWeather.enabled
+        ? applyDemoWeatherOverride(query.data, demoWeather)
+        : query.data,
+    [demoWeather, query.data],
+  );
+  return useMemo(() => ({ ...query, data }), [data, query]);
 }
 
 export function useUploadInspectionEvidence(inspectionId: string | null) {

@@ -1,11 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FlightOperationsReportView } from './FlightOperationsReportView';
 
-const mocks = vi.hoisted(() => ({ report: vi.fn() }));
+const mocks = vi.hoisted(() => ({ report: vi.fn(), violations: vi.fn().mockResolvedValue([]) }));
 vi.mock('@/features/inspections/api/smartDroneHubApi', () => ({
-  smartDroneHubApi: { flightReport: mocks.report },
+  smartDroneHubApi: {
+    flightReport: mocks.report,
+    listAirspaceViolations: mocks.violations,
+  },
 }));
 vi.mock('./MapLibreFlightTrajectoryCanvas', () => ({
   MapLibreFlightTrajectoryCanvas: ({
@@ -49,6 +52,8 @@ describe('FlightOperationsReportView', () => {
   afterEach(() => {
     cleanup();
     mocks.report.mockReset();
+    mocks.violations.mockReset();
+    mocks.violations.mockResolvedValue([]);
   });
 
   it('shows a manual declaration without inventing a telemetry path, battery reading, or landing proof', async () => {
@@ -371,6 +376,256 @@ describe('FlightOperationsReportView', () => {
     // Suppresses stale IN_FLIGHT badge on ended sessions and boilerplate live MAVLink note
     expect(screen.queryByText(/Reported state:\s*IN_FLIGHT/i)).toBeNull();
     expect(screen.queryByText('Telemetry is live MAVLink data.')).toBeNull();
+  });
+
+  it('shows field session in progress info banner instead of generic error when an active session has no flight report yet', async () => {
+    mocks.report.mockRejectedValue(
+      Object.assign(new Error('Conflict'), {
+        isAxiosError: true,
+        response: {
+          status: 409,
+          data: {
+            code: 'FIELD_SESSION_NOT_COMPLETED',
+            detail: 'Flight report is available after the active field session is completed or aborted.',
+          },
+        },
+      }),
+    );
+
+    renderReport();
+
+    expect(await screen.findByText('Field session in progress')).toBeTruthy();
+    expect(screen.queryByText('We could not load this information. Please try again.')).toBeNull();
+  });
+
+  it('keeps technical MAVLink debug log collapsed by default and reveals diagnostics on click', async () => {
+    mocks.report.mockResolvedValueOnce({
+      inspectionId: 'insp-1',
+      fieldSessionId: 'fs-1',
+      telemetrySource: 'MAVLINK',
+      startedAt: '2026-10-08T14:53:46Z',
+      endedAt: '2026-10-08T14:54:46Z',
+      durationSeconds: 60,
+      distanceFlownMeters: 42.5,
+      maxAltitudeMeters: 15.2,
+      startBatteryPercent: 95,
+      endBatteryPercent: 91,
+      finalState: 'COMPLETE',
+      note: 'ELRS wireless MAVLink test flight',
+      flightTrace: [
+        {
+          recordedAt: '2026-10-08T14:53:46Z',
+          latitude: 10.9522,
+          longitude: 106.7165,
+          altitudeMeters: 1.0,
+          groundSpeedMps: 0.2,
+          batteryPercent: 95,
+          state: 'ARMED',
+        },
+        {
+          recordedAt: '2026-10-08T14:54:46Z',
+          latitude: 10.9524,
+          longitude: 106.7167,
+          altitudeMeters: 15.2,
+          groundSpeedMps: 2.1,
+          batteryPercent: 91,
+          state: 'COMPLETE',
+        },
+      ],
+      debugLog: {
+        bridgeSource: 'UDP:14550 (10.0.0.1)',
+        framesIngested: 120,
+        summary: {
+          minVoltageV: 23.8,
+          maxCurrentA: 18.4,
+          minHdop: 0.52,
+          maxHdop: 0.68,
+          maxVibrationX: 11.2,
+          maxVibrationY: 9.8,
+          maxVibrationZ: 14.5,
+          totalClipping: 0,
+          maxCompassVariance: 0.142,
+          maxPosHorizVariance: 0.085,
+          ch1Min: 1488,
+          ch1Max: 1512,
+          ch2Min: 1495,
+          ch2Max: 1506,
+          minBoardVoltageV: 4.91,
+          minRadioTxBuf: 84,
+          maxRadioRxErrors: 1,
+        },
+        events: [
+          {
+            recordedAt: '2026-10-08T14:53:50Z',
+            category: 'STATUSTEXT',
+            severity: 'WARN',
+            message: 'PreArm: Check mag field slightly elevated',
+          },
+        ],
+        samples: [
+          {
+            recordedAt: '2026-10-08T14:53:55Z',
+            flightMode: 'LOITER',
+            armed: true,
+            batteryVoltageV: 24.1,
+            batteryCurrentA: 12.6,
+            batteryPercent: 94,
+            gpsFixType: 3,
+            satellitesVisible: 28,
+            hdop: 0.55,
+            rollDeg: -2.4,
+            pitchDeg: 1.1,
+            yawDeg: 72.0,
+            rcCh1: 1492,
+            rcCh2: 1500,
+            rcCh3: 1520,
+            rcCh4: 1501,
+            rcCh5: 1900,
+            rcCh8: 1500,
+            rcRssi: 98,
+            servo3: 1410,
+            servo4: 1425,
+            servo5: 1430,
+            servo6: 1405,
+            vibrationX: 8.4,
+            vibrationY: 7.9,
+            vibrationZ: 10.2,
+            clippingTotal: 0,
+            ekfCompassVariance: 0.121,
+            ekfPosHorizVariance: 0.064,
+            ekfPosVertVariance: 0.052,
+            boardVoltageV: 4.92,
+            servo1: 1380,
+            servo2: 1395,
+            radioRssi: 192,
+            radioRemRssi: 186,
+            radioTxBuf: 88,
+            radioRxErrors: 1,
+            ekfVelocityVariance: 0.025,
+          },
+        ],
+      },
+    });
+
+    renderReport();
+
+    const toggleBtn = await screen.findByRole('button', {
+      name: /Technical MAVLink debug log/i,
+    });
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByText('PreArm: Check mag field slightly elevated')).toBeNull();
+    expect(screen.queryByText('CH1 1488–1512')).toBeNull();
+
+    fireEvent.click(toggleBtn);
+
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
+    expect(await screen.findByText('PreArm: Check mag field slightly elevated')).toBeTruthy();
+    expect(screen.getByText('CH1 1488–1512')).toBeTruthy();
+    expect(screen.getByText('4.91 V · TxBuf 84%')).toBeTruthy();
+    expect(screen.getByText('RxErr: 1')).toBeTruthy();
+    expect(screen.getByText('1492/1500/1520/1501 · c5:1900 · rssi:98')).toBeTruthy();
+    expect(screen.getByText('192/186 · buf:88% · err:1')).toBeTruthy();
+    expect(screen.getByText('1380/1395/1410/1425/1430/1405')).toBeTruthy();
+  });
+
+  it('distinguishes entered no-fly zone vs proximity alerts and omits internal BQP zone references', async () => {
+    mocks.report.mockResolvedValueOnce({
+      inspectionId: 'inspection-1',
+      fieldSessionId: 'session-1',
+      telemetrySource: 'MISSION_PLANNER_MAVLINK',
+      startedAt: '2026-11-10T01:00:00Z',
+      endedAt: '2026-11-10T01:05:00Z',
+      durationSeconds: 300,
+      distanceFlownMeters: 142.5,
+      maxAltitudeMeters: 35.0,
+      startBatteryPercent: 92,
+      endBatteryPercent: 78,
+      finalState: 'LANDED',
+      note: 'Recorded from MAVLink stream.',
+      flightTrace: [
+        {
+          latitude: 10.875,
+          longitude: 106.8,
+          altitudeMeters: 30.0,
+          groundSpeedMps: 3.5,
+          headingDeg: 90,
+          batteryPercent: 90,
+          flightMode: 'AUTO',
+          waypoint: 1,
+          recordedAt: '2026-11-10T01:00:00Z',
+        },
+      ],
+    });
+    mocks.violations.mockResolvedValueOnce([
+      ...Array.from({ length: 42 }, (_, idx) => ({
+        id: `v-bqp-${idx}`,
+        inspectionId: 'inspection-1',
+        fieldSessionId: 'session-1',
+        flightId: null,
+        inspectorId: 'insp-1',
+        droneId: null,
+        zoneCode: 'BQP-44238',
+        zoneName: 'Vùng Cấm Bay BQP #44238',
+        zoneType: 'MILITARY',
+        violationSeverity: 'NO_FLY_BREACH',
+        distanceToZoneMeters: 0,
+        latitude: 10.875,
+        longitude: 106.8,
+        altitudeMeters: 30,
+        detectionSource: 'LIVE_TELEMETRY',
+        detectedAt: '2026-12-10T10:00:00Z',
+        acknowledgedAt: null,
+        acknowledgedByUserId: null,
+      })),
+      {
+        id: 'v-bqp-prox-1',
+        inspectionId: 'inspection-1',
+        fieldSessionId: 'session-1',
+        flightId: null,
+        inspectorId: 'insp-1',
+        droneId: null,
+        zoneCode: 'BQP-44238',
+        zoneName: 'Vùng Cấm Bay BQP #44238',
+        zoneType: 'MILITARY',
+        violationSeverity: 'PROXIMITY_50M',
+        distanceToZoneMeters: 18,
+        latitude: 10.8755,
+        longitude: 106.8005,
+        altitudeMeters: 30,
+        detectionSource: 'LIVE_TELEMETRY',
+        detectedAt: '2026-12-10T10:00:30Z',
+        acknowledgedAt: null,
+        acknowledgedByUserId: null,
+      },
+      {
+        id: 'v-prox-1',
+        inspectionId: 'inspection-1',
+        fieldSessionId: 'session-1',
+        flightId: null,
+        inspectorId: 'insp-1',
+        droneId: null,
+        zoneCode: 'RESTRICT-B',
+        zoneName: 'Sector B Buffer',
+        zoneType: 'RESTRICTED',
+        violationSeverity: 'PROXIMITY_50M',
+        distanceToZoneMeters: 24,
+        latitude: 10.876,
+        longitude: 106.801,
+        altitudeMeters: 30,
+        detectionSource: 'LIVE_TELEMETRY',
+        detectedAt: '2026-12-10T10:01:00Z',
+        acknowledgedAt: null,
+        acknowledgedByUserId: null,
+      },
+    ]);
+
+    renderReport();
+
+    expect(await screen.findByText('Airspace Geofence Alerts')).toBeTruthy();
+    expect(screen.getAllByText('Entered No-Fly Zone · 42×')).toHaveLength(1);
+    expect(screen.getAllByText('Near No-Fly Zone · 18m')).toHaveLength(1);
+    expect(screen.getAllByText('Near No-Fly Zone · Sector B Buffer · 24m')).toHaveLength(1);
+    expect(screen.queryByText(/BQP|44238|⛔|⚠️/)).toBeNull();
   });
 });
 

@@ -380,4 +380,162 @@ describe('AssetCatalogPage', () => {
       );
     });
   });
+
+  it('creates and edits categories and checkpoints with both English and Vietnamese fields', async () => {
+    const createCategoryMutation = createMutation();
+    const updateCategoryMutation = createMutation();
+    const createChecklistMutation = createMutation();
+    mocks.useCreateCategory.mockReturnValue(createCategoryMutation);
+    mocks.useUpdateCategory.mockReturnValue(updateCategoryMutation);
+    mocks.useCreateChecklistTemplate.mockReturnValue(createChecklistMutation);
+    mocks.useCategories.mockReturnValue({
+      data: [
+        {
+          id: 'cat-1',
+          code: 'HIGH_RISE_OFFICE',
+          name: 'High-Rise Office',
+          nameVi: 'Tòa tháp Văn phòng',
+          description: 'Office towers',
+          descriptionVi: 'Cao ốc văn phòng',
+          active: true,
+        },
+      ],
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    mocks.useChecklistTemplates.mockReturnValue({
+      data: [
+        {
+          id: 'item-1',
+          templateType: 'CATEGORY_INSPECTION_ITEM',
+          categoryId: 'cat-1',
+          label: 'Check roof membrane',
+          labelVi: 'Kiểm tra lớp màng chống thấm mái',
+          sortOrder: 1,
+          active: true,
+          required: false,
+        },
+        {
+          id: 'item-2',
+          templateType: 'CATEGORY_INSPECTION_ITEM',
+          categoryId: 'cat-1',
+          label: 'Inspect HVAC units',
+          labelVi: 'Kiểm tra cụm HVAC',
+          sortOrder: 2,
+          active: true,
+          required: false,
+        },
+      ],
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+
+    renderPage();
+
+    expect(screen.getByText('Tòa tháp Văn phòng')).toBeTruthy();
+
+    // Opening the dialog shows bilingual category fields and checklist items
+    fireEvent.click(screen.getByText('High-Rise Office'));
+    expect(await screen.findByText('Kiểm tra lớp màng chống thấm mái')).toBeTruthy();
+
+    // Preserves labelVi when reordering checkpoints
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Move down Check roof membrane' }),
+    );
+    await waitFor(() => {
+      expect(updateChecklistMutation.mutateAsync).toHaveBeenNthCalledWith(1, {
+        id: 'item-1',
+        input: {
+          label: 'Check roof membrane',
+          labelVi: 'Kiểm tra lớp màng chống thấm mái',
+          sortOrder: 2,
+          active: true,
+        },
+      });
+    });
+
+    // Edits category EN/VI fields
+    fireEvent.click(screen.getByRole('button', { name: 'Edit details' }));
+    fireEvent.change(screen.getByLabelText(/Name \(Vietnamese\)/i), {
+      target: { value: 'Cao ốc Văn phòng' },
+    });
+    fireEvent.change(screen.getByLabelText(/Description \(Vietnamese\)/i), {
+      target: { value: 'Tòa nhà kính mặt dựng' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => {
+      expect(updateCategoryMutation.mutate).toHaveBeenCalledWith(
+        {
+          id: 'cat-1',
+          input: {
+            code: 'HIGH_RISE_OFFICE',
+            name: 'High-Rise Office',
+            nameVi: 'Cao ốc Văn phòng',
+            description: 'Office towers',
+            descriptionVi: 'Tòa nhà kính mặt dựng',
+          },
+        },
+        expect.any(Object),
+      );
+    });
+
+    // Adds a checkpoint with EN + VI fields
+    fireEvent.click(screen.getByRole('button', { name: '+ Add checkpoint' }));
+    fireEvent.change(screen.getByPlaceholderText('Add standard inspection checkpoint...'), {
+      target: { value: 'Parapet Flashing' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('Vietnamese label (optional)'), {
+      target: { value: 'Nẹp chắn nước tường mái' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
+    await waitFor(() => {
+      expect(createChecklistMutation.mutate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          templateType: 'CATEGORY_INSPECTION_ITEM',
+          categoryId: 'cat-1',
+          label: 'Parapet Flashing',
+          labelVi: 'Nẹp chắn nước tường mái',
+        }),
+        expect.any(Object),
+      );
+    });
+
+    // Creates a category with both EN and VI fields
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'New category' }));
+    const createDialog = within(await screen.findByRole('dialog'));
+    fireEvent.change(createDialog.getByLabelText(/Code/i), {
+      target: { value: 'COLD_STORAGE' },
+    });
+    fireEvent.change(createDialog.getByLabelText(/Name \(English\)/i), {
+      target: { value: 'Cold Storage Warehouse' },
+    });
+    fireEvent.change(createDialog.getByLabelText(/Name \(Vietnamese\)/i), {
+      target: { value: 'Kho lạnh công nghiệp' },
+    });
+    fireEvent.change(createDialog.getByLabelText(/Description \(English\)/i), {
+      target: { value: 'Temperature-controlled facilities' },
+    });
+    fireEvent.change(createDialog.getByLabelText(/Description \(Vietnamese\)/i), {
+      target: { value: 'Nhà kho kiểm soát nhiệt độ' },
+    });
+    fireEvent.click(createDialog.getByRole('button', { name: 'Save category' }));
+    await waitFor(() => {
+      expect(createCategoryMutation.mutate).toHaveBeenCalledWith(
+        {
+          code: 'COLD_STORAGE',
+          name: 'Cold Storage Warehouse',
+          nameVi: 'Kho lạnh công nghiệp',
+          description: 'Temperature-controlled facilities',
+          descriptionVi: 'Nhà kho kiểm soát nhiệt độ',
+        },
+        expect.any(Object),
+      );
+    });
+  });
 });

@@ -22,3 +22,16 @@ export function isPermissionDenied(error: unknown): boolean {
 export function isConflict(error: unknown): boolean {
   return getProblemStatus(error) === 409;
 }
+
+export function getProblemCode(error: unknown): string | undefined {
+  if (!axios.isAxiosError(error)) {
+    return undefined;
+  }
+
+  const data: unknown = error.response?.data;
+  if (data && typeof data === 'object' && 'code' in data && typeof data.code === 'string') {
+    return data.code;
+  }
+
+  return undefined;
+}

@@ -1,0 +1,469 @@
+@keyframes sdi-sun-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes sdi-sun-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.78;
+  }
+  50% {
+    transform: scale(1.1);
+    opacity: 1;
+  }
+}
+
+@keyframes sdi-solar-bokeh {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(0.9);
+    opacity: 0.25;
+  }
+  50% {
+    transform: translate3d(10px, -12px, 0) scale(1.2);
+    opacity: 0.78;
+  }
+}
+
+@keyframes sdi-star-twinkle {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.18);
+  }
+}
+
+@keyframes sdi-shooting-star {
+  0%,
+  72% {
+    transform: translate3d(0, 0, 0) scaleX(0.3);
+    opacity: 0;
+  }
+  75% {
+    opacity: 0.95;
+  }
+  84% {
+    transform: translate3d(-120px, 64px, 0) scaleX(1.1);
+    opacity: 0;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes sdi-cloud-pan {
+  0% {
+    transform: translate3d(-7%, 0, 0);
+  }
+  50% {
+    transform: translate3d(7%, 0, 0);
+  }
+  100% {
+    transform: translate3d(-7%, 0, 0);
+  }
+}
+
+@keyframes sdi-cloud-front {
+  0% {
+    transform: translate3d(5%, 0, 0);
+  }
+  50% {
+    transform: translate3d(-5%, -2px, 0);
+  }
+  100% {
+    transform: translate3d(5%, 0, 0);
+  }
+}
+
+@keyframes sdi-bird-glide {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(16px, -5px, 0);
+  }
+}
+
+@keyframes sdi-drone-hover {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(-1.2deg);
+  }
+  35% {
+    transform: translate3d(14px, -4px, 0) rotate(0.8deg);
+  }
+  70% {
+    transform: translate3d(-10px, -2px, 0) rotate(-0.5deg);
+  }
+}
+
+@keyframes sdi-tree-sway {
+  0%,
+  100% {
+    transform: rotate(calc(var(--sdi-sway-deg, 1.5deg) * -0.4));
+  }
+  45% {
+    transform: rotate(var(--sdi-sway-deg, 1.5deg));
+  }
+  75% {
+    transform: rotate(calc(var(--sdi-sway-deg, 1.5deg) * 0.35));
+  }
+}
+
+@keyframes sdi-fern-sway {
+  0%,
+  100% {
+    transform: rotate(calc(var(--sdi-sway-deg, 1.5deg) * -0.55));
+  }
+  50% {
+    transform: rotate(calc(var(--sdi-sway-deg, 1.5deg) * 1.15));
+  }
+}
+
+@keyframes sdi-water-shimmer {
+  0%,
+  100% {
+    transform: translateX(-8px) scaleX(0.95);
+    opacity: 0.32;
+  }
+  50% {
+    transform: translateX(10px) scaleX(1.06);
+    opacity: 0.68;
+  }
+}
+
+@keyframes sdi-fog-drift {
+  0%,
+  100% {
+    transform: translate3d(-20px, 0, 0);
+  }
+  50% {
+    transform: translate3d(22px, -2px, 0);
+  }
+}
+
+@keyframes sdi-wind-ribbon {
+  0% {
+    stroke-dashoffset: 240;
+    opacity: 0;
+  }
+  18% {
+    opacity: var(--sdi-wind-opacity, 0.48);
+  }
+  80% {
+    opacity: var(--sdi-wind-opacity, 0.48);
+  }
+  100% {
+    stroke-dashoffset: -240;
+    opacity: 0;
+  }
+}
+
+@keyframes sdi-gust-streak {
+  0%,
+  55% {
+    stroke-dashoffset: 180;
+    opacity: 0;
+  }
+  65% {
+    opacity: 0.82;
+  }
+  92% {
+    stroke-dashoffset: -180;
+    opacity: 0;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes sdi-rain-fall {
+  0% {
+    transform: translate3d(0, -26px, 0) rotate(var(--sdi-rain-angle, 12deg));
+    opacity: 0;
+  }
+  14% {
+    opacity: 0.9;
+  }
+  85% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(var(--sdi-rain-drift-x, -26px), 220px, 0)
+      rotate(var(--sdi-rain-angle, 12deg));
+    opacity: 0;
+  }
+}
+
+@keyframes sdi-rain-ripple {
+  0% {
+    transform: scaleX(0.35);
+    opacity: 0.72;
+  }
+  100% {
+    transform: scaleX(1.55);
+    opacity: 0;
+  }
+}
+
+@keyframes sdi-lightning-glow {
+  0%,
+  79%,
+  85%,
+  100% {
+    opacity: 0;
+  }
+  80%,
+  82% {
+    opacity: 0.34;
+  }
+  83.5% {
+    opacity: 0.16;
+  }
+}
+
+@keyframes sdi-lightning-bolt {
+  0%,
+  79%,
+  86%,
+  100% {
+    opacity: 0;
+  }
+  80% {
+    opacity: 0.98;
+  }
+  82.5% {
+    opacity: 0.32;
+  }
+  84% {
+    opacity: 0.92;
+  }
+}
+
+@keyframes sdi-wind-flow {
+  0% {
+    transform: translateX(-2.5px);
+    opacity: 0.55;
+  }
+  50% {
+    transform: translateX(3px);
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(-2.5px);
+    opacity: 0.55;
+  }
+}
+
+@keyframes sdi-gust-burst {
+  0%,
+  100% {
+    transform: translateX(0) scaleX(1);
+    opacity: 0.75;
+  }
+  18% {
+    transform: translateX(4px) scaleX(1.12);
+    opacity: 1;
+  }
+  32% {
+    transform: translateX(0) scaleX(1);
+    opacity: 0.8;
+  }
+  50% {
+    transform: translateX(2px) scaleX(1.06);
+    opacity: 0.92;
+  }
+}
+
+@keyframes sdi-drop-fall {
+  0% {
+    transform: translateY(-3px);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.95;
+  }
+  85% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+}
+
+@keyframes sdi-heat-pulse {
+  0%,
+  100% {
+    transform: scaleY(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scaleY(1.06);
+    opacity: 1;
+  }
+}
+
+.sdi-weather-sun-rays {
+  transform-origin: center;
+  transform-box: fill-box;
+  animation: sdi-sun-spin 28s linear infinite;
+}
+
+.sdi-weather-sun-glow {
+  transform-origin: center;
+  transform-box: fill-box;
+  animation: sdi-sun-breathe 5.2s ease-in-out infinite;
+}
+
+.sdi-weather-bokeh {
+  transform-origin: center;
+  transform-box: fill-box;
+  animation: sdi-solar-bokeh 6.5s ease-in-out infinite;
+}
+
+.sdi-weather-star {
+  transform-origin: center;
+  transform-box: fill-box;
+  animation: sdi-star-twinkle 3.8s ease-in-out infinite;
+}
+
+.sdi-weather-shooting-star {
+  transform-origin: right top;
+  animation: sdi-shooting-star 9s ease-out infinite;
+}
+
+.sdi-weather-cloud-a {
+  animation: sdi-cloud-pan var(--sdi-cloud-dur, 20s) ease-in-out infinite;
+}
+
+.sdi-weather-cloud-b {
+  animation: sdi-cloud-pan calc(var(--sdi-cloud-dur, 20s) * 1.4) ease-in-out infinite reverse;
+}
+
+.sdi-weather-cloud-front {
+  animation: sdi-cloud-front calc(var(--sdi-cloud-dur, 20s) * 0.85) ease-in-out infinite;
+}
+
+.sdi-weather-bird {
+  animation: sdi-bird-glide 7s ease-in-out infinite;
+}
+
+.sdi-weather-drone-hover {
+  transform-origin: center;
+  transform-box: fill-box;
+  animation: sdi-drone-hover 8.5s ease-in-out infinite;
+}
+
+.sdi-weather-sway-tree {
+  transform-origin: bottom center;
+  transform-box: fill-box;
+  animation: sdi-tree-sway var(--sdi-sway-dur, 4.5s) ease-in-out infinite;
+}
+
+.sdi-weather-fern-sway {
+  transform-origin: bottom center;
+  transform-box: fill-box;
+  animation: sdi-fern-sway var(--sdi-sway-dur, 3.8s) ease-in-out infinite;
+}
+
+.sdi-weather-water-shimmer {
+  transform-origin: center;
+  transform-box: fill-box;
+  animation: sdi-water-shimmer 5.2s ease-in-out infinite;
+}
+
+.sdi-weather-fog {
+  animation: sdi-fog-drift 13s ease-in-out infinite;
+}
+
+.sdi-weather-fog-slow {
+  animation: sdi-fog-drift 19s ease-in-out infinite reverse;
+}
+
+.sdi-weather-wind-ribbon {
+  stroke-dasharray: 48 180;
+  animation: sdi-wind-ribbon var(--sdi-wind-ribbon-dur, 2.8s) linear infinite;
+}
+
+.sdi-weather-gust-streak {
+  stroke-dasharray: 34 150;
+  animation: sdi-gust-streak var(--sdi-gust-ribbon-dur, 3.4s) ease-out infinite;
+}
+
+.sdi-weather-rain-streak {
+  animation: sdi-rain-fall var(--sdi-rain-dur, 0.9s) linear infinite;
+}
+
+.sdi-weather-rain-ripple {
+  transform-origin: center;
+  transform-box: fill-box;
+  animation: sdi-rain-ripple 1.4s ease-out infinite;
+}
+
+.sdi-weather-storm-flash {
+  animation: sdi-lightning-glow 6.5s linear infinite;
+}
+
+.sdi-weather-lightning-bolt {
+  animation: sdi-lightning-bolt 6.5s linear infinite;
+}
+
+.sdi-metric-wind-anim {
+  animation: sdi-wind-flow var(--sdi-wind-dur, 3s) ease-in-out infinite;
+}
+
+.sdi-metric-gust-anim {
+  transform-origin: left center;
+  animation: sdi-gust-burst var(--sdi-gust-dur, 2.8s) ease-out infinite;
+}
+
+.sdi-metric-drop-anim {
+  animation: sdi-drop-fall var(--sdi-drop-dur, 1.1s) linear infinite;
+}
+
+.sdi-metric-heat-anim {
+  transform-origin: bottom center;
+  animation: sdi-heat-pulse 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sdi-weather-sun-rays,
+  .sdi-weather-sun-glow,
+  .sdi-weather-bokeh,
+  .sdi-weather-star,
+  .sdi-weather-shooting-star,
+  .sdi-weather-cloud-a,
+  .sdi-weather-cloud-b,
+  .sdi-weather-cloud-front,
+  .sdi-weather-bird,
+  .sdi-weather-drone-hover,
+  .sdi-weather-sway-tree,
+  .sdi-weather-fern-sway,
+  .sdi-weather-water-shimmer,
+  .sdi-weather-fog,
+  .sdi-weather-fog-slow,
+  .sdi-weather-wind-ribbon,
+  .sdi-weather-gust-streak,
+  .sdi-weather-rain-streak,
+  .sdi-weather-rain-ripple,
+  .sdi-weather-storm-flash,
+  .sdi-weather-lightning-bolt,
+  .sdi-metric-wind-anim,
+  .sdi-metric-gust-anim,
+  .sdi-metric-drop-anim,
+  .sdi-metric-heat-anim {
+    animation: none !important;
+  }
+}

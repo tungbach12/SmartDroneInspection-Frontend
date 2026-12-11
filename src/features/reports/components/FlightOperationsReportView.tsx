@@ -11,48 +11,82 @@ import {
   IconButton,
   Paper,
   Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
   Tooltip,
   Typography,
   useTheme,
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import BatteryChargingFullRounded from '@mui/icons-material/BatteryChargingFullRounded';
+import BugReportRounded from '@mui/icons-material/BugReportRounded';
 import CloseRounded from '@mui/icons-material/CloseRounded';
+import DownloadRounded from '@mui/icons-material/DownloadRounded';
 import ExpandLessRounded from '@mui/icons-material/ExpandLessRounded';
 import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded';
 import FlightTakeoffRounded from '@mui/icons-material/FlightTakeoffRounded';
 import LayersRounded from '@mui/icons-material/LayersRounded';
 import OpenInFullRounded from '@mui/icons-material/OpenInFullRounded';
 import PrintRounded from '@mui/icons-material/PrintRounded';
+import RefreshRounded from '@mui/icons-material/RefreshRounded';
 import RouteRounded from '@mui/icons-material/RouteRounded';
 import SpeedRounded from '@mui/icons-material/SpeedRounded';
 import TerrainRounded from '@mui/icons-material/TerrainRounded';
 import ViewInArRounded from '@mui/icons-material/ViewInArRounded';
 import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   smartDroneHubApi,
+  type FlightAirspaceViolation,
+  type SmartDroneHubFlightDebugLog,
   type SmartDroneHubFlightTracePoint,
 } from '@/features/inspections/api/smartDroneHubApi';
 import type {
   EvidenceItem,
   InspectionReport,
 } from '@/features/inspections/api/inspectionApi';
-import type {
-  FieldSession,
-  FieldSessionFlight,
-} from '@/features/inspections/api/fieldSessionApi';
+import type { FieldSessionFlight } from '@/features/inspections/api/fieldSessionApi';
 import { FlightPermitPreviewDialog } from '@/features/inspections/components/FlightPermitPreviewDialog';
+import {
+  hasFlightTelemetry,
+  type FlightSessionSummaryCandidate,
+} from '@/features/reports/utils/flightSessionSelection';
 import { formatDroneLabel } from '@/features/reports/utils/formatDroneLabel';
+import { getProblemCode } from '@/shared/api/problem';
 import { QueryState } from '@/shared/ui/QueryState';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { MapLibreFlightTrajectoryCanvas } from './MapLibreFlightTrajectoryCanvas';
 
-export interface FlightOperationsReportViewProps {
+export type AirspaceAlertKind = 'NO_FLY_BREACH' | 'RESTRICTED_ENTRY' | 'PROXIMITY';
+
+/** Strips internal BQP authority catalog identifiers (e.g. `Vùng Cấm Bay BQP #44238`) while keeping real named places. */
+function formatReadableAirspaceZoneName(
+  zoneName: string | null | undefined,
+  zoneCode: string | null | undefined,
+): string | null {
+  const raw = (zoneName ?? '').trim();
+  if (!raw) return null;
+  if (/^(?:Vùng\s+(?:Cấm|Hạn\s*Chế)\s+Bay\s+)?BQP\b/i.test(raw)) return null;
+  if (/^BQP[-_ ]?(?:CB|HCB)?[-_ ]?\d+$/i.test(raw)) return null;
+  if (zoneCode && /^BQP[-_ ]/i.test(zoneCode) && /BQP\s*#?\d+/i.test(raw)) return null;
+  const cleaned = raw
+    .replace(/\s*\(cambay\.mod\.gov\.vn\)\s*/gi, ' ')
+    .replace(/\s*\(?BQP(?:\s*#\d+)?\)?\s*/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return cleaned || null;
+}
+
+interface FlightOperationsReportViewProps {
   inspectionId: string;
   fieldSessionId: string | null | undefined;
   flightId?: string | null | undefined;
   flights?: FieldSessionFlight[] | undefined;
-  sessions?: FieldSession[] | undefined;
+  sessions?: readonly FlightSessionSummaryCandidate[] | undefined;
   version?: InspectionReport | null | undefined;
   evidenceList?: EvidenceItem[] | undefined;
   assetName?: string | null | undefined;
@@ -176,7 +210,7 @@ export function FlightOperationsReportView({
   fieldSessionId,
   flightId: propFlightId,
   flights: propFlights,
-  sessions: _propSessions,
+  sessions: propSessions,
   version,
   evidenceList = [],
   assetName,
@@ -186,6 +220,7 @@ export function FlightOperationsReportView({
   defaultExpanded = false,
 }: FlightOperationsReportViewProps) {
   const { locale, t, formatDateTime } = useLocale();
+  const queryClient = useQueryClient();
   const theme = useTheme();
   const isDark = theme.palette.mode === 'dark';
   const pal = isDark ? VIZ_PALETTE.dark : VIZ_PALETTE.light;
@@ -195,13 +230,14 @@ export function FlightOperationsReportView({
   const [permitDialogOpen, setPermitDialogOpen] = useState(false);
   const [expanded, setExpanded] = useState(!collapsible || defaultExpanded);
   const [selectedFlightId, setSelectedFlightId] = useState<string | null>(null);
+  const [debugLogOpen, setDebugLogOpen] = useState(false);
 
   const allFlights = useMemo(() => {
     const source =
       propFlights && propFlights.length > 0
         ? propFlights
         : version?.reportContext?.flights ?? [];
-    return source.filter((item) => item.hasFlightReport || item.telemetrySource);
+    return source.filter(hasFlightTelemetry);
   }, [propFlights, version?.reportContext?.flights]);
 
   const activeFlight = useMemo(() => {
@@ -211,6 +247,30 @@ export function FlightOperationsReportView({
 
   const effectiveSessionId = activeFlight?.fieldSessionId ?? fieldSessionId ?? null;
   const effectiveFlightId = activeFlight?.id ?? propFlightId ?? null;
+
+  const resolvedSessions = useMemo<readonly FlightSessionSummaryCandidate[]>(() => {
+    if (propSessions && propSessions.length > 0) return propSessions;
+    return version?.reportContext?.fieldSessions ?? [];
+  }, [propSessions, version?.reportContext?.fieldSessions]);
+
+  const activeSession = useMemo(
+    () => resolvedSessions.find((session) => session.id === effectiveSessionId) ?? null,
+    [resolvedSessions, effectiveSessionId],
+  );
+
+  const isSessionOpenStatus =
+    activeSession?.status === 'IN_PROGRESS' ||
+    activeSession?.status === 'PLANNED' ||
+    activeSession?.status === 'POSTPONED';
+
+  const sessionHasRecordedReport = Boolean(
+    activeFlight ||
+      activeSession?.hasFlightReport ||
+      (activeSession?.telemetrySource && activeSession.telemetrySource !== 'NONE') ||
+      activeSession?.flights?.some(hasFlightTelemetry),
+  );
+
+  const isSessionInProgressWithoutReport = Boolean(isSessionOpenStatus && !sessionHasRecordedReport);
 
   const multiFlightTotals = useMemo(() => {
     if (propFlightId || allFlights.length <= 1) return null;
@@ -250,9 +310,13 @@ export function FlightOperationsReportView({
         effectiveSessionId!,
         effectiveFlightId ?? undefined,
       ),
-    enabled: Boolean(inspectionId && effectiveSessionId) && expanded,
+    enabled: Boolean(inspectionId && effectiveSessionId) && expanded && !isSessionInProgressWithoutReport,
     retry: false,
   });
+
+  const isAwaitingSessionCompletion =
+    isSessionInProgressWithoutReport ||
+    getProblemCode(flightReportQuery.error) === 'FIELD_SESSION_NOT_COMPLETED';
 
   const report = flightReportQuery.data;
   const violationsQuery = useQuery({
@@ -266,7 +330,50 @@ export function FlightOperationsReportView({
     ),
     retry: false,
   });
-  const violations = violationsQuery.data ?? [];
+  const violations: FlightAirspaceViolation[] = useMemo(
+    () => violationsQuery.data ?? [],
+    [violationsQuery.data],
+  );
+  const summarizedViolations = useMemo(() => {
+    const byBucket = new Map<
+      string,
+      {
+        key: string;
+        kind: AirspaceAlertKind;
+        zoneLabel: string | null;
+        minDistanceMeters: number;
+        count: number;
+      }
+    >();
+    for (const v of violations) {
+      const kind: AirspaceAlertKind =
+        v.violationSeverity === 'NO_FLY_BREACH'
+          ? 'NO_FLY_BREACH'
+          : v.violationSeverity === 'RESTRICTED_ENTRY'
+            ? 'RESTRICTED_ENTRY'
+            : 'PROXIMITY';
+      const zoneLabel = formatReadableAirspaceZoneName(v.zoneName, v.zoneCode);
+      const key = `${kind}::${(zoneLabel ?? '__generic__').toLowerCase()}`;
+      const dist = Number.isFinite(Number(v.distanceToZoneMeters))
+        ? Math.max(0, Math.round(Number(v.distanceToZoneMeters)))
+        : 0;
+      const prev = byBucket.get(key);
+      if (!prev) {
+        byBucket.set(key, { key, kind, zoneLabel, minDistanceMeters: dist, count: 1 });
+      } else {
+        prev.minDistanceMeters = Math.min(prev.minDistanceMeters, dist);
+        prev.count += 1;
+      }
+    }
+    const rank = (kind: AirspaceAlertKind) =>
+      kind === 'NO_FLY_BREACH' ? 0 : kind === 'RESTRICTED_ENTRY' ? 1 : 2;
+    return Array.from(byBucket.values()).sort(
+      (a, b) =>
+        rank(a.kind) - rank(b.kind) ||
+        a.minDistanceMeters - b.minDistanceMeters ||
+        b.count - a.count,
+    );
+  }, [violations]);
   const trace: SmartDroneHubFlightTracePoint[] = useMemo(
     () => report?.flightTrace ?? [],
     [report?.flightTrace],
@@ -508,15 +615,121 @@ export function FlightOperationsReportView({
     </Paper>
   ) : null;
 
+  const hasBreachViolation = summarizedViolations.some((v) => v.kind === 'NO_FLY_BREACH');
+  const airspaceAlertsBanner =
+    summarizedViolations.length > 0 ? (
+      <Alert severity={hasBreachViolation ? 'error' : 'warning'} sx={{ borderRadius: '10px', py: 0.75 }}>
+        <Stack
+          direction={{ xs: 'column', sm: 'row' }}
+          useFlexGap
+          spacing={1}
+          sx={{ alignItems: { sm: 'center' }, flexWrap: 'wrap' }}
+        >
+          <Typography variant="subtitle2" sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
+            {locale === 'vi' ? 'Cảnh báo không phận' : 'Airspace Geofence Alerts'}
+          </Typography>
+          <Stack direction="row" useFlexGap spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+            {summarizedViolations.slice(0, 6).map((v) => {
+              const kindLabel =
+                v.kind === 'NO_FLY_BREACH'
+                  ? locale === 'vi'
+                    ? 'Vào vùng cấm bay'
+                    : 'Entered No-Fly Zone'
+                  : v.kind === 'RESTRICTED_ENTRY'
+                    ? locale === 'vi'
+                      ? 'Vào vùng hạn chế bay'
+                      : 'Entered Restricted Zone'
+                    : locale === 'vi'
+                      ? 'Gần vùng cấm bay'
+                      : 'Near No-Fly Zone';
+              const isBreach = v.kind === 'NO_FLY_BREACH';
+              const labelParts = [
+                kindLabel,
+                v.zoneLabel,
+                v.kind === 'PROXIMITY' && v.minDistanceMeters > 0
+                  ? `${v.minDistanceMeters}m`
+                  : null,
+                v.count > 1 ? `${v.count}×` : null,
+              ].filter(Boolean);
+              return (
+                <Chip
+                  key={v.key}
+                  size="small"
+                  label={labelParts.join(' · ')}
+                  sx={(theme) => ({
+                    height: 24,
+                    borderRadius: '6px',
+                    fontWeight: 600,
+                    fontSize: '0.75rem',
+                    bgcolor: alpha(
+                      isBreach ? theme.palette.error.main : theme.palette.warning.main,
+                      0.09,
+                    ),
+                    color: isBreach ? theme.palette.error.dark : theme.palette.warning.dark,
+                  })}
+                />
+              );
+            })}
+            {summarizedViolations.length > 6 && (
+              <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                {`+${summarizedViolations.length - 6}`}
+              </Typography>
+            )}
+          </Stack>
+        </Stack>
+      </Alert>
+    ) : null;
+
+  const handleRefreshPendingReport = () => {
+    void queryClient.invalidateQueries({
+      queryKey: ['inspections', inspectionId, 'field-sessions'],
+    });
+    void violationsQuery.refetch();
+    if (!isSessionInProgressWithoutReport) {
+      void flightReportQuery.refetch();
+    }
+  };
+
   const content = (
     <Box>
       {multiFlightSwitcher}
-      <QueryState
-        isLoading={flightReportQuery.isLoading}
-        error={flightReportQuery.error}
-        onRetry={() => void flightReportQuery.refetch()}
-        loadingLabel={t('Loading recorded flight data…')}
-      >
+      {isAwaitingSessionCompletion ? (
+        <Stack spacing={1.5}>
+          <Alert
+            severity="info"
+            sx={{ borderRadius: '10px', alignItems: { sm: 'center' } }}
+            action={
+              <Button
+                size="small"
+                color="inherit"
+                startIcon={<RefreshRounded fontSize="small" />}
+                onClick={handleRefreshPendingReport}
+                sx={{ textTransform: 'none', fontWeight: 600, whiteSpace: 'nowrap' }}
+              >
+                {locale === 'vi' ? 'Kiểm tra lại' : 'Refresh'}
+              </Button>
+            }
+          >
+            <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+              {locale === 'vi'
+                ? 'Phiên bay hiện trường đang diễn ra'
+                : 'Field session in progress'}
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              {locale === 'vi'
+                ? 'Báo cáo chuyến bay sẽ hiển thị sau khi Inspector hoàn tất hoặc nhập nhật ký chuyến bay.'
+                : 'The flight report will appear once a flight log is recorded or the active field session is completed.'}
+            </Typography>
+          </Alert>
+          {airspaceAlertsBanner}
+        </Stack>
+      ) : (
+        <QueryState
+          isLoading={flightReportQuery.isLoading}
+          error={flightReportQuery.error}
+          onRetry={() => void flightReportQuery.refetch()}
+          loadingLabel={t('Loading recorded flight data…')}
+        >
       {report && isManualDeclaration ? (
         <Stack spacing={1.5}>
           <Alert severity="warning" sx={{ borderRadius: '10px' }}>
@@ -759,28 +972,7 @@ export function FlightOperationsReportView({
             />
           </Box>
 
-          {violations.length > 0 && (
-            <Alert severity="warning" sx={{ borderRadius: '10px' }}>
-              <Stack spacing={0.5}>
-                <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-                  {locale === 'vi'
-                    ? `Cảnh báo vùng cấm bay / cận ranh 50m (${violations.length})`
-                    : `Airspace Geofence Alerts (${violations.length})`}
-                </Typography>
-                <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', rowGap: 0.75 }}>
-                  {violations.slice(0, 6).map((v) => (
-                    <Chip
-                      key={v.id}
-                      size="small"
-                      color={v.violationSeverity === 'NO_FLY_BREACH' ? 'error' : 'warning'}
-                      variant="outlined"
-                      label={`${v.violationSeverity === 'NO_FLY_BREACH' ? '⛔' : '⚠️'} ${v.zoneName} (${Math.round(v.distanceToZoneMeters)}m)`}
-                    />
-                  ))}
-                </Stack>
-              </Stack>
-            </Alert>
-          )}
+          {airspaceAlertsBanner}
 
           {/* 3. Synchronized 4-Panel Telemetry Charts */}
           <Box
@@ -855,6 +1047,17 @@ export function FlightOperationsReportView({
               />
             )}
           </Box>
+
+          {report.debugLog && (
+            <FlightDebugLogSection
+              debugLog={report.debugLog}
+              fieldSessionId={report.fieldSessionId}
+              open={debugLogOpen}
+              onToggle={() => setDebugLogOpen((prev) => !prev)}
+              formatDateTime={formatDateTime}
+              t={t}
+            />
+          )}
         </Stack>
         ) : (
           <Alert severity="info" sx={{ borderRadius: '10px' }}>
@@ -862,7 +1065,8 @@ export function FlightOperationsReportView({
           </Alert>
         )
       }
-      </QueryState>
+        </QueryState>
+      )}
     </Box>
   );
 
@@ -899,11 +1103,20 @@ export function FlightOperationsReportView({
           '&:hover': { bgcolor: 'action.hover' },
         }}
       >
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
           <FlightTakeoffRounded color="primary" fontSize="small" />
           <Typography variant="subtitle1" sx={{ fontWeight: 700, color: 'text.primary' }}>
             {t('Flight report')}
           </Typography>
+          {isAwaitingSessionCompletion && (
+            <Chip
+              size="small"
+              color="info"
+              variant="outlined"
+              label={locale === 'vi' ? 'Đang bay hiện trường' : 'Session in progress'}
+              sx={{ fontWeight: 600 }}
+            />
+          )}
         </Stack>
         <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', color: 'primary.main' }}>
           <Typography variant="body2" sx={{ fontWeight: 600 }}>
@@ -1696,5 +1909,311 @@ function LegendSwatch({ color, label }: { color: string; label: string }) {
         {label}
       </Typography>
     </Stack>
+  );
+}
+
+function fmtDebugNum(value: number | null | undefined, digits = 2): string {
+  return value != null && Number.isFinite(value) ? value.toFixed(digits) : '—';
+}
+
+function fmtDebugInt(value: number | null | undefined): string {
+  return value != null && Number.isFinite(value) ? String(Math.round(value)) : '—';
+}
+
+function FlightDebugLogSection({
+  debugLog,
+  fieldSessionId,
+  open,
+  onToggle,
+  formatDateTime,
+  t,
+}: {
+  debugLog: SmartDroneHubFlightDebugLog;
+  fieldSessionId: string;
+  open: boolean;
+  onToggle: () => void;
+  formatDateTime: (iso: string) => string;
+  t: (key: string) => string;
+}) {
+  const events = debugLog.events ?? [];
+  const samples = debugLog.samples ?? [];
+  const summary = debugLog.summary ?? null;
+  const warnCount = events.filter((ev) => {
+    const sev = (ev.severity ?? '').toUpperCase();
+    return sev === 'WARN' || sev === 'WARNING' || sev === 'ERROR' || sev === 'CRITICAL';
+  }).length;
+
+  const handleDownloadJson = () => {
+    if (typeof window === 'undefined' || typeof Blob === 'undefined') {
+      return;
+    }
+    const blob = new Blob([JSON.stringify(debugLog, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `flight-debug-${fieldSessionId || 'session'}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <Paper
+      variant="outlined"
+      sx={{
+        borderRadius: '10px',
+        borderStyle: 'dashed',
+        bgcolor: 'background.default',
+        overflow: 'hidden',
+      }}
+    >
+      <Button
+        fullWidth
+        onClick={onToggle}
+        aria-expanded={open}
+        sx={{
+          justifyContent: 'space-between',
+          textTransform: 'none',
+          px: 2,
+          py: 1.15,
+          color: 'text.secondary',
+          borderRadius: 0,
+        }}
+      >
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0, flexWrap: 'wrap' }}>
+          <BugReportRounded fontSize="small" color="action" />
+          <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary' }}>
+            {t('Technical MAVLink debug log')}
+          </Typography>
+          <Typography variant="caption" color="text.secondary">
+            {t('Collapsed by default — detailed telemetry diagnostics for troubleshooting')}
+          </Typography>
+        </Stack>
+        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexShrink: 0, ml: 1 }}>
+          {debugLog.bridgeSource && (
+            <Chip size="small" variant="outlined" label={debugLog.bridgeSource} />
+          )}
+          <Chip
+            size="small"
+            variant="outlined"
+            label={`${events.length} ev · ${samples.length} smp`}
+          />
+          {warnCount > 0 && (
+            <Chip size="small" color="warning" variant="outlined" label={`${warnCount} warn`} />
+          )}
+          {open ? <ExpandLessRounded fontSize="small" /> : <ExpandMoreRounded fontSize="small" />}
+        </Stack>
+      </Button>
+
+      <Collapse in={open} unmountOnExit>
+        <Stack spacing={2} sx={{ px: 2, pb: 2, pt: 1.5, borderTop: '1px solid', borderColor: 'divider' }}>
+          <Stack
+            direction="row"
+            spacing={1}
+            sx={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}
+          >
+            <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+              <Chip
+                size="small"
+                variant="outlined"
+                label={`${t('Source')}: ${debugLog.bridgeSource ?? 'MAVLink'}`}
+              />
+              <Chip
+                size="small"
+                variant="outlined"
+                label={`${t('Frames ingested')}: ${debugLog.framesIngested ?? 0}`}
+              />
+              <Chip
+                size="small"
+                variant="outlined"
+                color={warnCount > 0 ? 'warning' : 'default'}
+                label={`${t('Warnings / Errors')}: ${warnCount}`}
+              />
+            </Stack>
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<DownloadRounded fontSize="small" />}
+              onClick={handleDownloadJson}
+              sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '8px' }}
+            >
+              {t('Download debug JSON')}
+            </Button>
+          </Stack>
+
+          {summary && (
+            <Box>
+              <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.secondary', display: 'block', mb: 1 }}>
+                {t('Diagnostics summary')}
+              </Typography>
+              <Box
+                sx={{
+                  display: 'grid',
+                  gridTemplateColumns: { xs: 'repeat(2, 1fr)', md: 'repeat(3, 1fr)', lg: 'repeat(5, 1fr)' },
+                  gap: 1.25,
+                }}
+              >
+                <StatTile
+                  label={t('Voltage / Peak current')}
+                  value={`${fmtDebugNum(summary.minVoltageV, 2)} V`}
+                  sub={`Peak: ${fmtDebugNum(summary.maxCurrentA, 1)} A`}
+                />
+                <StatTile
+                  label={t('GPS HDOP range')}
+                  value={`${fmtDebugNum(summary.minHdop, 2)} – ${fmtDebugNum(summary.maxHdop, 2)}`}
+                />
+                <StatTile
+                  label={t('Peak vibration (X/Y/Z) & clipping')}
+                  value={`${fmtDebugNum(summary.maxVibrationX, 1)} / ${fmtDebugNum(summary.maxVibrationY, 1)} / ${fmtDebugNum(summary.maxVibrationZ, 1)}`}
+                  sub={`Clip: ${summary.totalClipping ?? 0}`}
+                />
+                <StatTile
+                  label={t('EKF max variance (Mag / PosH)')}
+                  value={`${fmtDebugNum(summary.maxCompassVariance, 3)} / ${fmtDebugNum(summary.maxPosHorizVariance, 3)}`}
+                />
+                <StatTile
+                  label={t('RC trim range (CH1 / CH2 PWM)')}
+                  value={`CH1 ${fmtDebugInt(summary.ch1Min)}–${fmtDebugInt(summary.ch1Max)}`}
+                  sub={`CH2 ${fmtDebugInt(summary.ch2Min)}–${fmtDebugInt(summary.ch2Max)}`}
+                />
+                {(summary.minBoardVoltageV != null ||
+                  summary.minRadioTxBuf != null ||
+                  summary.maxRadioRxErrors != null) && (
+                  <StatTile
+                    label={t('FC 5V rail / Radio link')}
+                    value={`${summary.minBoardVoltageV != null ? `${fmtDebugNum(summary.minBoardVoltageV, 2)} V` : '—'} · TxBuf ${summary.minRadioTxBuf != null ? `${fmtDebugInt(summary.minRadioTxBuf)}%` : '—'}`}
+                    sub={`RxErr: ${summary.maxRadioRxErrors ?? 0}`}
+                  />
+                )}
+              </Box>
+            </Box>
+          )}
+
+          <Box>
+            <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.secondary', display: 'block', mb: 0.75 }}>
+              {t('Controller & bridge events')} ({events.length})
+            </Typography>
+            {events.length === 0 ? (
+              <Typography variant="caption" color="text.secondary">
+                {t('No diagnostic events recorded during this flight.')}
+              </Typography>
+            ) : (
+              <TableContainer component={Paper} variant="outlined" sx={{ maxHeight: 220, borderRadius: '8px' }}>
+                <Table size="small" stickyHeader>
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>{t('Time')}</TableCell>
+                      <TableCell>{t('Severity')}</TableCell>
+                      <TableCell>{t('Category')}</TableCell>
+                      <TableCell>{t('Event details')}</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {events.map((ev, idx) => {
+                      const sev = (ev.severity ?? 'INFO').toUpperCase();
+                      const color =
+                        sev === 'ERROR' || sev === 'CRITICAL'
+                          ? 'error'
+                          : sev === 'WARN' || sev === 'WARNING'
+                            ? 'warning'
+                            : 'default';
+                      return (
+                        <TableRow key={`dbg-ev-${idx}`}>
+                          <TableCell sx={{ whiteSpace: 'nowrap', fontSize: '0.75rem' }}>
+                            {ev.recordedAt ? formatDateTime(ev.recordedAt) : '—'}
+                          </TableCell>
+                          <TableCell>
+                            <Chip size="small" color={color} variant="outlined" label={sev} />
+                          </TableCell>
+                          <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.75rem', whiteSpace: 'nowrap' }}>
+                            {ev.category}
+                          </TableCell>
+                          <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.75rem' }}>
+                            {ev.message}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            )}
+          </Box>
+
+          <Box>
+            <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.secondary', display: 'block', mb: 0.75 }}>
+              {t('Sampled MAVLink telemetry (1 Hz)')} ({samples.length})
+            </Typography>
+            {samples.length === 0 ? (
+              <Typography variant="caption" color="text.secondary">
+                {t('No sampled debug frames were persisted for this flight.')}
+              </Typography>
+            ) : (
+              <TableContainer component={Paper} variant="outlined" sx={{ maxHeight: 320, borderRadius: '8px' }}>
+                <Table size="small" stickyHeader>
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>{t('Time')}</TableCell>
+                      <TableCell>{t('Mode')} / {t('Arm state')}</TableCell>
+                      <TableCell>{t('Battery')}</TableCell>
+                      <TableCell>{t('GPS')}</TableCell>
+                      <TableCell>{t('Attitude (R/P/Y)')}</TableCell>
+                      <TableCell>{t('RC CH1–CH4 / CH5 · RSSI')}</TableCell>
+                      <TableCell>{t('Radio (RSSI/Rem/TxBuf/Err)')}</TableCell>
+                      <TableCell>{t('Servos (PWM)')}</TableCell>
+                      <TableCell>{t('Vibration & Clip')}</TableCell>
+                      <TableCell>{t('EKF (Mag / PosH / PosV)')}</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {samples.map((smp, idx) => (
+                      <TableRow key={`dbg-smp-${idx}`}>
+                        <TableCell sx={{ whiteSpace: 'nowrap', fontSize: '0.75rem' }}>
+                          {smp.recordedAt ? formatDateTime(smp.recordedAt) : '—'}
+                        </TableCell>
+                        <TableCell sx={{ whiteSpace: 'nowrap', fontSize: '0.75rem' }}>
+                          {(smp.flightMode ?? '—')}{' · '}
+                          {smp.armed === true ? t('Armed') : smp.armed === false ? t('Disarmed') : '—'}
+                        </TableCell>
+                        <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.75rem', whiteSpace: 'nowrap' }}>
+                          {fmtDebugNum(smp.batteryVoltageV, 2)}V / {fmtDebugNum(smp.batteryCurrentA, 1)}A / {fmtDebugInt(smp.batteryPercent)}%
+                          {smp.boardVoltageV != null ? ` · 5V:${fmtDebugNum(smp.boardVoltageV, 2)}V` : ''}
+                        </TableCell>
+                        <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.75rem', whiteSpace: 'nowrap' }}>
+                          F{fmtDebugInt(smp.gpsFixType)} · {fmtDebugInt(smp.satellitesVisible)}sat · {fmtDebugNum(smp.hdop, 2)}
+                        </TableCell>
+                        <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.75rem', whiteSpace: 'nowrap' }}>
+                          {fmtDebugNum(smp.rollDeg, 1)}° / {fmtDebugNum(smp.pitchDeg, 1)}° / {fmtDebugNum(smp.yawDeg, 0)}°
+                        </TableCell>
+                        <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.75rem', whiteSpace: 'nowrap' }}>
+                          {fmtDebugInt(smp.rcCh1)}/{fmtDebugInt(smp.rcCh2)}/{fmtDebugInt(smp.rcCh3)}/{fmtDebugInt(smp.rcCh4)} · c5:{fmtDebugInt(smp.rcCh5)} · rssi:{fmtDebugInt(smp.rcRssi)}
+                        </TableCell>
+                        <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.75rem', whiteSpace: 'nowrap' }}>
+                          {fmtDebugInt(smp.radioRssi)}/{fmtDebugInt(smp.radioRemRssi)} · buf:{smp.radioTxBuf != null ? `${fmtDebugInt(smp.radioTxBuf)}%` : '—'} · err:{smp.radioRxErrors ?? '—'}
+                        </TableCell>
+                        <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.75rem', whiteSpace: 'nowrap' }}>
+                          {(smp.servo1 != null || smp.servo2 != null) ? `${fmtDebugInt(smp.servo1)}/${fmtDebugInt(smp.servo2)}/` : ''}
+                          {fmtDebugInt(smp.servo3)}/{fmtDebugInt(smp.servo4)}/{fmtDebugInt(smp.servo5)}/{fmtDebugInt(smp.servo6)}
+                        </TableCell>
+                        <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.75rem', whiteSpace: 'nowrap' }}>
+                          {fmtDebugNum(smp.vibrationX, 1)}/{fmtDebugNum(smp.vibrationY, 1)}/{fmtDebugNum(smp.vibrationZ, 1)} · c:{smp.clippingTotal ?? 0}
+                        </TableCell>
+                        <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.75rem', whiteSpace: 'nowrap' }}>
+                          {fmtDebugNum(smp.ekfCompassVariance, 3)} / {fmtDebugNum(smp.ekfPosHorizVariance, 3)} / {fmtDebugNum(smp.ekfPosVertVariance, 3)}
+                          {smp.ekfVelocityVariance != null ? ` / v:${fmtDebugNum(smp.ekfVelocityVariance, 3)}` : ''}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            )}
+          </Box>
+        </Stack>
+      </Collapse>
+    </Paper>
   );
 }
