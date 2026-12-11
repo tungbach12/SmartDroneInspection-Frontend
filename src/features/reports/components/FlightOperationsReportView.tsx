@@ -21,6 +21,7 @@ import {
   Typography,
   useTheme,
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import BatteryChargingFullRounded from '@mui/icons-material/BatteryChargingFullRounded';
 import BugReportRounded from '@mui/icons-material/BugReportRounded';
 import CloseRounded from '@mui/icons-material/CloseRounded';
@@ -40,6 +41,7 @@ import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   smartDroneHubApi,
+  type FlightAirspaceViolation,
   type SmartDroneHubFlightDebugLog,
   type SmartDroneHubFlightTracePoint,
 } from '@/features/inspections/api/smartDroneHubApi';
@@ -59,7 +61,27 @@ import { QueryState } from '@/shared/ui/QueryState';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { MapLibreFlightTrajectoryCanvas } from './MapLibreFlightTrajectoryCanvas';
 
-export interface FlightOperationsReportViewProps {
+export type AirspaceAlertKind = 'NO_FLY_BREACH' | 'RESTRICTED_ENTRY' | 'PROXIMITY';
+
+/** Strips internal BQP authority catalog identifiers (e.g. `Vùng Cấm Bay BQP #44238`) while keeping real named places. */
+function formatReadableAirspaceZoneName(
+  zoneName: string | null | undefined,
+  zoneCode: string | null | undefined,
+): string | null {
+  const raw = (zoneName ?? '').trim();
+  if (!raw) return null;
+  if (/^(?:Vùng\s+(?:Cấm|Hạn\s*Chế)\s+Bay\s+)?BQP\b/i.test(raw)) return null;
+  if (/^BQP[-_ ]?(?:CB|HCB)?[-_ ]?\d+$/i.test(raw)) return null;
+  if (zoneCode && /^BQP[-_ ]/i.test(zoneCode) && /BQP\s*#?\d+/i.test(raw)) return null;
+  const cleaned = raw
+    .replace(/\s*\(cambay\.mod\.gov\.vn\)\s*/gi, ' ')
+    .replace(/\s*\(?BQP(?:\s*#\d+)?\)?\s*/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return cleaned || null;
+}
+
+interface FlightOperationsReportViewProps {
   inspectionId: string;
   fieldSessionId: string | null | undefined;
   flightId?: string | null | undefined;
@@ -308,7 +330,50 @@ export function FlightOperationsReportView({
     ),
     retry: false,
   });
-  const violations = violationsQuery.data ?? [];
+  const violations: FlightAirspaceViolation[] = useMemo(
+    () => violationsQuery.data ?? [],
+    [violationsQuery.data],
+  );
+  const summarizedViolations = useMemo(() => {
+    const byBucket = new Map<
+      string,
+      {
+        key: string;
+        kind: AirspaceAlertKind;
+        zoneLabel: string | null;
+        minDistanceMeters: number;
+        count: number;
+      }
+    >();
+    for (const v of violations) {
+      const kind: AirspaceAlertKind =
+        v.violationSeverity === 'NO_FLY_BREACH'
+          ? 'NO_FLY_BREACH'
+          : v.violationSeverity === 'RESTRICTED_ENTRY'
+            ? 'RESTRICTED_ENTRY'
+            : 'PROXIMITY';
+      const zoneLabel = formatReadableAirspaceZoneName(v.zoneName, v.zoneCode);
+      const key = `${kind}::${(zoneLabel ?? '__generic__').toLowerCase()}`;
+      const dist = Number.isFinite(Number(v.distanceToZoneMeters))
+        ? Math.max(0, Math.round(Number(v.distanceToZoneMeters)))
+        : 0;
+      const prev = byBucket.get(key);
+      if (!prev) {
+        byBucket.set(key, { key, kind, zoneLabel, minDistanceMeters: dist, count: 1 });
+      } else {
+        prev.minDistanceMeters = Math.min(prev.minDistanceMeters, dist);
+        prev.count += 1;
+      }
+    }
+    const rank = (kind: AirspaceAlertKind) =>
+      kind === 'NO_FLY_BREACH' ? 0 : kind === 'RESTRICTED_ENTRY' ? 1 : 2;
+    return Array.from(byBucket.values()).sort(
+      (a, b) =>
+        rank(a.kind) - rank(b.kind) ||
+        a.minDistanceMeters - b.minDistanceMeters ||
+        b.count - a.count,
+    );
+  }, [violations]);
   const trace: SmartDroneHubFlightTracePoint[] = useMemo(
     () => report?.flightTrace ?? [],
     [report?.flightTrace],
@@ -550,25 +615,66 @@ export function FlightOperationsReportView({
     </Paper>
   ) : null;
 
+  const hasBreachViolation = summarizedViolations.some((v) => v.kind === 'NO_FLY_BREACH');
   const airspaceAlertsBanner =
-    violations.length > 0 ? (
-      <Alert severity="warning" sx={{ borderRadius: '10px' }}>
-        <Stack spacing={0.5}>
-          <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-            {locale === 'vi'
-              ? `Cảnh báo vùng cấm bay / cận ranh 50m (${violations.length})`
-              : `Airspace Geofence Alerts (${violations.length})`}
+    summarizedViolations.length > 0 ? (
+      <Alert severity={hasBreachViolation ? 'error' : 'warning'} sx={{ borderRadius: '10px', py: 0.75 }}>
+        <Stack
+          direction={{ xs: 'column', sm: 'row' }}
+          useFlexGap
+          spacing={1}
+          sx={{ alignItems: { sm: 'center' }, flexWrap: 'wrap' }}
+        >
+          <Typography variant="subtitle2" sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
+            {locale === 'vi' ? 'Cảnh báo không phận' : 'Airspace Geofence Alerts'}
           </Typography>
-          <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', rowGap: 0.75 }}>
-            {violations.slice(0, 6).map((v) => (
-              <Chip
-                key={v.id}
-                size="small"
-                color={v.violationSeverity === 'NO_FLY_BREACH' ? 'error' : 'warning'}
-                variant="outlined"
-                label={`${v.violationSeverity === 'NO_FLY_BREACH' ? '⛔' : '⚠️'} ${v.zoneName} (${Math.round(v.distanceToZoneMeters)}m)`}
-              />
-            ))}
+          <Stack direction="row" useFlexGap spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+            {summarizedViolations.slice(0, 6).map((v) => {
+              const kindLabel =
+                v.kind === 'NO_FLY_BREACH'
+                  ? locale === 'vi'
+                    ? 'Vào vùng cấm bay'
+                    : 'Entered No-Fly Zone'
+                  : v.kind === 'RESTRICTED_ENTRY'
+                    ? locale === 'vi'
+                      ? 'Vào vùng hạn chế bay'
+                      : 'Entered Restricted Zone'
+                    : locale === 'vi'
+                      ? 'Gần vùng cấm bay'
+                      : 'Near No-Fly Zone';
+              const isBreach = v.kind === 'NO_FLY_BREACH';
+              const labelParts = [
+                kindLabel,
+                v.zoneLabel,
+                v.kind === 'PROXIMITY' && v.minDistanceMeters > 0
+                  ? `${v.minDistanceMeters}m`
+                  : null,
+                v.count > 1 ? `${v.count}×` : null,
+              ].filter(Boolean);
+              return (
+                <Chip
+                  key={v.key}
+                  size="small"
+                  label={labelParts.join(' · ')}
+                  sx={(theme) => ({
+                    height: 24,
+                    borderRadius: '6px',
+                    fontWeight: 600,
+                    fontSize: '0.75rem',
+                    bgcolor: alpha(
+                      isBreach ? theme.palette.error.main : theme.palette.warning.main,
+                      0.09,
+                    ),
+                    color: isBreach ? theme.palette.error.dark : theme.palette.warning.dark,
+                  })}
+                />
+              );
+            })}
+            {summarizedViolations.length > 6 && (
+              <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                {`+${summarizedViolations.length - 6}`}
+              </Typography>
+            )}
           </Stack>
         </Stack>
       </Alert>

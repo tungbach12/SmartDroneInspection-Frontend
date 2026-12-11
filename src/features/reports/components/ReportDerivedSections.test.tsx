@@ -750,6 +750,7 @@ describe('ReportDerivedSections confirmed findings', () => {
       curtainDefect.compareDocumentPosition(uncatDefect) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(screen.getByText('roof_ok.jpg')).toBeTruthy();
+    expect(screen.queryByText('No confirmed findings')).toBeNull();
 
     fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Category' }));
     fireEvent.click(screen.getByRole('option', { name: 'Curtain Wall' }));
