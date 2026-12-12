@@ -3933,4 +3933,19 @@
   "Revenue & cashflow": "Doanh thu & Dòng tiền",
   "Read-only record of privileged actions, payment webhooks, and flight logs.":
     "Bản ghi chỉ đọc các thao tác đặc quyền, webhook cổng thanh toán và nhật ký chuyến bay.",
+  "AI Model Performance": "Hiệu năng AI Model",
+  "Total detections": "Tổng phát hiện",
+  "Acceptance rate": "Tỷ lệ chấp nhận",
+  "Rejection rate": "Tỷ lệ từ chối",
+  "Average confidence": "Độ tin cậy TB",
+  "Auto-confirm": "Tự động xác nhận",
+  "Label": "Nhãn",
+  "No AI detection telemetry recorded yet.": "Chưa có dữ liệu hiệu năng AI nào được ghi nhận.",
+  "auto": "tự động",
+  "pending review": "chờ duyệt",
+  "rejected": "từ chối",
+  "removed": "đã xóa",
+  "manual": "thủ công",
+  "Rejection rate exceeds 35%. Consider raising the Auto-Confirm threshold.":
+    "Tỷ lệ từ chối vượt 35%. Khuyến nghị tăng ngưỡng Auto-Confirm.",
 };
