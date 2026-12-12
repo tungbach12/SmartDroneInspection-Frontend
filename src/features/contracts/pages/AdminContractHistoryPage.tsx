@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Divider,
   InputAdornment, MenuItem, Paper, Stack, Tab, Tabs, Table, TableBody, TableCell, TableContainer,
-  TableHead, TablePagination, TableRow, TextField, Typography,
+  TableHead, TableRow, TextField, Typography,
 } from '@mui/material';
 import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded';
 import SearchRounded from '@mui/icons-material/SearchRounded';
@@ -11,6 +11,7 @@ import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { getErrorMessage } from '@/shared/api/errorMessage';
 import { InlinePdfViewer } from '@/shared/ui/InlinePdfViewer';
 import { PageHeader } from '@/shared/ui/PageHeader';
+import { PaginationFooter } from '@/shared/ui/PaginationFooter';
 import { contractDocumentApi, type ContractHistoryEntry } from '../api/contractDocumentApi';
 import type { ServiceRequestType } from '../api/contractApi';
 
@@ -240,8 +241,13 @@ export default function AdminContractHistoryPage() {
                 ))}</TableBody>
               </Table>
             </TableContainer>
-            <TablePagination component="div" count={history.data.total} page={page} rowsPerPage={history.data.size}
-              rowsPerPageOptions={[]} onPageChange={(_, next) => setPage(next)} />
+            <PaginationFooter
+              page={page + 1}
+              pageSize={history.data.size}
+              totalCount={history.data.total}
+              onPageChange={(nextPage) => setPage(nextPage - 1)}
+              ariaLabel={vi ? 'Phân trang lịch sử hợp đồng' : 'Contract history pagination'}
+            />
           </>
         )}
       </Paper>

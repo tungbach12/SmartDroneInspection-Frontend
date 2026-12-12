@@ -19,6 +19,18 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+it('uses the shared pagination footer with server page indexes', async () => {
+  vi.mocked(contractDocumentApi.history).mockResolvedValue({ total: 21, size: 20, items: [] });
+  render(<QueryClientProvider client={new QueryClient()}><AdminContractHistoryPage /></QueryClientProvider>);
+
+  expect(await screen.findByText('Showing 1–20 of 21')).toBeTruthy();
+  const footer = within(screen.getByRole('navigation', { name: 'Contract history pagination' }));
+  fireEvent.click(footer.getByRole('button', { name: 'Go to page 2' }));
+
+  expect(await screen.findByText('Showing 21–21 of 21')).toBeTruthy();
+  expect(contractDocumentApi.history).toHaveBeenLastCalledWith('', '', 1);
+});
+
 it('searches by the short request ID as displayed in the table', async () => {
   vi.mocked(contractDocumentApi.history).mockResolvedValue({ total: 0, size: 20, items: [] });
   render(<QueryClientProvider client={new QueryClient()}><AdminContractHistoryPage /></QueryClientProvider>);
