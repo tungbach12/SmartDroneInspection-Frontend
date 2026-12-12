@@ -30,6 +30,26 @@ it('searches by the short request ID as displayed in the table', async () => {
   await waitFor(() => expect(contractDocumentApi.history).toHaveBeenLastCalledWith('', '22aaf6d7', 0));
 });
 
+it('asks for at least two characters without searching for a single letter', async () => {
+  vi.mocked(contractDocumentApi.history).mockResolvedValue({ total: 0, size: 20, items: [] });
+  render(<QueryClientProvider client={new QueryClient()}><AdminContractHistoryPage /></QueryClientProvider>);
+  await screen.findByText('No matching contracts.');
+
+  const search = screen.getByRole('textbox', { name: 'Customer name, site name/code, or request ID' });
+  const submit = screen.getByRole('button', { name: 'Search' });
+  fireEvent.change(search, { target: { value: ' j ' } });
+  fireEvent.click(submit);
+
+  expect(screen.getByText('Enter at least 2 characters to search.')).toBeTruthy();
+  expect(screen.queryByRole('table')).toBeNull();
+  expect(contractDocumentApi.history).toHaveBeenCalledTimes(1);
+
+  fireEvent.change(search, { target: { value: 'tj' } });
+  fireEvent.click(submit);
+  await waitFor(() => expect(contractDocumentApi.history).toHaveBeenLastCalledWith('', 'tj', 0));
+  expect(screen.queryByText('Enter at least 2 characters to search.')).toBeNull();
+});
+
 it('shows one file status and opens the signed copy before the Word draft', async () => {
   vi.mocked(contractDocumentApi.history).mockResolvedValue({ total: 1, size: 20, items: [{
     requestId: 'request-1', contractType: 'ONE_TIME', customerName: 'Example customer', assetNames: 'Bridge A',
@@ -44,7 +64,7 @@ it('shows one file status and opens the signed copy before the Word draft', asyn
   fireEvent.click(screen.getByRole('button', { name: 'Search' }));
   await waitFor(() => expect(contractDocumentApi.history).toHaveBeenLastCalledWith('', 'Bridge', 0));
   const row = within(await screen.findByRole('row', { name: /Bridge A/ }));
-  expect(row.getByText('Has signed copy')).toBeTruthy();
+  expect(row.getByText('Signed copy')).toBeTruthy();
   expect(row.queryByText('Draft')).toBeNull();
   fireEvent.click(row.getByRole('button', { name: 'View details' }));
 
@@ -76,7 +96,7 @@ it('opens the Word draft when the contract has no signed copy', async () => {
 
   const row = within(await screen.findByRole('row', { name: /Bridge B/ }));
   expect(row.getByText('Draft')).toBeTruthy();
-  expect(row.queryByText('Has signed copy')).toBeNull();
+  expect(row.queryByText('Signed copy')).toBeNull();
   fireEvent.click(row.getByRole('button', { name: 'View details' }));
 
   const dialog = within(screen.getByRole('dialog'));
