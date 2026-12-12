@@ -1,12 +1,18 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
-  Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Divider, MenuItem,
-  Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TablePagination, TableRow, TextField, Typography,
+  Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Divider,
+  InputAdornment, MenuItem, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead,
+  TablePagination, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
+import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded';
+import DescriptionOutlined from '@mui/icons-material/DescriptionOutlined';
+import InsertDriveFileOutlined from '@mui/icons-material/InsertDriveFileOutlined';
+import SearchRounded from '@mui/icons-material/SearchRounded';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { getErrorMessage } from '@/shared/api/errorMessage';
 import { InlinePdfViewer } from '@/shared/ui/InlinePdfViewer';
+import { PageHeader } from '@/shared/ui/PageHeader';
 import { contractDocumentApi, type ContractHistoryEntry } from '../api/contractDocumentApi';
 import type { ServiceRequestType } from '../api/contractApi';
 
@@ -78,7 +84,10 @@ function ContractHistoryDetail({ entry, onClose }: { entry: ContractHistoryEntry
   ] as const;
   return (
     <Dialog open fullScreen onClose={onClose}>
-      <DialogTitle sx={{ overflowWrap: 'anywhere' }}>{entry.customerName} · {entry.assetNames || entry.requestId}</DialogTitle>
+      <DialogTitle sx={{ overflowWrap: 'anywhere' }}>
+        {entry.customerName}{entry.assetNames && ` · ${entry.assetNames}`}
+        <Typography component="div" variant="caption" color="text.secondary">{entry.requestId}</Typography>
+      </DialogTitle>
       <DialogContent dividers sx={{ px: { xs: 2, sm: 3 }, py: 2 }}>
         <Stack spacing={2}>
           <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
@@ -141,50 +150,79 @@ export default function AdminContractHistoryPage() {
     queryFn: () => contractDocumentApi.history(type, submittedSearch, page),
   });
   return (
-    <Stack spacing={2}>
-      <Typography variant="h4" component="h1">{vi ? 'Lịch sử hợp đồng' : 'Contract history'}</Typography>
-      <Stack component="form" direction={{ xs: 'column', md: 'row' }} spacing={1.5}
-        onSubmit={(event) => { event.preventDefault(); setSubmittedSearch(search.trim()); setPage(0); }}>
-        <TextField select size="small" value={type} label={vi ? 'Loại hợp đồng' : 'Contract type'}
-          sx={{ minWidth: 165 }} onChange={(event) => { setType(event.target.value as ServiceRequestType | ''); setPage(0); }}>
-          <MenuItem value="">{vi ? 'Tất cả' : 'All'}</MenuItem>
-          <MenuItem value="ONE_TIME">{vi ? 'Một lần' : 'One-time'}</MenuItem>
-          <MenuItem value="RECURRING">{vi ? 'Định kỳ' : 'Recurring'}</MenuItem>
-        </TextField>
-        <TextField fullWidth size="small" label={vi ? 'Khách hàng, công trình hoặc mã đơn' : 'Customer, site, or request ID'}
-          value={search} onChange={(event) => setSearch(event.target.value)} />
-        <Button type="submit" variant="contained">{vi ? 'Tìm kiếm' : 'Search'}</Button>
-      </Stack>
-      {history.isError && <Alert severity="error">{getErrorMessage(history.error, vi ? 'Không thể tải lịch sử.' : 'Could not load contract history.')}</Alert>}
-      {history.isPending && <CircularProgress size={24} />}
-      {history.data?.items.length === 0 && <Typography color="text.secondary">{vi ? 'Không có hợp đồng phù hợp.' : 'No matching contracts.'}</Typography>}
-      {history.data && (
-        <Paper variant="outlined">
-          <TableContainer>
-            <Table>
-              <TableHead><TableRow>
-                <TableCell>{vi ? 'Khách hàng' : 'Customer'}</TableCell>
-                <TableCell>{vi ? 'Công trình' : 'Sites'}</TableCell>
-                <TableCell>{vi ? 'Loại hợp đồng' : 'Contract type'}</TableCell>
-                <TableCell>{vi ? 'Tài liệu' : 'Documents'}</TableCell>
-                <TableCell />
-              </TableRow></TableHead>
-              <TableBody>{history.data.items.map((entry) => (
-                <TableRow key={entry.requestId}>
-                  <TableCell>{entry.customerName}<Typography variant="caption" sx={{ display: 'block' }}>{entry.requestId}</Typography></TableCell>
-                  <TableCell>{entry.assetNames || '—'}</TableCell>
-                  <TableCell>{entry.contractType === 'RECURRING' ? (vi ? 'Định kỳ' : 'Recurring') : (vi ? 'Một lần' : 'One-time')}</TableCell>
-                  <TableCell>{[entry.draftFileName, entry.signedFileName].filter(Boolean).join(' · ')}</TableCell>
-                  <TableCell><Button onClick={() => setOpened(entry)}>{vi ? 'Xem chi tiết' : 'View details'}</Button></TableCell>
-                </TableRow>
-              ))}</TableBody>
-            </Table>
-          </TableContainer>
-          <TablePagination component="div" count={history.data.total} page={page} rowsPerPage={history.data.size}
-            rowsPerPageOptions={[]} onPageChange={(_, next) => setPage(next)} />
-        </Paper>
-      )}
+    <>
+      <PageHeader title={vi ? 'Lịch sử hợp đồng' : 'Contract history'} />
+      <Paper variant="outlined" sx={{ borderRadius: 2, overflow: 'hidden' }}>
+        <Stack component="form" direction={{ xs: 'column', md: 'row' }} spacing={1.5} sx={{ p: 2 }}
+          onSubmit={(event) => { event.preventDefault(); setSubmittedSearch(search.trim()); setPage(0); }}>
+          <TextField select size="small" value={type || 'ALL'} label={vi ? 'Loại hợp đồng' : 'Contract type'}
+            sx={{ minWidth: { md: 165 } }} onChange={(event) => { setType(event.target.value === 'ALL' ? '' : event.target.value as ServiceRequestType); setPage(0); }}>
+            <MenuItem value="ALL">{vi ? 'Tất cả' : 'All'}</MenuItem>
+            <MenuItem value="ONE_TIME">{vi ? 'Một lần' : 'One-time'}</MenuItem>
+            <MenuItem value="RECURRING">{vi ? 'Định kỳ' : 'Recurring'}</MenuItem>
+          </TextField>
+          <TextField fullWidth size="small" label={vi ? 'Khách hàng, công trình hoặc mã đơn' : 'Customer, site, or request ID'}
+            value={search} onChange={(event) => setSearch(event.target.value)}
+            slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchRounded fontSize="small" /></InputAdornment> } }} />
+          <Button type="submit" variant="contained" disableElevation sx={{ px: 2.5, whiteSpace: 'nowrap' }}>{vi ? 'Tìm kiếm' : 'Search'}</Button>
+        </Stack>
+        <Divider />
+        {history.isError && <Alert severity="error" sx={{ m: 2 }}>{getErrorMessage(history.error, vi ? 'Không thể tải lịch sử.' : 'Could not load contract history.')}</Alert>}
+        {history.isPending && <Box sx={{ p: 3, textAlign: 'center' }}><CircularProgress size={24} /></Box>}
+        {history.data && (
+          <>
+            <TableContainer>
+              <Table size="small" sx={{ minWidth: 640, tableLayout: 'fixed' }}>
+                <TableHead sx={{ bgcolor: 'action.hover' }}><TableRow>
+                  <TableCell sx={{ width: '40%' }}>{vi ? 'Hợp đồng' : 'Contract'}</TableCell>
+                  <TableCell sx={{ width: '19%' }}>{vi ? 'Loại hợp đồng' : 'Contract type'}</TableCell>
+                  <TableCell>{vi ? 'Tài liệu' : 'Documents'}</TableCell>
+                  <TableCell align="right" sx={{ width: 132 }}>{vi ? 'Thao tác' : 'Action'}</TableCell>
+                </TableRow></TableHead>
+                <TableBody>
+                  {history.data.items.length === 0 && (
+                    <TableRow><TableCell colSpan={4} align="center" sx={{ py: 5, color: 'text.secondary' }}>
+                      {vi ? 'Không có hợp đồng phù hợp.' : 'No matching contracts.'}
+                    </TableCell></TableRow>
+                  )}
+                  {history.data.items.map((entry) => (
+                  <TableRow key={entry.requestId} hover sx={{ '& > td': { py: 1.5 } }}>
+                    <TableCell>
+                      <Typography variant="body2" sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>{entry.assetNames || entry.customerName}</Typography>
+                      <Stack direction="row" useFlexGap sx={{ alignItems: 'baseline', flexWrap: 'wrap', columnGap: 1 }}>
+                        {entry.assetNames && <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{entry.customerName}</Typography>}
+                        <Typography component="code" variant="caption" title={entry.requestId} color="text.secondary" sx={{ fontFamily: 'monospace' }}>#{entry.requestId.slice(0, 8)}</Typography>
+                      </Stack>
+                    </TableCell>
+                    <TableCell>
+                      <Chip size="small" variant="outlined" color={entry.contractType === 'RECURRING' ? 'primary' : 'default'}
+                        label={entry.contractType === 'RECURRING' ? (vi ? 'Định kỳ' : 'Recurring') : (vi ? 'Một lần' : 'One-time')} />
+                    </TableCell>
+                    <TableCell>
+                      <Stack direction="row" useFlexGap sx={{ gap: 0.75, flexWrap: 'wrap' }}>
+                        {entry.draftFileName && <Tooltip title={entry.draftFileName}>
+                          <Chip size="small" icon={<DescriptionOutlined />} label="Word" />
+                        </Tooltip>}
+                        {entry.signedFileName && <Tooltip title={entry.signedFileName}>
+                          <Chip size="small" icon={<InsertDriveFileOutlined />} label={vi ? 'Bản scan' : 'Signed scan'} />
+                        </Tooltip>}
+                      </Stack>
+                    </TableCell>
+                    <TableCell align="right">
+                      <Button size="small" endIcon={<ArrowForwardRounded />} sx={{ whiteSpace: 'nowrap' }} onClick={() => setOpened(entry)}>
+                        {vi ? 'Xem chi tiết' : 'View details'}
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}</TableBody>
+              </Table>
+            </TableContainer>
+            <TablePagination component="div" count={history.data.total} page={page} rowsPerPage={history.data.size}
+              rowsPerPageOptions={[]} onPageChange={(_, next) => setPage(next)} />
+          </>
+        )}
+      </Paper>
       {opened && <ContractHistoryDetail key={opened.requestId} entry={opened} onClose={() => setOpened(null)} />}
-    </Stack>
+    </>
   );
 }
