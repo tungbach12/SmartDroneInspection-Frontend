@@ -1,13 +1,12 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Button, CircularProgress, Paper, Stack } from '@mui/material';
+import { Alert, Box, Button, CircularProgress, Paper, Stack, Typography } from '@mui/material';
 import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { getSectionPath } from '@/app/permissions/accessPolicy';
 import { getErrorMessage } from '@/shared/api/errorMessage';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { LoadingButton } from '@/shared/ui/LoadingButton';
-import { PageHeader } from '@/shared/ui/PageHeader';
 import { contractDocumentApi } from '../api/contractDocumentApi';
 import { useContractWordEditor } from '../shared/useContractWordEditor';
 import oneTimeStarter from '../templates/hop-dong-kiem-dinh-mot-lan.docx?url';
@@ -29,12 +28,35 @@ const starters = {
   },
 };
 
-function BackToTemplates({ to, disabled }: { to: string; disabled?: boolean }) {
+function TemplateEditorHeader({ title, fileName, backTo, saving, children }: {
+  title: string;
+  fileName?: string;
+  backTo: string;
+  saving?: boolean;
+  children?: ReactNode;
+}) {
   const { locale } = useLocale();
+  const vi = locale === 'vi';
   return (
-    <Button component={Link} to={to} disabled={disabled} startIcon={<ArrowBackRounded />}>
-      {locale === 'vi' ? 'Về danh sách mẫu' : 'Back to templates'}
-    </Button>
+    <Stack component="header" direction="row" useFlexGap
+      sx={{ alignItems: 'center', flexWrap: 'wrap', justifyContent: 'space-between', gap: 1, mb: 1.5 }}>
+      <Box sx={{ minWidth: 0, flex: '1 1 220px' }}>
+        <Typography component="h1" variant="subtitle1"
+          sx={{ fontSize: '1.125rem', fontWeight: 700, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{title}</Typography>
+        {fileName && (
+          <Typography variant="caption" color="text.secondary" noWrap title={fileName} sx={{ display: 'block' }}>
+            {fileName}
+          </Typography>
+        )}
+      </Box>
+      <Stack direction="row" useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.5 }}>
+        <Button component={Link} to={backTo} size="small" disabled={saving} startIcon={<ArrowBackRounded />}
+          aria-label={vi ? 'Quay lại danh sách mẫu' : 'Back to templates'}>
+          {vi ? 'Quay lại' : 'Back'}
+        </Button>
+        {children}
+      </Stack>
+    </Stack>
   );
 }
 
@@ -57,14 +79,11 @@ function TemplateWordWorkspace({ title, fileName, file, backTo, onSave }: Templa
 
   return (
     <>
-      <PageHeader title={title} subtitle={fileName} actions={
-        <>
-          <BackToTemplates to={backTo} disabled={saving} />
-          <LoadingButton variant="contained" disableElevation disabled={!ready} loading={saving} onClick={() => void save()}>
-            {vi ? 'Lưu thành phiên bản mới' : 'Save as new version'}
-          </LoadingButton>
-        </>
-      } />
+      <TemplateEditorHeader title={title} fileName={fileName} backTo={backTo} saving={saving}>
+        <LoadingButton size="small" variant="contained" disableElevation disabled={!ready} loading={saving} onClick={() => void save()}>
+          {vi ? 'Lưu bản mới' : 'Save new version'}
+        </LoadingButton>
+      </TemplateEditorHeader>
       <Stack spacing={1.5}>
         {error && <Alert severity="error">{error}</Alert>}
         <Paper variant="outlined" sx={{
@@ -73,6 +92,13 @@ function TemplateWordWorkspace({ title, fileName, file, backTo, onSave }: Templa
           overflow: 'hidden',
           '& .superdoc-toolbar': { flexWrap: { xs: 'wrap', sm: 'nowrap' } },
           '& .superdoc-toolbar > .button-group': { minWidth: 0, flexWrap: 'wrap' },
+          '& .superdoc--contained': {
+            justifyContent: 'safe center',
+            bgcolor: 'action.hover',
+            overflowX: 'auto',
+            overflowY: 'hidden',
+          },
+          '& .presentation-editor__viewport': { marginInline: 'auto' },
         }}>
           <Suspense fallback={<CircularProgress size={24} sx={{ m: 2 }} />}>
             <Editor
@@ -80,7 +106,7 @@ function TemplateWordWorkspace({ title, fileName, file, backTo, onSave }: Templa
               document={file}
               mode="editing"
               fitToWidth
-              height="max(360px, calc(100dvh - 250px))"
+              height="max(360px, calc(100dvh - 220px))"
               onReady={onReady}
               onError={onEditorError}
             />
@@ -142,7 +168,7 @@ export default function ContractTemplateEditorPage() {
   const error = versions.error ?? document.error;
   return (
     <>
-      <PageHeader title={vi ? 'Chỉnh sửa mẫu hợp đồng' : 'Edit contract template'} actions={<BackToTemplates to={backTo} />} />
+      <TemplateEditorHeader title={vi ? 'Chỉnh sửa mẫu hợp đồng' : 'Edit contract template'} backTo={backTo} />
       {error ? (
         <Alert severity="error">{getErrorMessage(error, fetchError)}</Alert>
       ) : notFound ? (

@@ -59,7 +59,9 @@ it('opens a saved DOCX as a page and returns to the list after saving a new vers
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(contractDocumentApi.templateFile).toHaveBeenCalledWith('template-1');
   await screen.findByText('Word editor');
-  fireEvent.click(screen.getByRole('button', { name: 'Save as new version' }));
+  const save = screen.getByRole('button', { name: 'Save new version' });
+  await waitFor(() => expect(save).toHaveProperty('disabled', false));
+  fireEvent.click(save);
   await waitFor(() => expect(contractDocumentApi.upload).toHaveBeenCalledWith(
     { contractType: 'ONE_TIME', title: 'Bridge contract', notes: '', activate: false },
     expect.any(Blob), 'bridge.docx',
@@ -82,7 +84,9 @@ it('opens the recurring starter and only saves a new inactive version after edit
   expect(fetchStarter).toHaveBeenCalledWith(recurringStarter);
   expect(contractDocumentApi.blank).not.toHaveBeenCalled();
   expect(contractDocumentApi.upload).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'Save as new version' }));
+  const save = screen.getByRole('button', { name: 'Save new version' });
+  await waitFor(() => expect(save).toHaveProperty('disabled', false));
+  fireEvent.click(save);
   await waitFor(() => expect(contractDocumentApi.upload).toHaveBeenCalledWith(
     { contractType: 'RECURRING', title: 'Recurring inspection contract', notes: '', activate: false },
     expect.any(Blob), 'hop-dong-kiem-dinh-dinh-ky.docx',
