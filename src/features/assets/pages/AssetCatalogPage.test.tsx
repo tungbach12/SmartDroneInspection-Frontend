@@ -198,6 +198,8 @@ describe('AssetCatalogPage', () => {
     fireEvent.change(screen.getByPlaceholderText('Add standard inspection checkpoint...'), {
       target: { value: 'Check elevators' },
     });
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Suggested minimum photos' }), { target: { value: '4' } });
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Suggested minimum videos' }), { target: { value: '1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
 
     await waitFor(() => {
@@ -206,6 +208,8 @@ describe('AssetCatalogPage', () => {
           templateType: 'CATEGORY_INSPECTION_ITEM',
           categoryId: 'cat-1',
           label: 'Check elevators',
+          defaultMinPhotos: 4,
+          defaultMinVideos: 1,
           sortOrder: 3,
         }),
         expect.any(Object),

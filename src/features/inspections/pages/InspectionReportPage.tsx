@@ -17,7 +17,8 @@ import FlightTakeoffRounded from '@mui/icons-material/FlightTakeoffRounded';
 import PictureAsPdfRounded from '@mui/icons-material/PictureAsPdfRounded';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { getErrorMessage } from '@/shared/api/errorMessage';
-import { isConflict } from '@/shared/api/problem';
+import { ItemMediaQuotaWarning } from '../components/ItemMediaQuotaWarning';
+import { getProblemCode, isConflict } from '@/shared/api/problem';
 import { MutationProblemAlert } from '@/shared/ui/MutationProblemAlert';
 import {
   useAuthorManualDraft,
@@ -390,6 +391,7 @@ export default function InspectionReportPage() {
               </Alert>
             )}
 
+            <ItemMediaQuotaWarning progress={inspectionData?.itemEvidenceProgress} />
             {createDraft.isPending && <DraftProgressTracker />}
             {createDraft.isError && (
               <Alert severity="warning" sx={{ borderRadius: '10px' }}>
@@ -406,7 +408,9 @@ export default function InspectionReportPage() {
                 error={submit.error}
                 isError
                 fallbackMessage={
-                  isConflict(submit.error)
+                  getProblemCode(submit.error) === 'ITEM_MEDIA_QUOTA_UNMET'
+                    ? getErrorMessage(submit.error, t('Could not submit this report.'))
+                    : isConflict(submit.error)
                     ? t('Submission blocked. Confirm findings and create a new report version if evidence or findings changed.')
                     : t('Could not submit this report.')
                 }
@@ -457,6 +461,7 @@ export default function InspectionReportPage() {
                 <Typography variant="h6" component="h2" sx={{ fontWeight: 700, color: 'text.primary', mb: 0.5 }}>
                   {findingsConfirmed ? t('Review reports') : t('Report not ready')}
                 </Typography>
+                <ItemMediaQuotaWarning progress={inspectionData?.itemEvidenceProgress} />
                 <Typography variant="body2" color="text.secondary">
                   {findingsConfirmed
                     ? t('Check both reports before submitting.')

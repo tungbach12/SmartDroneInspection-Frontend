@@ -601,6 +601,8 @@ export default function InspectionEvidencePage() {
             code: String(index + 1).padStart(2, '0'),
             label: formatEvidenceCategoryLabel(option, locale, t),
             inspectionItemValue: option,
+            progress: inspection?.itemEvidenceProgress?.find((item) =>
+              resolveCategoryMatch(item.itemLabel, categoryOptions).compareKey === targetKey),
             items: displayedEvidenceItems.filter(
               (item) =>
                 resolveCategoryMatch(item.inspectionItem, categoryOptions).compareKey === targetKey,

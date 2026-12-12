@@ -55,6 +55,8 @@ import {
   resolveRequestAssets,
   resolveRequestDisplayTitle,
 } from '../../shared/contractStage';
+import { MediaQuotaFields } from '@/shared/ui/MediaQuotaFields';
+import { isMediaQuotaValid } from '@/shared/ui/mediaQuotaValues';
 import { QuoteTermsSummary } from '../../shared/QuoteTermsSummary';
 import { RequestCheckpointsEditor } from '../components/RequestCheckpointsEditor';
 
@@ -71,6 +73,8 @@ interface QuoteLineDraft {
   quantity: string;
   unitLabel: string;
   unitPriceVnd: string;
+  minPhotos?: string;
+  minVideos?: string;
 }
 
 type DimensionBasis = 'fixed' | 'area_m2' | 'area_block_100' | 'height_m' | 'custom';
@@ -217,6 +221,8 @@ export function ManagerQuoteWorkspace({
       quantity: String(item.quantity ?? 1),
       unitLabel: item.unitLabel ?? '',
       unitPriceVnd: String(item.unitPriceVnd ?? ''),
+      minPhotos: String(item.minPhotos ?? 0),
+      minVideos: String(item.minVideos ?? 0),
     })),
   );
   // A saved quote waits for the customer. The editable form only opens when the Manager
@@ -479,6 +485,8 @@ export function ManagerQuoteWorkspace({
           quantity: String(sizing.quantity),
           unitLabel: sizing.unitLabel,
           unitPriceVnd: resolveDefaultUnitPriceInput(label),
+          minPhotos: String(tpl?.defaultMinPhotos ?? 0),
+          minVideos: String(tpl?.defaultMinVideos ?? 0),
         };
       }),
     ]);
@@ -588,6 +596,12 @@ export function ManagerQuoteWorkspace({
           );
           return;
         }
+        if (!isMediaQuotaValid(row.minPhotos) || !isMediaQuotaValid(row.minVideos)) {
+          onError(locale === 'vi' ? 'Định mức ảnh và video phải là số nguyên không âm.' : 'Photo and video minimums must be non-negative integers.');
+          return;
+        }
+        const minPhotos = Number(row.minPhotos ?? 0);
+        const minVideos = Number(row.minVideos ?? 0);
         const trimmedUnit = row.unitLabel.trim();
         parsedLineItems.push({
           ...(buildingCount > 1 && row.assetId ? { assetId: row.assetId } : {}),
@@ -595,6 +609,8 @@ export function ManagerQuoteWorkspace({
           ...(trimmedUnit ? { unitLabel: trimmedUnit } : {}),
           quantity: qty,
           unitPriceVnd: unit,
+          ...(minPhotos > 0 ? { minPhotos } : {}),
+          ...(minVideos > 0 ? { minVideos } : {}),
         });
       }
       const containsPerAssetItems =
@@ -905,6 +921,15 @@ export function ManagerQuoteWorkspace({
               >
                 <CloseRoundedIcon fontSize="small" />
               </IconButton>
+              {(buildingCount === 1 || row.assetId) && (
+                <Box sx={{ gridColumn: '1 / -1', maxWidth: 420 }}>
+                  <MediaQuotaFields value={row} onChange={(quotas) => {
+                    const next = [...lineItems];
+                    next[index] = { ...row, ...quotas };
+                    syncLineItems(next);
+                  }} />
+                </Box>
+              )}
             </Box>
           );
         })}

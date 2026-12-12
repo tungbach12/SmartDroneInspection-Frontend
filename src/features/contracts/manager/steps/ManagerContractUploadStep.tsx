@@ -12,6 +12,8 @@ import { ContractFileBanner } from '../../shared/ContractFileBanner';
 import { LegalBasisDialog } from '../../shared/LegalBasisDialog';
 import { QuoteTermsSummary } from '../../shared/QuoteTermsSummary';
 
+import { ManagerContractDraft } from './ManagerContractDraft';
+
 interface ManagerContractUploadStepProps {
   request: ServiceRequest;
   onChanged: () => void;
@@ -60,6 +62,7 @@ export function ManagerContractUploadStep({
   if (request.contractFileName) {
     return (
       <Stack spacing={2}>
+        <ManagerContractDraft key={request.id} requestId={request.id} locked={!canReplaceContract} />
         <ContractFileBanner request={request} onError={onError} />
         {canReplaceContract && (
           <Box
@@ -178,6 +181,7 @@ export function ManagerContractUploadStep({
         </Stack>
 
         {currentQuote && <QuoteTermsSummary request={request} quote={currentQuote} />}
+        <ManagerContractDraft key={request.id} requestId={request.id} locked={hasDispatchedOccurrence} />
 
         <Box
           sx={{

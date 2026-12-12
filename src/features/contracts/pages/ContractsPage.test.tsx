@@ -19,6 +19,11 @@ import {
 } from '../shared/contractStage';
 
 vi.mock('../hooks/useContracts');
+vi.mock('../api/contractDocumentApi', () => ({
+  contractDocumentApi: {
+    request: vi.fn().mockResolvedValue({ activeTemplate: null, draft: null, editable: true }),
+  },
+}));
 vi.mock('@/features/assets/hooks/useAssets');
 vi.mock('@/features/assets/hooks/useAssetDocuments');
 vi.mock('@/features/assets/hooks/useCatalog');

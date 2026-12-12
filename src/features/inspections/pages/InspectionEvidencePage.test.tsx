@@ -1,3 +1,4 @@
+import type { ItemEvidenceProgress } from '../api/inspectionApi';
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithRouter } from '@/test/renderWithRouter';
@@ -51,7 +52,7 @@ const mocks = vi.hoisted(() => ({
   retire: { mutate: vi.fn(), isPending: false, isError: false, error: null as Error | null },
   retryProcessing: { mutate: vi.fn(), isPending: false, isError: false, error: null as Error | null },
   bulkRetire: { mutateAsync: vi.fn(), isPending: false, isError: false, error: null as Error | null },
-  inspectionData: { id: 'inspection-1' } as { id: string; inspectionItems?: string[] },
+  inspectionData: { id: 'inspection-1' } as { id: string; inspectionItems?: string[]; itemEvidenceProgress?: ItemEvidenceProgress[] },
 }));
 
 vi.mock('../hooks/useInspections', () => ({
@@ -960,6 +961,9 @@ describe('InspectionEvidencePage', () => {
   });
 
   it('groups category captures into master-detail item buckets and uploads directly to the active bucket', async () => {
+    mocks.inspectionData.itemEvidenceProgress = [
+      { itemLabel: 'Curtain Wall', minPhotos: 4, minVideos: 1, uploadedPhotos: 1, uploadedVideos: 0, met: false },
+    ];
     const file = new File(['abc'], 'east-facade.png', { type: 'image/png' });
     mocks.upload.mutateAsync.mockResolvedValueOnce({
       id: 'ev-cat-2',
@@ -990,6 +994,7 @@ describe('InspectionEvidencePage', () => {
     const { container } = renderWithRouter(<InspectionEvidencePage />);
 
     const curtainBucketBtn = screen.getByRole('button', { name: /Curtain Wall/i });
+    expect(curtainBucketBtn.textContent).toContain('Photos 1/4 · Video 0/1');
     const othersBucketBtn = screen.getByRole('button', { name: /Others \/ General Site Context/i });
     expect(
       curtainBucketBtn.compareDocumentPosition(othersBucketBtn) & Node.DOCUMENT_POSITION_FOLLOWING,
