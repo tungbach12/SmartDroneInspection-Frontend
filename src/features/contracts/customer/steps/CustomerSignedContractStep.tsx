@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Box, Button, Chip, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, Chip, Stack, Typography } from '@mui/material';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import type { ServiceRequest } from '../../api/contractApi';
@@ -109,11 +109,15 @@ export function CustomerSignedContractStep({
 
         {currentQuote && <QuoteTermsSummary request={request} quote={currentQuote} />}
 
-        <Typography variant="body2" color="text.secondary">
-          {t(
-            'Both parties sign the paper contract offline. The Manager uploads the signed scan to unlock scheduling.',
-          )}
-        </Typography>
+        {request.depositStatus === 'PENDING' ? (
+          <Alert severity="info" sx={{ borderRadius: '8px' }}>
+            {t('Sign the paper contract with the Manager. You can pay the deposit here once the Manager uploads the signed scan.')}
+          </Alert>
+        ) : (
+          <Typography variant="body2" color="text.secondary">
+            {t('Both parties sign the paper contract offline. The Manager uploads the signed scan to unlock scheduling.')}
+          </Typography>
+        )}
       </Stack>
 
       <LegalBasisDialog open={legalOpen} onClose={() => setLegalOpen(false)} />
