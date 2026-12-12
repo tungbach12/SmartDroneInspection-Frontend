@@ -4,6 +4,7 @@ import {
   Box,
   Button,
   Chip,
+  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
@@ -20,7 +21,6 @@ import HourglassTopRounded from '@mui/icons-material/HourglassTopRounded';
 import QrCode2Rounded from '@mui/icons-material/QrCode2Rounded';
 import type { SepayCheckoutDetails } from '@/features/inspections/api/inspectionApi';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
-import { LoadingButton } from '@/shared/ui/LoadingButton';
 
 interface SepayQrDialogProps {
   details: SepayCheckoutDetails | undefined;
@@ -326,16 +326,33 @@ export function SepayQrDialog({
           </Button>
         )}
         {testPayment && (
-          <LoadingButton
-            size="small"
-            variant="contained"
-            disableElevation
-            loading={mockBusy}
-            onClick={() => void handleTestPayment()}
-            sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '8px' }}
-          >
-            {t('Test payment')}
-          </LoadingButton>
+          <Tooltip title={t('Test payment')}>
+            <span>
+              <IconButton
+                size="small"
+                aria-label={t('Test payment')}
+                aria-busy={mockBusy}
+                disabled={mockBusy}
+                onClick={() => void handleTestPayment()}
+                sx={{
+                  width: 32,
+                  height: 32,
+                  '&:is(:hover, .Mui-focusVisible) .test-payment-dot': { bgcolor: '#60A5FA' },
+                }}
+              >
+                {mockBusy ? (
+                  <CircularProgress size={12} thickness={5} />
+                ) : (
+                  <Box
+                    component="span"
+                    aria-hidden="true"
+                    className="test-payment-dot"
+                    sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: '#BAE6FD' }}
+                  />
+                )}
+              </IconButton>
+            </span>
+          </Tooltip>
         )}
         <Button onClick={handleClose} disabled={mockBusy} variant="outlined" size="small" sx={{ ml: 'auto', textTransform: 'none', fontWeight: 600, borderRadius: '8px' }}>
           {t('Close')}
