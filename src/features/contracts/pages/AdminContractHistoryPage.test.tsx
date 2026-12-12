@@ -30,24 +30,29 @@ it('searches by the short request ID as displayed in the table', async () => {
   await waitFor(() => expect(contractDocumentApi.history).toHaveBeenLastCalledWith('', '22aaf6d7', 0));
 });
 
-it('asks for at least two characters without searching for a single letter', async () => {
-  vi.mocked(contractDocumentApi.history).mockResolvedValue({ total: 0, size: 20, items: [] });
+it('searches with one letter and restores the list when the search is cleared', async () => {
+  vi.mocked(contractDocumentApi.history).mockImplementation(async (_, search) => ({
+    total: search ? 0 : 1,
+    size: 20,
+    items: search ? [] : [{
+      requestId: 'request-1', contractType: 'ONE_TIME', customerName: 'Example customer', assetNames: 'Site A',
+      draftFileName: 'draft.docx', signedFileName: null, depositAmount: null,
+      depositStatus: null, depositReference: null, depositConfirmedAt: null,
+    }],
+  }));
   render(<QueryClientProvider client={new QueryClient()}><AdminContractHistoryPage /></QueryClientProvider>);
-  await screen.findByText('No matching contracts.');
+  await screen.findByText('Site A');
 
   const search = screen.getByRole('textbox', { name: 'Customer name, site name/code, or request ID' });
   const submit = screen.getByRole('button', { name: 'Search' });
   fireEvent.change(search, { target: { value: ' j ' } });
   fireEvent.click(submit);
+  expect(await screen.findByText('No matching contracts.')).toBeTruthy();
+  expect(search.getAttribute('aria-invalid')).not.toBe('true');
+  expect(contractDocumentApi.history).toHaveBeenLastCalledWith('', 'j', 0);
 
-  expect(screen.getByText('Enter at least 2 characters to search.')).toBeTruthy();
-  expect(screen.queryByRole('table')).toBeNull();
-  expect(contractDocumentApi.history).toHaveBeenCalledTimes(1);
-
-  fireEvent.change(search, { target: { value: 'tj' } });
-  fireEvent.click(submit);
-  await waitFor(() => expect(contractDocumentApi.history).toHaveBeenLastCalledWith('', 'tj', 0));
-  expect(screen.queryByText('Enter at least 2 characters to search.')).toBeNull();
+  fireEvent.change(search, { target: { value: '' } });
+  expect(await screen.findByText('Site A')).toBeTruthy();
 });
 
 it('shows one file status and opens the signed copy before the Word draft', async () => {

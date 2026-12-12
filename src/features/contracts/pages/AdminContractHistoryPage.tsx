@@ -162,19 +162,15 @@ export default function AdminContractHistoryPage() {
   const [submittedSearch, setSubmittedSearch] = useState('');
   const [page, setPage] = useState(0);
   const [opened, setOpened] = useState<ContractHistoryEntry | null>(null);
-  const searchTooShort = submittedSearch.length === 1;
-  const showSearchError = searchTooShort && search.trim().length === 1;
   const history = useQuery({
     queryKey: ['admin-contract-history', type, submittedSearch, page],
     queryFn: () => contractDocumentApi.history(type, submittedSearch, page),
-    enabled: !searchTooShort,
   });
   return (
     <>
       <PageHeader title={vi ? 'Lịch sử hợp đồng' : 'Contract history'} />
       <Paper variant="outlined" sx={{ borderRadius: 2, overflow: 'hidden' }}>
-        <Stack component="form" direction={{ xs: 'column', md: 'row' }} spacing={1.5}
-          sx={{ p: 2, alignItems: { md: showSearchError ? 'flex-start' : 'stretch' } }}
+        <Stack component="form" direction={{ xs: 'column', md: 'row' }} spacing={1.5} sx={{ p: 2 }}
           onSubmit={(event) => {
             event.preventDefault();
             setSubmittedSearch(search.trim().replace(/^#([0-9a-f]{8})$/i, '$1'));
@@ -188,16 +184,21 @@ export default function AdminContractHistoryPage() {
           </TextField>
           <TextField fullWidth size="small"
             label={vi ? 'Tên khách hàng, tên/mã công trình hoặc mã yêu cầu' : 'Customer name, site name/code, or request ID'}
-            value={search} onChange={(event) => setSearch(event.target.value)}
-            error={showSearchError}
-            helperText={showSearchError ? (vi ? 'Nhập ít nhất 2 ký tự để tìm kiếm.' : 'Enter at least 2 characters to search.') : undefined}
+            value={search} onChange={(event) => {
+              const value = event.target.value;
+              setSearch(value);
+              if (!value.trim() && submittedSearch) {
+                setSubmittedSearch('');
+                setPage(0);
+              }
+            }}
             slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchRounded fontSize="small" /></InputAdornment> } }} />
           <Button type="submit" variant="contained" disableElevation sx={{ px: 2.5, whiteSpace: 'nowrap' }}>{vi ? 'Tìm kiếm' : 'Search'}</Button>
         </Stack>
         <Divider />
         {history.isError && <Alert severity="error" sx={{ m: 2 }}>{getErrorMessage(history.error, vi ? 'Không thể tải lịch sử.' : 'Could not load contract history.')}</Alert>}
         {history.isLoading && <Box sx={{ p: 3, textAlign: 'center' }}><CircularProgress size={24} /></Box>}
-        {!searchTooShort && history.data && (
+        {history.data && (
           <>
             <TableContainer>
               <Table size="small" sx={{ minWidth: 640, tableLayout: 'fixed' }}>
