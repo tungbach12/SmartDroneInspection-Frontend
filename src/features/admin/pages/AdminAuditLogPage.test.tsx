@@ -4,6 +4,10 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { theme } from '@/app/theme/theme';
+vi.mock('@/features/contracts/components/FinanceVisuals', () => ({
+  GatewayVerificationLogPanel: () => <div data-testid="gateway-verification-panel" />,
+}));
+
 import AdminAuditLogPage from './AdminAuditLogPage';
 
 const mocks = vi.hoisted(() => ({
@@ -134,5 +138,20 @@ describe('AdminAuditLogPage', () => {
     expect(screen.getByText('trace-1')).toBeTruthy();
     expect(screen.getByText('aggregate-1')).toBeTruthy();
     expect(screen.getByText('event-1')).toBeTruthy();
+  });
+
+  it('renders consolidated Audit & logs hub navigation linking Activity log, Gateway audit log, and Flight logs', async () => {
+    renderPage();
+    await screen.findByText('INSPECTOR_PROFILE_UPDATED');
+
+    expect(screen.getByRole('link', { name: 'Activity log' }).getAttribute('href')).toBe(
+      '/admin/audit-logs',
+    );
+    expect(screen.getByRole('link', { name: 'Gateway audit log' }).getAttribute('href')).toBe(
+      '/admin/audit-logs?tab=gateway',
+    );
+    expect(screen.getByRole('link', { name: 'Flight logs' }).getAttribute('href')).toBe(
+      '/admin/flight-logs',
+    );
   });
 });

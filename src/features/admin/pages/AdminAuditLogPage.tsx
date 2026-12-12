@@ -1,5 +1,5 @@
 import { useMemo, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import {
   Box,
   Button,
@@ -13,8 +13,10 @@ import {
 } from '@mui/material';
 import RefreshRounded from '@mui/icons-material/RefreshRounded';
 import { useQuery } from '@tanstack/react-query';
+import { GatewayVerificationLogPanel } from '@/features/contracts/components/FinanceVisuals';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { PageHeader } from '@/shared/ui/PageHeader';
+import { buildAdminAuditHubItems, PortalHubNav } from '@/shared/ui/PortalHubNav';
 import { QueryState } from '@/shared/ui/QueryState';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { AdminTableToolbar } from '../components/AdminTableToolbar';
@@ -58,6 +60,8 @@ const KNOWN_ACTIONS = [
 export default function AdminAuditLogPage() {
   const { locale, t } = useLocale();
   const dateLocale = locale === 'vi' ? 'vi-VN' : 'en-US';
+  const [searchParams] = useSearchParams();
+  const activeAuditTab = searchParams.get('tab') === 'gateway' ? 'gateway' : 'activity';
   const [page, setPage] = useState(0);
   const [search, setSearch] = useState('');
   const [actionFilter, setActionFilter] = useState('ALL');
@@ -74,6 +78,7 @@ export default function AdminAuditLogPage() {
       outcomeFilter,
       timeRange,
     ],
+    enabled: activeAuditTab === 'activity',
     queryFn: () =>
       auditLogApi.list({
         page,
@@ -106,23 +111,14 @@ export default function AdminAuditLogPage() {
   return (
     <Box className="workspace-page" sx={{ width: '100%', maxWidth: 1200, mx: 'auto' }}>
       <PageHeader
-        title={t('Platform activity log')}
-        subtitle={t('Read-only record of privileged actions on the platform.')}
+        title={t('Audit & logs')}
+        subtitle={t('Read-only record of privileged actions, payment webhooks, and flight logs.')}
         breadcrumbs={[
           { label: t('Governance'), to: '/admin/dashboard' },
-          { label: t('Activity log') },
+          { label: activeAuditTab === 'gateway' ? t('Gateway audit log') : t('Activity log') },
         ]}
         actions={
-          <Stack direction="row" spacing={1}>
-            <Button
-              component={Link}
-              to="/admin/flight-logs"
-              size="small"
-              variant="outlined"
-              sx={{ textTransform: 'none', fontWeight: 600 }}
-            >
-              {t('Flight logs')}
-            </Button>
+          activeAuditTab === 'activity' ? (
             <Button
               variant="outlined"
               startIcon={<RefreshRounded />}
@@ -131,9 +127,19 @@ export default function AdminAuditLogPage() {
             >
               {t('Refresh')}
             </Button>
-          </Stack>
+          ) : undefined
         }
       />
+
+      <PortalHubNav
+        ariaLabel={t('Audit & logs')}
+        items={buildAdminAuditHubItems(activeAuditTab, t)}
+      />
+
+      {activeAuditTab === 'gateway' ? (
+        <GatewayVerificationLogPanel portal="admin" />
+      ) : (
+        <>
 
       <AdminTableToolbar
         searchValue={search}
@@ -346,6 +352,8 @@ export default function AdminAuditLogPage() {
           {t('Next')}
         </Button>
       </Stack>
+        </>
+      )}
 
       <Dialog
         open={Boolean(selectedEntry)}

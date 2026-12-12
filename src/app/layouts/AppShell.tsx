@@ -301,6 +301,22 @@ export function AppShell({ portal }: AppShellProps) {
     if (section === 'partner-onboarding') {
       return false;
     }
+    if (
+      portal === 'manager' &&
+      (section === 'payout-settlements' ||
+        section === 'onboarding-reviews' ||
+        section === 'drone-registrations')
+    ) {
+      return false;
+    }
+    if (
+      portal === 'admin' &&
+      (section === 'onboarding-reviews' ||
+        section === 'drone-registrations' ||
+        section === 'flight-logs')
+    ) {
+      return false;
+    }
     return canAccessSection(portal, section, roles);
   }).map((item) => {
     const { section, icon } = item;
@@ -549,6 +565,20 @@ export function AppShell({ portal }: AppShellProps) {
                     const isAssignmentsView =
                       location.pathname.startsWith('/operations/inspections') &&
                       (viewParam === 'assignments' || viewParam === 'pending');
+                    const isManagerPartnerSibling =
+                      portal === 'manager' &&
+                      (location.pathname.startsWith('/manager/onboarding-reviews') ||
+                        location.pathname.startsWith('/manager/drone-registrations'));
+                    const isAdminPartnerSibling =
+                      portal === 'admin' &&
+                      (location.pathname.startsWith('/admin/onboarding-reviews') ||
+                        location.pathname.startsWith('/admin/drone-registrations'));
+                    const isAdminAuditSibling =
+                      portal === 'admin' &&
+                      location.pathname.startsWith('/admin/flight-logs');
+                    const isManagerPayoutSibling =
+                      portal === 'manager' &&
+                      location.pathname.startsWith('/manager/payout-settlements');
                     const selected =
                       section === 'assignments'
                         ? isAssignmentsView
@@ -558,9 +588,18 @@ export function AppShell({ portal }: AppShellProps) {
                             ? location.pathname.startsWith(getSectionPath(portal, 'inspections')) &&
                               !isCalendarView &&
                               !isAssignmentsView
-                            : section === 'flight-logs'
-                              ? location.pathname === path || location.pathname.startsWith(`${path}/`)
-                              : location.pathname === path;
+                            : section === 'finance-history'
+                              ? location.pathname === path || isManagerPayoutSibling
+                              : section === 'platform-users'
+                                ? location.pathname === path ||
+                                  isManagerPartnerSibling ||
+                                  isAdminPartnerSibling
+                                : section === 'audit-logs'
+                                  ? location.pathname === path || isAdminAuditSibling
+                                  : section === 'flight-logs'
+                                    ? location.pathname === path ||
+                                      location.pathname.startsWith(`${path}/`)
+                                    : location.pathname === path;
                     return (
                       <ListItemButton
                         key={section}

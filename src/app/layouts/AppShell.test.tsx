@@ -195,5 +195,57 @@ describe('AppShell with NotificationBell integration', () => {
       expect(main.scrollTop).toBe(0);
     });
   });
+
+  it('declutters Manager and Admin sidebars into unified Hub entries without losing route access', () => {
+    useAuthStore.getState().setSession({
+      accessToken: 'token-manager',
+      user: {
+        id: 'manager-1',
+        email: 'manager@example.com',
+        fullName: 'Manager One',
+        roles: ['MANAGER'],
+      },
+    });
+    mockLocation.pathname = '/manager/dashboard';
+    const { unmount } = render(<AppShell portal="manager" />, {
+      wrapper: createWrapper(queryClient),
+    });
+
+    expect(screen.getByRole('link', { name: 'Partner network' }).getAttribute('href')).toBe(
+      '/manager/platform-users',
+    );
+    expect(screen.getByRole('link', { name: 'Finance & payouts' }).getAttribute('href')).toBe(
+      '/manager/finance-history',
+    );
+    expect(screen.queryByRole('link', { name: 'Inspector payouts' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Drone registrations' })).toBeNull();
+    unmount();
+
+    useAuthStore.getState().setSession({
+      accessToken: 'token-admin',
+      user: {
+        id: 'admin-1',
+        email: 'admin@example.com',
+        fullName: 'Admin One',
+        roles: ['ADMIN'],
+      },
+    });
+    mockLocation.pathname = '/admin/dashboard';
+    render(<AppShell portal="admin" />, {
+      wrapper: createWrapper(queryClient),
+    });
+
+    expect(screen.getByRole('link', { name: 'Accounts & partners' }).getAttribute('href')).toBe(
+      '/admin/platform-users',
+    );
+    expect(screen.getByRole('link', { name: 'Audit & logs' }).getAttribute('href')).toBe(
+      '/admin/audit-logs',
+    );
+    expect(screen.getByRole('link', { name: 'Finance oversight' }).getAttribute('href')).toBe(
+      '/admin/finance-history',
+    );
+    expect(screen.queryByRole('link', { name: 'Flight logs' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Drone registrations' })).toBeNull();
+  });
 });
 

@@ -26,6 +26,7 @@ import { EmptyState } from '@/shared/ui/EmptyState';
 import { MetricCard } from '@/shared/ui/MetricCard';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { PaginationFooter } from '@/shared/ui/PaginationFooter';
+import { buildAdminAuditHubItems, PortalHubNav } from '@/shared/ui/PortalHubNav';
 import { QueryState } from '@/shared/ui/QueryState';
 import { StatusChip } from '@/shared/ui/StatusChip';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
@@ -148,28 +149,22 @@ export default function AdminFlightLogsPage() {
           { label: tr('Nhật ký chuyến bay', 'Flight logs') },
         ]}
         actions={
-          <Stack direction="row" spacing={1}>
-            <Button
-              component={Link}
-              to="/admin/audit-logs"
-              size="small"
-              variant="outlined"
-              sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '8px' }}
-            >
-              {tr('Nhật ký bảo mật', 'Activity log')}
-            </Button>
-            <Button
-              size="small"
-              variant="outlined"
-              startIcon={<RefreshRounded />}
-              onClick={() => void query.refetch()}
-              disabled={query.isFetching}
-              sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '8px' }}
-            >
-              {t('Refresh')}
-            </Button>
-          </Stack>
+          <Button
+            size="small"
+            variant="outlined"
+            startIcon={<RefreshRounded />}
+            onClick={() => void query.refetch()}
+            disabled={query.isFetching}
+            sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '8px' }}
+          >
+            {t('Refresh')}
+          </Button>
         }
+      />
+
+      <PortalHubNav
+        ariaLabel={t('Audit & logs')}
+        items={buildAdminAuditHubItems('flight-logs', t)}
       />
 
       <Stack spacing={2}>

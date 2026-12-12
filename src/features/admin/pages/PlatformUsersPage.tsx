@@ -32,6 +32,7 @@ import { MetricCard } from '@/shared/ui/MetricCard';
 import { MutationProblemAlert } from '@/shared/ui/MutationProblemAlert';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { PaginationFooter } from '@/shared/ui/PaginationFooter';
+import { buildPartnerHubItems, PortalHubNav } from '@/shared/ui/PortalHubNav';
 import { paginateItems } from '@/shared/ui/pagination';
 import { QueryState } from '@/shared/ui/QueryState';
 import { StatusChip } from '@/shared/ui/StatusChip';
@@ -204,6 +205,11 @@ export default function PlatformUsersPage() {
           { label: isManager ? t('Partner workforce') : t('Platform accounts') },
         ]}
         actions={newAccountButton}
+      />
+
+      <PortalHubNav
+        ariaLabel={isManager ? t('Partner network') : t('Accounts & partners')}
+        items={buildPartnerHubItems(isManager ? 'manager' : 'admin', 'directory', t)}
       />
 
       {!isManager && (

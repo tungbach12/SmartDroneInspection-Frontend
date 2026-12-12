@@ -3923,4 +3923,14 @@
   "Flight log not found": "Không tìm thấy nhật ký chuyến bay",
   "This flight log could not be located or you do not have access to it.":
     "Không tìm thấy nhật ký chuyến bay hoặc bạn không có quyền truy cập.",
+  "Billing & Payments": "Hóa đơn & Thanh toán",
+  "Finance & payouts": "Tài chính & Chi trả",
+  "Partner network": "Mạng lưới đối tác",
+  "Finance oversight": "Giám sát tài chính",
+  "Audit & logs": "Giám sát & Nhật ký",
+  "Accounts & partners": "Tài khoản & Đối tác",
+  "Gateway audit log": "Nhật ký cổng thanh toán",
+  "Revenue & cashflow": "Doanh thu & Dòng tiền",
+  "Read-only record of privileged actions, payment webhooks, and flight logs.":
+    "Bản ghi chỉ đọc các thao tác đặc quyền, webhook cổng thanh toán và nhật ký chuyến bay.",
 };
