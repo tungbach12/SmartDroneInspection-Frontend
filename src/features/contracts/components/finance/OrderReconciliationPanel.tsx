@@ -455,7 +455,7 @@ export function OrderReconciliationPanel({
   onDownloadOccurrenceBill,
   onDownloadStatement,
 }: OrderReconciliationPanelProps) {
-  const { locale, t, formatDate } = useLocale();
+  const { locale, t, formatDateTime } = useLocale();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<OrderStatusFilter>('ALL');
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
@@ -811,7 +811,7 @@ export function OrderReconciliationPanel({
                       <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', mt: 0.35 }}>
                         <Typography variant="caption" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>
                           {selectedOrder.depositStatus === 'PAID'
-                            ? `${resolvePaymentMethodLabel(selectedOrder.depositMethod, t)}${selectedOrder.depositConfirmedAt ? ` · ${formatDate(selectedOrder.depositConfirmedAt, { dateStyle: 'medium' })}` : ''}`
+                            ? `${resolvePaymentMethodLabel(selectedOrder.depositMethod, t)}${selectedOrder.depositConfirmedAt ? ` · ${formatDateTime(selectedOrder.depositConfirmedAt)}` : ''}`
                             : selectedOrder.depositStatus === 'WAIVED'
                               ? locale === 'vi'
                                 ? 'Không cọc'
@@ -888,7 +888,7 @@ export function OrderReconciliationPanel({
                           ]
                         : []),
                       ...(occ.confirmedAt
-                        ? [formatDate(occ.confirmedAt, { dateStyle: 'medium' })]
+                        ? [formatDateTime(occ.confirmedAt)]
                         : []),
                     ];
 

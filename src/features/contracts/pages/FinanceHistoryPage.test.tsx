@@ -531,6 +531,10 @@ describe('finance history page', () => {
 
     renderPage('revenue');
     expect(await screen.findByText('West Plant')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Revenue & cashflow' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Order reconciliation' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Inspector payouts' })).toBeTruthy();
+    expect(screen.queryByRole('tab', { name: 'Gateway audit log' })).toBeNull();
     expect(screen.getByText('East Bridge')).toBeTruthy();
     expect(screen.getByText('Collected (Net cash)')).toBeTruthy();
     expect(screen.getByRole('group', { name: 'Collected (Net cash): 10,000,000\u00A0₫' })).toBeTruthy();
@@ -930,9 +934,11 @@ describe('finance history page', () => {
     expect(await screen.findByText('Phu My Cable Bridge')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'View order details' }));
-    expect(await screen.findByRole('dialog')).toBeTruthy();
-    expect(screen.getByText(/Flight #1/)).toBeTruthy();
-    expect(screen.getByText(/Flight #2/)).toBeTruthy();
+    const orderDialog = await screen.findByRole('dialog');
+    expect(within(orderDialog).getByText(/Flight #1/)).toBeTruthy();
+    expect(within(orderDialog).getByText(/Flight #2/)).toBeTruthy();
+    expect(within(orderDialog).getByText(/Sepay \(VietQR\) · .*2026.*\d{1,2}:\d{2}/i)).toBeTruthy();
+    expect(within(orderDialog).getByText(/₫10,000,000.*−.*₫3,000,000.*2026.*\d{1,2}:\d{2}/)).toBeTruthy();
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Download statement (PDF)' })[0]!);
     expect(mocks.downloadContractStatement).toHaveBeenCalledWith('req-order-1');

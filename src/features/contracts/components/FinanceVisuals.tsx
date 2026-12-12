@@ -128,9 +128,9 @@ export function FinanceLifecycleTimeline({
 }
 
 /**
- * Filterable inbound Sepay / VNPay gateway webhook audit log for Manager & Admin portals.
+ * Filterable inbound Sepay / VNPay gateway webhook audit log for the Admin Audit & logs hub.
  */
-export function GatewayVerificationLogPanel({ portal }: { portal: 'admin' | 'manager' }) {
+export function GatewayVerificationLogPanel({ portal }: { portal: 'admin' }) {
   const { locale, formatDateTime, t } = useLocale();
   const isVi = locale === 'vi';
   const [page, setPage] = useState(0);

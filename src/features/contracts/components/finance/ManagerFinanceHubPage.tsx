@@ -40,7 +40,6 @@ import {
 } from '../../api/contractApi';
 import { extractContractErrorText } from '../../shared/contractStage';
 import { ContractDepositDetailDialog } from '../ContractDepositDetailDialog';
-import { GatewayVerificationLogPanel } from '../FinanceVisuals';
 import { OrderReconciliationPanel } from './OrderReconciliationPanel';
 import { PlatformFinanceDetailDialog } from './PlatformFinanceDetailDialog';
 import { PlatformRevenueLedgerSection } from './PlatformRevenueLedgerSection';
@@ -57,7 +56,7 @@ import {
 
 type PayoutFilter = 'ALL' | 'ELIGIBLE' | 'PENDING' | 'PAID';
 type FinanceSort = 'DATE_DESC' | 'DATE_ASC' | 'AMOUNT_DESC' | 'SECONDARY_DESC';
-type ManagerFinanceTab = 'LEDGER' | 'ORDERS' | 'PAYOUTS' | 'GATEWAY_AUDIT';
+type ManagerFinanceTab = 'LEDGER' | 'ORDERS' | 'PAYOUTS';
 
 function getItemSortTimestamp(item: ManagerFinanceHistoryItem, isPayoutView: boolean): number {
   const raw = isPayoutView
@@ -84,9 +83,7 @@ export function ManagerFinanceHubPage({
       ? 'PAYOUTS'
       : tabParam === 'orders'
         ? 'ORDERS'
-        : tabParam === 'gateway'
-          ? 'GATEWAY_AUDIT'
-          : 'LEDGER';
+        : 'LEDGER';
   const [activeTab, setActiveTab] = useState<ManagerFinanceTab>(resolvedTab);
 
   useEffect(() => {
@@ -126,8 +123,7 @@ export function ManagerFinanceHubPage({
       next.delete('page');
       if (nextTab === 'LEDGER') next.delete('tab');
       else if (nextTab === 'ORDERS') next.set('tab', 'orders');
-      else if (nextTab === 'PAYOUTS') next.set('tab', 'payouts');
-      else next.set('tab', 'gateway');
+      else next.set('tab', 'payouts');
       return next;
     });
   };
@@ -422,14 +418,9 @@ export function ManagerFinanceHubPage({
             sx={{ textTransform: 'none', fontWeight: 600 }}
           />
           <Tab value="PAYOUTS" label={t('Inspector payouts')} sx={{ textTransform: 'none', fontWeight: 600 }} />
-          <Tab value="GATEWAY_AUDIT" label={t('Gateway audit log')} sx={{ textTransform: 'none', fontWeight: 600 }} />
         </Tabs>
 
-        {activeTab === 'GATEWAY_AUDIT' && <GatewayVerificationLogPanel portal="manager" />}
-
-        {activeTab !== 'GATEWAY_AUDIT' && (
-          <>
-            {managerSummary && (
+        {managerSummary && (
               <Box
                 sx={{
                   display: 'grid',
@@ -883,8 +874,6 @@ export function ManagerFinanceHubPage({
                 )}
               </>
             )}
-          </>
-        )}
       </Stack>
 
       <PlatformFinanceDetailDialog
