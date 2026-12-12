@@ -51,6 +51,8 @@ const DashboardPage = lazyWithRetry(
   () => import('@/features/dashboard/pages/DashboardPage'),
 );
 const AssetsPage = lazyWithRetry(() => import('@/features/assets/pages/AssetsPage'));
+const ContractTemplatesPage = lazyWithRetry(() => import('@/features/contracts/pages/ContractTemplatesPage'));
+const AdminContractHistoryPage = lazyWithRetry(() => import('@/features/contracts/pages/AdminContractHistoryPage'));
 const AssetCatalogPage = lazyWithRetry(() => import('@/features/assets/pages/AssetCatalogPage'));
 const FlightDroneConfigPage = lazyWithRetry(
   () => import('@/features/assets/pages/FlightDroneConfigPage'),
@@ -139,6 +141,8 @@ const SECTION_ELEMENTS: Record<SectionId, ReactNode> = {
   messages: <ContractInboxPage />,
   assets: <AssetsPage />,
   'asset-catalog': <AssetCatalogPage />,
+  'contract-templates': <ContractTemplatesPage />,
+  'contract-history': <AdminContractHistoryPage />,
   'flight-drone-config': <FlightDroneConfigPage />,
   inspections: <InspectionsPage />,
   reports: <ReportsPage />,

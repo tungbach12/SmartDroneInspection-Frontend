@@ -13,7 +13,7 @@ import {
   Typography,
 } from '@mui/material';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
-import type { AssetQuoteBreakdown, ServiceRequest } from '../api/contractApi';
+import type { AssetQuoteBreakdown, QuoteLineItem, ServiceRequest } from '../api/contractApi';
 import { enumerateMonthlySchedule } from '../api/recurrenceSchedule';
 import { instantToLocalDate } from '../api/scheduleTime';
 import {
@@ -26,6 +26,18 @@ interface QuoteTermsSummaryProps {
   request: ServiceRequest;
   quote: NonNullable<ServiceRequest['currentQuote']>;
   partnerSummary?: string | null;
+}
+
+function QuoteItemMediaQuota({ item }: { item: QuoteLineItem }) {
+  const { locale } = useLocale();
+  if (item.minPhotos === undefined && item.minVideos === undefined) return null;
+  const photoLabel = locale === 'vi' ? 'Ảnh tối thiểu' : 'Minimum photos';
+  const videoLabel = locale === 'vi' ? 'Video tối thiểu' : 'Minimum videos';
+  return (
+    <Typography component="span" variant="caption" sx={{ display: 'block' }}>
+      {photoLabel} {item.minPhotos ?? 0} · {videoLabel} {item.minVideos ?? 0}
+    </Typography>
+  );
 }
 
 function formatLineQuantity(quantity: number, unitLabel?: string | null): string {
@@ -316,6 +328,7 @@ export function QuoteTermsSummary({ request, quote, partnerSummary }: QuoteTerms
                                   <span>
                                     {item.itemLabel}
                                     {qtySuffix ? ` (${qtySuffix})` : ''}
+                              <QuoteItemMediaQuota item={item} />
                                   </span>
                                   <span style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>
                                     {Number(item.lineTotalVnd ?? item.unitPriceVnd * item.quantity).toLocaleString(
@@ -381,6 +394,7 @@ export function QuoteTermsSummary({ request, quote, partnerSummary }: QuoteTerms
                             <span>
                               {item.itemLabel}
                               {qtySuffix ? ` (${qtySuffix})` : ''}
+                              <QuoteItemMediaQuota item={item} />
                             </span>
                             <span>
                               {Number(item.lineTotalVnd ?? item.unitPriceVnd * item.quantity).toLocaleString(
@@ -432,6 +446,7 @@ export function QuoteTermsSummary({ request, quote, partnerSummary }: QuoteTerms
                         >
                           <span>
                             {item.itemLabel} {qtySuffix}
+                              <QuoteItemMediaQuota item={item} />
                           </span>
                           <span style={{ fontWeight: 600 }}>
                             {Number(item.lineTotalVnd ?? item.unitPriceVnd * item.quantity).toLocaleString(

@@ -11,6 +11,7 @@ import {
   Button,
   ButtonBase,
   Checkbox,
+  Chip,
   IconButton,
   MenuItem,
   Select,
@@ -20,7 +21,7 @@ import {
 import { alpha } from '@mui/material/styles';
 import { AuthenticatedMedia } from '@/shared/ui/AuthenticatedMedia';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
-import { inspectionApi, type EvidenceItem } from '../api/inspectionApi';
+import { inspectionApi, type EvidenceItem, type ItemEvidenceProgress } from '../api/inspectionApi';
 import type { DuplicateFilenameResolution } from '../utils/evidenceFileName';
 import { EVIDENCE_FILE_ACCEPT, formatMmSs } from '../utils/evidenceFormatting';
 import {
@@ -37,6 +38,7 @@ export interface EvidenceItemBucket {
   label: string;
   inspectionItemValue: string | null;
   isUncategorized?: boolean;
+  progress?: ItemEvidenceProgress | undefined;
   items: EvidenceItem[];
   stagedItems: QueuedUploadFile[];
 }
@@ -130,7 +132,7 @@ export function EvidenceBucketWorkspace({
   onRemoveFromQueue,
   renderPreviewStage,
 }: EvidenceBucketWorkspaceProps) {
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
   const [dragOverKey, setDragOverKey] = useState<string | null>(null);
   const [pageState, setPageState] = useState<{ scopeKey: string; page: number }>({
     scopeKey: activeBucketKey,
@@ -550,21 +552,28 @@ export function EvidenceBucketWorkspace({
                   >
                     {bucket.code}
                   </Box>
-                  <Typography
-                    variant="body2"
-                    sx={{
-                      fontSize: '0.8rem',
-                      fontWeight: isSelected ? 600 : 500,
-                      lineHeight: 1.3,
-                      color: 'text.primary',
-                      display: '-webkit-box',
-                      WebkitLineClamp: 2,
-                      WebkitBoxOrient: 'vertical',
-                      overflow: 'hidden',
-                    }}
-                  >
-                    {bucket.label}
-                  </Typography>
+                  <Stack sx={{ minWidth: 0 }}>
+                    <Typography
+                      variant="body2"
+                      sx={{
+                        fontSize: '0.8rem',
+                        fontWeight: isSelected ? 600 : 500,
+                        lineHeight: 1.3,
+                        color: 'text.primary',
+                        display: '-webkit-box',
+                        WebkitLineClamp: 2,
+                        WebkitBoxOrient: 'vertical',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      {bucket.label}
+                    </Typography>
+                    {bucket.progress && (
+                      <Chip component="span" sx={{ display: 'flex', width: 'fit-content', mt: 0.5 }} size="small"
+                        color={bucket.progress.met ? 'success' : 'warning'}
+                        label={`${locale === 'vi' ? 'Ảnh' : 'Photos'} ${bucket.progress.uploadedPhotos}/${bucket.progress.minPhotos} · Video ${bucket.progress.uploadedVideos}/${bucket.progress.minVideos}`} />
+                    )}
+                  </Stack>
                 </Stack>
 
                 <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', flexShrink: 0 }}>

@@ -46,6 +46,8 @@ export interface QuoteLineItem {
   unitPriceVnd: number;
   quantity: number;
   lineTotalVnd?: number;
+  minPhotos?: number;
+  minVideos?: number;
 }
 
 export interface AssetQuoteBreakdown {

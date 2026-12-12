@@ -48,7 +48,18 @@ export interface InspectionReport {
   reportContext?: InspectionReportContext | null;
 }
 
+export interface ItemEvidenceProgress {
+  itemLabel: string;
+  minPhotos: number;
+  minVideos: number;
+  uploadedPhotos: number;
+  uploadedVideos: number;
+  met: boolean;
+}
+
 export interface InspectionReportContext {
+  itemEvidenceProgress?: ItemEvidenceProgress[];
+  allRequirementsMet?: boolean;
   organizationName: string | null;
   assetCode: string | null;
   assetName: string | null;
@@ -568,6 +579,8 @@ export interface CreateInspectionInput {
 }
 
 export interface InspectionDetail {
+  itemEvidenceProgress?: ItemEvidenceProgress[];
+  allRequirementsMet?: boolean;
   id: string;
   ownerCustomerId: string;
   ownerCustomerName?: string | null;

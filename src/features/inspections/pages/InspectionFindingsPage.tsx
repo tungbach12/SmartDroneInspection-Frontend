@@ -1,3 +1,4 @@
+import { ItemMediaQuotaWarning } from '../components/ItemMediaQuotaWarning';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   Accordion,
@@ -207,6 +208,7 @@ export default function InspectionFindingsPage() {
     isFindingsLocked || Boolean(workflow.data?.findingsConfirmedAt);
   const canConfirm =
     isInspector &&
+    inspectionQuery?.data?.allRequirementsMet !== false &&
     hasActiveEvidence &&
     workflow.data?.status === 'FIELD_COMPLETED' &&
     !findings.isLoading &&
@@ -1111,6 +1113,7 @@ export default function InspectionFindingsPage() {
 
       {isInspector && (
         <>
+          <ItemMediaQuotaWarning progress={inspectionQuery?.data?.itemEvidenceProgress} />
           {confirmFindings.isError && !noFindingsConfirmOpen && (
             <Alert severity="error" sx={{ borderRadius: '10px' }}>
               {getErrorMessage(

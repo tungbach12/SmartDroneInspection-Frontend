@@ -113,6 +113,8 @@ const NAV_ITEMS = [
   { section: 'schedule', icon: <GlassScheduleIcon />, path: '/operations/inspections?view=calendar' },
   { section: 'assets', icon: <GlassAssetIcon /> },
   { section: 'asset-catalog', icon: <GlassCatalogIcon /> },
+  { section: 'contract-templates', icon: <GlassCatalogIcon /> },
+  { section: 'contract-history', icon: <GlassCatalogIcon /> },
   { section: 'flight-drone-config', icon: <GlassAiFindingsIcon /> },
   { section: 'inspections', icon: <GlassInspectionIcon /> },
   { section: 'inspector-drones', icon: <GlassDroneIcon /> },
@@ -153,6 +155,8 @@ const NAV_GROUPS: ReadonlyArray<{
     labelVi: 'QUẢN TRỊ',
     sections: [
       'asset-catalog',
+      'contract-templates',
+      'contract-history',
       'flight-drone-config',
       'onboarding-reviews',
       'drone-registrations',

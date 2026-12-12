@@ -1,0 +1,56 @@
+import { useImperativeHandle, useRef, type Ref } from 'react';
+import { SuperDocEditor, type SuperDocRef } from '@superdoc-dev/react';
+import '@superdoc-dev/react/style.css';
+
+export interface DocxEmbeddedEditorHandle {
+  exportDocx: () => Promise<Blob>;
+}
+
+interface Props {
+  ref?: Ref<DocxEmbeddedEditorHandle>;
+  document: Blob;
+  mode: 'editing' | 'viewing';
+  onReady?: () => void;
+  onError?: () => void;
+}
+
+export default function DocxEmbeddedEditor({ ref, document, mode, onReady, onError }: Props) {
+  const editor = useRef<SuperDocRef>(null);
+  const exportState = useRef({ inProgress: false, failed: false });
+  useImperativeHandle(ref, () => ({
+    async exportDocx() {
+      const instance = editor.current?.getInstance();
+      if (!instance) throw new Error('Word editor is still loading.');
+      exportState.current = { inProgress: true, failed: false };
+      try {
+        const docx = await instance.export({ triggerDownload: false });
+        if (exportState.current.failed || !(docx instanceof Blob)) {
+          throw new Error('Could not export the Word document.');
+        }
+        return docx;
+      } finally {
+        exportState.current.inProgress = false;
+      }
+    },
+  }), []);
+
+  return (
+    <SuperDocEditor
+      ref={editor}
+      document={document}
+      documentMode={mode}
+      hideToolbar={mode === 'viewing'}
+      contained
+      style={{ height: '65vh', minHeight: 360 }}
+      onReady={() => onReady?.()}
+      onContentError={() => onError?.()}
+      onException={() => {
+        if (exportState.current.inProgress) {
+          exportState.current.failed = true;
+        } else {
+          onError?.();
+        }
+      }}
+    />
+  );
+}

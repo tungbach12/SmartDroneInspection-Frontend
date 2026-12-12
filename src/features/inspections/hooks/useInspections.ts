@@ -416,6 +416,7 @@ export function useUploadInspectionEvidence(inspectionId: string | null) {
         renamed || item.deduplicated ? 'info' : 'success',
       );
       if (inspectionId) {
+        client.invalidateQueries({ queryKey: inspectionKeys.detail(inspectionId) });
         client.invalidateQueries({ queryKey: inspectionKeys.evidence(inspectionId) });
         client.invalidateQueries({ queryKey: [...inspectionKeys.all, inspectionId, 'evidence-query'] });
         client.invalidateQueries({ queryKey: inspectionKeys.workflowState(inspectionId) });
@@ -431,6 +432,7 @@ export function useInvalidateInspectionEvidence(inspectionId: string | null) {
   return async () => {
     if (!inspectionId) return;
     await Promise.all([
+      client.invalidateQueries({ queryKey: inspectionKeys.detail(inspectionId) }),
       client.invalidateQueries({ queryKey: inspectionKeys.evidence(inspectionId) }),
       client.invalidateQueries({ queryKey: [...inspectionKeys.all, inspectionId, 'evidence-query'] }),
       client.invalidateQueries({ queryKey: inspectionKeys.findings(inspectionId) }),
@@ -450,6 +452,7 @@ export function useRetryEvidenceProcessing(inspectionId: string | null) {
     onSuccess: () => {
       showToast('Re-queued video processing.', 'info');
       if (!inspectionId) return;
+      client.invalidateQueries({ queryKey: inspectionKeys.detail(inspectionId) });
       client.invalidateQueries({ queryKey: inspectionKeys.evidence(inspectionId) });
       client.invalidateQueries({ queryKey: [...inspectionKeys.all, inspectionId, 'evidence-query'] });
     },
@@ -467,6 +470,7 @@ export function useUpdateEvidenceLocation(inspectionId: string | null) {
     onSuccess: () => {
       showToast('Shared evidence location saved.');
       if (!inspectionId) return;
+      client.invalidateQueries({ queryKey: inspectionKeys.detail(inspectionId) });
       client.invalidateQueries({ queryKey: inspectionKeys.evidence(inspectionId) });
       client.invalidateQueries({ queryKey: [...inspectionKeys.all, inspectionId, 'evidence-query'] });
       client.invalidateQueries({ queryKey: inspectionKeys.findings(inspectionId) });
@@ -492,6 +496,7 @@ export function useUpdateEvidenceCategory(inspectionId: string | null) {
     onSuccess: () => {
       showToast('Evidence category saved.');
       if (!inspectionId) return;
+      client.invalidateQueries({ queryKey: inspectionKeys.detail(inspectionId) });
       client.invalidateQueries({ queryKey: inspectionKeys.evidence(inspectionId) });
       client.invalidateQueries({ queryKey: [...inspectionKeys.all, inspectionId, 'evidence-query'] });
       client.invalidateQueries({ queryKey: inspectionKeys.findings(inspectionId) });
@@ -517,6 +522,7 @@ export function useBulkUpdateEvidenceCategory(inspectionId: string | null) {
     onSuccess: (items) => {
       showToast(`Updated category for ${items.length} capture(s).`);
       if (!inspectionId) return;
+      client.invalidateQueries({ queryKey: inspectionKeys.detail(inspectionId) });
       client.invalidateQueries({ queryKey: inspectionKeys.evidence(inspectionId) });
       client.invalidateQueries({ queryKey: [...inspectionKeys.all, inspectionId, 'evidence-query'] });
       client.invalidateQueries({ queryKey: inspectionKeys.findings(inspectionId) });
@@ -536,6 +542,7 @@ export function useRetireEvidence(inspectionId: string | null) {
     onSuccess: () => {
       showToast('Evidence retired and retained for audit.');
       if (!inspectionId) return;
+      client.invalidateQueries({ queryKey: inspectionKeys.detail(inspectionId) });
       client.invalidateQueries({ queryKey: inspectionKeys.evidence(inspectionId) });
       client.invalidateQueries({ queryKey: [...inspectionKeys.all, inspectionId, 'evidence-query'] });
       client.invalidateQueries({ queryKey: inspectionKeys.findings(inspectionId) });
@@ -556,6 +563,7 @@ export function useBulkRetireEvidence(inspectionId: string | null) {
     onSuccess: (items) => {
       showToast(`Retired ${items.length} capture(s); originals remain available for audit.`);
       if (!inspectionId) return;
+      client.invalidateQueries({ queryKey: inspectionKeys.detail(inspectionId) });
       client.invalidateQueries({ queryKey: inspectionKeys.evidence(inspectionId) });
       client.invalidateQueries({ queryKey: [...inspectionKeys.all, inspectionId, 'evidence-query'] });
       client.invalidateQueries({ queryKey: inspectionKeys.findings(inspectionId) });

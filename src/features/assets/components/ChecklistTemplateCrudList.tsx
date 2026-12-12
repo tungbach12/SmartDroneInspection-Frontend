@@ -1,3 +1,5 @@
+import { MediaQuotaFields } from '@/shared/ui/MediaQuotaFields';
+import { emptyMediaQuotas, isMediaQuotaValid, type MediaQuotaValues } from '@/shared/ui/mediaQuotaValues';
 import { useMemo, useState, type FormEvent } from 'react';
 import {
   Add,
@@ -84,12 +86,14 @@ export function ChecklistTemplateCrudList({
   const [newLabel, setNewLabel] = useState('');
   const [newLabelVi, setNewLabelVi] = useState('');
   const [newUnitBasis, setNewUnitBasis] = useState<DefaultUnitBasis>('FIXED');
+  const [newQuotas, setNewQuotas] = useState<MediaQuotaValues>(emptyMediaQuotas);
   const [newUnitPriceVnd, setNewUnitPriceVnd] = useState('');
   const [newRequired, setNewRequired] = useState(templateType !== 'POST_FLIGHT');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingLabel, setEditingLabel] = useState('');
   const [editingLabelVi, setEditingLabelVi] = useState('');
   const [editingUnitBasis, setEditingUnitBasis] = useState<DefaultUnitBasis>('FIXED');
+  const [editingQuotas, setEditingQuotas] = useState<MediaQuotaValues>(emptyMediaQuotas);
   const [editingUnitPriceVnd, setEditingUnitPriceVnd] = useState('');
   const [deletingItem, setDeletingItem] = useState<ChecklistTemplate | null>(null);
 
@@ -142,7 +146,8 @@ export function ChecklistTemplateCrudList({
         ...(trimmedVi ? { labelVi: trimmedVi } : {}),
         sortOrder: nextSortOrder,
         ...(showRequiredToggle ? { required: newRequired } : {}),
-        ...(isCategoryCheckpoint ? { defaultUnitBasis: newUnitBasis } : {}),
+        ...(isCategoryCheckpoint ? { defaultUnitBasis: newUnitBasis,
+  ...((newQuotas.minPhotos || newQuotas.minVideos) ? { defaultMinPhotos: Number(newQuotas.minPhotos || 0), defaultMinVideos: Number(newQuotas.minVideos || 0) } : {}), } : {}),
         ...(isCategoryCheckpoint && parsedPrice !== null
           ? { defaultUnitPriceVnd: parsedPrice }
           : {}),
@@ -197,6 +202,7 @@ export function ChecklistTemplateCrudList({
     setEditingLabel(item.label);
     setEditingLabelVi(item.labelVi ?? '');
     setEditingUnitBasis(normalizeDefaultUnitBasis(item.defaultUnitBasis));
+    setEditingQuotas({ minPhotos: String(item.defaultMinPhotos ?? 0), minVideos: String(item.defaultMinVideos ?? 0) });
     setEditingUnitPriceVnd(
       item.defaultUnitPriceVnd != null && item.defaultUnitPriceVnd > 0
         ? String(Math.round(item.defaultUnitPriceVnd))
@@ -227,6 +233,7 @@ export function ChecklistTemplateCrudList({
           ...(isCategoryCheckpoint
             ? {
                 defaultUnitBasis: editingUnitBasis,
+  ...((Number(editingQuotas.minPhotos || 0) !== (item.defaultMinPhotos ?? 0) || Number(editingQuotas.minVideos || 0) !== (item.defaultMinVideos ?? 0)) ? { defaultMinPhotos: Number(editingQuotas.minPhotos || 0), defaultMinVideos: Number(editingQuotas.minVideos || 0) } : {}),
                 ...(parsedPrice !== null
                   ? { defaultUnitPriceVnd: parsedPrice, clearDefaultUnitPrice: false }
                   : { defaultUnitPriceVnd: null, clearDefaultUnitPrice: true }),
@@ -407,12 +414,13 @@ export function ChecklistTemplateCrudList({
               size="small"
               variant="contained"
               startIcon={<Add />}
-              disabled={createTemplate.isPending || !newLabel.trim()}
+              disabled={createTemplate.isPending || !newLabel.trim() || !isMediaQuotaValid(newQuotas.minPhotos) || !isMediaQuotaValid(newQuotas.minVideos)}
               sx={{ flexShrink: 0, fontWeight: 600, height: 38, px: 2 }}
             >
               {t('Add item')}
             </Button>
           </Stack>
+          {isCategoryCheckpoint && <Box sx={{ maxWidth: 450 }}><MediaQuotaFields suggested value={newQuotas} onChange={setNewQuotas} /></Box>}
         </Stack>
       </Box>
       )}
@@ -561,6 +569,7 @@ export function ChecklistTemplateCrudList({
                                   </MenuItem>
                                 ))}
                               </Select>
+                                <MediaQuotaFields suggested value={editingQuotas} onChange={setEditingQuotas} />
                               <TextField
                                 size="small"
                                 placeholder={isVi ? 'Đơn giá (VND)' : 'Unit price (VND)'}
@@ -591,7 +600,7 @@ export function ChecklistTemplateCrudList({
                                   size="small"
                                   color="primary"
                                   onClick={() => saveEdit(item)}
-                                  disabled={updateTemplate.isPending || !editingLabel.trim()}
+                                  disabled={updateTemplate.isPending || !editingLabel.trim() || !isMediaQuotaValid(editingQuotas.minPhotos) || !isMediaQuotaValid(editingQuotas.minVideos)}
                                   aria-label={t('Save item')}
                                 >
                                   <CheckRounded fontSize="small" />

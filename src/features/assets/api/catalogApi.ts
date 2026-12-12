@@ -97,6 +97,8 @@ export interface ChecklistTemplate {
   required: boolean;
   defaultUnitPriceVnd?: number | null;
   defaultUnitBasis?: DefaultUnitBasis | null;
+  defaultMinPhotos?: number;
+  defaultMinVideos?: number;
 }
 
 export interface CreateChecklistTemplateInput {
@@ -113,6 +115,8 @@ export interface CreateChecklistTemplateInput {
   required?: boolean;
   defaultUnitPriceVnd?: number | null;
   defaultUnitBasis?: DefaultUnitBasis | null;
+  defaultMinPhotos?: number;
+  defaultMinVideos?: number;
 }
 
 export interface UpdateChecklistTemplateInput {
@@ -129,6 +133,8 @@ export interface UpdateChecklistTemplateInput {
   defaultUnitPriceVnd?: number | null;
   clearDefaultUnitPrice?: boolean;
   defaultUnitBasis?: DefaultUnitBasis | null;
+  defaultMinPhotos?: number;
+  defaultMinVideos?: number;
 }
 
 export const catalogKeys = {

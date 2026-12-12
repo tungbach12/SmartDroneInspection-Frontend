@@ -1,3 +1,5 @@
+import { MediaQuotaFields } from '@/shared/ui/MediaQuotaFields';
+import { emptyMediaQuotas, isMediaQuotaValid, type MediaQuotaValues } from '@/shared/ui/mediaQuotaValues';
 import { useMemo, useState, type FormEvent } from 'react';
 import { Add, CheckRounded, CloseRounded, EditOutlined } from '@mui/icons-material';
 import {
@@ -82,11 +84,13 @@ export function UnifiedPriceCatalogPanel({
   const [newCategoryId, setNewCategoryId] = useState('');
   const [newLabel, setNewLabel] = useState('');
   const [newUnitBasis, setNewUnitBasis] = useState<DefaultUnitBasis>('FIXED');
+  const [newQuotas, setNewQuotas] = useState<MediaQuotaValues>(emptyMediaQuotas);
   const [newUnitPriceVnd, setNewUnitPriceVnd] = useState('');
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingLabel, setEditingLabel] = useState('');
   const [editingUnitBasis, setEditingUnitBasis] = useState<DefaultUnitBasis>('FIXED');
+  const [editingQuotas, setEditingQuotas] = useState<MediaQuotaValues>(emptyMediaQuotas);
   const [editingUnitPriceVnd, setEditingUnitPriceVnd] = useState('');
 
   const categoryById = useMemo(
@@ -149,6 +153,7 @@ export function UnifiedPriceCatalogPanel({
     setEditingId(item.id);
     setEditingLabel(item.label);
     setEditingUnitBasis(normalizeDefaultUnitBasis(item.defaultUnitBasis));
+    setEditingQuotas({ minPhotos: String(item.defaultMinPhotos ?? 0), minVideos: String(item.defaultMinVideos ?? 0) });
     setEditingUnitPriceVnd(
       item.defaultUnitPriceVnd != null && item.defaultUnitPriceVnd > 0
         ? String(Math.round(item.defaultUnitPriceVnd))
@@ -176,6 +181,7 @@ export function UnifiedPriceCatalogPanel({
           sortOrder: item.sortOrder,
           active: item.active,
           defaultUnitBasis: editingUnitBasis,
+  ...((Number(editingQuotas.minPhotos || 0) !== (item.defaultMinPhotos ?? 0) || Number(editingQuotas.minVideos || 0) !== (item.defaultMinVideos ?? 0)) ? { defaultMinPhotos: Number(editingQuotas.minPhotos || 0), defaultMinVideos: Number(editingQuotas.minVideos || 0) } : {}),
           ...(parsedPrice !== null
             ? { defaultUnitPriceVnd: parsedPrice, clearDefaultUnitPrice: false }
             : { defaultUnitPriceVnd: null, clearDefaultUnitPrice: true }),
@@ -201,6 +207,7 @@ export function UnifiedPriceCatalogPanel({
         label: trimmedLabel,
         sortOrder: nextSortOrder,
         defaultUnitBasis: newUnitBasis,
+  ...((newQuotas.minPhotos || newQuotas.minVideos) ? { defaultMinPhotos: Number(newQuotas.minPhotos || 0), defaultMinVideos: Number(newQuotas.minVideos || 0) } : {}),
         ...(parsedPrice !== null ? { defaultUnitPriceVnd: parsedPrice } : {}),
       },
       {
@@ -412,12 +419,13 @@ export function UnifiedPriceCatalogPanel({
                 size="small"
                 variant="contained"
                 startIcon={<Add />}
-                disabled={createTemplate.isPending || !newLabel.trim()}
+                disabled={createTemplate.isPending || !newLabel.trim() || !isMediaQuotaValid(newQuotas.minPhotos) || !isMediaQuotaValid(newQuotas.minVideos)}
                 sx={{ flexShrink: 0, fontWeight: 600, height: 38, px: 2 }}
               >
                 {t('Add item')}
               </Button>
             </Stack>
+            <Box sx={{ mt: 1.5, maxWidth: 450 }}><MediaQuotaFields suggested value={newQuotas} onChange={setNewQuotas} /></Box>
           </Box>
         )}
       </Paper>
@@ -505,7 +513,8 @@ export function UnifiedPriceCatalogPanel({
                         </TableCell>
                         <TableCell sx={{ py: 1.25, px: 2, verticalAlign: 'middle' }}>
                           {isEditing ? (
-                            <TextField
+                            <Stack spacing={1} sx={{ minWidth: 260 }}>
+<TextField
                               size="small"
                               fullWidth
                               value={editingLabel}
@@ -513,6 +522,8 @@ export function UnifiedPriceCatalogPanel({
                               slotProps={{ htmlInput: { 'aria-label': t('Edit item') } }}
                               sx={{ '& .MuiOutlinedInput-root': { height: 36 } }}
                             />
+<MediaQuotaFields suggested value={editingQuotas} onChange={setEditingQuotas} />
+</Stack>
                           ) : (
                             <Typography variant="body2" sx={{ fontWeight: 500 }}>
                               {localizeChecklistTemplateLabel(item, locale)}
@@ -602,7 +613,7 @@ export function UnifiedPriceCatalogPanel({
                                     size="small"
                                     color="primary"
                                     onClick={() => saveEdit(item)}
-                                    disabled={updateTemplate.isPending || !editingLabel.trim()}
+                                    disabled={updateTemplate.isPending || !editingLabel.trim() || !isMediaQuotaValid(editingQuotas.minPhotos) || !isMediaQuotaValid(editingQuotas.minVideos)}
                                     aria-label={t('Save item')}
                                   >
                                     <CheckRounded fontSize="small" />
