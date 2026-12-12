@@ -3151,6 +3151,8 @@
   "QR image unavailable. Use the bank details below to transfer manually.": "Không tải được ảnh QR. Vui lòng chuyển khoản thủ công theo thông tin bên dưới.",
   "Check payment status": "Kiểm tra thanh toán ngay",
   "Checking…": "Đang kiểm tra…",
+  "Test payment": "Thanh toán thử",
+  "Test payment could not be confirmed.": "Không thể xác nhận thanh toán thử.",
   "Asset specs": "Thông số tài sản",
   "checkpoints": "điểm kiểm tra",
   "Unclaimed": "Chưa có người nhận",

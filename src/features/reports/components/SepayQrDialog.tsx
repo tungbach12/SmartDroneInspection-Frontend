@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import {
+  Alert,
   Box,
   Button,
   Chip,
-  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
@@ -20,6 +20,7 @@ import HourglassTopRounded from '@mui/icons-material/HourglassTopRounded';
 import QrCode2Rounded from '@mui/icons-material/QrCode2Rounded';
 import type { SepayCheckoutDetails } from '@/features/inspections/api/inspectionApi';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
+import { LoadingButton } from '@/shared/ui/LoadingButton';
 
 interface SepayQrDialogProps {
   details: SepayCheckoutDetails | undefined;
@@ -70,6 +71,8 @@ export function SepayQrDialog({
   const [copiedKey, setCopiedKey] = useState<'account' | 'content' | null>(null);
   const [qrLoadError, setQrLoadError] = useState(false);
   const [mockBusy, setMockBusy] = useState(false);
+  const [mockFailed, setMockFailed] = useState(false);
+  const testPayment = import.meta.env.DEV ? onMockPay : undefined;
 
   const effectiveAmountVnd =
     amountVnd ??
@@ -93,10 +96,29 @@ export function SepayQrDialog({
     }
   };
 
+  const handleClose = () => {
+    if (mockBusy) return;
+    setMockFailed(false);
+    onClose();
+  };
+
+  const handleTestPayment = async () => {
+    if (!testPayment || mockBusy) return;
+    setMockBusy(true);
+    setMockFailed(false);
+    try {
+      await testPayment();
+    } catch {
+      setMockFailed(true);
+    } finally {
+      setMockBusy(false);
+    }
+  };
+
   return (
     <Dialog
       open={Boolean(details)}
-      onClose={onClose}
+      onClose={handleClose}
       maxWidth="xs"
       fullWidth
       slotProps={{ paper: { sx: { borderRadius: '16px', maxWidth: 460 } } }}
@@ -284,65 +306,38 @@ export function SepayQrDialog({
               )}
             </Stack>
           </Box>
+          {testPayment && mockFailed && (
+            <Alert severity="error" sx={{ width: '100%' }}>
+              {t('Test payment could not be confirmed.')}
+            </Alert>
+          )}
         </Stack>
       </DialogContent>
 
-      <DialogActions sx={{ px: 2.5, py: 1.25, justifyContent: onCheckNow || onMockPay ? 'space-between' : 'flex-end' }}>
-        <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-          {onCheckNow && (
-            <Button
-              onClick={onCheckNow}
-              disabled={checking || mockBusy}
-              size="small"
-              sx={{
-                textTransform: 'none',
-                fontWeight: 600,
-                borderRadius: '8px',
-                minWidth: 165,
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {checking ? t('Checking…') : t('Check payment status')}
-            </Button>
-          )}
-          {onMockPay && (
-            <IconButton
-              size="small"
-              disabled={mockBusy}
-              aria-label="Mock pay"
-              onClick={() => {
-                setMockBusy(true);
-                void Promise.resolve(onMockPay())
-                  .catch(() => undefined)
-                  .finally(() => setMockBusy(false));
-              }}
-              sx={{
-                p: 0.5,
-                '&:hover .mock-dot': {
-                  bgcolor: '#60A5FA',
-                  transform: 'scale(1.2)',
-                },
-              }}
-            >
-              {mockBusy ? (
-                <CircularProgress size={10} thickness={5} />
-              ) : (
-                <Box
-                  className="mock-dot"
-                  aria-hidden="true"
-                  sx={{
-                    width: 8,
-                    height: 8,
-                    borderRadius: '50%',
-                    bgcolor: '#BAE6FD',
-                    transition: 'background-color 150ms ease, transform 150ms ease',
-                  }}
-                />
-              )}
-            </IconButton>
-          )}
-        </Stack>
-        <Button onClick={onClose} variant="outlined" size="small" sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '8px' }}>
+      <DialogActions disableSpacing sx={{ px: 2.5, py: 1.25, flexWrap: 'wrap', justifyContent: 'flex-start', gap: 0.75 }}>
+        {onCheckNow && (
+          <Button
+            onClick={onCheckNow}
+            disabled={checking || mockBusy}
+            size="small"
+            sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '8px', minWidth: 165 }}
+          >
+            {checking ? t('Checking…') : t('Check payment status')}
+          </Button>
+        )}
+        {testPayment && (
+          <LoadingButton
+            size="small"
+            variant="contained"
+            disableElevation
+            loading={mockBusy}
+            onClick={() => void handleTestPayment()}
+            sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '8px' }}
+          >
+            {t('Test payment')}
+          </LoadingButton>
+        )}
+        <Button onClick={handleClose} disabled={mockBusy} variant="outlined" size="small" sx={{ ml: 'auto', textTransform: 'none', fontWeight: 600, borderRadius: '8px' }}>
           {t('Close')}
         </Button>
       </DialogActions>
