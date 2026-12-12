@@ -1,6 +1,6 @@
 import { StrictMode, useMemo, type PropsWithChildren } from 'react';
 import { createRoot } from 'react-dom/client';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { SessionQueryProvider } from './app/SessionQueryProvider';
 import { CssBaseline, ThemeProvider } from '@mui/material';
 import { useColorScheme } from '@mui/material/styles';
 import { ColorModeContext } from './app/layouts/ColorModeContext';
@@ -29,12 +29,6 @@ window.addEventListener('vite:preloadError', (event) => {
   if (tryReloadForChunkError(event.payload, { assumeChunkError: true })) {
     event.preventDefault();
   }
-});
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: { staleTime: 30_000, refetchOnWindowFocus: false },
-  },
 });
 
 function ColorModeBridge({ children }: PropsWithChildren) {
@@ -70,9 +64,9 @@ function ThemedApp() {
         <GlassIconGradientDefs />
         <CursorEffectOverlay />
         <CustomCursorPointer />
-        <QueryClientProvider client={queryClient}>
+        <SessionQueryProvider>
           <RouterWithToast />
-        </QueryClientProvider>
+        </SessionQueryProvider>
       </ColorModeBridge>
     </ThemeProvider>
   );

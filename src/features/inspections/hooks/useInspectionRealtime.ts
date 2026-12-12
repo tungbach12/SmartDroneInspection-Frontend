@@ -30,9 +30,6 @@ export interface InspectionRealtimeEventPayload {
   paymentMethod?: string;
   paymentReference?: string;
   amount?: number;
-  payoutMethod?: string;
-  payoutReference?: string;
-  netPayoutAmount?: number;
   paymentDueAt?: string;
   violationId?: string;
   zoneCode?: string;
