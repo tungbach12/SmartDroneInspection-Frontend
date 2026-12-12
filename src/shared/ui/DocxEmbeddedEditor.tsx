@@ -10,11 +10,12 @@ interface Props {
   ref?: Ref<DocxEmbeddedEditorHandle>;
   document: Blob;
   mode: 'editing' | 'viewing';
+  height?: string;
   onReady?: () => void;
   onError?: () => void;
 }
 
-export default function DocxEmbeddedEditor({ ref, document, mode, onReady, onError }: Props) {
+export default function DocxEmbeddedEditor({ ref, document, mode, height = '65vh', onReady, onError }: Props) {
   const editor = useRef<SuperDocRef>(null);
   const exportState = useRef({ inProgress: false, failed: false });
   useImperativeHandle(ref, () => ({
@@ -41,7 +42,8 @@ export default function DocxEmbeddedEditor({ ref, document, mode, onReady, onErr
       documentMode={mode}
       hideToolbar={mode === 'viewing'}
       contained
-      style={{ height: '65vh', minHeight: 360 }}
+      {...(mode === 'viewing' && { zoom: { mode: 'fit-width', fitWidth: { padding: 24 } } })}
+      style={{ width: '100%', minWidth: 0, height, minHeight: 360 }}
       onReady={() => onReady?.()}
       onContentError={() => onError?.()}
       onException={() => {

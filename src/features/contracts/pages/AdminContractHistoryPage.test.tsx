@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import AdminContractHistoryPage from './AdminContractHistoryPage';
 import { contractDocumentApi } from '../api/contractDocumentApi';
@@ -31,7 +31,14 @@ it('searches history and opens both authenticated documents with deposit data', 
   await waitFor(() => expect(contractDocumentApi.history).toHaveBeenLastCalledWith('', 'Bridge', 0));
   fireEvent.click(await screen.findByRole('button', { name: 'View details' }));
 
-  expect(await screen.findByText('Word mode viewing')).toBeTruthy();
-  expect(await screen.findByText('PDF render')).toBeTruthy();
-  expect(screen.getByText(/300,000.*Paid.*VQR-1/)).toBeTruthy();
+  const dialog = within(screen.getByRole('dialog'));
+  const wordPane = within(dialog.getByRole('region', { name: 'Word document' }));
+  const scanPane = within(dialog.getByRole('region', { name: 'Signed scan' }));
+  expect(await wordPane.findByText('Word mode viewing')).toBeTruthy();
+  expect(await scanPane.findByText('PDF render')).toBeTruthy();
+  expect(wordPane.getByText('draft.docx')).toBeTruthy();
+  expect(scanPane.getByText('scan.pdf')).toBeTruthy();
+  expect(dialog.getByText(/300,000/)).toBeTruthy();
+  expect(dialog.getByText('Paid')).toBeTruthy();
+  expect(dialog.getByText('VQR-1')).toBeTruthy();
 });
