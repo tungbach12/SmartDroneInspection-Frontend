@@ -2196,6 +2196,8 @@
     "Tải bản scan sau khi hai bên đã ký bản giấy.",
   "Both parties sign the paper contract offline. The Manager uploads the signed scan to unlock scheduling.":
     "Hai bên ký hợp đồng bản giấy. Quản lý tải bản scan lên để mở lịch kiểm định.",
+  "Sign the paper contract with the Manager. You can pay the deposit here once the Manager uploads the signed scan.":
+    "Hãy ký hợp đồng bản giấy với Quản lý. Bạn có thể thanh toán đặt cọc tại đây sau khi Quản lý tải lên bản scan đã ký.",
   "Request a price review": "Yêu cầu xem lại giá",
   "Flight start": "Bắt đầu bay",
   "Flight end": "Kết thúc bay",
@@ -3149,6 +3151,8 @@
   "QR image unavailable. Use the bank details below to transfer manually.": "Không tải được ảnh QR. Vui lòng chuyển khoản thủ công theo thông tin bên dưới.",
   "Check payment status": "Kiểm tra thanh toán ngay",
   "Checking…": "Đang kiểm tra…",
+  "Test payment": "Thanh toán thử",
+  "Test payment could not be confirmed.": "Không thể xác nhận thanh toán thử.",
   "Asset specs": "Thông số tài sản",
   "checkpoints": "điểm kiểm tra",
   "Unclaimed": "Chưa có người nhận",
@@ -3835,11 +3839,6 @@
   "Not priced": "Chưa niêm yết",
   "Price catalog pagination": "Phân trang bảng giá tổng",
   "No checkpoints match the current filters.": "Không có hạng mục nào khớp bộ lọc hiện tại.",
-  "Reference catalog estimate": "Ước tính tham khảo theo bảng giá niêm yết",
-  "Hide rates": "Ẩn chi tiết đơn giá",
-  "View listed rates": "Xem đơn giá niêm yết",
-  "Estimated from standard catalog rates and building dimensions. Final itemized quote is issued by the Manager.":
-    "Ước tính tham khảo từ bảng giá niêm yết và kích thước công trình. Báo giá chi tiết cuối cùng do Quản lý phát hành.",
   "By building": "Theo từng công trình",
   "Quoted per building": "Theo báo giá từng công trình",
   "Flights by building & assignment": "Điều phối chuyến bay theo công trình",

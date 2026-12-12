@@ -401,7 +401,7 @@ describe('ContractsPage', () => {
     expect(screen.queryByRole('menuitem', { name: 'Manager profile' })).toBeNull();
   });
 
-  it('lets a Manager claim an unassigned request from the action menu', async () => {
+  it.each(['button', 'menuitem'] as const)('lets a Manager claim an unassigned request using the %s', async (role) => {
     useAuthStore.setState({
       status: 'authenticated',
       roles: ['MANAGER'],
@@ -451,8 +451,10 @@ describe('ContractsPage', () => {
     }) as any);
 
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: 'Actions for service request' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Claim request' }));
+    if (role === 'menuitem') {
+      fireEvent.click(screen.getByRole('button', { name: 'Actions for service request' }));
+    }
+    fireEvent.click(screen.getByRole(role, { name: 'Claim request' }));
 
     await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith('req-claim'));
     await waitFor(() =>
@@ -3463,7 +3465,7 @@ describe('ContractsPage', () => {
     expect(within(sectionB).getAllByText('3,000,000 ₫').length).toBeGreaterThanOrEqual(2);
   });
 
-  it('shows customer reference catalog estimate and itemized rates inside CreateRequestDialog', async () => {
+  it('omits the reference catalog estimate when a customer selects a priced asset', async () => {
     useAuthStore.setState({
       status: 'authenticated',
       roles: ['CUSTOMER'],
@@ -3532,13 +3534,10 @@ describe('ContractsPage', () => {
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('radio', { name: /Commercial Mall B/i }));
 
-    // 12 block 100 m² * 250,000 + 20 m * 50,000 = 3,000,000 + 1,000,000 = 4,000,000 VND
-    expect(within(dialog).getByText('Reference catalog estimate')).toBeTruthy();
-    expect(within(dialog).getByText('~ 4,000,000 ₫')).toBeTruthy();
-
-    fireEvent.click(within(dialog).getByRole('button', { name: 'View listed rates' }));
-    expect(within(dialog).getByText(/Curtain wall facade \(12 × block 100 m²\)/)).toBeTruthy();
-    expect(within(dialog).getByText(/Facade height scan \(20 × m\)/)).toBeTruthy();
+    expect(within(dialog).getByRole('radio', { name: /Commercial Mall B/i, checked: true })).toBeTruthy();
+    expect(within(dialog).queryByText('Reference catalog estimate')).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: 'View listed rates' })).toBeNull();
+    expect(within(dialog).getByRole('button', { name: 'Submit service request' })).toBeTruthy();
   });
 
   it('shows recurring <2 / >100 warnings immediately in CreateRequestDialog and uses singular Every 1 month', async () => {
@@ -3598,7 +3597,7 @@ describe('ContractsPage', () => {
     expect(within(dialog).queryByText(/Estimated schedule/)).toBeNull();
   });
 
-  it('translates Messages on CustomerWaitingQuoteStep and catalog estimate labels in Vietnamese locale', async () => {
+  it('localizes Customer requests and hides the reference catalog estimate in Vietnamese', async () => {
     window.localStorage.setItem(LOCALE_STORAGE_KEY, 'vi');
     try {
       vi.spyOn(catalogHook, 'useChecklistTemplates').mockReturnValue({
@@ -3720,8 +3719,9 @@ describe('ContractsPage', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Tạo yêu cầu mới' }));
       const dialog = await screen.findByRole('dialog');
       fireEvent.click(within(dialog).getByRole('radio', { name: /Commercial Mall D/i }));
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Xem đơn giá niêm yết' }));
-      expect(within(dialog).getByText(/Mặt dựng kính cường lực \(1 × Trọn gói\)/)).toBeTruthy();
+      expect(within(dialog).getByRole('button', { name: 'Gửi yêu cầu kiểm định' })).toBeTruthy();
+      expect(within(dialog).queryByText('Ước tính tham khảo theo bảng giá niêm yết')).toBeNull();
+      expect(within(dialog).queryByRole('button', { name: 'Xem đơn giá niêm yết' })).toBeNull();
 
       expect(
         resolveRequestDisplayTitle(
