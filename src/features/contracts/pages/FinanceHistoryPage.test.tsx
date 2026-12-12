@@ -13,8 +13,12 @@ const mocks = vi.hoisted(() => ({
   getInspectorDetail: vi.fn(),
   getManagerDetail: vi.fn(),
   getRequest: vi.fn(),
+  listRequests: vi.fn(),
   recordPayout: vi.fn(),
   createSepayPayoutLink: vi.fn(),
+  downloadDepositReceipt: vi.fn(),
+  downloadContractStatement: vi.fn(),
+  downloadPaymentDocument: vi.fn(),
 }));
 
 vi.mock('@/features/auth/store/authStore', () => ({
@@ -44,8 +48,17 @@ vi.mock('../api/contractApi', () => ({
     getInspectorFinanceHistoryDetail: mocks.getInspectorDetail,
     getManagerFinanceHistoryDetail: mocks.getManagerDetail,
     getRequest: mocks.getRequest,
+    listRequests: mocks.listRequests,
     recordOccurrencePayout: mocks.recordPayout,
     createOccurrenceSepayPayoutLink: mocks.createSepayPayoutLink,
+    downloadDepositReceipt: mocks.downloadDepositReceipt,
+    downloadContractStatement: mocks.downloadContractStatement,
+  },
+}));
+
+vi.mock('@/features/inspections/api/inspectionApi', () => ({
+  inspectionApi: {
+    downloadPaymentDocument: mocks.downloadPaymentDocument,
   },
 }));
 
@@ -75,6 +88,11 @@ describe('finance history page', () => {
       }], totalElements: 1, page: 0, size: 20,
     });
     mocks.listInspector.mockResolvedValue({ content: [], totalElements: 0, page: 0, size: 20 });
+    mocks.getRequest.mockResolvedValue(null);
+    mocks.listRequests.mockResolvedValue([]);
+    mocks.downloadDepositReceipt.mockResolvedValue(new Blob(['%PDF-1.4'], { type: 'application/pdf' }));
+    mocks.downloadContractStatement.mockResolvedValue(new Blob(['%PDF-1.4'], { type: 'application/pdf' }));
+    mocks.downloadPaymentDocument.mockResolvedValue(new Blob(['%PDF-1.4'], { type: 'application/pdf' }));
     mocks.getCustomerDetail.mockResolvedValue({
       occurrenceId: 'occ-1', requestId: 'req-1', occurrenceIndex: 1, currency: 'VND',
       totalPrice: 2500000, paymentAmount: 2500000, paymentStatus: 'PAID',
@@ -91,6 +109,7 @@ describe('finance history page', () => {
 
   it('shows customer payment history without inspector column or internal fields', async () => {
     renderPage();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Transactions' }));
     expect(await screen.findByText('North Bridge')).toBeTruthy();
     expect(screen.queryByText('Inspector One')).toBeNull();
     fireEvent.click(screen.getByText('North Bridge'));
@@ -413,12 +432,13 @@ describe('finance history page', () => {
     });
 
     renderPage();
-    expect(await screen.findByText('Contract deposits (upfront)')).toBeTruthy();
-    expect(screen.getByText('MF2 Demo Tower')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Transactions' }));
+    expect(await screen.findByText('MF2 Demo Tower')).toBeTruthy();
     expect(screen.getByText('MF2 Demo Annex')).toBeTruthy();
+    expect(screen.getAllByText('Deposit (30%)')).toHaveLength(2);
     expect(screen.getByText('SP-DEP-01')).toBeTruthy();
     expect(screen.getByText('VNP-LIVE-2026-01')).toBeTruthy();
-    expect(screen.getAllByRole('button', { name: 'View receipt' })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: 'Contract deposit & reconciliation' })).toHaveLength(2);
     expect(screen.getAllByRole('button', { name: 'Download' })).toHaveLength(2);
     expect(screen.getAllByRole('button', { name: 'Open contract' })).toHaveLength(2);
     expect(screen.queryByText('No payment history yet')).toBeNull();
@@ -522,9 +542,8 @@ describe('finance history page', () => {
     expect(screen.getByText('2 transactions')).toBeTruthy();
     expect(screen.getByText('SP-WEST-01')).toBeTruthy();
     expect(screen.getByText('VN-7M-1')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'View receipt' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Download' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'View details' })).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: 'View details' })).toHaveLength(2);
 
     fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Type' }));
     expect(await screen.findByRole('option', { name: 'All types (2)' })).toBeTruthy();
@@ -637,8 +656,9 @@ describe('finance history page', () => {
     }));
     try {
       renderPage();
+      fireEvent.click(await screen.findByRole('tab', { name: 'Transactions' }));
       expect(await screen.findByText('Commercial Mall B')).toBeTruthy();
-      expect(screen.getByRole('button', { name: 'View receipt' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Contract deposit & reconciliation' })).toBeTruthy();
       expect(screen.getByRole('button', { name: 'Download' })).toBeTruthy();
       expect(screen.getByRole('button', { name: 'Open contract' })).toBeTruthy();
       expect(document.querySelector('colgroup')).toBeNull();
@@ -678,6 +698,7 @@ describe('finance history page', () => {
     });
 
     renderPage();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Transactions' }));
     expect(await screen.findByText('Deposit Asset 01')).toBeTruthy();
     expect(screen.getByText('Showing 1–10 of 12')).toBeTruthy();
     expect(screen.queryByText('Deposit Asset 11')).toBeNull();
@@ -688,5 +709,366 @@ describe('finance history page', () => {
     expect(screen.getByText('Deposit Asset 12')).toBeTruthy();
     expect(screen.getByText('Showing 11–12 of 12')).toBeTruthy();
     expect(screen.queryByText('Deposit Asset 01')).toBeNull();
+  });
+
+  it('lets Customer open contract reconciliation bill from deposit row and download combined Service invoice PDF', async () => {
+    mocks.roles = ['CUSTOMER'];
+    const createUrlSpy = vi.fn().mockReturnValue('blob:mock-pdf');
+    const revokeUrlSpy = vi.fn();
+    Object.defineProperty(URL, 'createObjectURL', { value: createUrlSpy, configurable: true });
+    Object.defineProperty(URL, 'revokeObjectURL', { value: revokeUrlSpy, configurable: true });
+
+    mocks.listCustomer.mockResolvedValue({
+      content: [],
+      contractDeposits: [
+        {
+          requestId: 'req-bill-1',
+          requestDescription: 'Warehouse inspection',
+          assetId: 'asset-bill-1',
+          assetName: 'Cold Storage Binh Duong',
+          customerId: 'cust-1',
+          customerName: 'Demo Customer',
+          currency: 'VND',
+          contractTotalAmount: 10000000,
+          occurrenceCount: 1,
+          depositRate: 30,
+          amount: 3000000,
+          depositMethod: 'SEPAY',
+          reference: 'SEPAY-MOCK-300',
+          receiptFileName: 'contract-deposit-receipt-req-bill.pdf',
+          confirmedAt: '2026-12-08T12:50:00Z',
+        },
+      ],
+      totalElements: 0,
+      page: 0,
+      size: 20,
+    });
+    mocks.getRequest.mockResolvedValue({
+      id: 'req-bill-1',
+      requestType: 'ONE_TIME',
+      occurrences: [
+        {
+          id: 'occ-bill-1',
+          occurrenceIndex: 1,
+          status: 'ASSIGNED',
+          inspectionId: 'insp-bill-1',
+          totalPrice: 10000000,
+          depositAllocatedAmount: 3000000,
+          paymentStatus: 'PAID',
+          payment: {
+            status: 'PAID',
+            depositStatus: 'PAID',
+            depositRate: 30,
+            depositAmount: 3000000,
+            balanceAmount: 7000000,
+          },
+        },
+      ],
+    });
+
+    renderPage();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Transactions' }));
+    fireEvent.click(await screen.findByText('Cold Storage Binh Duong'));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Contract deposit & reconciliation')).toBeTruthy();
+    expect(await within(dialog).findByText('Total paid')).toBeTruthy();
+    expect(within(dialog).getByText('Inspection flight')).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Download receipt (PDF)' }));
+    expect(mocks.downloadPaymentDocument).toHaveBeenCalledWith('insp-bill-1');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Download statement (PDF)' }));
+    expect(mocks.downloadContractStatement).toHaveBeenCalledWith('req-bill-1');
+  });
+
+  it('shows Customer deposit deduction, final balance settled, and PDF receipt download in Flight settlements detail', async () => {
+    mocks.roles = ['CUSTOMER'];
+    mocks.listCustomer.mockResolvedValue({
+      content: [
+        {
+          occurrenceId: 'occ-set-1',
+          requestId: 'req-set-1',
+          occurrenceIndex: 1,
+          requestDescription: 'Roof survey',
+          assetId: 'asset-set-1',
+          assetName: 'Solar Plant South',
+          counterpartyId: 'ins-1',
+          counterpartyName: 'Inspector One',
+          currency: 'VND',
+          amount: 7000000,
+          status: 'PAID',
+          paymentMethod: 'SEPAY',
+          reference: 'SP-7M-1',
+          confirmedAt: '2026-12-09T10:00:00Z',
+        },
+      ],
+      contractDeposits: [],
+      totalElements: 1,
+      page: 0,
+      size: 20,
+    });
+    mocks.getCustomerDetail.mockResolvedValue({
+      occurrenceId: 'occ-set-1',
+      requestId: 'req-set-1',
+      occurrenceIndex: 1,
+      currency: 'VND',
+      totalPrice: 10000000,
+      paymentAmount: 7000000,
+      paymentStatus: 'PAID',
+      paymentConfirmedAt: '2026-12-09T10:00:00Z',
+      refunds: [],
+      payment: {
+        status: 'PAID',
+        method: 'SEPAY',
+        reference: 'SP-7M-1',
+        depositStatus: 'PAID',
+        depositRate: 30,
+        depositAmount: 3000000,
+        balanceAmount: 7000000,
+      },
+    });
+    mocks.getRequest.mockResolvedValue({
+      id: 'req-set-1',
+      occurrences: [
+        {
+          id: 'occ-set-1',
+          occurrenceIndex: 1,
+          status: 'ASSIGNED',
+          inspectionId: 'insp-set-1',
+        },
+      ],
+    });
+
+    renderPage();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Transactions' }));
+    fireEvent.click(await screen.findByText('Solar Plant South'));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Total paid')).toBeTruthy();
+    expect(within(dialog).getByText('Deposit deducted (30%)')).toBeTruthy();
+    expect(within(dialog).getAllByText('Final balance settled').length).toBeGreaterThan(0);
+    expect(await within(dialog).findByRole('button', { name: 'Download receipt (PDF)' })).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: 'Open inspection' })).toBeTruthy();
+    expect(within(dialog).queryByText('Payment reference')).toBeNull();
+  });
+
+  it('renders Customer By Order UI-first consolidated view with expandable deposit + settlement bill and direct PDF statement download', async () => {
+    mocks.roles = ['CUSTOMER'];
+    const createUrlSpy = vi.fn().mockReturnValue('blob:mock-statement');
+    const revokeUrlSpy = vi.fn();
+    Object.defineProperty(URL, 'createObjectURL', { value: createUrlSpy, configurable: true });
+    Object.defineProperty(URL, 'revokeObjectURL', { value: revokeUrlSpy, configurable: true });
+
+    mocks.listCustomer.mockResolvedValue({
+      content: [],
+      contractDeposits: [],
+      pendingItems: [],
+      totalElements: 0,
+      page: 0,
+      size: 20,
+    });
+    mocks.listRequests.mockResolvedValue([
+      {
+        id: 'req-order-1',
+        ownerCustomerId: 'cust-1',
+        assetId: 'asset-1',
+        assetName: 'Phu My Cable Bridge',
+        description: 'Recurring bridge inspection',
+        requestType: 'RECURRING',
+        status: 'CONTRACT_SIGNED',
+        acceptedQuoteId: 'q-1',
+        contractFileName: 'signed.pdf',
+        depositRate: 30,
+        depositStatus: 'PAID',
+        depositAmount: 6000000,
+        depositMethod: 'SEPAY',
+        depositReference: 'SP-DEP-6M',
+        depositConfirmedAt: '2026-12-01T08:00:00Z',
+        occurrences: [
+          {
+            id: 'occ-o1',
+            occurrenceIndex: 1,
+            status: 'ASSIGNED',
+            inspectionId: 'insp-o1',
+            totalPrice: 10000000,
+            depositAllocatedAmount: 3000000,
+            paymentStatus: 'PAID',
+            paymentConfirmedAt: '2026-12-05T10:00:00Z',
+            reportAcceptedAt: '2026-12-05T09:00:00Z',
+            payment: {
+              status: 'PAID',
+              depositStatus: 'PAID',
+              depositRate: 30,
+              depositAmount: 3000000,
+              balanceAmount: 7000000,
+            },
+          },
+          {
+            id: 'occ-o2',
+            occurrenceIndex: 2,
+            status: 'ASSIGNED',
+            inspectionId: 'insp-o2',
+            totalPrice: 10000000,
+            depositAllocatedAmount: 3000000,
+            paymentStatus: 'PAYMENT_DUE',
+            reportAcceptedAt: '2026-12-10T09:00:00Z',
+            payment: {
+              status: 'PAYMENT_DUE',
+              depositStatus: 'PAID',
+              depositRate: 30,
+              depositAmount: 3000000,
+              balanceAmount: 7000000,
+            },
+          },
+        ],
+      },
+    ]);
+
+    renderPage();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Billing & Payments' })).toBeTruthy();
+    expect(await screen.findByText('Phu My Cable Bridge')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'View order details' }));
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+    expect(screen.getByText(/Flight #1/)).toBeTruthy();
+    expect(screen.getByText(/Flight #2/)).toBeTruthy();
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Download statement (PDF)' })[0]!);
+    expect(mocks.downloadContractStatement).toHaveBeenCalledWith('req-order-1');
+  });
+
+  it('renders Admin Finance oversight in strictly read-only mode with Order reconciliation and Gateway audit shortcut', async () => {
+    mocks.roles = ['ADMIN'];
+    mocks.listManager.mockResolvedValue({
+      summary: {
+        currency: 'VND',
+        transactionCount: 1,
+        totalCustomerPaid: 10000000,
+        totalRefunded: 0,
+        netPlatformInflow: 10000000,
+        totalCommissionEarned: 1500000,
+        totalInspectorNetPayout: 8500000,
+        paidInspectorPayout: 8500000,
+        pendingInspectorPayout: 0,
+        totalDepositCollected: 3000000,
+        totalSettlementCollected: 7000000,
+      },
+      content: [
+        {
+          occurrenceId: 'occ-adm-1',
+          requestId: 'req-adm-1',
+          occurrenceIndex: 1,
+          requestDescription: 'Port crane audit',
+          assetId: 'a-adm-1',
+          assetName: 'Cat Lai Port',
+          customerId: 'c-1',
+          customerName: 'Port Logistics',
+          inspectorId: 'i-1',
+          inspectorName: 'Inspector One',
+          currency: 'VND',
+          customerPaidAmount: 7000000,
+          totalContractValue: 10000000,
+          depositAllocatedAmount: 3000000,
+          settlementPaidAmount: 7000000,
+          commissionRate: 15,
+          commissionAmount: 1500000,
+          netCommissionAmount: 1500000,
+          inspectorNetPayout: 8500000,
+          refundedAmount: 0,
+          netPlatformInflow: 7000000,
+          paymentStatus: 'PAID',
+          paymentMethod: 'VNPAY',
+          paymentReference: 'VN-ADM-1',
+          paymentConfirmedAt: '2026-12-01T10:00:00Z',
+          payoutStatus: 'PAID',
+          payoutReference: 'PO-ADM-1',
+          payoutRecordedAt: '2026-12-02T10:00:00Z',
+        },
+      ],
+      contractDeposits: [],
+      totalElements: 1,
+      page: 0,
+      size: 20,
+    });
+
+    renderPage();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Finance oversight' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Gateway audit log' }).getAttribute('href')).toBe(
+      '/admin/audit-logs?tab=gateway',
+    );
+    expect(await screen.findByText('Cat Lai Port')).toBeTruthy();
+    expect(screen.queryByRole('tab', { name: 'Inspector payouts' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Order reconciliation' }));
+    expect(await screen.findByText('Cat Lai Port')).toBeTruthy();
+  });
+
+  it('merges deposits and settlements in Customer unified Transactions ledger with Type filter without zeroing due count', async () => {
+    mocks.roles = ['CUSTOMER'];
+    mocks.listCustomer.mockResolvedValue({
+      content: [
+        {
+          occurrenceId: 'occ-u1',
+          requestId: 'req-u1',
+          occurrenceIndex: 1,
+          requestDescription: 'Unified settlement row',
+          assetId: 'asset-u1',
+          assetName: 'Can Tho Bridge',
+          counterpartyId: 'ins-1',
+          counterpartyName: 'Inspector One',
+          currency: 'VND',
+          amount: 8400000,
+          status: 'PAID',
+          paymentMethod: 'SEPAY',
+          reference: 'SP-SET-84',
+          confirmedAt: '2026-12-09T10:00:00Z',
+        },
+      ],
+      contractDeposits: [
+        {
+          requestId: 'req-u2',
+          requestDescription: 'Unified deposit row',
+          assetId: 'asset-u2',
+          assetName: 'VSIP II Cold Storage',
+          customerId: 'cust-1',
+          customerName: 'Demo Customer',
+          currency: 'VND',
+          depositRate: 30,
+          amount: 2790000,
+          depositMethod: 'SEPAY',
+          reference: 'SP-DEP-279',
+          confirmedAt: '2026-12-08T10:00:00Z',
+        },
+      ],
+      pendingItems: [
+        {
+          occurrenceId: 'occ-due-u1',
+          requestId: 'req-due-u1',
+          occurrenceIndex: 1,
+          assetId: 'asset-due-u1',
+          assetName: 'Phu My Bridge',
+          currency: 'VND',
+          amount: 8400000,
+          status: 'PAYMENT_DUE',
+        },
+      ],
+      totalElements: 1,
+      page: 0,
+      size: 100,
+    });
+
+    renderPage();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Transactions' }));
+    expect(await screen.findByText('Can Tho Bridge')).toBeTruthy();
+    expect(screen.getByText('VSIP II Cold Storage')).toBeTruthy();
+    expect(screen.getByText('Showing 1–2 of 2')).toBeTruthy();
+    expect(screen.getByText('1 due items')).toBeTruthy();
+
+    fireEvent.mouseDown(screen.getByLabelText('Type'));
+    fireEvent.click(await screen.findByRole('option', { name: /Contract deposits \(30%\)/ }));
+    expect(screen.queryByText('Can Tho Bridge')).toBeNull();
+    expect(screen.getByText('VSIP II Cold Storage')).toBeTruthy();
+    expect(screen.getByText('1 due items')).toBeTruthy();
   });
 });

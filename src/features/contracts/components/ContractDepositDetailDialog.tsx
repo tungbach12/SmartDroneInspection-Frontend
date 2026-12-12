@@ -15,7 +15,7 @@ import {
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded';
 import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
-import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
+import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 import { useQuery } from '@tanstack/react-query';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { StatusChip } from '@/shared/ui/StatusChip';
@@ -25,23 +25,29 @@ import {
   type ContractDepositHistoryItem,
   type ServiceRequestOccurrence,
 } from '../api/contractApi';
+import { buildDepositReceiptFileName, money } from './finance/financeFormatters';
 import { resolvePaymentMethodLabel } from './managerRevenueLedger';
 
 interface ContractDepositDetailDialogProps {
   deposit: ContractDepositHistoryItem | null;
   onClose: () => void;
-  onViewReceipt: (deposit: ContractDepositHistoryItem, fileName: string) => void;
   onDownloadReceipt: (requestId: string, fileName: string) => void;
   onOpenContract: (requestId: string) => void;
+  onDownloadOccurrenceBill?: ((occurrence: ServiceRequestOccurrence) => void) | undefined;
+  onDownloadStatement?: ((requestId: string) => void) | undefined;
+  onOpenOccurrenceSettlement?: ((inspectionId: string) => void) | undefined;
 }
 
-function formatMoney(value: number | null | undefined, locale: string, currency = 'VND'): string {
-  if (value == null) return '—';
-  return new Intl.NumberFormat(locale === 'vi' ? 'vi-VN' : 'en-US', {
-    style: 'currency',
-    currency,
-    maximumFractionDigits: 0,
-  }).format(value);
+function getOccurrenceAllocatedDeposit(
+  occurrence: ServiceRequestOccurrence,
+  fallbackRate: number | null,
+): number {
+  const total = occurrence.totalPrice ?? 0;
+  return (
+    occurrence.depositAllocatedAmount ??
+    occurrence.payment?.depositAmount ??
+    (fallbackRate != null && fallbackRate > 0 ? Math.round((total * fallbackRate) / 100) : 0)
+  );
 }
 
 function getOccurrenceRemainingDue(
@@ -52,19 +58,23 @@ function getOccurrenceRemainingDue(
     return occurrence.payment.balanceAmount;
   }
   const total = occurrence.totalPrice ?? 0;
-  const allocated =
-    occurrence.depositAllocatedAmount ??
-    occurrence.payment?.depositAmount ??
-    (fallbackRate != null && fallbackRate > 0 ? Math.round((total * fallbackRate) / 100) : 0);
+  const allocated = getOccurrenceAllocatedDeposit(occurrence, fallbackRate);
   return Math.max(0, total - allocated);
 }
 
+/**
+ * UI-first contract billing & deposit reconciliation dialog.
+ * Displays the full contract breakdown directly in UI while keeping PDF actions strictly for
+ * direct download/export.
+ */
 export function ContractDepositDetailDialog({
   deposit,
   onClose,
-  onViewReceipt,
   onDownloadReceipt,
   onOpenContract,
+  onDownloadOccurrenceBill,
+  onDownloadStatement,
+  onOpenOccurrenceSettlement,
 }: ContractDepositDetailDialogProps) {
   const { locale, t, formatDateTime } = useLocale();
   const requestId = deposit?.requestId;
@@ -74,25 +84,18 @@ export function ContractDepositDetailDialog({
       ? contractQueryKeys.request(requestId ?? '')
       : ['contracts', 'request', requestId ?? ''],
     enabled: Boolean(requestId && typeof contractApi.getRequest === 'function'),
-    queryFn: () => contractApi.getRequest(requestId as string),
+    queryFn: async () => (await contractApi.getRequest(requestId as string)) ?? null,
   });
 
   if (!deposit) return null;
 
   const request = requestQuery.data;
   const allOccurrences = request?.occurrences ?? [];
-  const activeOccurrences = allOccurrences.filter(
-    (occ) => occ.status !== 'CANCELLED',
-  );
+  const activeOccurrences = allOccurrences.filter((occ) => occ.status !== 'CANCELLED');
   const occurrenceCount =
-    allOccurrences.length > 0
-      ? allOccurrences.length
-      : Math.max(1, deposit.occurrenceCount ?? 1);
+    allOccurrences.length > 0 ? allOccurrences.length : Math.max(1, deposit.occurrenceCount ?? 1);
 
-  const occurrenceTotalSum = allOccurrences.reduce(
-    (sum, occ) => sum + (occ.totalPrice ?? 0),
-    0,
-  );
+  const occurrenceTotalSum = allOccurrences.reduce((sum, occ) => sum + (occ.totalPrice ?? 0), 0);
   const depositAmount = deposit.amount ?? 0;
   const contractTotal =
     (deposit.contractTotalAmount != null && deposit.contractTotalAmount > 0
@@ -103,8 +106,7 @@ export function ContractDepositDetailDialog({
       ? Math.round(depositAmount / (deposit.depositRate / 100))
       : null);
 
-  const remainingTotal =
-    contractTotal != null ? Math.max(0, contractTotal - depositAmount) : null;
+  const remainingTotal = contractTotal != null ? Math.max(0, contractTotal - depositAmount) : null;
   const remainingPaidSoFar = activeOccurrences.reduce((sum, occ) => {
     if ((occ.paymentStatus ?? '').toUpperCase() !== 'PAID') return sum;
     return sum + getOccurrenceRemainingDue(occ, deposit.depositRate);
@@ -112,8 +114,10 @@ export function ContractDepositDetailDialog({
   const remainingUnpaid =
     remainingTotal != null ? Math.max(0, remainingTotal - remainingPaidSoFar) : null;
 
-  const receiptFileName =
-    deposit.receiptFileName ?? `contract-deposit-receipt-${deposit.requestId.slice(0, 8)}.pdf`;
+  const receiptFileName = buildDepositReceiptFileName(
+    deposit.requestId,
+    deposit.receiptFileName,
+  );
 
   return (
     <Dialog
@@ -171,7 +175,7 @@ export function ContractDepositDetailDialog({
                     : t('Upfront deposit')}
                 </Typography>
                 <Typography variant="h5" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
-                  {formatMoney(depositAmount, locale, deposit.currency)}
+                  {money(depositAmount, locale, deposit.currency)}
                 </Typography>
               </Box>
               <Box sx={{ textAlign: { sm: 'right' } }}>
@@ -179,7 +183,7 @@ export function ContractDepositDetailDialog({
                   {t('Contract total (100%)')}
                 </Typography>
                 <Typography variant="h5" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
-                  {formatMoney(contractTotal, locale, deposit.currency)}
+                  {money(contractTotal, locale, deposit.currency)}
                 </Typography>
                 <Typography variant="caption" color="text.secondary">
                   {request?.requestType === 'ONE_TIME'
@@ -191,9 +195,23 @@ export function ContractDepositDetailDialog({
           </Box>
 
           <Stack spacing={0.9}>
-            <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, textTransform: 'uppercase' }}>
-              {t('1. Upfront contract deposit')}
-            </Typography>
+            <Stack
+              direction="row"
+              sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 1 }}
+            >
+              <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, textTransform: 'uppercase' }}>
+                {t('1. Upfront contract deposit')}
+              </Typography>
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={<DownloadRoundedIcon fontSize="small" />}
+                onClick={() => onDownloadReceipt(deposit.requestId, receiptFileName)}
+                sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600, fontSize: '0.75rem' }}
+              >
+                {t('Download deposit receipt')}
+              </Button>
+            </Stack>
             <DetailRow label={t('Status')} value={t('Deposit paid')} />
             <DetailRow
               label={t('Payment method')}
@@ -214,7 +232,7 @@ export function ContractDepositDetailDialog({
             </Typography>
             <DetailRow
               label={t('Expected remaining balance')}
-              value={formatMoney(remainingTotal, locale, deposit.currency)}
+              value={money(remainingTotal, locale, deposit.currency)}
             />
             {requestQuery.isLoading ? (
               <Box sx={{ display: 'flex', justifyContent: 'center', py: 1.5 }}>
@@ -224,18 +242,28 @@ export function ContractDepositDetailDialog({
               <>
                 <DetailRow
                   label={t('Remaining balance collected')}
-                  value={formatMoney(remainingPaidSoFar, locale, deposit.currency)}
+                  value={money(remainingPaidSoFar, locale, deposit.currency)}
                 />
                 <DetailRow
                   label={t('Awaiting settlement')}
-                  value={formatMoney(remainingUnpaid, locale, deposit.currency)}
+                  value={money(remainingUnpaid, locale, deposit.currency)}
+                />
+                <DetailRow
+                  label={t('Total paid')}
+                  value={money(depositAmount + remainingPaidSoFar, locale, deposit.currency)}
+                  bold
                 />
                 {activeOccurrences.length > 0 && (
                   <Stack spacing={0.75} sx={{ pt: 0.5 }}>
                     {activeOccurrences.map((occ) => {
                       const occPaid = (occ.paymentStatus ?? '').toUpperCase() === 'PAID';
                       const occDue = (occ.paymentStatus ?? '').toUpperCase() === 'PAYMENT_DUE';
+                      const allocatedDeposit = getOccurrenceAllocatedDeposit(occ, deposit.depositRate);
                       const remainingDue = getOccurrenceRemainingDue(occ, deposit.depositRate);
+                      const canDownloadCombinedBill = Boolean(
+                        occ.inspectionId && (occPaid || occ.reportAcceptedAt) && onDownloadOccurrenceBill,
+                      );
+                      const inspectionId = occ.inspectionId;
                       return (
                         <Paper
                           key={occ.id}
@@ -249,35 +277,61 @@ export function ContractDepositDetailDialog({
                             boxShadow: 'none',
                           }}
                         >
-                          <Stack
-                            direction={{ xs: 'column', sm: 'row' }}
-                            spacing={1}
-                            sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
-                          >
-                            <Box>
-                              <Typography variant="body2" sx={{ fontWeight: 650 }}>
-                                {request?.requestType === 'ONE_TIME'
-                                  ? activeOccurrences.length <= 1
-                                    ? t('Inspection flight')
-                                    : `${t('Flight')} #${occ.occurrenceIndex}${occ.assetCode ? ` · ${occ.assetCode}` : ''}`
-                                  : `${t('Occurrence')} #${occ.occurrenceIndex}`}
-                              </Typography>
-                              <Typography variant="caption" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                                {t('Order')}: {formatMoney(occ.totalPrice, locale, deposit.currency)} ·{' '}
-                                {t('Remaining')}: {formatMoney(remainingDue, locale, deposit.currency)}
-                              </Typography>
-                            </Box>
-                            <StatusChip
-                              status={occPaid ? 'paid' : occDue ? 'payment_due' : 'pending'}
-                              tone={occPaid ? 'success' : occDue ? 'warning' : 'default'}
-                              label={
-                                occPaid
-                                  ? t('Paid')
-                                  : occDue
-                                    ? t('Payment Due')
-                                    : t('Pending')
-                              }
-                            />
+                          <Stack spacing={1}>
+                            <Stack
+                              direction={{ xs: 'column', sm: 'row' }}
+                              spacing={1}
+                              sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
+                            >
+                              <Box>
+                                <Typography variant="body2" sx={{ fontWeight: 650 }}>
+                                  {request?.requestType === 'ONE_TIME'
+                                    ? activeOccurrences.length <= 1
+                                      ? t('Inspection flight')
+                                      : `${t('Flight')} #${occ.occurrenceIndex}${occ.assetCode ? ` · ${occ.assetCode}` : ''}`
+                                    : `${t('Occurrence')} #${occ.occurrenceIndex}`}
+                                </Typography>
+                                <Typography variant="caption" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                                  {t('Order')}: {money(occ.totalPrice, locale, deposit.currency)}
+                                  {allocatedDeposit > 0
+                                    ? ` · ${t('Deposit')}: −${money(allocatedDeposit, locale, deposit.currency)}`
+                                    : ''}
+                                  {' · '}
+                                  {occPaid ? t('Final balance settled') : t('Remaining')}:{' '}
+                                  {money(remainingDue, locale, deposit.currency)}
+                                </Typography>
+                              </Box>
+                              <StatusChip
+                                status={occPaid ? 'paid' : occDue ? 'payment_due' : 'pending'}
+                                tone={occPaid ? 'success' : occDue ? 'warning' : 'default'}
+                                label={occPaid ? t('Paid') : occDue ? t('Payment Due') : t('Pending')}
+                              />
+                            </Stack>
+                            {(canDownloadCombinedBill || (inspectionId && onOpenOccurrenceSettlement)) && (
+                              <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                                {canDownloadCombinedBill && onDownloadOccurrenceBill && (
+                                  <Button
+                                    size="small"
+                                    variant="outlined"
+                                    startIcon={<DownloadRoundedIcon fontSize="small" />}
+                                    onClick={() => onDownloadOccurrenceBill(occ)}
+                                    sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600, fontSize: '0.75rem' }}
+                                  >
+                                    {t('Download receipt (PDF)')}
+                                  </Button>
+                                )}
+                                {inspectionId && onOpenOccurrenceSettlement && (
+                                  <Button
+                                    size="small"
+                                    endIcon={<OpenInNewRoundedIcon fontSize="small" />}
+                                    onClick={() => onOpenOccurrenceSettlement(inspectionId)}
+                                    sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600, fontSize: '0.75rem' }}
+                                  >
+                                    {occDue ? t('Pay now') : t('Open inspection')}
+                                  </Button>
+                                )}
+                              </Stack>
+                            )}
                           </Stack>
                         </Paper>
                       );
@@ -287,47 +341,44 @@ export function ContractDepositDetailDialog({
               </>
             )}
           </Stack>
-
-          <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', pt: 0.5 }}>
-            <Button
-              size="small"
-              variant="outlined"
-              startIcon={<VisibilityOutlinedIcon fontSize="small" />}
-              onClick={() => onViewReceipt(deposit, receiptFileName)}
-              sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}
-            >
-              {t('View receipt')}
-            </Button>
-            <Button
-              size="small"
-              variant="outlined"
-              startIcon={<DownloadRoundedIcon fontSize="small" />}
-              onClick={() => onDownloadReceipt(deposit.requestId, receiptFileName)}
-              sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}
-            >
-              {t('Download')}
-            </Button>
-          </Stack>
         </Stack>
       </DialogContent>
 
-      <DialogActions sx={{ px: 3, py: 1.75, justifyContent: 'space-between' }}>
-        <Button
-          size="small"
-          variant="outlined"
-          color="inherit"
-          startIcon={<OpenInNewRoundedIcon fontSize="small" />}
-          onClick={() => onOpenContract(deposit.requestId)}
-          sx={{
-            borderRadius: '8px',
-            borderColor: 'divider',
-            color: 'text.secondary',
-            textTransform: 'none',
-            fontWeight: 600,
-          }}
-        >
-          {t('Open contract')}
-        </Button>
+      <DialogActions sx={{ px: 3, py: 1.75, justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
+        <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+          {onDownloadStatement && (
+            <Button
+              size="small"
+              variant="contained"
+              startIcon={<ReceiptLongOutlinedIcon fontSize="small" />}
+              onClick={() => onDownloadStatement(deposit.requestId)}
+              sx={{
+                borderRadius: '8px',
+                textTransform: 'none',
+                fontWeight: 600,
+                boxShadow: 'none',
+              }}
+            >
+              {locale === 'vi' ? 'Tải bảng kê hợp đồng (PDF)' : 'Download statement (PDF)'}
+            </Button>
+          )}
+          <Button
+            size="small"
+            variant="outlined"
+            color="inherit"
+            startIcon={<OpenInNewRoundedIcon fontSize="small" />}
+            onClick={() => onOpenContract(deposit.requestId)}
+            sx={{
+              borderRadius: '8px',
+              borderColor: 'divider',
+              color: 'text.secondary',
+              textTransform: 'none',
+              fontWeight: 600,
+            }}
+          >
+            {t('Open contract')}
+          </Button>
+        </Stack>
         <Button size="small" onClick={onClose} sx={{ textTransform: 'none', fontWeight: 600 }}>
           {t('Close')}
         </Button>
@@ -340,21 +391,27 @@ function DetailRow({
   label,
   value,
   monospace = false,
+  bold = false,
 }: {
   label: string;
   value: string;
   monospace?: boolean;
+  bold?: boolean;
 }) {
   return (
     <Stack direction="row" sx={{ justifyContent: 'space-between', gap: 2 }}>
-      <Typography variant="body2" color="text.secondary">
+      <Typography
+        variant="body2"
+        color={bold ? 'text.primary' : 'text.secondary'}
+        sx={{ fontWeight: bold ? 700 : 400 }}
+      >
         {label}
       </Typography>
       <Typography
         variant="body2"
         sx={{
           textAlign: 'right',
-          fontWeight: 500,
+          fontWeight: bold ? 700 : 500,
           fontFamily: monospace ? 'monospace' : undefined,
         }}
       >

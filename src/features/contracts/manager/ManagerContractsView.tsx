@@ -88,13 +88,13 @@ export function ManagerContractsView({
       role="MANAGER"
       homePath={isAdmin ? '/admin/dashboard' : '/manager/dashboard'}
       emptyQueueMessage={t('No customer service requests are waiting in the queue.')}
-      highlightedRequestId={!isAdmin && selectedRequestId ? selectedRequestId : undefined}
+      highlightedRequestId={selectedRequestId ? selectedRequestId : undefined}
       deepLinkedRequest={
         !isAdmin && selectedRequestId && currentRequest && !currentRequest.assignedManagerId
           ? currentRequest
           : undefined
       }
-      onClearDeepLink={!isAdmin && selectedRequestId ? () => onSelectRequest('') : undefined}
+      onClearDeepLink={selectedRequestId ? () => onSelectRequest('') : undefined}
       onSelectRequest={onSelectRequest}
       onClaimRequest={claim}
       claimPending={claimRequest.isPending}

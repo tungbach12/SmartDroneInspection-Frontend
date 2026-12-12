@@ -22,6 +22,7 @@ import { LoadingButton } from '@/shared/ui/LoadingButton';
 import { MetricCard } from '@/shared/ui/MetricCard';
 import { MutationProblemAlert } from '@/shared/ui/MutationProblemAlert';
 import { PageHeader } from '@/shared/ui/PageHeader';
+import { buildPartnerHubItems, PortalHubNav } from '@/shared/ui/PortalHubNav';
 import { QueryState } from '@/shared/ui/QueryState';
 import { StatusChip } from '@/shared/ui/StatusChip';
 import {
@@ -451,6 +452,11 @@ export default function ManagerPartnerInspectorsPage() {
           { label: t('Governance'), to: '/manager/dashboard' },
           { label: t('Partner workforce') },
         ]}
+      />
+
+      <PortalHubNav
+        ariaLabel={t('Partner network')}
+        items={buildPartnerHubItems('manager', 'directory', t)}
       />
 
       <Box>

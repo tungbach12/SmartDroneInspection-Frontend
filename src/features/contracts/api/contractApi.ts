@@ -826,6 +826,13 @@ export const contractApi = {
     return data;
   },
 
+  async downloadContractStatement(requestId: string): Promise<Blob> {
+    const { data } = await api.get<Blob>(`/contracts/requests/${requestId}/statement-document`, {
+      responseType: 'blob',
+    });
+    return data;
+  },
+
   async assignOccurrence(
     requestId: string,
     occurrenceId: string,

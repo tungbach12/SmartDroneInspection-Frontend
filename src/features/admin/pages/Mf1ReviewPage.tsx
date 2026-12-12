@@ -40,6 +40,7 @@ import { AdminTableToolbar } from '../components/AdminTableToolbar';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useToastStore } from '@/shared/ui/Toast';
 import { InlinePdfModal, InlinePdfViewer } from '@/shared/ui/InlinePdfViewer';
+import { buildPartnerHubItems, PortalHubNav } from '@/shared/ui/PortalHubNav';
 import {
   mf1ReviewApi,
   type DroneRegistrationApplication,
@@ -808,6 +809,13 @@ export default function Mf1ReviewPage({
           { label: pageTitle },
         ]}
       />
+
+      {fixedQueue && (
+        <PortalHubNav
+          ariaLabel={isAdmin ? t('Accounts & partners') : t('Partner network')}
+          items={buildPartnerHubItems(isAdmin ? 'admin' : 'manager', fixedQueue, t)}
+        />
+      )}
 
       {!fixedQueue && (
         <Tabs

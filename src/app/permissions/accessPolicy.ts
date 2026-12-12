@@ -128,11 +128,23 @@ export function getSectionLabel(
   locale: Locale,
   portal?: PortalId,
 ): string {
+  if (portal === 'client' && section === 'finance-history') {
+    return locale === 'vi' ? 'Hóa đơn & Thanh toán' : 'Billing & Payments';
+  }
   if (portal === 'manager' && section === 'platform-users') {
-    return locale === 'vi' ? 'Phi công đối tác' : 'Partner inspectors';
+    return locale === 'vi' ? 'Mạng lưới đối tác' : 'Partner network';
   }
   if (portal === 'manager' && section === 'finance-history') {
-    return locale === 'vi' ? 'Doanh thu & Thu tiền' : 'Revenue & payments';
+    return locale === 'vi' ? 'Tài chính & Chi trả' : 'Finance & payouts';
+  }
+  if (portal === 'admin' && section === 'finance-history') {
+    return locale === 'vi' ? 'Giám sát tài chính' : 'Finance oversight';
+  }
+  if (portal === 'admin' && section === 'audit-logs') {
+    return locale === 'vi' ? 'Giám sát & Nhật ký' : 'Audit & logs';
+  }
+  if (portal === 'admin' && section === 'platform-users') {
+    return locale === 'vi' ? 'Tài khoản & Đối tác' : 'Accounts & partners';
   }
   return locale === 'vi' ? SECTION_LABELS_VI[section] : SECTION_LABELS[section];
 }
