@@ -14,9 +14,12 @@ vi.mock('@/shared/ui/InlinePdfViewer', () => ({
   InlinePdfViewer: () => <div>PDF render</div>,
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
 
-it('searches history and opens both authenticated documents with deposit data', async () => {
+it('shows one file status and opens the signed copy before the Word draft', async () => {
   vi.mocked(contractDocumentApi.history).mockResolvedValue({ total: 1, size: 20, items: [{
     requestId: 'request-1', contractType: 'ONE_TIME', customerName: 'Example customer', assetNames: 'Bridge A',
     draftFileName: 'draft.docx', signedFileName: 'scan.pdf', depositAmount: 300000,
@@ -29,16 +32,44 @@ it('searches history and opens both authenticated documents with deposit data', 
   fireEvent.change(screen.getByRole('textbox', { name: 'Customer, site, or request ID' }), { target: { value: 'Bridge' } });
   fireEvent.click(screen.getByRole('button', { name: 'Search' }));
   await waitFor(() => expect(contractDocumentApi.history).toHaveBeenLastCalledWith('', 'Bridge', 0));
-  fireEvent.click(await screen.findByRole('button', { name: 'View details' }));
+  const row = within(await screen.findByRole('row', { name: /Bridge A/ }));
+  expect(row.getByText('Has signed copy')).toBeTruthy();
+  expect(row.queryByText('Draft')).toBeNull();
+  fireEvent.click(row.getByRole('button', { name: 'View details' }));
 
   const dialog = within(screen.getByRole('dialog'));
-  const wordPane = within(dialog.getByRole('region', { name: 'Word document' }));
-  const scanPane = within(dialog.getByRole('region', { name: 'Signed scan' }));
-  expect(await wordPane.findByText('Word mode viewing')).toBeTruthy();
+  expect(dialog.getByRole('tab', { name: 'Signed copy', selected: true })).toBeTruthy();
+  const scanPane = within(dialog.getByRole('tabpanel', { name: 'Signed copy' }));
   expect(await scanPane.findByText('PDF render')).toBeTruthy();
-  expect(wordPane.getByText('draft.docx')).toBeTruthy();
   expect(scanPane.getByText('scan.pdf')).toBeTruthy();
+  expect(contractDocumentApi.draftFile).not.toHaveBeenCalled();
   expect(dialog.getByText(/300,000/)).toBeTruthy();
   expect(dialog.getByText('Paid')).toBeTruthy();
   expect(dialog.getByText('VQR-1')).toBeTruthy();
+
+  fireEvent.click(dialog.getByRole('tab', { name: 'Word draft' }));
+  const wordPane = within(dialog.getByRole('tabpanel', { name: 'Word draft' }));
+  expect(await wordPane.findByText('Word mode viewing')).toBeTruthy();
+  expect(wordPane.getByText('draft.docx')).toBeTruthy();
+  expect(dialog.queryByText('PDF render')).toBeNull();
+});
+
+it('opens the Word draft when the contract has no signed copy', async () => {
+  vi.mocked(contractDocumentApi.history).mockResolvedValue({ total: 1, size: 20, items: [{
+    requestId: 'request-2', contractType: 'RECURRING', customerName: 'Example customer', assetNames: 'Bridge B',
+    draftFileName: 'draft.docx', signedFileName: null, depositAmount: null,
+    depositStatus: null, depositReference: null, depositConfirmedAt: null,
+  }] });
+  vi.mocked(contractDocumentApi.draftFile).mockResolvedValue(new Blob(['docx']));
+  render(<QueryClientProvider client={new QueryClient()}><AdminContractHistoryPage /></QueryClientProvider>);
+
+  const row = within(await screen.findByRole('row', { name: /Bridge B/ }));
+  expect(row.getByText('Draft')).toBeTruthy();
+  expect(row.queryByText('Has signed copy')).toBeNull();
+  fireEvent.click(row.getByRole('button', { name: 'View details' }));
+
+  const dialog = within(screen.getByRole('dialog'));
+  expect(dialog.getByRole('tab', { name: 'Word draft', selected: true })).toBeTruthy();
+  expect(await dialog.findByText('Word mode viewing')).toBeTruthy();
+  expect(contractDocumentApi.signedFile).not.toHaveBeenCalled();
 });

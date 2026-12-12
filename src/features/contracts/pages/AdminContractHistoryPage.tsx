@@ -1,13 +1,11 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Divider,
-  InputAdornment, MenuItem, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead,
-  TablePagination, TableRow, TextField, Tooltip, Typography,
+  InputAdornment, MenuItem, Paper, Stack, Tab, Tabs, Table, TableBody, TableCell, TableContainer,
+  TableHead, TablePagination, TableRow, TextField, Typography,
 } from '@mui/material';
 import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded';
-import DescriptionOutlined from '@mui/icons-material/DescriptionOutlined';
-import InsertDriveFileOutlined from '@mui/icons-material/InsertDriveFileOutlined';
 import SearchRounded from '@mui/icons-material/SearchRounded';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { getErrorMessage } from '@/shared/api/errorMessage';
@@ -18,6 +16,7 @@ import type { ServiceRequestType } from '../api/contractApi';
 
 const Editor = lazy(() => import('@/shared/ui/DocxEmbeddedEditor'));
 const previewHeight = 'clamp(360px, 60dvh, 820px)';
+type DocumentTab = 'signed' | 'draft';
 
 function SignedScan({ blob, title }: { blob: Blob; title: string }) {
   const imageRef = useRef<HTMLImageElement>(null);
@@ -31,50 +30,58 @@ function SignedScan({ blob, title }: { blob: Blob; title: string }) {
   }, [blob, isImage]);
   return isImage
     ? <Box component="img" ref={imageRef} alt={title} sx={{ width: '100%', height: previewHeight, objectFit: 'contain', display: 'block' }} />
-    : <InlinePdfViewer blob={blob} title={title} height={previewHeight} compact />;
+    : <InlinePdfViewer blob={blob} title={title} height={previewHeight} />;
 }
 
-function ContractDocumentPane({ title, fileName, children }: {
-  title: string;
-  fileName: string | null | undefined;
+function ContractDocumentPane({ id, tabId, active, fileName, children }: {
+  id: string;
+  tabId: string;
+  active: boolean;
+  fileName: string | null;
   children: ReactNode;
 }) {
   return (
-    <Paper component="section" aria-label={title} variant="outlined" sx={{ minWidth: 0, overflow: 'hidden', borderRadius: 2 }}>
-      <Box sx={{ px: 2, py: 1.25 }}>
-        <Typography component="h2" variant="subtitle2" sx={{ fontWeight: 700 }}>{title}</Typography>
+    <Box role="tabpanel" id={id} aria-labelledby={tabId} hidden={!active}>
+      {active && <>
         {fileName && (
-          <Typography variant="caption" color="text.secondary" component="div" noWrap title={fileName}>{fileName}</Typography>
+          <Typography variant="caption" color="text.secondary" component="div"
+            noWrap title={fileName} sx={{ px: 2, pt: 1.25 }}>{fileName}</Typography>
         )}
-      </Box>
-      <Divider />
-      <Box sx={{ minWidth: 0, overflow: 'hidden', p: 1, bgcolor: 'background.default' }}>{children}</Box>
-    </Paper>
+        <Box sx={{
+          minWidth: 0,
+          p: 1.5,
+          '& .superdoc--contained': { justifyContent: 'safe center', bgcolor: 'action.hover' },
+          '& .presentation-editor__viewport': { marginInline: 'auto' },
+        }}>{children}</Box>
+      </>}
+    </Box>
   );
 }
 
 function ContractHistoryDetail({ entry, onClose }: { entry: ContractHistoryEntry; onClose: () => void }) {
   const { locale } = useLocale();
   const vi = locale === 'vi';
+  const tabId = useId();
+  const [activeDocument, setActiveDocument] = useState<DocumentTab>(entry.signedFileName ? 'signed' : 'draft');
   const [editorError, setEditorError] = useState(false);
   const draft = useQuery({
     queryKey: ['history-docx', entry.requestId],
     queryFn: () => contractDocumentApi.draftFile(entry.requestId),
-    enabled: Boolean(entry.draftFileName),
-    staleTime: 0,
+    enabled: activeDocument === 'draft' && Boolean(entry.draftFileName),
+    staleTime: Infinity,
     gcTime: 0,
   });
   const signed = useQuery({
     queryKey: ['history-signed', entry.requestId],
     queryFn: () => contractDocumentApi.signedFile(entry.requestId),
-    enabled: Boolean(entry.signedFileName),
-    staleTime: 0,
+    enabled: activeDocument === 'signed' && Boolean(entry.signedFileName),
+    staleTime: Infinity,
     gcTime: 0,
   });
   const money = new Intl.NumberFormat(locale, { style: 'currency', currency: 'VND' });
   const formatMoney = (amount: number | null | undefined) => amount == null ? '—' : money.format(amount);
-  const scanTitle = vi ? 'Bản scan đã ký' : 'Signed scan';
-  const draftTitle = vi ? 'Nội dung Word' : 'Word document';
+  const scanTitle = vi ? 'Bản ký' : 'Signed copy';
+  const draftTitle = vi ? 'Bản nháp Word' : 'Word draft';
   const depositStatus = entry.depositStatus === 'PAID' ? (vi ? 'Đã thanh toán' : 'Paid') :
     entry.depositStatus === 'PENDING' ? (vi ? 'Chờ thanh toán' : 'Pending') : null;
   const totals = [
@@ -114,22 +121,32 @@ function ContractHistoryDetail({ entry, onClose }: { entry: ContractHistoryEntry
               </Stack>
             )}
           </Paper>
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'repeat(2, minmax(0, 1fr))' }, alignItems: 'start', gap: 2 }}>
-            <ContractDocumentPane title={draftTitle} fileName={entry.draftFileName}>
-              {!entry.draftFileName && <Typography color="text.secondary">{vi ? 'Chưa có bản Word.' : 'No Word document.'}</Typography>}
+          <Paper variant="outlined" sx={{ minWidth: 0, overflow: 'hidden', borderRadius: 2 }}>
+            <Tabs value={activeDocument} onChange={(_, value: DocumentTab) => {
+              setActiveDocument(value);
+              setEditorError(false);
+            }} aria-label={vi ? 'Tài liệu hợp đồng' : 'Contract documents'}
+              sx={{ borderBottom: 1, borderColor: 'divider', px: { xs: 0, sm: 1.5 } }}>
+              <Tab value="signed" label={scanTitle} id={`${tabId}-signed`} aria-controls={`${tabId}-signed-panel`} />
+              <Tab value="draft" label={draftTitle} id={`${tabId}-draft`} aria-controls={`${tabId}-draft-panel`} />
+            </Tabs>
+            <ContractDocumentPane id={`${tabId}-signed-panel`} tabId={`${tabId}-signed`}
+              active={activeDocument === 'signed'} fileName={entry.signedFileName}>
+              {!entry.signedFileName && <Typography color="text.secondary">{vi ? 'Chưa có bản ký.' : 'No signed copy.'}</Typography>}
+              {signed.isLoading && <CircularProgress size={24} />}
+              {signed.isError && <Alert severity="error">{getErrorMessage(signed.error, vi ? 'Không thể mở bản ký.' : 'Could not open the signed copy.')}</Alert>}
+              {signed.data && <SignedScan blob={signed.data} title={scanTitle} />}
+            </ContractDocumentPane>
+            <ContractDocumentPane id={`${tabId}-draft-panel`} tabId={`${tabId}-draft`}
+              active={activeDocument === 'draft'} fileName={entry.draftFileName}>
+              {!entry.draftFileName && <Typography color="text.secondary">{vi ? 'Chưa có bản nháp Word.' : 'No Word draft.'}</Typography>}
               {draft.isLoading && <CircularProgress size={24} />}
-              {(draft.isError || editorError) && <Alert severity="error">{getErrorMessage(draft.error, vi ? 'Không thể mở bản Word.' : 'Could not open the Word document.')}</Alert>}
+              {(draft.isError || editorError) && <Alert severity="error">{getErrorMessage(draft.error, vi ? 'Không thể mở bản nháp Word.' : 'Could not open the Word draft.')}</Alert>}
               {draft.data && <Suspense fallback={<CircularProgress size={24} />}>
                 <Editor document={draft.data} mode="viewing" height={previewHeight} onError={() => setEditorError(true)} />
               </Suspense>}
             </ContractDocumentPane>
-            <ContractDocumentPane title={scanTitle} fileName={entry.signedFileName}>
-              {!entry.signedFileName && <Typography color="text.secondary">{vi ? 'Chưa có bản scan.' : 'No signed scan.'}</Typography>}
-              {signed.isLoading && <CircularProgress size={24} />}
-              {signed.isError && <Alert severity="error">{getErrorMessage(signed.error, vi ? 'Không thể mở bản scan.' : 'Could not open the signed scan.')}</Alert>}
-              {signed.data && <SignedScan blob={signed.data} title={scanTitle} />}
-            </ContractDocumentPane>
-          </Box>
+          </Paper>
         </Stack>
       </DialogContent>
       <DialogActions><Button onClick={onClose}>{vi ? 'Đóng' : 'Close'}</Button></DialogActions>
@@ -176,7 +193,7 @@ export default function AdminContractHistoryPage() {
                 <TableHead sx={{ bgcolor: 'action.hover' }}><TableRow>
                   <TableCell sx={{ width: '40%' }}>{vi ? 'Hợp đồng' : 'Contract'}</TableCell>
                   <TableCell sx={{ width: '19%' }}>{vi ? 'Loại hợp đồng' : 'Contract type'}</TableCell>
-                  <TableCell>{vi ? 'Tài liệu' : 'Documents'}</TableCell>
+                  <TableCell>{vi ? 'Hồ sơ hợp đồng' : 'Contract file'}</TableCell>
                   <TableCell align="right" sx={{ width: 132 }}>{vi ? 'Thao tác' : 'Action'}</TableCell>
                 </TableRow></TableHead>
                 <TableBody>
@@ -199,14 +216,8 @@ export default function AdminContractHistoryPage() {
                         label={entry.contractType === 'RECURRING' ? (vi ? 'Định kỳ' : 'Recurring') : (vi ? 'Một lần' : 'One-time')} />
                     </TableCell>
                     <TableCell>
-                      <Stack direction="row" useFlexGap sx={{ gap: 0.75, flexWrap: 'wrap' }}>
-                        {entry.draftFileName && <Tooltip title={entry.draftFileName}>
-                          <Chip size="small" icon={<DescriptionOutlined />} label="Word" />
-                        </Tooltip>}
-                        {entry.signedFileName && <Tooltip title={entry.signedFileName}>
-                          <Chip size="small" icon={<InsertDriveFileOutlined />} label={vi ? 'Bản scan' : 'Signed scan'} />
-                        </Tooltip>}
-                      </Stack>
+                      <Chip size="small" variant="outlined" color={entry.signedFileName ? 'success' : 'default'}
+                        label={entry.signedFileName ? (vi ? 'Có bản ký' : 'Has signed copy') : (vi ? 'Bản nháp' : 'Draft')} />
                     </TableCell>
                     <TableCell align="right">
                       <Button size="small" endIcon={<ArrowForwardRounded />} sx={{ whiteSpace: 'nowrap' }} onClick={() => setOpened(entry)}>
