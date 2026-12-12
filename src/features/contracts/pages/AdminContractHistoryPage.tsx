@@ -171,7 +171,11 @@ export default function AdminContractHistoryPage() {
       <PageHeader title={vi ? 'Lịch sử hợp đồng' : 'Contract history'} />
       <Paper variant="outlined" sx={{ borderRadius: 2, overflow: 'hidden' }}>
         <Stack component="form" direction={{ xs: 'column', md: 'row' }} spacing={1.5} sx={{ p: 2 }}
-          onSubmit={(event) => { event.preventDefault(); setSubmittedSearch(search.trim()); setPage(0); }}>
+          onSubmit={(event) => {
+            event.preventDefault();
+            setSubmittedSearch(search.trim().replace(/^#([0-9a-f]{8})$/i, '$1'));
+            setPage(0);
+          }}>
           <TextField select size="small" value={type || 'ALL'} label={vi ? 'Loại hợp đồng' : 'Contract type'}
             sx={{ minWidth: { md: 165 } }} onChange={(event) => { setType(event.target.value === 'ALL' ? '' : event.target.value as ServiceRequestType); setPage(0); }}>
             <MenuItem value="ALL">{vi ? 'Tất cả' : 'All'}</MenuItem>

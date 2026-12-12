@@ -19,6 +19,17 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+it('searches by the short request ID as displayed in the table', async () => {
+  vi.mocked(contractDocumentApi.history).mockResolvedValue({ total: 0, size: 20, items: [] });
+  render(<QueryClientProvider client={new QueryClient()}><AdminContractHistoryPage /></QueryClientProvider>);
+
+  const search = screen.getByRole('textbox', { name: 'Customer, site, or request ID' });
+  fireEvent.change(search, { target: { value: ' #22aaf6d7 ' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+
+  await waitFor(() => expect(contractDocumentApi.history).toHaveBeenLastCalledWith('', '22aaf6d7', 0));
+});
+
 it('shows one file status and opens the signed copy before the Word draft', async () => {
   vi.mocked(contractDocumentApi.history).mockResolvedValue({ total: 1, size: 20, items: [{
     requestId: 'request-1', contractType: 'ONE_TIME', customerName: 'Example customer', assetNames: 'Bridge A',
