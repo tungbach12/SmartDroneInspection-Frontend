@@ -23,7 +23,7 @@ it('searches by the short request ID as displayed in the table', async () => {
   vi.mocked(contractDocumentApi.history).mockResolvedValue({ total: 0, size: 20, items: [] });
   render(<QueryClientProvider client={new QueryClient()}><AdminContractHistoryPage /></QueryClientProvider>);
 
-  const search = screen.getByRole('textbox', { name: 'Customer, site, or request ID' });
+  const search = screen.getByRole('textbox', { name: 'Customer name, site name/code, or request ID' });
   fireEvent.change(search, { target: { value: ' #22aaf6d7 ' } });
   fireEvent.click(screen.getByRole('button', { name: 'Search' }));
 
@@ -40,7 +40,7 @@ it('shows one file status and opens the signed copy before the Word draft', asyn
   vi.mocked(contractDocumentApi.signedFile).mockResolvedValue(new Blob(['pdf'], { type: 'application/pdf' }));
   render(<QueryClientProvider client={new QueryClient()}><AdminContractHistoryPage /></QueryClientProvider>);
 
-  fireEvent.change(screen.getByRole('textbox', { name: 'Customer, site, or request ID' }), { target: { value: 'Bridge' } });
+  fireEvent.change(screen.getByRole('textbox', { name: 'Customer name, site name/code, or request ID' }), { target: { value: 'Bridge' } });
   fireEvent.click(screen.getByRole('button', { name: 'Search' }));
   await waitFor(() => expect(contractDocumentApi.history).toHaveBeenLastCalledWith('', 'Bridge', 0));
   const row = within(await screen.findByRole('row', { name: /Bridge A/ }));

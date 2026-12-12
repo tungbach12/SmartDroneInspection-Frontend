@@ -182,7 +182,8 @@ export default function AdminContractHistoryPage() {
             <MenuItem value="ONE_TIME">{vi ? 'Một lần' : 'One-time'}</MenuItem>
             <MenuItem value="RECURRING">{vi ? 'Định kỳ' : 'Recurring'}</MenuItem>
           </TextField>
-          <TextField fullWidth size="small" label={vi ? 'Khách hàng, công trình hoặc mã đơn' : 'Customer, site, or request ID'}
+          <TextField fullWidth size="small"
+            label={vi ? 'Tên khách hàng, tên/mã công trình hoặc mã yêu cầu' : 'Customer name, site name/code, or request ID'}
             value={search} onChange={(event) => setSearch(event.target.value)}
             slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchRounded fontSize="small" /></InputAdornment> } }} />
           <Button type="submit" variant="contained" disableElevation sx={{ px: 2.5, whiteSpace: 'nowrap' }}>{vi ? 'Tìm kiếm' : 'Search'}</Button>
