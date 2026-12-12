@@ -463,7 +463,8 @@ describe('NotificationBell & Inbox', () => {
 
     fireEvent.click(screen.getByTestId('notification-bell-button'));
 
-    expect(await screen.findByRole('heading', { name: /no notifications/i })).toBeTruthy();
+    expect(await screen.findByText('No notifications')).toBeTruthy();
+    expect(screen.getByText('You have no notifications right now.')).toBeTruthy();
   });
 
   it('renders error alert when list fetch fails', async () => {
