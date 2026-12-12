@@ -11,11 +11,12 @@ interface Props {
   document: Blob;
   mode: 'editing' | 'viewing';
   height?: string;
+  fitToWidth?: boolean;
   onReady?: () => void;
   onError?: () => void;
 }
 
-export default function DocxEmbeddedEditor({ ref, document, mode, height = '65vh', onReady, onError }: Props) {
+export default function DocxEmbeddedEditor({ ref, document, mode, height = '65vh', fitToWidth = mode === 'viewing', onReady, onError }: Props) {
   const editor = useRef<SuperDocRef>(null);
   const exportState = useRef({ inProgress: false, failed: false });
   useImperativeHandle(ref, () => ({
@@ -42,7 +43,7 @@ export default function DocxEmbeddedEditor({ ref, document, mode, height = '65vh
       documentMode={mode}
       hideToolbar={mode === 'viewing'}
       contained
-      {...(mode === 'viewing' && { zoom: { mode: 'fit-width', fitWidth: { padding: 24 } } })}
+      {...(fitToWidth && { zoom: { mode: 'fit-width', fitWidth: { padding: 24 } } })}
       style={{ width: '100%', minWidth: 0, height, minHeight: 360 }}
       onReady={() => onReady?.()}
       onContentError={() => onError?.()}
