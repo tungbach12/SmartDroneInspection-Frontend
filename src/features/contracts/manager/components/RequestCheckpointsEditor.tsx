@@ -22,6 +22,7 @@ import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import TuneOutlinedIcon from '@mui/icons-material/TuneOutlined';
 import { useAsset } from '@/features/assets/hooks/useAssets';
 import { useChecklistTemplates } from '@/features/assets/hooks/useCatalog';
+import { localizeChecklistTemplateLabel } from '@/shared/i18n/inspectionItemsI18n';
 import { LoadingButton } from '@/shared/ui/LoadingButton';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import type { ServiceRequest } from '../../api/contractApi';
@@ -41,27 +42,25 @@ function RequestCheckpointsForm({
   onChanged,
   onError,
 }: RequestCheckpointsEditorProps) {
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
   const savedItems = normalizeCheckpointLabels(request.inspectionItems);
   const [open, setOpen] = useState(false);
   const [draftItems, setDraftItems] = useState<string[]>(savedItems);
   const [customInput, setCustomInput] = useState('');
 
   const assetQuery = useAsset(request.assetId);
-  const assetSuggestions = normalizeCheckpointLabels(assetQuery.data?.inspectionItems);
   const categoryId = assetQuery.data?.categoryId ?? null;
 
   const templatesQuery = useChecklistTemplates(
     { type: 'CATEGORY_INSPECTION_ITEM', categoryId },
     Boolean(categoryId),
   );
-  const assetSuggestionKeys = new Set(assetSuggestions.map((item) => item.toLowerCase()));
   const categoryTemplates = normalizeCheckpointLabels(
     (templatesQuery.data ?? [])
       .filter((item) => item.active)
       .sort((a, b) => a.sortOrder - b.sortOrder)
-      .map((item) => item.label),
-  ).filter((label) => !assetSuggestionKeys.has(label.toLowerCase()));
+      .map((item) => localizeChecklistTemplateLabel(item, locale)),
+  );
 
   const saveMutation = useUpdateServiceRequestInspectionItems(request.id);
 
@@ -117,18 +116,13 @@ function RequestCheckpointsForm({
 
   const suggestionGroups = [
     {
-      title: t('Suggested from asset'),
-      items: assetSuggestions.filter((item) => !selectedKeys.has(item.toLowerCase())),
-      loading: false,
-    },
-    {
       title: t('Category templates'),
       items: categoryTemplates.filter((item) => !selectedKeys.has(item.toLowerCase())),
       loading: Boolean(categoryId && templatesQuery.isPending),
     },
   ].filter((group) => group.items.length > 0 || group.loading);
 
-  const summaryItems = savedItems.length > 0 ? savedItems : assetSuggestions;
+  const summaryItems = savedItems.length > 0 ? savedItems : categoryTemplates;
   const summaryCount = summaryItems.length;
 
   return (
@@ -160,7 +154,7 @@ function RequestCheckpointsForm({
                 savedItems.length > 0
                   ? `${savedItems.length} ${savedItems.length === 1 ? t('checkpoint') : t('checkpoints')}`
                   : summaryCount > 0
-                    ? `${summaryCount} · ${t('Asset suggested')}`
+                    ? `${summaryCount} · ${t('Category templates')}`
                     : '0'
               }
               sx={{ borderRadius: '6px', fontWeight: 600 }}

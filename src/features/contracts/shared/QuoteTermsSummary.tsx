@@ -40,11 +40,8 @@ function QuoteItemMediaQuota({ item }: { item: QuoteLineItem }) {
   );
 }
 
-function formatLineQuantity(quantity: number, unitLabel?: string | null): string {
+function formatLineQuantity(quantity: number): string {
   const num = Number.isInteger(quantity) ? String(quantity) : String(Number(quantity.toFixed(2)));
-  if (unitLabel?.trim()) {
-    return `${num} ${unitLabel.trim()}`;
-  }
   return quantity > 1 ? `×${num}` : '';
 }
 
@@ -312,7 +309,7 @@ export function QuoteTermsSummary({ request, quote, partnerSummary }: QuoteTerms
                             }}
                           >
                             {ownedItems.map((item, idx) => {
-                              const qtySuffix = formatLineQuantity(item.quantity, item.unitLabel);
+                              const qtySuffix = formatLineQuantity(item.quantity);
                               return (
                                 <Box
                                   key={item.id ?? `${item.itemLabel}-${idx}`}
@@ -377,7 +374,7 @@ export function QuoteTermsSummary({ request, quote, partnerSummary }: QuoteTerms
                         {t('Shared contract fees (pro-rata across buildings)')}
                       </Typography>
                       {sharedItems.map((item, idx) => {
-                        const qtySuffix = formatLineQuantity(item.quantity, item.unitLabel);
+                        const qtySuffix = formatLineQuantity(item.quantity);
                         return (
                           <Box
                             key={item.id ?? `shared-${item.itemLabel}-${idx}`}
@@ -431,7 +428,7 @@ export function QuoteTermsSummary({ request, quote, partnerSummary }: QuoteTerms
                   </TableCell>
                   <TableCell sx={{ py: 0.75 }}>
                     {lineItems.map((item, idx) => {
-                      const qtySuffix = formatLineQuantity(item.quantity, item.unitLabel);
+                      const qtySuffix = formatLineQuantity(item.quantity);
                       return (
                         <Box
                           key={item.id ?? `${item.itemLabel}-${idx}`}

@@ -590,7 +590,6 @@ describe('ManagerAssetOverview', () => {
           id: 'li-1',
           assetId: 'b1',
           itemLabel: 'Curtain wall facade',
-          unitLabel: 'block 100 m²',
           quantity: 12,
           unitPriceVnd: 250000,
           lineTotalVnd: 3000000,
@@ -599,7 +598,6 @@ describe('ManagerAssetOverview', () => {
           id: 'li-2',
           assetId: 'b2',
           itemLabel: 'Hệ vách kính mặt dựng',
-          unitLabel: 'm²',
           quantity: 600,
           unitPriceVnd: 10000,
           lineTotalVnd: 6000000,
@@ -608,7 +606,6 @@ describe('ManagerAssetOverview', () => {
           id: 'li-3',
           assetId: 'b3',
           itemLabel: 'Roof truss thermal sweep',
-          unitLabel: null,
           quantity: 1,
           unitPriceVnd: 1800000,
           lineTotalVnd: 1800000,
@@ -617,7 +614,6 @@ describe('ManagerAssetOverview', () => {
           id: 'li-s',
           assetId: null,
           itemLabel: 'Phí huy động thiết bị',
-          unitLabel: null,
           quantity: 1,
           unitPriceVnd: 700000,
           lineTotalVnd: 700000,
@@ -637,7 +633,7 @@ describe('ManagerAssetOverview', () => {
     expect(within(dialog).getByText('Quoted per building')).toBeTruthy();
     const mallSection = within(dialog).getByRole('region', { name: 'MALL-B · Commercial Mall B' });
     expect(within(mallSection).getByText('Curtain wall facade')).toBeTruthy();
-    expect(within(mallSection).getByText('12 × block 100 m²')).toBeTruthy();
+    expect(within(mallSection).getByText('× 12')).toBeTruthy();
     const towerSection = within(dialog).getByRole('region', { name: 'TOWER-A · High-Rise Office A' });
     expect(within(towerSection).getByText('Hệ vách kính mặt dựng')).toBeTruthy();
     const warehouseSection = within(dialog).getByRole('region', { name: 'WAREHOUSE-C · Logistics Hub C' });

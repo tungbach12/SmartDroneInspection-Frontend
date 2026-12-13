@@ -286,7 +286,7 @@ describe('AssetCatalogPage', () => {
     expect(screen.queryByText('BRIDGE')).toBeNull();
   });
 
-  it('lets Admin configure default unit price on category checkpoints', async () => {
+  it('lets Admin configure suggested price on category checkpoints', async () => {
     const createChecklistMutation = createMutation();
     mocks.useCreateChecklistTemplate.mockReturnValue(createChecklistMutation);
 
@@ -298,9 +298,8 @@ describe('AssetCatalogPage', () => {
     fireEvent.change(screen.getByPlaceholderText('Add standard inspection checkpoint...'), {
       target: { value: 'Roof cooling tower mount' },
     });
-    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Default unit basis' }));
-    fireEvent.click(await screen.findByRole('option', { name: 'block 100 m²' }));
-    fireEvent.change(screen.getByLabelText('Default unit price (VND)'), {
+    expect(screen.queryByRole('combobox', { name: 'Default unit basis' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Suggested price (VND)'), {
       target: { value: '250000' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
@@ -311,7 +310,6 @@ describe('AssetCatalogPage', () => {
           templateType: 'CATEGORY_INSPECTION_ITEM',
           categoryId: 'cat-1',
           label: 'Roof cooling tower mount',
-          defaultUnitBasis: 'AREA_BLOCK_100',
           defaultUnitPriceVnd: 250000,
         }),
         expect.anything(),
@@ -319,7 +317,7 @@ describe('AssetCatalogPage', () => {
     });
   });
 
-  it('switches to Master price catalog view to inspect and inline-update listed rates', async () => {
+  it('switches to Master price catalog view to inspect and inline-update suggested rates', async () => {
     mocks.useChecklistTemplates.mockReturnValue({
       data: [
         {
@@ -330,7 +328,6 @@ describe('AssetCatalogPage', () => {
           sortOrder: 1,
           active: true,
           required: false,
-          defaultUnitBasis: 'AREA_BLOCK_100',
           defaultUnitPriceVnd: 250000,
         },
         {
@@ -341,7 +338,6 @@ describe('AssetCatalogPage', () => {
           sortOrder: 2,
           active: true,
           required: false,
-          defaultUnitBasis: 'FIXED',
           defaultUnitPriceVnd: null,
         },
       ],
@@ -356,13 +352,12 @@ describe('AssetCatalogPage', () => {
 
     expect(screen.getByText('Total checkpoints')).toBeTruthy();
     expect(screen.getByText('1 / 2')).toBeTruthy();
-    expect(screen.getByText(/250,000 ₫ \/ block 100 m²/)).toBeTruthy();
+    expect(screen.getByText('250,000 ₫')).toBeTruthy();
     expect(screen.getByText('Not priced')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit item Inspect HVAC units' }));
-    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Edit default unit basis' }));
-    fireEvent.click(await screen.findByRole('option', { name: 'H (m)' }));
-    fireEvent.change(screen.getByLabelText('Edit default unit price (VND)'), {
+    expect(screen.queryByRole('combobox', { name: 'Edit default unit basis' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Edit suggested price (VND)'), {
       target: { value: '120000' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save item' }));
@@ -375,7 +370,6 @@ describe('AssetCatalogPage', () => {
             label: 'Inspect HVAC units',
             sortOrder: 2,
             active: true,
-            defaultUnitBasis: 'HEIGHT_M',
             defaultUnitPriceVnd: 120000,
             clearDefaultUnitPrice: false,
           },

@@ -144,7 +144,6 @@ describe('QuoteTermsSummary', () => {
           id: 'li-1',
           assetId: 'b1',
           itemLabel: 'Roof thermal sweep',
-          unitLabel: 'm²',
           unitPriceVnd: 4000,
           quantity: 500,
           lineTotalVnd: 2000000,
@@ -153,7 +152,6 @@ describe('QuoteTermsSummary', () => {
           id: 'li-2',
           assetId: 'b2',
           itemLabel: 'Steel truss check',
-          unitLabel: 'm',
           unitPriceVnd: 100000,
           quantity: 10,
           lineTotalVnd: 1000000,
@@ -179,9 +177,9 @@ describe('QuoteTermsSummary', () => {
     expect(screen.getByText(/2,200,000 VND/)).toBeTruthy();
     expect(screen.getByText(/1,100,000 VND/)).toBeTruthy();
 
-    // Expand Building 1 to reveal its dimension-unit item and allocated shared fee
+    // Expand Building 1 to reveal its item breakdown and allocated shared fee
     fireEvent.click(screen.getByRole('button', { name: /TERM-A · Main Terminal/i }));
-    expect(screen.getByText(/Roof thermal sweep \(500 m²\)/)).toBeTruthy();
+    expect(screen.getByText(/Roof thermal sweep \(×500\)/)).toBeTruthy();
     expect(screen.getByText('Allocated shared contract fee')).toBeTruthy();
   });
 });

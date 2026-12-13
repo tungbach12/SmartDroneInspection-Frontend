@@ -681,14 +681,19 @@ describe('ContractsPage', () => {
     expect(screen.getByText('Review request')).toBeTruthy();
     expect(screen.getByText('Prepare quote')).toBeTruthy();
     expect(screen.queryByText('Customer creates inspection request')).toBeNull();
-    expect(screen.getByText('Request review')).toBeTruthy();
+    expect(screen.queryByText('Request review')).toBeNull();
     // The commercial terms form is available immediately; dispatch owns the partner pair.
     expect(screen.getByLabelText('Quoted scope')).toBeTruthy();
     expect(screen.queryByLabelText('Partner Inspector')).toBeNull();
     expect(screen.queryByLabelText('Partner drone')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Select Inspector and drone' })).toBeNull();
 
-    fireEvent.change(screen.getByLabelText('Price per occurrence (VND)'), {
+    expect(screen.queryByLabelText('Price per occurrence (VND)')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Add custom checkpoint'), {
+      target: { value: 'Crack inspection' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
+    fireEvent.change(screen.getByLabelText('Price (VND)'), {
       target: { value: '11000000' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save quote' }));
@@ -699,6 +704,8 @@ describe('ContractsPage', () => {
       firstOccurrenceEndAt: '2026-11-01T03:00:00.000Z',
       pricePerOccurrenceVnd: 11000000,
       requiredDroneFeatureCodes: [],
+      inspectionItems: ['Crack inspection'],
+      lineItems: [{ itemLabel: 'Crack inspection', quantity: 1, unitPriceVnd: 11000000 }],
     });
   });
 
@@ -770,7 +777,11 @@ describe('ContractsPage', () => {
       ),
     ).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText('Price per occurrence (VND)'), {
+    fireEvent.change(screen.getByLabelText('Add custom checkpoint'), {
+      target: { value: 'Bridge deck scan' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
+    fireEvent.change(screen.getByLabelText('Price (VND)'), {
       target: { value: '11000000' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save quote' }));
@@ -781,6 +792,8 @@ describe('ContractsPage', () => {
       firstOccurrenceEndAt: '2027-02-05T03:00:00.000Z',
       pricePerOccurrenceVnd: 11000000,
       requiredDroneFeatureCodes: [],
+      inspectionItems: ['Bridge deck scan'],
+      lineItems: [{ itemLabel: 'Bridge deck scan', quantity: 1, unitPriceVnd: 11000000 }],
     });
   });
 
@@ -858,7 +871,11 @@ describe('ContractsPage', () => {
       screen.queryByText('Pilot license expires before the last planned inspection.'),
     ).toBeNull();
 
-    fireEvent.change(screen.getByLabelText('Price per occurrence (VND)'), {
+    fireEvent.change(screen.getByLabelText('Add custom checkpoint'), {
+      target: { value: 'Periodic deck audit' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
+    fireEvent.change(screen.getByLabelText('Price (VND)'), {
       target: { value: '11000000' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save quote' }));
@@ -1184,7 +1201,8 @@ describe('ContractsPage', () => {
 
     // A restored step URL with no in-memory evaluation must fall back to the quote form;
     // candidate evaluation is backend-authoritative and is never read from the URL.
-    expect(await screen.findByText('Request review')).toBeTruthy();
+    expect(await screen.findByLabelText('Quoted scope')).toBeTruthy();
+    expect(screen.queryByText('Request review')).toBeNull();
     expect(container.textContent).not.toContain('Select partner Inspector and drone');
     expect(evaluateMutate).not.toHaveBeenCalled();
   });
@@ -1390,7 +1408,7 @@ describe('ContractsPage', () => {
           id: 'tpl-3',
           templateType: 'CATEGORY_INSPECTION_ITEM',
           categoryId: 'cat-1',
-          label: ' deck joints ',
+          label: ' Deck joints ',
           sortOrder: 3,
           active: true,
           required: false,
@@ -1462,7 +1480,7 @@ describe('ContractsPage', () => {
     });
     fireEvent.click(await screen.findByRole('button', { name: 'Add item' }));
 
-    const unitPriceInputs = screen.getAllByLabelText('Unit price (VND)') as HTMLInputElement[];
+    const unitPriceInputs = screen.getAllByLabelText('Price (VND)') as HTMLInputElement[];
     expect(unitPriceInputs).toHaveLength(3);
     expect(unitPriceInputs[0]!.value).toBe('1200000');
     expect(unitPriceInputs[1]!.value).toBe('1500000');
@@ -2294,7 +2312,8 @@ describe('ContractsPage', () => {
     const secondDialog = await screen.findByRole('dialog');
     fireEvent.click(within(secondDialog).getByRole('button', { name: 'Claim request' }));
     await waitFor(() => expect(claimMutate).toHaveBeenCalledWith('req-open-deep'));
-    expect(await screen.findByText('Request review')).toBeTruthy();
+    expect(await screen.findByLabelText('Quoted scope')).toBeTruthy();
+    expect(screen.queryByText('Request review')).toBeNull();
   });
 
   it('shows settled deposit banner and Step 3 receipt action on ?deposit=success return', async () => {
@@ -2469,7 +2488,7 @@ describe('ContractsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Pick from catalog' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Add all' }));
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
-    const unitPriceInputs = (await screen.findAllByLabelText('Unit price (VND)')) as HTMLInputElement[];
+    const unitPriceInputs = (await screen.findAllByLabelText('Price (VND)')) as HTMLInputElement[];
     expect(unitPriceInputs).toHaveLength(2);
     fireEvent.change(unitPriceInputs[0]!, { target: { value: '6000000' } });
     fireEvent.change(unitPriceInputs[1]!, { target: { value: '4000000' } });
@@ -2687,13 +2706,22 @@ describe('ContractsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Pick from catalog' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Add all' }));
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
-    const unitInputs = (await screen.findAllByLabelText('Unit price (VND)')) as HTMLInputElement[];
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const unitInputs = (await screen.findAllByLabelText('Price (VND)')) as HTMLInputElement[];
     expect(unitInputs[0]!.value).toBe('2500000');
     expect(unitInputs[1]!.value).toBe('1800000');
     expect(unitInputs[0]!.disabled).toBe(false);
     expect(screen.getByText('4,300,000 ₫')).toBeTruthy();
 
-    // Manager can edit the Admin-prefilled unit price directly if needed
+    // Media quota editor stays collapsed behind a compact toggle chip until clicked
+    expect(screen.queryByLabelText('Minimum photos')).toBeNull();
+    fireEvent.click(screen.getAllByRole('button', { name: '+ Media quota' })[0]!);
+    fireEvent.change(await screen.findByLabelText('Minimum photos'), {
+      target: { value: '4' },
+    });
+    expect(screen.getByRole('button', { name: 'Evidence: ≥4 photos' })).toBeTruthy();
+
+    // Manager can edit the Admin-prefilled suggested price directly if needed
     fireEvent.change(unitInputs[0]!, { target: { value: '3000000' } });
     expect(screen.getByText('4,800,000 ₫')).toBeTruthy();
 
@@ -2704,7 +2732,7 @@ describe('ContractsPage', () => {
           pricePerOccurrenceVnd: 4800000,
           inspectionItems: ['Curtain wall panels', 'Rooftop waterproofing'],
           lineItems: [
-            { itemLabel: 'Curtain wall panels', quantity: 1, unitPriceVnd: 3000000 },
+            { itemLabel: 'Curtain wall panels', quantity: 1, unitPriceVnd: 3000000, minPhotos: 4 },
             { itemLabel: 'Rooftop waterproofing', quantity: 1, unitPriceVnd: 1800000 },
           ],
         }),
@@ -2934,8 +2962,9 @@ describe('ContractsPage', () => {
     openTrackProgress();
 
     expect(screen.getAllByText('2 buildings · Inspection').length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText('Per building / occurrence')).toBeTruthy();
+    expect(screen.getByText('Cycle total')).toBeTruthy();
     expect(screen.getByText('× 2 buildings')).toBeTruthy();
+    expect(screen.queryByLabelText('Price per occurrence (VND)')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'BLD-B · Skyline Tower B' }));
     await waitFor(() =>
@@ -3021,7 +3050,7 @@ describe('ContractsPage', () => {
     expect(screen.queryByText('Ben Thanh Tower · Curtain wall survey')).toBeNull();
   });
 
-  it('prices multiple buildings independently with dimension units, shared fees, and building coverage validation', async () => {
+  it('prices multiple buildings independently with building coverage validation and no shared fee section', async () => {
     useAuthStore.setState({
       status: 'authenticated',
       roles: ['MANAGER'],
@@ -3120,20 +3149,22 @@ describe('ContractsPage', () => {
 
     const sectionA = screen.getByRole('region', { name: 'BLD-A · Tower A' });
     const sectionB = screen.getByRole('region', { name: 'PYL-B · Pylon B' });
-    const sharedSection = screen.getByRole('region', {
-      name: /Shared contract fees/i,
-    });
+    expect(screen.queryByRole('region', { name: /Shared contract fees/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add optional shared fee' })).toBeNull();
+
+    // Building dimensions stay visible as read-only reference without unit-basis dropdowns
+    expect(within(sectionA).getByText('450 m² · H 25 m')).toBeTruthy();
+    expect(within(sectionB).getByText('120 m² · H 60 m')).toBeTruthy();
 
     // Add an item to Building A only and verify validation blocks missing Building B
     fireEvent.change(within(sectionA).getByLabelText('Add custom checkpoint'), {
       target: { value: 'Roof thermal sweep' },
     });
     fireEvent.click(within(sectionA).getByRole('button', { name: 'Add item' }));
-    // Apply area m² basis from Building A dimensions (450 m²) via MUI Select
-    fireEvent.mouseDown(within(sectionA).getByRole('combobox'));
-    fireEvent.click(screen.getByRole('option', { name: 'm² (450)' }));
-    fireEvent.change(within(sectionA).getByLabelText('Unit price (VND)'), {
-      target: { value: '10000' },
+    expect(within(sectionA).queryByRole('combobox')).toBeNull();
+    expect(within(sectionA).queryByLabelText('Quantity')).toBeNull();
+    fireEvent.change(within(sectionA).getByLabelText('Price (VND)'), {
+      target: { value: '4500000' },
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Save quote' }));
@@ -3142,60 +3173,61 @@ describe('ContractsPage', () => {
     ).toBeTruthy();
     expect(mutateAsync).not.toHaveBeenCalled();
 
-    // Add height-based item to Building B (60 m)
+    // Add item to Building B directly by item + Manager-defined price
     fireEvent.change(within(sectionB).getByLabelText('Add custom checkpoint'), {
       target: { value: 'Column vertical scan' },
     });
     fireEvent.click(within(sectionB).getByRole('button', { name: 'Add item' }));
-    fireEvent.mouseDown(within(sectionB).getByRole('combobox'));
-    fireEvent.click(screen.getByRole('option', { name: 'H (60 m)' }));
-    fireEvent.change(within(sectionB).getByLabelText('Unit price (VND)'), {
-      target: { value: '50000' },
+    fireEvent.change(within(sectionB).getByLabelText('Price (VND)'), {
+      target: { value: '3000000' },
     });
 
-    // Add shared contract fee (allocated pro-rata across A and B)
-    fireEvent.click(within(sharedSection).getByRole('button', { name: 'Add optional shared fee' }));
-    expect(within(sharedSection).queryByLabelText('Add shared fee')).toBeTruthy();
-    fireEvent.change(within(sharedSection).getByLabelText('Add shared fee'), {
-      target: { value: 'Mobilization' },
-    });
-    fireEvent.click(within(sharedSection).getByRole('button', { name: 'Add shared fee' }));
-    expect(within(sharedSection).getByText('FEE ITEM')).toBeTruthy();
-    expect(within(sharedSection).queryByText('CHECKPOINT ITEM')).toBeNull();
-    fireEvent.change(within(sharedSection).getByLabelText('Unit price (VND)'), {
-      target: { value: '500000' },
-    });
-    expect(within(sectionA).queryByText(/shared$/i)).toBeNull();
-
-    // Total = (450 * 10,000) + (60 * 50,000) + 500,000 = 8,000,000 VND
+    // Total = 4,500,000 + 3,000,000 = 7,500,000 VND (3,750,000 VND mean per occurrence)
     expect(screen.getByText('Cycle total')).toBeTruthy();
-    expect(screen.getByText('8,000,000 ₫')).toBeTruthy();
+    expect(screen.getByText('7,500,000 ₫')).toBeTruthy();
+
+    // Deleting items updates total cleanly and drops all the way to 0 ₫ when cleared
+    fireEvent.click(within(sectionB).getByRole('button', { name: 'Remove item' }));
+    expect(screen.getAllByText('4,500,000 ₫').length).toBeGreaterThanOrEqual(2);
+    fireEvent.click(within(sectionA).getByRole('button', { name: 'Remove item' }));
+    expect(screen.getByText('0 ₫')).toBeTruthy();
+    expect(screen.queryByDisplayValue('3000000')).toBeNull();
+    expect(screen.queryByDisplayValue('4500000')).toBeNull();
+
+    fireEvent.change(within(sectionA).getByLabelText('Add custom checkpoint'), {
+      target: { value: 'Roof thermal sweep' },
+    });
+    fireEvent.click(within(sectionA).getByRole('button', { name: 'Add item' }));
+    fireEvent.change(within(sectionA).getByLabelText('Price (VND)'), {
+      target: { value: '4500000' },
+    });
+    fireEvent.change(within(sectionB).getByLabelText('Add custom checkpoint'), {
+      target: { value: 'Column vertical scan' },
+    });
+    fireEvent.click(within(sectionB).getByRole('button', { name: 'Add item' }));
+    fireEvent.change(within(sectionB).getByLabelText('Price (VND)'), {
+      target: { value: '3000000' },
+    });
+    expect(screen.getByText('7,500,000 ₫')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Save quote' }));
     await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1));
     const savedPayload = mutateAsync.mock.calls[0]?.[0];
     expect(savedPayload).toEqual(
       expect.objectContaining({
-        pricePerOccurrenceVnd: 4000000,
+        pricePerOccurrenceVnd: 3750000,
         lineItems: [
           {
             assetId: 'b1',
             itemLabel: 'Roof thermal sweep',
-            unitLabel: 'm²',
-            quantity: 450,
-            unitPriceVnd: 10000,
+            quantity: 1,
+            unitPriceVnd: 4500000,
           },
           {
             assetId: 'b2',
             itemLabel: 'Column vertical scan',
-            unitLabel: 'm',
-            quantity: 60,
-            unitPriceVnd: 50000,
-          },
-          {
-            itemLabel: 'Mobilization',
             quantity: 1,
-            unitPriceVnd: 500000,
+            unitPriceVnd: 3000000,
           },
         ],
       }),
@@ -3275,7 +3307,6 @@ describe('ContractsPage', () => {
             id: 'li-1',
             assetId: 'b1',
             itemLabel: 'Roof thermal sweep',
-            unitLabel: 'm²',
             quantity: 450,
             unitPriceVnd: 10000,
             lineTotalVnd: 4500000,
@@ -3284,7 +3315,6 @@ describe('ContractsPage', () => {
             id: 'li-2',
             assetId: 'b2',
             itemLabel: 'Column vertical scan',
-            unitLabel: 'm',
             quantity: 60,
             unitPriceVnd: 50000,
             lineTotalVnd: 3000000,
@@ -3327,10 +3357,10 @@ describe('ContractsPage', () => {
     expect(screen.getByText('PYL-B · Pylon B')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /PYL-B · Pylon B/i, expanded: false }));
-    expect(screen.getByText(/Column vertical scan \(60 m\)/)).toBeTruthy();
+    expect(screen.getByText(/Column vertical scan \(×60\)/)).toBeTruthy();
   });
 
-  it('auto-matches catalog unit basis & isolates Pick from catalog suggestions and badge per building', async () => {
+  it('treats catalog prices as editable suggestions & isolates Pick from catalog suggestions and badge per building without Suggested from asset duplication', async () => {
     useAuthStore.setState({
       status: 'authenticated',
       roles: ['MANAGER'],
@@ -3352,7 +3382,6 @@ describe('ContractsPage', () => {
           sortOrder: 1,
           active: true,
           required: true,
-          defaultUnitBasis: 'AREA_BLOCK_100',
           defaultUnitPriceVnd: 250000,
         },
       ],
@@ -3409,7 +3438,7 @@ describe('ContractsPage', () => {
       contractSizeBytes: null,
       contractUploadedAt: null,
       createdAt: '2026-12-01T00:00:00Z',
-      inspectionItems: ['Helipad structural audit', 'Mobilization'],
+      inspectionItems: ['Helipad structural audit'],
       currentQuote: null,
       occurrences: [],
       messages: [],
@@ -3429,40 +3458,37 @@ describe('ContractsPage', () => {
     renderPage();
     openTrackProgress();
 
-    // Add Tower A item and a shared mobilization fee
+    // Add Tower A item
     const sectionA = screen.getByRole('region', { name: 'TOWER-A · Tower A' });
     fireEvent.change(within(sectionA).getByLabelText('Add custom checkpoint'), {
       target: { value: 'Helipad structural audit' },
     });
     fireEvent.click(within(sectionA).getByRole('button', { name: 'Add item' }));
-    const sharedSection = screen.getByRole('region', { name: /Shared contract fees/i });
-    fireEvent.click(within(sharedSection).getByRole('button', { name: 'Add optional shared fee' }));
-    fireEvent.change(within(sharedSection).getByLabelText('Add shared fee'), {
-      target: { value: 'Mobilization' },
-    });
-    fireEvent.click(within(sharedSection).getByRole('button', { name: 'Add shared fee' }));
+    expect(screen.queryByRole('region', { name: /Shared contract fees/i })).toBeNull();
 
     // Open Pick from catalog specifically for MALL-B (0 items yet)
     const sectionB = screen.getByRole('region', { name: 'MALL-B · Commercial Mall B' });
     fireEvent.click(within(sectionB).getByRole('button', { name: 'Pick from catalog' }));
 
     const dialog = await screen.findByRole('dialog');
-    // Badge shows 0 items for MALL-B instead of 2 total quote lines across Tower A + Shared fees
+    // Badge shows 0 items for MALL-B instead of Tower A's count
     expect(within(dialog).getByText('MALL-B · Commercial Mall B')).toBeTruthy();
     expect(within(dialog).getByText('0')).toBeTruthy();
-    // Cross-building item ('Helipad structural audit') and shared fee ('Mobilization') are NOT leaked to MALL-B
+    // Cross-building item ('Helipad structural audit') and duplicate 'Suggested from asset' do not appear
     expect(within(dialog).queryByText('Helipad structural audit')).toBeNull();
-    expect(within(dialog).queryByText('Mobilization')).toBeNull();
-    // MALL-B catalog suggestion displays both price and unit basis, and clicking auto-sizes 1,200 m² -> 12 x block 100 m² @ 250,000 = 3,000,000 VND
-    expect(within(dialog).getByText(/250,000 ₫ \/ block 100 m²/)).toBeTruthy();
+    expect(within(dialog).queryByText('Suggested from asset')).toBeNull();
+    // MALL-B catalog suggestion displays suggested price without unit-basis multiplier, and clicking pre-fills editable price
+    expect(within(dialog).getByText('250,000 ₫')).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Curtain wall facade check' }));
     expect(within(dialog).getByText('1')).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
 
-    expect(within(sectionB).getByText('100m² (12)')).toBeTruthy();
-    expect(within(sectionB).getByDisplayValue('12')).toBeTruthy();
-    expect(within(sectionB).getByDisplayValue('250000')).toBeTruthy();
-    expect(within(sectionB).getAllByText('3,000,000 ₫').length).toBeGreaterThanOrEqual(2);
+    expect(within(sectionB).queryByRole('combobox')).toBeNull();
+    expect(within(sectionB).queryByDisplayValue('12')).toBeNull();
+    const mallPriceInput = within(sectionB).getByLabelText('Price (VND)') as HTMLInputElement;
+    expect(mallPriceInput.value).toBe('250000');
+    fireEvent.change(mallPriceInput, { target: { value: '300000' } });
+    expect(within(sectionB).getAllByText('300,000 ₫').length).toBeGreaterThanOrEqual(1);
   });
 
   it('omits the reference catalog estimate when a customer selects a priced asset', async () => {
@@ -3483,7 +3509,6 @@ describe('ContractsPage', () => {
           sortOrder: 1,
           active: true,
           required: true,
-          defaultUnitBasis: 'AREA_BLOCK_100',
           defaultUnitPriceVnd: 250000,
         },
         {
@@ -3494,7 +3519,6 @@ describe('ContractsPage', () => {
           sortOrder: 2,
           active: true,
           required: true,
-          defaultUnitBasis: 'HEIGHT_M',
           defaultUnitPriceVnd: 50000,
         },
       ],
@@ -3611,7 +3635,6 @@ describe('ContractsPage', () => {
             sortOrder: 1,
             active: true,
             required: true,
-            defaultUnitBasis: 'FIXED',
             defaultUnitPriceVnd: 2500000,
           },
         ],

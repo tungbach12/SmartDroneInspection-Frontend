@@ -384,18 +384,10 @@ export function resolveMultiAssetCheckpoints(
     const groups: MultiAssetCheckpointGroup[] = assets.map((asset) => {
       const items = perAssetQuoteItems
         .filter((item) => item.assetId === asset.assetId)
-        .map((item) => {
-          const trimmedUnit = item.unitLabel?.trim() || '';
-          const unitDetail = trimmedUnit
-            ? `${item.quantity} × ${trimmedUnit}`
-            : item.quantity > 1
-              ? `× ${item.quantity}`
-              : null;
-          return {
-            label: item.itemLabel.trim(),
-            unitDetail,
-          };
-        });
+        .map((item) => ({
+          label: item.itemLabel.trim(),
+          unitDetail: item.quantity > 1 ? `× ${item.quantity}` : null,
+        }));
       return {
         assetId: asset.assetId,
         assetCode: asset.assetCode ?? null,
