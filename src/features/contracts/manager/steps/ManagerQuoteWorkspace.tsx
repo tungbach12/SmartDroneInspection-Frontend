@@ -1275,8 +1275,6 @@ export function ManagerQuoteWorkspace({
                     color: 'text.primary',
                     border: '1px solid',
                     borderColor: 'divider',
-                    borderLeft: '4px solid',
-                    borderLeftColor: 'primary.main',
                     borderRadius: '10px',
                     px: 2,
                     py: 1.5,

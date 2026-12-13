@@ -52,6 +52,7 @@ const DashboardPage = lazyWithRetry(
 );
 const AssetsPage = lazyWithRetry(() => import('@/features/assets/pages/AssetsPage'));
 const ContractTemplatesPage = lazyWithRetry(() => import('@/features/contracts/pages/ContractTemplatesPage'));
+const ContractTemplateEditorPage = lazyWithRetry(() => import('@/features/contracts/pages/ContractTemplateEditorPage'));
 const AdminContractHistoryPage = lazyWithRetry(() => import('@/features/contracts/pages/AdminContractHistoryPage'));
 const AssetCatalogPage = lazyWithRetry(() => import('@/features/assets/pages/AssetCatalogPage'));
 const FlightDroneConfigPage = lazyWithRetry(
@@ -381,6 +382,14 @@ const portalRoutes = PORTAL_IDS.map((portal: PortalId) => {
       },
       ...(portal === 'admin'
         ? [
+            {
+              path: 'contract-templates/edit/:versionId?',
+              element: (
+                <RequireAuth roles={getSectionRoles(portal, 'contract-templates')}>
+                  <ContractTemplateEditorPage />
+                </RequireAuth>
+              ),
+            },
             {
               path: 'flight-logs/:flightId',
               element: (

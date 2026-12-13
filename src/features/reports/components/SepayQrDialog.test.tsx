@@ -24,6 +24,7 @@ describe('SepayQrDialog', () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
   });
 
   beforeEach(() => {
@@ -107,12 +108,28 @@ describe('SepayQrDialog', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it('triggers the hidden mock pay dot button when onMockPay is provided', () => {
-    const onMockPay = vi.fn().mockResolvedValue(undefined);
+  it('submits the test payment from the footer and allows retry after failure', async () => {
+    const onMockPay = vi.fn().mockRejectedValueOnce(new Error('Test payment disabled')).mockResolvedValueOnce(undefined);
     render(<SepayQrDialog details={checkout} onMockPay={onMockPay} onClose={vi.fn()} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Mock pay' }));
+    const button = screen.getByRole('button', { name: 'Test payment' });
+    fireEvent.click(button);
     expect(onMockPay).toHaveBeenCalledTimes(1);
+    expect(button.hasAttribute('disabled')).toBe(true);
+
+    expect((await screen.findByRole('alert')).textContent).toContain('Test payment could not be confirmed.');
+    fireEvent.click(button);
+    expect(onMockPay).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(button.hasAttribute('disabled')).toBe(false));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('hides the test payment action outside development', () => {
+    vi.stubEnv('DEV', false);
+    render(<SepayQrDialog details={checkout} onMockPay={vi.fn()} onClose={vi.fn()} />);
+
+    expect(screen.queryByRole('button', { name: 'Test payment' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();
   });
 
   it('falls back to details.amount when amountVnd prop is omitted', () => {

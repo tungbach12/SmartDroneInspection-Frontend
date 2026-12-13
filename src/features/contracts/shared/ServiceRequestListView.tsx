@@ -487,7 +487,8 @@ export function ServiceRequestListView({
                         {canClaim && (
                           <Button
                             size="small"
-                            variant="outlined"
+                            variant="contained"
+                            disableElevation
                             disabled={claimPending}
                             onClick={(event) => {
                               event.stopPropagation();
@@ -506,7 +507,7 @@ export function ServiceRequestListView({
             </Box>
         ) : (
             <TableContainer>
-              <Table sx={{ minWidth: 700, tableLayout: 'fixed', width: '100%' }}>
+              <Table sx={{ minWidth: role === 'MANAGER' ? 760 : 700, tableLayout: 'fixed', width: '100%' }}>
                 <TableHead>
                   <TableRow sx={{ bgcolor: 'action.hover' }}>
                     <TableCell
@@ -515,7 +516,7 @@ export function ServiceRequestListView({
                         fontSize: '0.75rem',
                         textTransform: 'uppercase',
                         px: 1.5,
-                        width: showCustomerColumn ? '35%' : '48%',
+                        width: role === 'MANAGER' ? undefined : '48%',
                       }}
                     >
                       {t('Request & Asset')}
@@ -562,7 +563,7 @@ export function ServiceRequestListView({
                         fontSize: '0.75rem',
                         textTransform: 'uppercase',
                         px: 1.5,
-                        width: role === 'MANAGER' ? '8%' : '8%',
+                        width: role === 'MANAGER' ? 208 : '8%',
                       }}
                     >
                       {t('Action')}
@@ -674,11 +675,12 @@ export function ServiceRequestListView({
                         </TableCell>
 
                         <TableCell align="right" sx={{ px: 1 }} onClick={(event) => event.stopPropagation()}>
-                          <Stack direction="row" spacing={0.75} sx={{ justifyContent: 'flex-end', alignItems: 'center' }}>
+                          <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end', alignItems: 'center' }}>
                             {canClaim && (
                               <Button
                                 size="small"
-                                variant="outlined"
+                                variant="contained"
+                                disableElevation
                                 disabled={claimPending}
                                 onClick={() => onClaimRequest?.(req.id)}
                                 sx={{
@@ -686,6 +688,7 @@ export function ServiceRequestListView({
                                   textTransform: 'none',
                                   fontWeight: 600,
                                   whiteSpace: 'nowrap',
+                                  flexShrink: 0,
                                 }}
                               >
                                 {t('Claim request')}
@@ -702,6 +705,7 @@ export function ServiceRequestListView({
                               sx={{
                                 width: 34,
                                 height: 34,
+                                flexShrink: 0,
                                 borderRadius: '8px',
                                 color: 'text.secondary',
                               }}

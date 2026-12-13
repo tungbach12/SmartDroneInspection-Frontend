@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { ContractDepositCard } from './ContractDepositCard';
 import { isContractDepositSatisfied, resolveActiveStepIndex } from './contractStage';
 import { CustomerOccurrencesStep } from '../customer/steps/CustomerOccurrencesStep';
+import { CustomerSignedContractStep } from '../customer/steps/CustomerSignedContractStep';
 import type { ServiceRequest } from '../api/contractApi';
 import * as contractHooks from '../hooks/useContracts';
 
@@ -12,7 +13,9 @@ vi.mock('../hooks/useContracts');
 
 function renderWithClient(ui: React.ReactElement) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+  return render(ui, {
+    wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+  });
 }
 
 function baseRequest(overrides: Partial<ServiceRequest> = {}): ServiceRequest {
@@ -121,6 +124,10 @@ describe('ContractDepositCard', () => {
       mutateAsync: vi.fn().mockResolvedValue(new Blob(['%PDF'])),
       isPending: false,
     } as any);
+    vi.spyOn(contractHooks, 'useDownloadSignedContract').mockReturnValue({
+      mutateAsync: vi.fn(),
+      isPending: false,
+    } as any);
   });
 
   it('shows Sepay VietQR and VNPay deposit buttons for Customer when pending', () => {
@@ -140,6 +147,30 @@ describe('ContractDepositCard', () => {
     expect(screen.getByRole('button', { name: /VNPay/i })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Messages/i }));
     expect(onOpenInbox).toHaveBeenCalledWith('req-1');
+  });
+
+  it.each(['ONE_TIME', 'RECURRING'] as const)('opens %s deposit payment after the signed scan arrives', (requestType) => {
+    const signed = baseRequest({ requestType });
+    const awaitingSignature = {
+      ...signed,
+      status: 'ACCEPTED' as const,
+      contractFileName: null,
+      contractContentType: null,
+      contractSizeBytes: null,
+      contractUploadedAt: null,
+    };
+    const onError = vi.fn();
+    const { rerender } = renderWithClient(
+      <CustomerSignedContractStep request={awaitingSignature} onError={onError} />,
+    );
+
+    expect(screen.getByText(/You can pay the deposit here once the Manager uploads the signed scan/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Pay 30% deposit/ })).toBeNull();
+
+    rerender(<CustomerSignedContractStep request={signed} onError={onError} />);
+
+    expect(screen.getByRole('button', { name: /Pay 30% deposit · Sepay VietQR/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Pay 30% deposit · VNPay/ })).toBeTruthy();
   });
 
   it('shows online deposit waiting banner (no cash form) for Manager when pending', () => {

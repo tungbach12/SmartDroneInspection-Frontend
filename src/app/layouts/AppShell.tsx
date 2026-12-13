@@ -600,7 +600,7 @@ export function AppShell({ portal }: AppShellProps) {
                                   isAdminPartnerSibling
                                 : section === 'audit-logs'
                                   ? location.pathname === path || isAdminAuditSibling
-                                  : section === 'flight-logs'
+                                  : section === 'flight-logs' || section === 'contract-templates'
                                     ? location.pathname === path ||
                                       location.pathname.startsWith(`${path}/`)
                                     : location.pathname === path;

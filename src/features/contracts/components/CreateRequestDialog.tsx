@@ -27,14 +27,7 @@ import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
 import CloseRounded from '@mui/icons-material/CloseRounded';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
-import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
-import ExpandLessRoundedIcon from '@mui/icons-material/ExpandLessRounded';
-import {
-  formatUnitBasisShortLabel,
-  resolveCatalogLineSizing,
-} from '@/features/assets/api/catalogApi';
-import { useCategories, useChecklistTemplates } from '@/features/assets/hooks/useCatalog';
-import { localizeChecklistTemplateLabel } from '@/shared/i18n/inspectionItemsI18n';
+import { useCategories } from '@/features/assets/hooks/useCatalog';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { LoadingButton } from '@/shared/ui/LoadingButton';
 import { paginateItems } from '@/shared/ui/pagination';
@@ -65,7 +58,6 @@ interface CreateRequestDialogAsset {
   longitude?: number | null;
   structureHeightMeters?: number | null;
   footprintAreaSquareMeters?: number | null;
-  inspectionItems?: string[] | null;
 }
 
 interface CreateRequestDialogProps {
@@ -111,12 +103,8 @@ function AssetOptionCard({
         p: 1.125,
         textAlign: 'left',
         borderRadius: '10px',
-        border: '1.5px solid',
-        borderColor: isSelected
-          ? 'primary.main'
-          : theme.palette.mode === 'dark'
-            ? 'rgba(255, 255, 255, 0.08)'
-            : 'rgba(15, 23, 42, 0.08)',
+        border: '1px solid',
+        borderColor: 'divider',
         bgcolor: isSelected
           ? 'rgba(55, 88, 249, 0.06)'
           : hasActiveRequest
@@ -125,16 +113,13 @@ function AssetOptionCard({
               : 'rgba(248, 250, 252, 0.85)'
             : 'background.paper',
         opacity: hasActiveRequest ? 0.64 : 1,
-        transition: 'border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease',
-        boxShadow: isSelected
-          ? '0 2px 10px rgba(55, 88, 249, 0.10)'
-          : '0 1px 3px rgba(15, 23, 42, 0.03)',
+        transition: 'background-color 140ms ease',
         '&:hover': hasActiveRequest
           ? undefined
           : {
-              borderColor: isSelected ? 'primary.main' : 'rgba(55, 88, 249, 0.4)',
-              bgcolor: isSelected ? 'rgba(55, 88, 249, 0.08)' : 'background.paper',
+              bgcolor: isSelected ? 'rgba(55, 88, 249, 0.08)' : 'action.hover',
             },
+        '&.Mui-focusVisible': { outline: '2px solid', outlineOffset: -2 },
       })}
     >
       <AssetPhotoThumbnail assetId={asset.id} alt={asset.name} size={56} />
@@ -492,15 +477,10 @@ export function CreateRequestDialog({
   const create = useCreateServiceRequest();
   const schedulingPolicy = useServiceRequestSchedulingPolicy(open);
   const categoriesQuery = useCategories?.();
-  const catalogTemplatesQuery = useChecklistTemplates?.(
-    { type: 'CATEGORY_INSPECTION_ITEM' },
-    open,
-  );
   const minimumLeadDays = schedulingPolicy?.data?.minimumLeadDays ?? MINIMUM_LEAD_DAYS;
   const [selectedAssetIds, setSelectedAssetIds] = useState<string[]>(() =>
     initialAssetId ? [initialAssetId] : [],
   );
-  const [estimateExpanded, setEstimateExpanded] = useState(false);
   const [assetSearch, setAssetSearch] = useState('');
   const [readyOnly, setReadyOnly] = useState(false);
   const [assetPage, setAssetPage] = useState(1);
@@ -733,56 +713,6 @@ export function CreateRequestDialog({
     activeAssetIdsSelected.includes(asset.id),
   );
   const selectedAsset = selectedAssets[0] ?? assets.find((asset) => asset.id === initialAssetId);
-  const referenceEstimate = useMemo(() => {
-    const allTemplates = catalogTemplatesQuery?.data ?? [];
-    const pricedTemplates = allTemplates.filter(
-      (item) =>
-        item.templateType === 'CATEGORY_INSPECTION_ITEM' &&
-        item.active &&
-        item.defaultUnitPriceVnd != null &&
-        item.defaultUnitPriceVnd > 0,
-    );
-    if (pricedTemplates.length === 0 || selectedAssets.length === 0) {
-      return { totalVnd: 0, assets: [] as Array<{ asset: CreateRequestDialogAsset; subtotalVnd: number; items: Array<{ label: string; unitLabel: string; quantity: number; unitPriceVnd: number; subtotalVnd: number }> }> };
-    }
-    const perAsset = selectedAssets
-      .map((asset) => {
-        const categoryTemplates = pricedTemplates.filter(
-          (item) => asset.categoryId && item.categoryId === asset.categoryId,
-        );
-        if (categoryTemplates.length === 0) return null;
-        const assetItemKeys = new Set(
-          (asset.inspectionItems ?? [])
-            .map((label) => label.trim().toLowerCase())
-            .filter(Boolean),
-        );
-        const matchedTemplates =
-          assetItemKeys.size > 0
-            ? categoryTemplates.filter((item) => assetItemKeys.has(item.label.trim().toLowerCase()))
-            : categoryTemplates;
-        const effectiveTemplates =
-          matchedTemplates.length > 0 ? matchedTemplates : categoryTemplates;
-        const items = effectiveTemplates.map((tpl) => {
-          const sizing = resolveCatalogLineSizing(tpl.defaultUnitBasis, {
-            areaM2: asset.footprintAreaSquareMeters,
-            heightM: asset.structureHeightMeters,
-          });
-          const unitPriceVnd = Math.round(tpl.defaultUnitPriceVnd ?? 0);
-          return {
-            label: localizeChecklistTemplateLabel(tpl, locale),
-            unitLabel: sizing.unitLabel || formatUnitBasisShortLabel('FIXED', locale),
-            quantity: sizing.quantity,
-            unitPriceVnd,
-            subtotalVnd: unitPriceVnd * sizing.quantity,
-          };
-        });
-        const subtotalVnd = items.reduce((sum, item) => sum + item.subtotalVnd, 0);
-        return { asset, subtotalVnd, items };
-      })
-      .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
-    const totalVnd = perAsset.reduce((sum, entry) => sum + entry.subtotalVnd, 0);
-    return { totalVnd, assets: perAsset };
-  }, [catalogTemplatesQuery?.data, locale, selectedAssets]);
   const readyAssetIds = sortedAssets
     .filter((asset) => !activeAssetIds.has(asset.id))
     .map((asset) => asset.id);
@@ -857,9 +787,8 @@ export function CreateRequestDialog({
                   fontWeight: selected ? 650 : 500,
                   color: selected ? 'primary.main' : 'text.secondary',
                   bgcolor: selected ? 'rgba(55, 88, 249, 0.08)' : 'transparent',
-                  border: '1px solid',
-                  borderColor: selected ? 'primary.main' : 'transparent',
-                  transition: 'all 150ms ease',
+                  transition: 'background-color 150ms ease',
+                  '&.Mui-focusVisible': { outline: '2px solid', outlineOffset: -2 },
                 }}
               >
                 {option.label}
@@ -1489,110 +1418,6 @@ export function CreateRequestDialog({
                   )}
 
                   {scheduleControls}
-
-                  {referenceEstimate.totalVnd > 0 && (
-                    <Box
-                      sx={{
-                        p: 1.5,
-                        borderRadius: '10px',
-                        border: '1px solid',
-                        borderColor: 'divider',
-                        bgcolor: 'background.paper',
-                      }}
-                    >
-                      <Stack
-                        direction="row"
-                        spacing={1}
-                        sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}
-                      >
-                        <Box sx={{ minWidth: 0 }}>
-                          <Typography
-                            variant="caption"
-                            color="text.secondary"
-                            sx={{ fontWeight: 700, display: 'block' }}
-                          >
-                            {t('Reference catalog estimate')}
-                          </Typography>
-                          <Typography
-                            variant="subtitle1"
-                            sx={{
-                              fontWeight: 800,
-                              color: 'primary.main',
-                              fontVariantNumeric: 'tabular-nums',
-                              lineHeight: 1.3,
-                              whiteSpace: 'nowrap',
-                            }}
-                          >
-                            ~ {referenceEstimate.totalVnd.toLocaleString(locale === 'vi' ? 'vi-VN' : 'en-US')} ₫
-                          </Typography>
-                        </Box>
-                        <Button
-                          size="small"
-                          variant="text"
-                          endIcon={
-                            estimateExpanded ? (
-                              <ExpandLessRoundedIcon fontSize="small" />
-                            ) : (
-                              <ExpandMoreRoundedIcon fontSize="small" />
-                            )
-                          }
-                          onClick={() => setEstimateExpanded((prev) => !prev)}
-                          sx={{ textTransform: 'none', fontWeight: 600, flexShrink: 0 }}
-                        >
-                          {estimateExpanded ? t('Hide rates') : t('View listed rates')}
-                        </Button>
-                      </Stack>
-                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
-                        {t(
-                          'Estimated from standard catalog rates and building dimensions. Final itemized quote is issued by the Manager.',
-                        )}
-                      </Typography>
-
-                      {estimateExpanded && (
-                        <Stack spacing={1} sx={{ mt: 1.25, pt: 1.25, borderTop: '1px solid', borderColor: 'divider' }}>
-                          {referenceEstimate.assets.map((entry) => (
-                            <Box key={entry.asset.id}>
-                              <Stack
-                                direction="row"
-                                sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 0.5 }}
-                              >
-                                <Typography variant="caption" sx={{ fontWeight: 700 }}>
-                                  {entry.asset.code} · {entry.asset.name}
-                                </Typography>
-                                <Typography
-                                  variant="caption"
-                                  sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}
-                                >
-                                  {entry.subtotalVnd.toLocaleString(locale === 'vi' ? 'vi-VN' : 'en-US')} ₫
-                                </Typography>
-                              </Stack>
-                              <Stack spacing={0.35}>
-                                {entry.items.map((item) => (
-                                  <Stack
-                                    key={`${entry.asset.id}-${item.label}`}
-                                    direction="row"
-                                    spacing={1}
-                                    sx={{ justifyContent: 'space-between', alignItems: 'baseline' }}
-                                  >
-                                    <Typography variant="caption" color="text.secondary" sx={{ minWidth: 0, flex: 1 }}>
-                                      {item.label} ({item.quantity} × {item.unitLabel})
-                                    </Typography>
-                                    <Typography
-                                      variant="caption"
-                                      color="text.secondary"
-                                      sx={{ fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}
-                                    >
-                                      {item.subtotalVnd.toLocaleString(locale === 'vi' ? 'vi-VN' : 'en-US')} ₫
-                                    </Typography>
-                                  </Stack>
-                                ))}
-                              </Stack>
-                            </Box>
-                          ))}
-                        </Stack>
-                      )}
-                    </Box>
-                  )}
                 </Stack>
               </Box>
             </Box>

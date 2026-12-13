@@ -106,6 +106,19 @@ describe('role aligned inspection workspaces', () => {
 });
 
 describe('governance configuration routes', () => {
+  it.each(['/admin/contract-templates/edit', '/admin/contract-templates/edit/version-1'])(
+    'opens the template editor inside the admin workspace at %s',
+    (path) => {
+      const matches = matchRoutes(router.routes, path);
+      expect(matches?.at(-2)?.route.path).toBe('admin');
+      expect(matches?.at(-1)?.route.path).toBe('contract-templates/edit/:versionId?');
+    },
+  );
+
+  it('keeps template editing out of the manager workspace', () => {
+    expect(matchRoutes(router.routes, '/manager/contract-templates/edit/version-1')?.at(-1)?.route.path).toBe('*');
+  });
+
   it.each([
     ['/admin/asset-catalog', 'asset-catalog'],
     ['/admin/flight-config', 'flight-config'],
