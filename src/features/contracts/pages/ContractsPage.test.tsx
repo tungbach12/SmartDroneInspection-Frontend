@@ -137,6 +137,10 @@ describe('ContractsPage', () => {
       mutateAsync: vi.fn(),
       isPending: false,
     } as any);
+    vi.spyOn(contractsHook, 'useUnassignServiceOccurrence').mockReturnValue({
+      mutateAsync: vi.fn(),
+      isPending: false,
+    } as any);
     vi.spyOn(contractsHook, 'useAssignRemainingOccurrences').mockReturnValue({
       mutateAsync: vi.fn(),
       isPending: false,
@@ -689,7 +693,7 @@ describe('ContractsPage', () => {
     expect(screen.queryByRole('button', { name: 'Select Inspector and drone' })).toBeNull();
 
     expect(screen.queryByLabelText('Price per occurrence (VND)')).toBeNull();
-    fireEvent.change(screen.getByLabelText('Add custom checkpoint'), {
+    fireEvent.change(screen.getByLabelText('Add custom item'), {
       target: { value: 'Crack inspection' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
@@ -777,7 +781,7 @@ describe('ContractsPage', () => {
       ),
     ).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText('Add custom checkpoint'), {
+    fireEvent.change(screen.getByLabelText('Add custom item'), {
       target: { value: 'Bridge deck scan' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
@@ -871,7 +875,7 @@ describe('ContractsPage', () => {
       screen.queryByText('Pilot license expires before the last planned inspection.'),
     ).toBeNull();
 
-    fireEvent.change(screen.getByLabelText('Add custom checkpoint'), {
+    fireEvent.change(screen.getByLabelText('Add custom item'), {
       target: { value: 'Periodic deck audit' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
@@ -1464,7 +1468,7 @@ describe('ContractsPage', () => {
     renderPage();
     openTrackProgress();
 
-    expect(screen.queryByRole('button', { name: 'Configure checkpoints' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Configure items' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Pick from catalog' }));
     expect(await screen.findAllByRole('button', { name: /^deck joints$/i })).toHaveLength(1);
     expect(screen.getByText('1,200,000 ₫')).toBeTruthy();
@@ -1475,7 +1479,7 @@ describe('ContractsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Anchor bolts' }));
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
 
-    fireEvent.change(await screen.findByLabelText('Add custom checkpoint'), {
+    fireEvent.change(await screen.findByLabelText('Add custom item'), {
       target: { value: 'Thermal roof sweep' },
     });
     fireEvent.click(await screen.findByRole('button', { name: 'Add item' }));
@@ -2048,9 +2052,10 @@ describe('ContractsPage', () => {
 
     const view = renderPage();
     openTrackProgress();
-    const replaceToggle = screen.getByRole('button', { name: 'Replace signed scan' });
-    expect(replaceToggle).toBeTruthy();
-    fireEvent.click(replaceToggle);
+    const scanActionsButton = screen.getByRole('button', { name: 'More signed scan actions' });
+    expect(scanActionsButton).toBeTruthy();
+    fireEvent.click(scanActionsButton);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Replace signed scan' }));
 
     const input = document.querySelector('input[type="file"]') as HTMLInputElement;
     const replacement = new File(['%PDF-1.4\n%%EOF'], 'replacement-contract.pdf', {
@@ -2083,7 +2088,7 @@ describe('ContractsPage', () => {
     view.unmount();
     renderPage();
     openTrackProgress();
-    expect(screen.queryByRole('button', { name: 'Replace signed scan' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More signed scan actions' })).toBeNull();
   });
 
   it('clears CreateRequestDialog draft fields on Cancel while Close preserves them on reopen', async () => {
@@ -3157,7 +3162,7 @@ describe('ContractsPage', () => {
     expect(within(sectionB).getByText('120 m² · H 60 m')).toBeTruthy();
 
     // Add an item to Building A only and verify validation blocks missing Building B
-    fireEvent.change(within(sectionA).getByLabelText('Add custom checkpoint'), {
+    fireEvent.change(within(sectionA).getByLabelText('Add custom item'), {
       target: { value: 'Roof thermal sweep' },
     });
     fireEvent.click(within(sectionA).getByRole('button', { name: 'Add item' }));
@@ -3174,7 +3179,7 @@ describe('ContractsPage', () => {
     expect(mutateAsync).not.toHaveBeenCalled();
 
     // Add item to Building B directly by item + Manager-defined price
-    fireEvent.change(within(sectionB).getByLabelText('Add custom checkpoint'), {
+    fireEvent.change(within(sectionB).getByLabelText('Add custom item'), {
       target: { value: 'Column vertical scan' },
     });
     fireEvent.click(within(sectionB).getByRole('button', { name: 'Add item' }));
@@ -3194,14 +3199,14 @@ describe('ContractsPage', () => {
     expect(screen.queryByDisplayValue('3000000')).toBeNull();
     expect(screen.queryByDisplayValue('4500000')).toBeNull();
 
-    fireEvent.change(within(sectionA).getByLabelText('Add custom checkpoint'), {
+    fireEvent.change(within(sectionA).getByLabelText('Add custom item'), {
       target: { value: 'Roof thermal sweep' },
     });
     fireEvent.click(within(sectionA).getByRole('button', { name: 'Add item' }));
     fireEvent.change(within(sectionA).getByLabelText('Price (VND)'), {
       target: { value: '4500000' },
     });
-    fireEvent.change(within(sectionB).getByLabelText('Add custom checkpoint'), {
+    fireEvent.change(within(sectionB).getByLabelText('Add custom item'), {
       target: { value: 'Column vertical scan' },
     });
     fireEvent.click(within(sectionB).getByRole('button', { name: 'Add item' }));
@@ -3460,7 +3465,7 @@ describe('ContractsPage', () => {
 
     // Add Tower A item
     const sectionA = screen.getByRole('region', { name: 'TOWER-A · Tower A' });
-    fireEvent.change(within(sectionA).getByLabelText('Add custom checkpoint'), {
+    fireEvent.change(within(sectionA).getByLabelText('Add custom item'), {
       target: { value: 'Helipad structural audit' },
     });
     fireEvent.click(within(sectionA).getByRole('button', { name: 'Add item' }));

@@ -424,7 +424,7 @@ export function QuoteTermsSummary({ request, quote, partnerSummary }: QuoteTerms
               {lineItems.length > 0 && (
                 <TableRow>
                   <TableCell sx={{ fontWeight: 600, color: 'text.secondary', verticalAlign: 'top', pr: 1 }}>
-                    {locale === 'vi' ? 'Chi tiết hạng mục' : 'Itemized checkpoints'}
+                    {locale === 'vi' ? 'Chi tiết hạng mục' : 'Inspection items'}
                   </TableCell>
                   <TableCell sx={{ py: 0.75 }}>
                     {lineItems.map((item, idx) => {

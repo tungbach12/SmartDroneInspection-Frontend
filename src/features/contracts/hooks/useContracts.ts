@@ -9,6 +9,7 @@ import { canAccessMessageChannel, type MessageChannel, type PortalId } from '@/a
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { useToastStore } from '@/shared/ui/Toast';
 import {
+  extractContractErrorText,
   localizeAutoRequestDescription,
   resolveRequestDisplayTitle,
 } from '../shared/contractStage';
@@ -199,7 +200,7 @@ export function useUpdateServiceRequestInspectionItems(requestId: string) {
       });
       await queryClient.invalidateQueries({ queryKey: contractQueryKeys.request(requestId) });
       await queryClient.invalidateQueries({ queryKey: contractQueryKeys.requests() });
-      showToast('Inspection checkpoints saved.', 'success');
+      showToast('Inspection items saved.', 'success');
     },
   });
 }
@@ -293,6 +294,15 @@ export function useAssignServiceOccurrence(requestId: string, occurrenceId: stri
   );
 }
 
+export function useUnassignServiceOccurrence(requestId: string, occurrenceId: string) {
+  return useContractMutation<void>(
+    () => contractApi.unassignOccurrence(requestId, occurrenceId),
+    'Assignment cancelled.',
+    requestId,
+    [['inspections']],
+  );
+}
+
 /**
  * Reuses one already-confirmed Inspector/drone pair for the remaining unassigned occurrences.
  * Sequential on purpose: each occurrence is a separate dispatch with its own schedule-conflict
@@ -305,11 +315,12 @@ export function useAssignRemainingOccurrences(requestId: string) {
       inspectorId: string;
       droneId: string;
     },
-    { assigned: number; failed: number }
+    { assigned: number; failed: number; errors: string[] }
   >(
     async ({ occurrences, inspectorId, droneId }) => {
       let assigned = 0;
       let failed = 0;
+      const errors: string[] = [];
       for (const occurrence of occurrences) {
         try {
           await contractApi.assignOccurrence(requestId, occurrence.id, {
@@ -319,11 +330,12 @@ export function useAssignRemainingOccurrences(requestId: string) {
             droneId,
           });
           assigned += 1;
-        } catch {
+        } catch (error) {
           failed += 1;
+          errors.push(extractContractErrorText(error, 'Unable to assign occurrence.'));
         }
       }
-      return { assigned, failed };
+      return { assigned, failed, errors };
     },
     undefined,
     requestId,

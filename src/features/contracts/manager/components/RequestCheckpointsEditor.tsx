@@ -110,7 +110,7 @@ function RequestCheckpointsForm({
       setOpen(false);
       onChanged?.();
     } catch (error) {
-      onError(extractContractErrorText(error, t('Failed to save inspection checkpoints.')));
+      onError(extractContractErrorText(error, t('Failed to save inspection items.')));
     }
   };
 
@@ -144,7 +144,7 @@ function RequestCheckpointsForm({
         >
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
             <Typography variant="body2" sx={{ fontWeight: 700 }}>
-              {t('Inspection Checkpoints')}
+              {t('Inspection items')}
             </Typography>
             <Chip
               size="small"
@@ -152,7 +152,7 @@ function RequestCheckpointsForm({
               color={savedItems.length > 0 ? 'primary' : 'default'}
               label={
                 savedItems.length > 0
-                  ? `${savedItems.length} ${savedItems.length === 1 ? t('checkpoint') : t('checkpoints')}`
+                  ? `${savedItems.length} ${savedItems.length === 1 ? t('item') : t('items')}`
                   : summaryCount > 0
                     ? `${summaryCount} · ${t('Category templates')}`
                     : '0'
@@ -190,7 +190,7 @@ function RequestCheckpointsForm({
                 alignSelf: { xs: 'flex-start', sm: 'center' },
               }}
             >
-              {savedItems.length > 0 ? t('Edit checkpoints') : t('Configure checkpoints')}
+              {savedItems.length > 0 ? t('Edit items') : t('Configure items')}
             </Button>
           )}
         </Stack>
@@ -226,7 +226,7 @@ function RequestCheckpointsForm({
             <Box sx={{ minWidth: 0, flex: 1 }}>
               <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                 <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
-                  {t('Inspection Checkpoints')}
+                  {t('Inspection items')}
                 </Typography>
                 <Chip
                   size="small"
@@ -282,7 +282,7 @@ function RequestCheckpointsForm({
               {draftItems.length === 0 ? (
                 <Typography variant="body2" color="text.secondary">
                   {t(
-                    'No request checkpoints selected yet. Add custom items or pick from suggestions below.',
+                    'No inspection items selected yet. Add custom items or pick from suggestions below.',
                   )}
                 </Typography>
               ) : (
@@ -313,8 +313,8 @@ function RequestCheckpointsForm({
               <TextField
                 fullWidth
                 size="small"
-                label={t('Add custom checkpoint')}
-                placeholder={t('Add custom checkpoint...')}
+                label={t('Add custom item')}
+                placeholder={t('Add custom item...')}
                 value={customInput}
                 onChange={(event) => setCustomInput(event.target.value)}
                 onKeyDown={handleInputKeyDown}
@@ -420,7 +420,7 @@ function RequestCheckpointsForm({
                 boxShadow: 'none',
               }}
             >
-              {t('Save checkpoints')}
+              {t('Save items')}
             </LoadingButton>
           </Stack>
         </DialogActions>

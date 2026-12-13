@@ -137,13 +137,13 @@ describe('FlightDroneConfigPage', () => {
   it('opens the centered checkpoint dialog for create and edit', async () => {
     renderPage();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Add checkpoint' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add checklist item' }));
     expect(await screen.findByRole('dialog')).toBeTruthy();
-    expect(screen.getByLabelText(/^Checkpoint/)).toBeTruthy();
+    expect(screen.getByLabelText(/^Checklist item/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     fireEvent.click(screen.getByText('Check battery level'));
-    expect(await screen.findByRole('heading', { name: 'Edit checkpoint' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Edit checklist item' })).toBeTruthy();
     expect(screen.getByDisplayValue('Check battery level')).toBeTruthy();
   });
 

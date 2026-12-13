@@ -142,7 +142,7 @@ export function getRequestStageSubtitle(
       return `${t('Step')} 3/4 · ${t('Acceptance recorded')}`;
     case 'CONTRACT_SIGNED':
       return hasOccurrences && depositSatisfied
-        ? `${t('Step')} 4/4 · ${t(role === 'MANAGER' ? 'Assign team' : 'Preparing schedule')}`
+        ? `${t('Step')} 4/4 · ${t(role === 'MANAGER' ? 'Assign inspector' : 'Preparing schedule')}`
         : `${t('Step')} 3/4 · ${t('Signed contract')}`;
     case 'ASSIGNED':
       return `${t('Step')} 4/4 · ${t('Scheduled')}`;

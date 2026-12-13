@@ -846,6 +846,13 @@ export const contractApi = {
     return data;
   },
 
+  async unassignOccurrence(requestId: string, occurrenceId: string): Promise<ServiceRequest> {
+    const { data } = await api.post<ServiceRequest>(
+      `/contracts/requests/${requestId}/occurrences/${occurrenceId}/unassign`,
+    );
+    return data;
+  },
+
   async listCustomerFinanceHistory(
     page = 0,
     size = 20,

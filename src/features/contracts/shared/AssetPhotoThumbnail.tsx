@@ -153,7 +153,7 @@ function RequestBuildingCardItem({
               color="text.secondary"
               sx={{ fontWeight: 600, fontSize: '0.7rem', fontVariantNumeric: 'tabular-nums' }}
             >
-              {checkpointCount} {checkpointCount === 1 ? t('checkpoint') : t('checkpoints')}
+              {checkpointCount} {checkpointCount === 1 ? t('item') : t('items')}
             </Typography>
           )}
         </Stack>

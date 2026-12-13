@@ -292,7 +292,7 @@ function FlightChecklistsTab() {
           onClick={openCreate}
           sx={{ whiteSpace: 'nowrap' }}
         >
-          {t('Add checkpoint')}
+          {t('Add checklist item')}
         </Button>
       </Stack>
 
@@ -344,7 +344,7 @@ function FlightChecklistsTab() {
             <Table size="small" aria-label={kind === 'PRE_FLIGHT' ? t('Pre-flight Check Items') : t('Post-flight Verification Checks')}>
               <TableHead>
                 <TableRow>
-                  {['#', t('Checkpoint'), t('Policy'), ''].map((header, index) => (
+                  {['#', t('Checklist item'), t('Policy'), ''].map((header, index) => (
                     <TableCell
                       key={header || 'actions'}
                       align={index === 3 ? 'right' : 'left'}
@@ -443,7 +443,7 @@ function FlightChecklistsTab() {
                         <Stack direction="row" spacing={0.25} sx={{ justifyContent: 'flex-end' }}>
                           <IconButton
                             size="small"
-                            aria-label={`${t('Edit checkpoint')} ${item.label}`}
+                            aria-label={`${t('Edit checklist item')} ${item.label}`}
                             onClick={(event) => {
                               event.stopPropagation();
                               openEdit(item);
@@ -454,7 +454,7 @@ function FlightChecklistsTab() {
                           <IconButton
                             size="small"
                             color="error"
-                            aria-label={`${t('Delete checkpoint')} ${item.label}`}
+                            aria-label={`${t('Delete checklist item')} ${item.label}`}
                             onClick={(event) => {
                               event.stopPropagation();
                               setDeleting(item);
@@ -483,7 +483,7 @@ function FlightChecklistsTab() {
       <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} fullWidth maxWidth="sm">
         <form onSubmit={submit}>
           <DialogTitle>
-            {editing ? t('Edit checkpoint') : t('Add checkpoint')}
+            {editing ? t('Edit checklist item') : t('Add checklist item')}
           </DialogTitle>
           <DialogContent>
             <Stack spacing={2} sx={{ pt: 1 }}>
@@ -491,7 +491,7 @@ function FlightChecklistsTab() {
                 required
                 autoFocus
                 size="small"
-                label={t('Checkpoint')}
+                label={t('Checklist item')}
                 value={label}
                 onChange={(event) => setLabel(event.target.value)}
               />

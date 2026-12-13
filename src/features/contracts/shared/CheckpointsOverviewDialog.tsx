@@ -80,7 +80,7 @@ export function CheckpointsOverviewDialog({
           <Box sx={{ minWidth: 0, flex: 1 }}>
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
               <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
-                {t('Inspection Checkpoints')}
+                {t('Inspection items')}
               </Typography>
               <Chip
                 size="small"
@@ -111,8 +111,8 @@ export function CheckpointsOverviewDialog({
                 : (group.assetName ?? group.assetId);
               const countText =
                 group.items.length === 1
-                  ? `1 ${t('checkpoint')}`
-                  : `${group.items.length} ${t('checkpoints')}`;
+                  ? `1 ${t('item')}`
+                  : `${group.items.length} ${t('items')}`;
               return (
                 <Box
                   key={group.assetId}
@@ -158,7 +158,7 @@ export function CheckpointsOverviewDialog({
                     <Typography variant="body2" color="text.secondary" sx={{ px: 1.75, py: 1.25 }}>
                       {locale === 'vi'
                         ? 'Chưa cấu hình hạng mục cho công trình này.'
-                        : 'No checkpoints configured for this building yet.'}
+                        : 'No inspection items configured for this building yet.'}
                     </Typography>
                   ) : (
                     group.items.map((item, index) => (
@@ -211,7 +211,7 @@ export function CheckpointsOverviewDialog({
           </Stack>
         ) : items.length === 0 ? (
           <Typography variant="body2" color="text.secondary">
-            {t('No checkpoints configured for this request.')}
+            {t('No inspection items configured for this request.')}
           </Typography>
         ) : (
           <Box

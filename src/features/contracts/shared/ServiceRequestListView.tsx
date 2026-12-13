@@ -961,7 +961,7 @@ export function ServiceRequestListView({
                   ...(dispatchSummary
                     ? [
                         {
-                          label: t('Inspection team'),
+                          label: t('Inspector & Drone'),
                           value: (
                             <Typography variant="body2" sx={{ fontWeight: 600 }}>
                               {dispatchSummary}

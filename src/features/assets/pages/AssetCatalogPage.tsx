@@ -207,7 +207,7 @@ export default function AssetCatalogPage() {
       <PageHeader
         title={t('Asset catalog')}
         subtitle={t(
-          'Manage asset categories and the standard inspection checkpoints inspectors apply to each asset type.',
+          'Manage asset categories and the standard inspection items inspectors apply to each asset type.',
         )}
         breadcrumbs={[
           { label: t('Governance'), to: '/admin/dashboard' },
@@ -291,10 +291,10 @@ export default function AssetCatalogPage() {
         filters={[
           {
             key: 'checkpoints',
-            label: t('Checkpoints'),
+            label: t('Inspection items'),
             value: checkpointFilter,
             options: [
-              { value: 'ALL', label: t('All checkpoints') },
+              { value: 'ALL', label: t('All items') },
               { value: 'HAS_ITEMS', label: t('Has items') },
               { value: 'EMPTY', label: t('Empty') },
             ],
@@ -339,12 +339,12 @@ export default function AssetCatalogPage() {
             <Table aria-label={t('Asset catalog')} sx={{ tableLayout: { md: 'fixed' } }}>
               <TableHead>
                 <TableRow>
-                  {[t('Category'), t('Code'), t('Checkpoints'), ''].map((label, index) => (
+                  {[t('Category'), t('Code'), t('Inspection items'), ''].map((label, index) => (
                     <TableCell
                       key={label || 'manage'}
                       align={index === 3 ? 'right' : 'left'}
                       sx={{
-                        width: index === 1 ? 190 : index === 2 ? 120 : index === 3 ? 120 : undefined,
+                        width: index === 1 ? 190 : index === 2 ? 155 : index === 3 ? 120 : undefined,
                         bgcolor: (muiTheme) =>
                           muiTheme.palette.mode === 'dark'
                             ? 'rgba(255, 255, 255, 0.03)'
@@ -683,12 +683,12 @@ export default function AssetCatalogPage() {
 
                 <ChecklistTemplateCrudList
                   title={t('Standard Inspection Items')}
-                  subtitle={t('Default checkpoints for this category.')}
+                  subtitle={t('Default inspection items for this category.')}
                   templateType="CATEGORY_INSPECTION_ITEM"
                   categoryId={selectedCategory.id}
-                  placeholder={t('Add standard inspection checkpoint...')}
+                  placeholder={t('Add standard inspection item...')}
                   collapsibleAdd
-                  addButtonLabel={t('+ Add checkpoint')}
+                  addButtonLabel={t('+ Add inspection item')}
                 />
               </Stack>
             </DialogContent>

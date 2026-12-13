@@ -240,7 +240,7 @@ function AssetCard({
                   <Chip
                     size="small"
                     variant="outlined"
-                    label={`${checkpointCount} ${t('checkpoints')}`}
+                    label={`${checkpointCount} ${checkpointCount === 1 ? t('item') : t('items')}`}
                     sx={{ height: 22, fontSize: '0.75rem', fontWeight: 600, borderRadius: '6px' }}
                   />
                 )}
@@ -1211,7 +1211,7 @@ function InspectionItemsSection({ items }: { items: string[] }) {
       }}
     >
       <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 1 }}>
-        {t('Inspection Checkpoints')}
+        {t('Inspection items')}
       </Typography>
       {items.length > 0 ? (
         <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', gap: 0.75 }}>
@@ -1226,7 +1226,7 @@ function InspectionItemsSection({ items }: { items: string[] }) {
         </Stack>
       ) : (
         <Typography variant="body2" color="text.secondary">
-          {t('No inspection checkpoints defined for this asset.')}
+          {t('No inspection items defined for this asset.')}
         </Typography>
       )}
     </Box>

@@ -235,7 +235,7 @@ export function UnifiedPriceCatalogPanel({
       >
         {[
           {
-            label: t('Total checkpoints'),
+            label: t('Total inspection items'),
             value: checkpointItems.length.toLocaleString(localeTag),
           },
           {
@@ -292,7 +292,7 @@ export function UnifiedPriceCatalogPanel({
                 setSearch(event.target.value);
                 setPage(1);
               }}
-              placeholder={t('Search checkpoint or category...')}
+              placeholder={t('Search inspection item or category...')}
               slotProps={{ htmlInput: { 'aria-label': t('Search price catalog') } }}
               sx={{ minWidth: { xs: '100%', sm: 240 }, flex: 1 }}
             />
@@ -376,10 +376,10 @@ export function UnifiedPriceCatalogPanel({
               <TextField
                 size="small"
                 fullWidth
-                placeholder={t('Add standard inspection checkpoint...')}
+                placeholder={t('Add standard inspection item...')}
                 value={newLabel}
                 onChange={(event) => setNewLabel(event.target.value)}
-                slotProps={{ htmlInput: { 'aria-label': t('New catalog checkpoint label') } }}
+                slotProps={{ htmlInput: { 'aria-label': t('New catalog item label') } }}
                 sx={{ '& .MuiOutlinedInput-root': { height: 38, bgcolor: 'background.paper' } }}
               />
               <TextField
@@ -442,7 +442,7 @@ export function UnifiedPriceCatalogPanel({
                 <TableRow>
                   {[
                     t('Category'),
-                    t('Checkpoint item'),
+                    t('Inspection item'),
                     t('Suggested price (VND)'),
                     '',
                   ].map((heading, idx) => (
@@ -469,7 +469,7 @@ export function UnifiedPriceCatalogPanel({
                   <TableRow>
                     <TableCell colSpan={4}>
                       <Typography color="text.secondary" sx={{ py: 5, textAlign: 'center' }}>
-                        {t('No checkpoints match the current filters.')}
+                        {t('No inspection items match the current filters.')}
                       </Typography>
                     </TableCell>
                   </TableRow>

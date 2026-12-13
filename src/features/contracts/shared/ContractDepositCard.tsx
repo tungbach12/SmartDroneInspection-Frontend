@@ -167,7 +167,7 @@ export function ContractDepositCard({
           </Stack>
           <StatusChip
             status={isPaid ? 'paid' : 'pending'}
-            label={isPaid ? 'Deposit paid' : 'Deposit required'}
+            label={isPaid ? 'Deposit paid' : 'Pending payment'}
             tone={isPaid ? 'success' : 'warning'}
           />
         </Stack>
@@ -197,13 +197,38 @@ export function ContractDepositCard({
                 </TableCell>
               </TableRow>
               <TableRow>
-                <TableCell sx={{ fontWeight: 600, color: 'text.secondary' }}>
+                <TableCell
+                  sx={{
+                    fontWeight: 600,
+                    color: 'text.secondary',
+                    borderBottom: !isPaid && role === 'CUSTOMER' ? 0 : undefined,
+                  }}
+                >
                   {t('Deposit amount')} ({preview.depositRate}%)
                 </TableCell>
-                <TableCell sx={{ fontWeight: 800, color: 'primary.main', fontVariantNumeric: 'tabular-nums' }}>
+                <TableCell
+                  sx={{
+                    fontWeight: 800,
+                    color: 'primary.main',
+                    fontVariantNumeric: 'tabular-nums',
+                    borderBottom: !isPaid && role === 'CUSTOMER' ? 0 : undefined,
+                  }}
+                >
                   {depositVnd}
                 </TableCell>
               </TableRow>
+              {!isPaid && role !== 'CUSTOMER' && (
+                <TableRow>
+                  <TableCell sx={{ fontWeight: 600, color: 'text.secondary', borderBottom: 0 }}>
+                    {t('Status')}
+                  </TableCell>
+                  <TableCell sx={{ borderBottom: 0 }}>
+                    <Typography component="span" variant="body2" sx={{ fontWeight: 600, color: 'warning.dark' }}>
+                      {t('Pending customer payment')}
+                    </Typography>
+                  </TableCell>
+                </TableRow>
+              )}
               {isPaid && (
                 <>
                   <TableRow>
@@ -321,8 +346,8 @@ export function ContractDepositCard({
               }
             >
               {locale === 'vi'
-                ? `Thanh toán đặt cọc trực tuyến ${preview.depositRate}% (${depositVnd}) qua Sepay VietQR hoặc VNPay để mở khóa điều phối lịch bay. Khoản cọc này không hoàn lại sau khi ký hợp đồng.`
-                : `Pay the ${preview.depositRate}% upfront online deposit (${depositVnd}) via Sepay VietQR or VNPay to unlock crew dispatch. This deposit is non-refundable once the contract is signed.`}
+                ? 'Thanh toán trực tuyến qua Sepay VietQR hoặc VNPay để mở khóa điều phối.'
+                : 'Pay online via Sepay VietQR or VNPay to unlock crew dispatch.'}
             </Alert>
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.25} sx={{ flexWrap: 'wrap' }}>
               <LoadingButton
@@ -362,13 +387,7 @@ export function ContractDepositCard({
               )}
             </Stack>
           </Stack>
-        ) : (
-          <Alert severity="warning" sx={{ borderRadius: '8px' }}>
-            {locale === 'vi'
-              ? `Đang chờ khách hàng thanh toán cọc trực tuyến ${preview.depositRate}% (${depositVnd}) qua Sepay VietQR hoặc VNPay để mở khóa Bước 4 (Điều phối đội bay).`
-              : `Awaiting customer online deposit payment (${preview.depositRate}% · ${depositVnd}) via Sepay VietQR or VNPay to unlock Step 4 crew dispatch.`}
-          </Alert>
-        )}
+        ) : null}
       </Stack>
 
       <SepayQrDialog
