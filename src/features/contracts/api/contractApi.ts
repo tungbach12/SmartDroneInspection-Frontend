@@ -42,7 +42,6 @@ export interface QuoteLineItem {
   id?: string;
   assetId?: string | null;
   itemLabel: string;
-  unitLabel?: string | null;
   unitPriceVnd: number;
   quantity: number;
   lineTotalVnd?: number;

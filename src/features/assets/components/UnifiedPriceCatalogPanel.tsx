@@ -6,7 +6,6 @@ import {
   Alert,
   Box,
   Button,
-  Chip,
   IconButton,
   MenuItem,
   Paper,
@@ -32,12 +31,8 @@ import { PaginationFooter } from '@/shared/ui/PaginationFooter';
 import { paginateItems } from '@/shared/ui/pagination';
 import { QueryState } from '@/shared/ui/QueryState';
 import {
-  DEFAULT_UNIT_BASIS_VALUES,
-  formatUnitBasisShortLabel,
-  normalizeDefaultUnitBasis,
   type Category,
   type ChecklistTemplate,
-  type DefaultUnitBasis,
 } from '../api/catalogApi';
 import { useCreateChecklistTemplate, useUpdateChecklistTemplate } from '../hooks/useCatalog';
 
@@ -60,8 +55,8 @@ function parseOptionalPriceInput(raw: string): number | null {
 
 /**
  * Unified master price catalog across all active asset categories. Lets Platform Admin view,
- * filter, add, and update default pricing & unit basis (`Fixed`, `m²`, `block 100 m²`, `H (m)`)
- * in one place without opening categories one by one.
+ * filter, add, and update suggested pricing and evidence quotas in one place without opening
+ * categories one by one.
  */
 export function UnifiedPriceCatalogPanel({
   categories,
@@ -83,13 +78,11 @@ export function UnifiedPriceCatalogPanel({
   const [addOpen, setAddOpen] = useState(false);
   const [newCategoryId, setNewCategoryId] = useState('');
   const [newLabel, setNewLabel] = useState('');
-  const [newUnitBasis, setNewUnitBasis] = useState<DefaultUnitBasis>('FIXED');
   const [newQuotas, setNewQuotas] = useState<MediaQuotaValues>(emptyMediaQuotas);
   const [newUnitPriceVnd, setNewUnitPriceVnd] = useState('');
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingLabel, setEditingLabel] = useState('');
-  const [editingUnitBasis, setEditingUnitBasis] = useState<DefaultUnitBasis>('FIXED');
   const [editingQuotas, setEditingQuotas] = useState<MediaQuotaValues>(emptyMediaQuotas);
   const [editingUnitPriceVnd, setEditingUnitPriceVnd] = useState('');
 
@@ -152,7 +145,6 @@ export function UnifiedPriceCatalogPanel({
   const startEdit = (item: ChecklistTemplate) => {
     setEditingId(item.id);
     setEditingLabel(item.label);
-    setEditingUnitBasis(normalizeDefaultUnitBasis(item.defaultUnitBasis));
     setEditingQuotas({ minPhotos: String(item.defaultMinPhotos ?? 0), minVideos: String(item.defaultMinVideos ?? 0) });
     setEditingUnitPriceVnd(
       item.defaultUnitPriceVnd != null && item.defaultUnitPriceVnd > 0
@@ -164,7 +156,6 @@ export function UnifiedPriceCatalogPanel({
   const cancelEdit = () => {
     setEditingId(null);
     setEditingLabel('');
-    setEditingUnitBasis('FIXED');
     setEditingUnitPriceVnd('');
   };
 
@@ -180,8 +171,13 @@ export function UnifiedPriceCatalogPanel({
           ...(item.labelVi !== undefined ? { labelVi: item.labelVi } : {}),
           sortOrder: item.sortOrder,
           active: item.active,
-          defaultUnitBasis: editingUnitBasis,
-  ...((Number(editingQuotas.minPhotos || 0) !== (item.defaultMinPhotos ?? 0) || Number(editingQuotas.minVideos || 0) !== (item.defaultMinVideos ?? 0)) ? { defaultMinPhotos: Number(editingQuotas.minPhotos || 0), defaultMinVideos: Number(editingQuotas.minVideos || 0) } : {}),
+          ...((Number(editingQuotas.minPhotos || 0) !== (item.defaultMinPhotos ?? 0) ||
+          Number(editingQuotas.minVideos || 0) !== (item.defaultMinVideos ?? 0))
+            ? {
+                defaultMinPhotos: Number(editingQuotas.minPhotos || 0),
+                defaultMinVideos: Number(editingQuotas.minVideos || 0),
+              }
+            : {}),
           ...(parsedPrice !== null
             ? { defaultUnitPriceVnd: parsedPrice, clearDefaultUnitPrice: false }
             : { defaultUnitPriceVnd: null, clearDefaultUnitPrice: true }),
@@ -206,14 +202,18 @@ export function UnifiedPriceCatalogPanel({
         categoryId: targetCategoryId,
         label: trimmedLabel,
         sortOrder: nextSortOrder,
-        defaultUnitBasis: newUnitBasis,
-  ...((newQuotas.minPhotos || newQuotas.minVideos) ? { defaultMinPhotos: Number(newQuotas.minPhotos || 0), defaultMinVideos: Number(newQuotas.minVideos || 0) } : {}),
+        ...((newQuotas.minPhotos || newQuotas.minVideos)
+          ? {
+              defaultMinPhotos: Number(newQuotas.minPhotos || 0),
+              defaultMinVideos: Number(newQuotas.minVideos || 0),
+            }
+          : {}),
         ...(parsedPrice !== null ? { defaultUnitPriceVnd: parsedPrice } : {}),
       },
       {
         onSuccess: () => {
           setNewLabel('');
-          setNewUnitBasis('FIXED');
+          setNewQuotas(emptyMediaQuotas);
           setNewUnitPriceVnd('');
         },
       },
@@ -382,34 +382,19 @@ export function UnifiedPriceCatalogPanel({
                 slotProps={{ htmlInput: { 'aria-label': t('New catalog checkpoint label') } }}
                 sx={{ '& .MuiOutlinedInput-root': { height: 38, bgcolor: 'background.paper' } }}
               />
-              <Select
-                size="small"
-                value={newUnitBasis}
-                onChange={(event) =>
-                  setNewUnitBasis(normalizeDefaultUnitBasis(event.target.value))
-                }
-                inputProps={{ 'aria-label': t('Default unit basis') }}
-                sx={{ width: { xs: '100%', md: 140 }, height: 38, bgcolor: 'background.paper', flexShrink: 0 }}
-              >
-                {DEFAULT_UNIT_BASIS_VALUES.map((basisOption) => (
-                  <MenuItem key={basisOption} value={basisOption}>
-                    {formatUnitBasisShortLabel(basisOption, locale)}
-                  </MenuItem>
-                ))}
-              </Select>
               <TextField
                 size="small"
-                placeholder={t('Unit price (VND)')}
+                placeholder={t('Suggested price (VND)')}
                 value={newUnitPriceVnd}
                 onChange={(event) => setNewUnitPriceVnd(event.target.value.replace(/[^\d]/g, ''))}
                 slotProps={{
                   htmlInput: {
                     inputMode: 'numeric',
-                    'aria-label': t('Default unit price (VND)'),
+                    'aria-label': t('Suggested price (VND)'),
                   },
                 }}
                 sx={{
-                  width: { xs: '100%', md: 165 },
+                  width: { xs: '100%', md: 185 },
                   flexShrink: 0,
                   '& .MuiOutlinedInput-root': { height: 38, bgcolor: 'background.paper' },
                 }}
@@ -458,13 +443,12 @@ export function UnifiedPriceCatalogPanel({
                   {[
                     t('Category'),
                     t('Checkpoint item'),
-                    t('Unit basis'),
-                    t('Listed unit price (VND)'),
+                    t('Suggested price (VND)'),
                     '',
                   ].map((heading, idx) => (
                     <TableCell
                       key={heading || 'actions'}
-                      align={idx === 3 || idx === 4 ? 'right' : 'left'}
+                      align={idx === 2 || idx === 3 ? 'right' : 'left'}
                       sx={{
                         bgcolor: 'action.hover',
                         color: 'text.secondary',
@@ -472,7 +456,7 @@ export function UnifiedPriceCatalogPanel({
                         fontWeight: 650,
                         py: 1.25,
                         px: 2,
-                        width: idx === 0 ? 190 : idx === 2 ? 150 : idx === 3 ? 190 : idx === 4 ? 110 : undefined,
+                        width: idx === 0 ? 200 : idx === 2 ? 200 : idx === 3 ? 110 : undefined,
                       }}
                     >
                       {heading}
@@ -483,7 +467,7 @@ export function UnifiedPriceCatalogPanel({
               <TableBody>
                 {filteredItems.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={5}>
+                    <TableCell colSpan={4}>
                       <Typography color="text.secondary" sx={{ py: 5, textAlign: 'center' }}>
                         {t('No checkpoints match the current filters.')}
                       </Typography>
@@ -530,38 +514,6 @@ export function UnifiedPriceCatalogPanel({
                             </Typography>
                           )}
                         </TableCell>
-                        <TableCell sx={{ py: 1.25, px: 2, verticalAlign: 'middle' }}>
-                          {isEditing ? (
-                            <Select
-                              size="small"
-                              fullWidth
-                              value={editingUnitBasis}
-                              onChange={(event) =>
-                                setEditingUnitBasis(normalizeDefaultUnitBasis(event.target.value))
-                              }
-                              inputProps={{ 'aria-label': t('Edit default unit basis') }}
-                              sx={{ height: 36 }}
-                            >
-                              {DEFAULT_UNIT_BASIS_VALUES.map((basisOption) => (
-                                <MenuItem key={basisOption} value={basisOption}>
-                                  {formatUnitBasisShortLabel(basisOption, locale)}
-                                </MenuItem>
-                              ))}
-                            </Select>
-                          ) : (
-                            <Chip
-                              size="small"
-                              variant="outlined"
-                              label={formatUnitBasisShortLabel(item.defaultUnitBasis, locale)}
-                              sx={{
-                                borderRadius: '6px',
-                                fontWeight: 600,
-                                borderColor: 'divider',
-                                bgcolor: 'background.default',
-                              }}
-                            />
-                          )}
-                        </TableCell>
                         <TableCell align="right" sx={{ py: 1.25, px: 2, verticalAlign: 'middle' }}>
                           {isEditing ? (
                             <TextField
@@ -571,11 +523,11 @@ export function UnifiedPriceCatalogPanel({
                               onChange={(event) =>
                                 setEditingUnitPriceVnd(event.target.value.replace(/[^\d]/g, ''))
                               }
-                              placeholder={t('Unit price (VND)')}
+                              placeholder={t('Suggested price (VND)')}
                               slotProps={{
                                 htmlInput: {
                                   inputMode: 'numeric',
-                                  'aria-label': t('Edit default unit price (VND)'),
+                                  'aria-label': t('Edit suggested price (VND)'),
                                 },
                               }}
                               sx={{
@@ -595,8 +547,7 @@ export function UnifiedPriceCatalogPanel({
                                 fontVariantNumeric: 'tabular-nums',
                               }}
                             >
-                              {Number(item.defaultUnitPriceVnd).toLocaleString(localeTag)} ₫ /{' '}
-                              {formatUnitBasisShortLabel(item.defaultUnitBasis, locale)}
+                              {Number(item.defaultUnitPriceVnd).toLocaleString(localeTag)} ₫
                             </Typography>
                           ) : (
                             <Typography variant="caption" color="text.secondary">

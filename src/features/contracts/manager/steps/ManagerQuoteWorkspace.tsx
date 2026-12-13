@@ -12,8 +12,6 @@ import {
   List,
   ListItem,
   ListItemButton,
-  MenuItem,
-  Select,
   Stack,
   TextField,
   Typography,
@@ -24,13 +22,9 @@ import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import TaskAltOutlinedIcon from '@mui/icons-material/TaskAltOutlined';
 import TuneOutlinedIcon from '@mui/icons-material/TuneOutlined';
-import {
-  formatUnitBasisShortLabel,
-  normalizeDefaultUnitBasis,
-  resolveCatalogLineSizing,
-} from '@/features/assets/api/catalogApi';
 import { useAsset } from '@/features/assets/hooks/useAssets';
 import { useChecklistTemplates } from '@/features/assets/hooks/useCatalog';
+import { localizeChecklistTemplateLabel } from '@/shared/i18n/inspectionItemsI18n';
 import { NoFlyFootprintAlert } from '@/shared/airspace/RestrictedAirspaceNotice';
 import { LoadingButton } from '@/shared/ui/LoadingButton';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
@@ -70,14 +64,11 @@ interface ManagerQuoteWorkspaceProps {
 interface QuoteLineDraft {
   assetId: string | null;
   itemLabel: string;
-  quantity: string;
-  unitLabel: string;
-  unitPriceVnd: string;
+  priceVnd: string;
   minPhotos?: string;
   minVideos?: string;
+  quotaOpen?: boolean;
 }
-
-type DimensionBasis = 'fixed' | 'area_m2' | 'area_block_100' | 'height_m' | 'custom';
 
 function resolveAssetDimensions(
   assetId: string | null,
@@ -105,19 +96,6 @@ function resolveAssetDimensions(
     areaM2: area != null && Number(area) > 0 ? Number(area) : null,
     heightM: height != null && Number(height) > 0 ? Number(height) : null,
   };
-}
-
-function inferDimensionBasis(unitLabel: string): DimensionBasis {
-  const normalized = unitLabel.trim().toLowerCase();
-  if (!normalized) return 'fixed';
-  if (normalized === 'm²' || normalized === 'm2') return 'area_m2';
-  if (normalized === 'block 100 m²' || normalized === '100 m²' || normalized === '100m2') {
-    return 'area_block_100';
-  }
-  if (normalized === 'm' || normalized === 'm height' || normalized === 'm (chiều cao)') {
-    return 'height_m';
-  }
-  return 'custom';
 }
 
 const bentoTileSx = {
@@ -178,8 +156,6 @@ export function ManagerQuoteWorkspace({
   );
   const [customCheckpointInput, setCustomCheckpointInput] = useState('');
   const [customCheckpointByAsset, setCustomCheckpointByAsset] = useState<Record<string, string>>({});
-  const [sharedFeeInput, setSharedFeeInput] = useState('');
-  const [sharedFeeExpanded, setSharedFeeExpanded] = useState(false);
 
   const catalogTargetAsset =
     requestAssets.find((asset) => asset.assetId === catalogPickerAssetId) ?? requestAssets[0] ?? null;
@@ -209,22 +185,51 @@ export function ManagerQuoteWorkspace({
       ? instantToDateTimeInput(currentQuote.firstOccurrenceEndAt, request.timezone)
       : `${request.requestedFrom}T10:00`,
   );
-  const [price, setPrice] = useState(() =>
-    currentQuote
-      ? String(currentQuote.pricePerOccurrenceVnd ?? currentQuote.pricePerOccurrenceUsd ?? '')
-      : '',
-  );
-  const [lineItems, setLineItems] = useState<QuoteLineDraft[]>(() =>
-    (currentQuote?.lineItems ?? []).map((item) => ({
-      assetId: buildingCount > 1 ? (item.assetId ?? null) : null,
-      itemLabel: item.itemLabel,
-      quantity: String(item.quantity ?? 1),
-      unitLabel: item.unitLabel ?? '',
-      unitPriceVnd: String(item.unitPriceVnd ?? ''),
-      minPhotos: String(item.minPhotos ?? 0),
-      minVideos: String(item.minVideos ?? 0),
-    })),
-  );
+  const [lineItems, setLineItems] = useState<QuoteLineDraft[]>(() => {
+    const existingItems = currentQuote?.lineItems ?? [];
+    if (existingItems.length > 0) {
+      return existingItems.map((item) => {
+        const qty = Math.max(1, Number(item.quantity ?? 1) || 1);
+        const lineAmount =
+          item.lineTotalVnd != null && Number.isFinite(item.lineTotalVnd)
+            ? Math.round(item.lineTotalVnd)
+            : item.unitPriceVnd != null && Number.isFinite(item.unitPriceVnd)
+              ? Math.round(item.unitPriceVnd * qty)
+              : null;
+        return {
+          assetId: buildingCount > 1 ? (item.assetId ?? null) : null,
+          itemLabel: item.itemLabel,
+          priceVnd: lineAmount != null && lineAmount > 0 ? String(lineAmount) : '',
+          minPhotos: String(item.minPhotos ?? 0),
+          minVideos: String(item.minVideos ?? 0),
+        };
+      });
+    }
+    const legacyAmount = Number(currentQuote?.pricePerOccurrenceVnd ?? 0);
+    if (!currentQuote || !Number.isFinite(legacyAmount) || legacyAmount <= 0) {
+      return [];
+    }
+    const fallbackLabel =
+      currentQuote.scopeSnapshot?.trim() || resolveRequestDisplayTitle(request, locale);
+    if (buildingCount > 1) {
+      return requestAssets.map((asset) => ({
+        assetId: asset.assetId,
+        itemLabel: fallbackLabel,
+        priceVnd: String(Math.round(legacyAmount)),
+        minPhotos: '0',
+        minVideos: '0',
+      }));
+    }
+    return [
+      {
+        assetId: null,
+        itemLabel: fallbackLabel,
+        priceVnd: String(Math.round(legacyAmount)),
+        minPhotos: '0',
+        minVideos: '0',
+      },
+    ];
+  });
   // A saved quote waits for the customer. The editable form only opens when the Manager
   // explicitly starts a revision, so the default view answers "what happens next?".
   const [quoteEditing, setQuoteEditing] = useState(false);
@@ -238,11 +243,10 @@ export function ManagerQuoteWorkspace({
       ? allocatePerAssetQuoteTotals(
           requestAssets.map((asset) => {
             const owned = lineItems.filter((row) => row.assetId === asset.assetId);
-            const directSubtotal = owned.reduce((sum, row) => {
-              const unit = parsePriceInput(row.unitPriceVnd) ?? 0;
-              const qty = Math.max(1, Number.parseInt(row.quantity, 10) || 1);
-              return sum + unit * qty;
-            }, 0);
+            const directSubtotal = owned.reduce(
+              (sum, row) => sum + (parsePriceInput(row.priceVnd) ?? 0),
+              0,
+            );
             return {
               assetId: asset.assetId,
               assetName: asset.assetName ?? null,
@@ -253,53 +257,29 @@ export function ManagerQuoteWorkspace({
           }),
           lineItems
             .filter((row) => !row.assetId)
-            .reduce((sum, row) => {
-              const unit = parsePriceInput(row.unitPriceVnd) ?? 0;
-              const qty = Math.max(1, Number.parseInt(row.quantity, 10) || 1);
-              return sum + unit * qty;
-            }, 0),
+            .reduce((sum, row) => sum + (parsePriceInput(row.priceVnd) ?? 0), 0),
         )
       : null;
 
-  const computedLineItemsTotal = lineItems.reduce((sum, row) => {
-    const unit = parsePriceInput(row.unitPriceVnd) ?? 0;
-    const qty = Math.max(1, Number.parseInt(row.quantity, 10) || 1);
-    return sum + unit * qty;
-  }, 0);
-  const fallbackUnitPriceValue = parsePriceInput(price) ?? 0;
-  const effectivePriceValue = hasLineItems
-    ? computedLineItemsTotal
-    : fallbackUnitPriceValue;
+  const computedLineItemsTotal = lineItems.reduce(
+    (sum, row) => sum + (parsePriceInput(row.priceVnd) ?? 0),
+    0,
+  );
   const cycleTotalVnd =
     buildingCount > 1
       ? hasPerAssetItems
         ? (perAssetAllocation?.cycleTotalVnd ?? computedLineItemsTotal)
-        : effectivePriceValue * buildingCount
-      : effectivePriceValue;
+        : computedLineItemsTotal * buildingCount
+      : computedLineItemsTotal;
 
-  const lineBreakdown = lineItems.map((row, index) => {
-    const unit = parsePriceInput(row.unitPriceVnd) ?? 0;
-    const qty = Math.max(1, Number.parseInt(row.quantity, 10) || 1);
-    const subtotal = unit * qty;
-    return {
-      index,
-      label: row.itemLabel.trim() || `${locale === 'vi' ? 'Hạng mục' : 'Item'} #${index + 1}`,
-      qty,
-      subtotal,
-    };
-  });
+  const lineBreakdown = lineItems.map((row, index) => ({
+    index,
+    label: row.itemLabel.trim() || `${locale === 'vi' ? 'Hạng mục' : 'Item'} #${index + 1}`,
+    subtotal: parsePriceInput(row.priceVnd) ?? 0,
+  }));
 
   const activeCatalogTargetId = buildingCount > 1 ? catalogTargetAsset?.assetId ?? null : null;
 
-  const sharedFeeKeys =
-    buildingCount > 1
-      ? new Set(
-          lineItems
-            .filter((row) => row.assetId === null)
-            .map((row) => row.itemLabel.trim().toLowerCase())
-            .filter(Boolean),
-        )
-      : new Set<string>();
   const otherAssetKeys =
     buildingCount > 1
       ? new Set(
@@ -310,50 +290,77 @@ export function ManagerQuoteWorkspace({
         )
       : new Set<string>();
 
-  const rawRequestSuggestions = normalizeCheckpointLabels(request.inspectionItems);
-  const rawAssetSuggestedItems =
-    buildingCount > 1 && catalogTargetAsset
-      ? catalogTargetAsset.inspectionItems?.length
-        ? catalogTargetAsset.inspectionItems
-        : catalogTargetAsset.assetId === request.assetId
-          ? assetQuery?.data?.inspectionItems
-          : []
-      : assetQuery?.data?.inspectionItems;
   const activeTemplates = categoryTemplates
     .filter((item) => item.active)
     .sort((a, b) => a.sortOrder - b.sortOrder);
-  const activeTemplateLabels = normalizeCheckpointLabels(activeTemplates.map((item) => item.label));
 
+  const defaultTemplateByLabel = new Map<string, (typeof activeTemplates)[number]>();
+  for (const item of activeTemplates) {
+    for (const candidate of [
+      item.label,
+      item.labelVi,
+      localizeChecklistTemplateLabel(item, 'en'),
+      localizeChecklistTemplateLabel(item, 'vi'),
+    ]) {
+      const normalized = candidate?.trim().toLowerCase();
+      if (normalized && !defaultTemplateByLabel.has(normalized)) {
+        defaultTemplateByLabel.set(normalized, item);
+      }
+    }
+  }
+
+  const activeTemplateLabels = normalizeCheckpointLabels(
+    activeTemplates.map((item) => localizeChecklistTemplateLabel(item, locale)),
+  );
+
+  const activeBuildingProfileKeys =
+    buildingCount > 1 && catalogTargetAsset
+      ? normalizeCheckpointLabels(
+          catalogTargetAsset.inspectionItems?.length
+            ? catalogTargetAsset.inspectionItems
+            : catalogTargetAsset.assetId === request.assetId
+              ? assetQuery?.data?.inspectionItems
+              : [],
+        ).map((label) => label.toLowerCase())
+      : [];
+
+  const rawRequestSuggestions = normalizeCheckpointLabels(request.inspectionItems);
   const activeBuildingAllowedKeys = new Set([
-    ...normalizeCheckpointLabels(rawAssetSuggestedItems).map((label) => label.toLowerCase()),
-    ...activeTemplateLabels.map((label) => label.toLowerCase()),
+    ...activeBuildingProfileKeys,
+    ...activeTemplates.flatMap((item) =>
+      [
+        item.label,
+        item.labelVi,
+        localizeChecklistTemplateLabel(item, 'en'),
+        localizeChecklistTemplateLabel(item, 'vi'),
+      ]
+        .map((label) => label?.trim().toLowerCase())
+        .filter((label): label is string => Boolean(label)),
+    ),
   ]);
   const requestSuggestions =
     buildingCount > 1
       ? rawRequestSuggestions.filter((label) => {
           const key = label.toLowerCase();
-          if (sharedFeeKeys.has(key)) return false;
           if (otherAssetKeys.has(key) && !activeBuildingAllowedKeys.has(key)) return false;
           return true;
         })
       : rawRequestSuggestions;
-  const requestSuggestionKeys = new Set(requestSuggestions.map((label) => label.toLowerCase()));
-  const assetSuggestions = normalizeCheckpointLabels(rawAssetSuggestedItems).filter(
-    (label) => !requestSuggestionKeys.has(label.toLowerCase()) && !sharedFeeKeys.has(label.toLowerCase()),
-  );
-  const assetSuggestionKeys = new Set([
-    ...requestSuggestionKeys,
-    ...assetSuggestions.map((label) => label.toLowerCase()),
-  ]);
-  const categorySuggestionLabels = activeTemplateLabels.filter(
-    (label) =>
-      !assetSuggestionKeys.has(label.toLowerCase()) &&
-      !sharedFeeKeys.has(label.toLowerCase()),
-  );
 
-  const defaultTemplateByLabel = new Map(
-    activeTemplates.map((item) => [item.label.trim().toLowerCase(), item]),
+  const requestMatchedTemplates = new Set(
+    requestSuggestions
+      .map((label) => defaultTemplateByLabel.get(label.trim().toLowerCase())?.id)
+      .filter((id): id is string => Boolean(id)),
   );
+  const requestSuggestionKeys = new Set(requestSuggestions.map((label) => label.toLowerCase()));
+  const categorySuggestionLabels = activeTemplateLabels.filter((label) => {
+    const key = label.toLowerCase();
+    const matchedTemplateId = defaultTemplateByLabel.get(key)?.id;
+    return (
+      !requestSuggestionKeys.has(key) &&
+      !(matchedTemplateId && requestMatchedTemplates.has(matchedTemplateId))
+    );
+  });
 
   const resolveDefaultUnitPriceInput = (label: string): string => {
     const configuredPrice = defaultTemplateByLabel.get(label.trim().toLowerCase())?.defaultUnitPriceVnd;
@@ -364,7 +371,6 @@ export function ManagerQuoteWorkspace({
 
   const allCatalogSuggestions = normalizeCheckpointLabels([
     ...requestSuggestions,
-    ...assetSuggestions,
     ...categorySuggestionLabels,
   ]);
 
@@ -375,19 +381,26 @@ export function ManagerQuoteWorkspace({
   const selectedItemKeys = new Set(
     lineItems
       .filter((row) => (buildingCount > 1 ? row.assetId === activeCatalogTargetId : true))
-      .map((row) => row.itemLabel.trim().toLowerCase())
-      .filter(Boolean),
+      .flatMap((row) => {
+        const key = row.itemLabel.trim().toLowerCase();
+        if (!key) return [];
+        const tpl = defaultTemplateByLabel.get(key);
+        return tpl
+          ? [
+              key,
+              tpl.label.trim().toLowerCase(),
+              tpl.labelVi?.trim().toLowerCase() ?? '',
+              localizeChecklistTemplateLabel(tpl, 'en').trim().toLowerCase(),
+              localizeChecklistTemplateLabel(tpl, 'vi').trim().toLowerCase(),
+            ].filter(Boolean)
+          : [key];
+      }),
   );
 
   const catalogSuggestionGroups = [
     {
       title: locale === 'vi' ? 'Hạng mục từ yêu cầu' : 'Requested checklist',
       items: requestSuggestions.filter((item) => !selectedItemKeys.has(item.toLowerCase())),
-      loading: false,
-    },
-    {
-      title: t('Suggested from asset'),
-      items: assetSuggestions.filter((item) => !selectedItemKeys.has(item.toLowerCase())),
       loading: false,
     },
     {
@@ -399,17 +412,6 @@ export function ManagerQuoteWorkspace({
 
   const syncLineItems = (next: QuoteLineDraft[]) => {
     setLineItems(next);
-    if (next.length > 0) {
-      const nextSum = next.reduce((sum, row) => {
-        const unit = parsePriceInput(row.unitPriceVnd) ?? 0;
-        const qty = Math.max(1, Number.parseInt(row.quantity, 10) || 1);
-        return sum + unit * qty;
-      }, 0);
-      const meanPrice = buildingCount > 1 && next.some((row) => Boolean(row.assetId))
-        ? Math.round(nextSum / buildingCount)
-        : nextSum;
-      setPrice(meanPrice > 0 ? String(meanPrice) : '');
-    }
   };
 
   // The Manager may move the first visit later; recurring previews follow the proposed date.
@@ -469,22 +471,14 @@ export function ManagerQuoteWorkspace({
       (label) => !targetKeys.has(label.toLowerCase()),
     );
     if (additions.length === 0) return;
-    const dims = resolveAssetDimensions(
-      targetAssetId ?? request.assetId ?? null,
-      requestAssets,
-      assetQuery?.data,
-    );
     syncLineItems([
       ...lineItems,
       ...additions.map((label) => {
         const tpl = defaultTemplateByLabel.get(label.trim().toLowerCase());
-        const sizing = resolveCatalogLineSizing(tpl?.defaultUnitBasis, dims);
         return {
           assetId: buildingCount > 1 ? targetAssetId : null,
           itemLabel: label,
-          quantity: String(sizing.quantity),
-          unitLabel: sizing.unitLabel,
-          unitPriceVnd: resolveDefaultUnitPriceInput(label),
+          priceVnd: resolveDefaultUnitPriceInput(label),
           minPhotos: String(tpl?.defaultMinPhotos ?? 0),
           minVideos: String(tpl?.defaultMinVideos ?? 0),
         };
@@ -506,9 +500,7 @@ export function ManagerQuoteWorkspace({
         {
           assetId: buildingCount > 1 ? targetAssetId : null,
           itemLabel: '',
-          quantity: '1',
-          unitLabel: '',
-          unitPriceVnd: '',
+          priceVnd: '',
         },
       ]);
       return;
@@ -516,8 +508,6 @@ export function ManagerQuoteWorkspace({
     addCheckpointsToQuote([trimmed], buildingCount > 1 ? targetAssetId : null);
     if (targetAssetId && buildingCount > 1) {
       setCustomCheckpointByAsset((prev) => ({ ...prev, [targetAssetId]: '' }));
-    } else if (rawInput !== undefined && targetAssetId === null && buildingCount > 1) {
-      setSharedFeeInput('');
     } else {
       setCustomCheckpointInput('');
     }
@@ -527,49 +517,12 @@ export function ManagerQuoteWorkspace({
     handleAddCustomCheckpointForAsset(null, customCheckpointInput);
   };
 
-  const handleDimensionBasisChange = (rowIdx: number, basis: DimensionBasis) => {
-    const row = lineItems[rowIdx];
-    if (!row) return;
-    const dims = resolveAssetDimensions(row.assetId, requestAssets, assetQuery?.data);
-    let nextQty = row.quantity || '1';
-    let nextUnitLabel = '';
-    if (basis === 'area_m2') {
-      if (dims.areaM2 != null) {
-        nextQty = String(Math.max(1, Math.round(dims.areaM2)));
-      }
-      nextUnitLabel = 'm²';
-    } else if (basis === 'area_block_100') {
-      if (dims.areaM2 != null) {
-        nextQty = String(Math.max(1, Math.ceil(dims.areaM2 / 100)));
-      }
-      nextUnitLabel = 'block 100 m²';
-    } else if (basis === 'height_m') {
-      if (dims.heightM != null) {
-        nextQty = String(Math.max(1, Math.round(dims.heightM)));
-      }
-      nextUnitLabel = 'm';
-    } else if (basis === 'fixed') {
-      nextQty = '1';
-      nextUnitLabel = '';
-    } else {
-      nextUnitLabel = row.unitLabel;
-    }
-    const next = [...lineItems];
-    next[rowIdx] = { ...row, quantity: nextQty, unitLabel: nextUnitLabel };
-    syncLineItems(next);
-  };
-
   const cycles =
     request.requestType === 'RECURRING' && recurringDates.length > 0
       ? recurringDates.length
       : 1;
   const totalVisits = cycles * buildingCount;
-  const contractTotalVnd =
-    buildingCount > 1
-      ? hasPerAssetItems
-        ? cycleTotalVnd * cycles
-        : effectivePriceValue * totalVisits
-      : effectivePriceValue * totalVisits;
+  const contractTotalVnd = cycleTotalVnd * cycles;
   const configuredDepositRate =
     depositPolicy?.data?.depositRate != null && Number.isFinite(depositPolicy.data.depositRate)
       ? depositPolicy.data.depositRate
@@ -580,61 +533,75 @@ export function ManagerQuoteWorkspace({
       onError(t('Enter the quoted inspection scope.'));
       return;
     }
-    let parsedLineItems: QuoteLineItem[] | undefined;
-    let amount: number | null;
-    if (lineItems.length > 0) {
-      parsedLineItems = [];
-      for (const row of lineItems) {
-        const label = row.itemLabel.trim();
-        const unit = parsePriceInput(row.unitPriceVnd);
-        const qty = Number.parseInt(row.quantity, 10);
-        if (!label || unit === null || unit <= 0 || !Number.isInteger(qty) || qty < 1) {
-          onError(
-            locale === 'vi'
-              ? 'Nhập tên, số lượng và đơn giá dương cho từng hạng mục.'
-              : 'Enter label, positive quantity, and positive unit price for each item.',
-          );
-          return;
-        }
-        if (!isMediaQuotaValid(row.minPhotos) || !isMediaQuotaValid(row.minVideos)) {
-          onError(locale === 'vi' ? 'Định mức ảnh và video phải là số nguyên không âm.' : 'Photo and video minimums must be non-negative integers.');
-          return;
-        }
-        const minPhotos = Number(row.minPhotos ?? 0);
-        const minVideos = Number(row.minVideos ?? 0);
-        const trimmedUnit = row.unitLabel.trim();
-        parsedLineItems.push({
-          ...(buildingCount > 1 && row.assetId ? { assetId: row.assetId } : {}),
-          itemLabel: label,
-          ...(trimmedUnit ? { unitLabel: trimmedUnit } : {}),
-          quantity: qty,
-          unitPriceVnd: unit,
-          ...(minPhotos > 0 ? { minPhotos } : {}),
-          ...(minVideos > 0 ? { minVideos } : {}),
-        });
-      }
-      const containsPerAssetItems =
-        buildingCount > 1 && parsedLineItems.some((item) => Boolean(item.assetId));
-      if (containsPerAssetItems && perAssetAllocation) {
-        const missingAssets = perAssetAllocation.breakdowns
-          .filter((b) => b.itemsSubtotalVnd <= 0)
-          .map((b) => (b.assetCode ? `${b.assetCode} ${b.assetName ?? ''}`.trim() : b.assetName ?? b.assetId));
-        if (missingAssets.length > 0) {
-          onError(
-            locale === 'vi'
-              ? `Mỗi công trình cần có ít nhất 1 hạng mục với thành tiền dương: ${missingAssets.join(', ')}.`
-              : `Each building needs at least one priced item (> 0 VND): ${missingAssets.join(', ')}.`,
-          );
-          return;
-        }
-        amount = Math.round((perAssetAllocation.cycleTotalVnd / buildingCount) * 100) / 100;
-      } else {
-        amount = parsedLineItems.reduce((sum, item) => sum + item.unitPriceVnd * item.quantity, 0);
-      }
-    } else {
-      amount = parsePriceInput(price);
+    if (lineItems.length === 0) {
+      onError(
+        locale === 'vi'
+          ? 'Thêm ít nhất một hạng mục và nhập giá cho báo giá.'
+          : 'Add at least one itemized checkpoint with a positive price.',
+      );
+      return;
     }
-    if (amount === null || amount <= 0) {
+    const parsedLineItems: QuoteLineItem[] = [];
+    for (const row of lineItems) {
+      const label = row.itemLabel.trim();
+      const linePrice = parsePriceInput(row.priceVnd);
+      if (!label || linePrice === null || linePrice <= 0) {
+        onError(
+          locale === 'vi'
+            ? 'Nhập tên và giá dương cho từng hạng mục.'
+            : 'Enter label and positive price for each item.',
+        );
+        return;
+      }
+      if (!isMediaQuotaValid(row.minPhotos) || !isMediaQuotaValid(row.minVideos)) {
+        onError(
+          locale === 'vi'
+            ? 'Định mức ảnh và video phải là số nguyên không âm.'
+            : 'Photo and video minimums must be non-negative integers.',
+        );
+        return;
+      }
+      const minPhotos = Number(row.minPhotos ?? 0);
+      const minVideos = Number(row.minVideos ?? 0);
+      parsedLineItems.push({
+        ...(buildingCount > 1 && row.assetId ? { assetId: row.assetId } : {}),
+        itemLabel: label,
+        quantity: 1,
+        unitPriceVnd: linePrice,
+        ...(minPhotos > 0 ? { minPhotos } : {}),
+        ...(minVideos > 0 ? { minVideos } : {}),
+      });
+    }
+    let amount: number;
+    const containsPerAssetItems =
+      buildingCount > 1 && parsedLineItems.some((item) => Boolean(item.assetId));
+    if (buildingCount > 1 && !containsPerAssetItems) {
+      onError(
+        locale === 'vi'
+          ? 'Mỗi công trình cần có ít nhất 1 hạng mục với giá dương.'
+          : 'Each building needs at least one priced item (> 0 VND).',
+      );
+      return;
+    }
+    if (containsPerAssetItems && perAssetAllocation) {
+      const missingAssets = perAssetAllocation.breakdowns
+        .filter((b) => b.itemsSubtotalVnd <= 0)
+        .map((b) =>
+          b.assetCode ? `${b.assetCode} ${b.assetName ?? ''}`.trim() : b.assetName ?? b.assetId,
+        );
+      if (missingAssets.length > 0) {
+        onError(
+          locale === 'vi'
+            ? `Mỗi công trình cần có ít nhất 1 hạng mục với thành tiền dương: ${missingAssets.join(', ')}.`
+            : `Each building needs at least one priced item (> 0 VND): ${missingAssets.join(', ')}.`,
+        );
+        return;
+      }
+      amount = Math.round((perAssetAllocation.cycleTotalVnd / buildingCount) * 100) / 100;
+    } else {
+      amount = parsedLineItems.reduce((sum, item) => sum + item.unitPriceVnd, 0);
+    }
+    if (!Number.isFinite(amount) || amount <= 0) {
       onError(t('Enter a positive price with no more than two decimal places.'));
       return;
     }
@@ -700,21 +667,13 @@ export function ManagerQuoteWorkspace({
 
   const renderLineItemRows = (
     entries: Array<{ row: QuoteLineDraft; index: number }>,
-    dims: { areaM2: number | null; heightM: number | null },
     itemColumnLabel?: string,
   ) => {
-    const showBasisColumn = Boolean(
-      dims.areaM2 != null ||
-        dims.heightM != null ||
-        entries.some(({ row }) => Boolean(row.unitLabel.trim())),
-    );
-    const gridTemplate = showBasisColumn
-      ? 'minmax(160px, 1.5fr) 118px 80px 118px 108px 28px'
-      : 'minmax(160px, 1.5fr) 80px 140px 116px 28px';
+    const gridTemplate = 'minmax(180px, 1.8fr) 170px 32px';
 
     return (
       <Box sx={{ overflowX: 'auto' }}>
-        <Stack spacing={1} sx={{ minWidth: { sm: showBasisColumn ? 640 : 540 } }}>
+        <Stack spacing={1} sx={{ minWidth: { sm: 440 } }}>
           <Box
             sx={{
               display: { xs: 'none', sm: 'grid' },
@@ -734,29 +693,6 @@ export function ManagerQuoteWorkspace({
             >
               {itemColumnLabel ?? (locale === 'vi' ? 'HẠNG MỤC KIỂM TRA' : 'CHECKPOINT ITEM')}
             </Typography>
-            {showBasisColumn && (
-              <Typography
-                variant="caption"
-                color="text.secondary"
-                noWrap
-                sx={{ fontWeight: 700, fontSize: '0.6875rem', letterSpacing: '0.05em' }}
-              >
-                {locale === 'vi' ? 'ĐVT / KÍCH THƯỚC' : 'UNIT / SIZE'}
-              </Typography>
-            )}
-            <Typography
-              variant="caption"
-              color="text.secondary"
-              noWrap
-              sx={{
-                fontWeight: 700,
-                fontSize: '0.6875rem',
-                letterSpacing: '0.05em',
-                textAlign: 'center',
-              }}
-            >
-              {locale === 'vi' ? 'SL' : 'QTY'}
-            </Typography>
             <Typography
               variant="caption"
               color="text.secondary"
@@ -768,29 +704,26 @@ export function ManagerQuoteWorkspace({
                 textAlign: 'right',
               }}
             >
-              {locale === 'vi' ? 'ĐƠN GIÁ (VND)' : 'UNIT PRICE (VND)'}
-            </Typography>
-            <Typography
-              variant="caption"
-              color="text.secondary"
-              noWrap
-              sx={{
-                fontWeight: 700,
-                fontSize: '0.6875rem',
-                letterSpacing: '0.05em',
-                textAlign: 'right',
-              }}
-            >
-              {locale === 'vi' ? 'THÀNH TIỀN' : 'SUBTOTAL'}
+              {locale === 'vi' ? 'GIÁ (VND)' : 'PRICE (VND)'}
             </Typography>
             <Box />
           </Box>
 
         {entries.map(({ row, index }, localIdx) => {
-          const unit = parsePriceInput(row.unitPriceVnd) ?? 0;
-          const qty = Math.max(1, Number.parseInt(row.quantity, 10) || 1);
-          const rowSubtotal = unit * qty;
-          const basis = inferDimensionBasis(row.unitLabel);
+          const minPhotosCount = Math.max(0, Number.parseInt(row.minPhotos ?? '0', 10) || 0);
+          const minVideosCount = Math.max(0, Number.parseInt(row.minVideos ?? '0', 10) || 0);
+          const hasInvalidQuota = !isMediaQuotaValid(row.minPhotos) || !isMediaQuotaValid(row.minVideos);
+          const quotaParts = [
+            minPhotosCount > 0 ? `≥${minPhotosCount} ${locale === 'vi' ? 'ảnh' : 'photos'}` : null,
+            minVideosCount > 0 ? `≥${minVideosCount} video` : null,
+          ].filter(Boolean);
+          const quotaLabel =
+            quotaParts.length > 0
+              ? `${locale === 'vi' ? 'Định mức' : 'Evidence'}: ${quotaParts.join(' · ')}`
+              : locale === 'vi'
+                ? '+ Định mức ảnh/video'
+                : '+ Media quota';
+          const quotaExpanded = Boolean(row.quotaOpen || hasInvalidQuota);
 
           return (
             <Box
@@ -820,98 +753,24 @@ export function ManagerQuoteWorkspace({
                 }}
               />
 
-              {showBasisColumn && (
-                <Select
-                  size="small"
-                  value={basis}
-                  onChange={(e) =>
-                    handleDimensionBasisChange(index, e.target.value as DimensionBasis)
-                  }
-                  inputProps={{
-                    'aria-label': locale === 'vi' ? 'Đơn vị tính' : 'Unit basis',
-                  }}
-                  sx={{ fontSize: '0.8125rem' }}
-                >
-                  <MenuItem value="fixed">{locale === 'vi' ? 'Cố định' : 'Fixed'}</MenuItem>
-                  {(dims.areaM2 != null || basis === 'area_m2') && (
-                    <MenuItem value="area_m2">
-                      {dims.areaM2 != null ? `m² (${Math.round(dims.areaM2)})` : 'm²'}
-                    </MenuItem>
-                  )}
-                  {(dims.areaM2 != null || basis === 'area_block_100') && (
-                    <MenuItem value="area_block_100">
-                      {dims.areaM2 != null
-                        ? `100m² (${Math.max(1, Math.ceil(dims.areaM2 / 100))})`
-                        : 'block 100 m²'}
-                    </MenuItem>
-                  )}
-                  {(dims.heightM != null || basis === 'height_m') && (
-                    <MenuItem value="height_m">
-                      {dims.heightM != null ? `H (${Math.round(dims.heightM)} m)` : 'm'}
-                    </MenuItem>
-                  )}
-                  {basis === 'custom' && <MenuItem value="custom">{row.unitLabel}</MenuItem>}
-                </Select>
-              )}
-
-              <TextField
-                size="small"
-                type="number"
-                value={row.quantity}
-                onChange={(e) => {
-                  const next = [...lineItems];
-                  next[index] = { ...row, quantity: e.target.value };
-                  syncLineItems(next);
-                }}
-                sx={{
-                  '& .MuiOutlinedInput-input': {
-                    px: 1,
-                    MozAppearance: 'textfield',
-                  },
-                  '& input::-webkit-outer-spin-button, & input::-webkit-inner-spin-button': {
-                    WebkitAppearance: 'none',
-                    margin: 0,
-                  },
-                }}
-                slotProps={{
-                  htmlInput: {
-                    min: 1,
-                    'aria-label': locale === 'vi' ? 'Số lượng' : 'Quantity',
-                    style: { textAlign: 'center', fontVariantNumeric: 'tabular-nums' },
-                  },
-                }}
-              />
-
               <TextField
                 size="small"
                 placeholder="500000"
-                value={row.unitPriceVnd}
+                value={row.priceVnd}
                 onChange={(e) => {
                   const next = [...lineItems];
-                  next[index] = { ...row, unitPriceVnd: e.target.value };
+                  next[index] = { ...row, priceVnd: e.target.value };
                   syncLineItems(next);
                 }}
                 slotProps={{
                   htmlInput: {
                     inputMode: 'decimal',
                     spellCheck: false,
-                    'aria-label': locale === 'vi' ? 'Đơn giá (VND)' : 'Unit price (VND)',
+                    'aria-label': locale === 'vi' ? 'Giá (VND)' : 'Price (VND)',
                     style: { textAlign: 'right', fontVariantNumeric: 'tabular-nums' },
                   },
                 }}
               />
-
-              <Typography
-                variant="body2"
-                sx={{
-                  fontWeight: 700,
-                  textAlign: { xs: 'left', sm: 'right' },
-                  fontVariantNumeric: 'tabular-nums',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {rowSubtotal.toLocaleString(localeTag)} ₫
-              </Typography>
 
               <IconButton
                 size="small"
@@ -922,12 +781,40 @@ export function ManagerQuoteWorkspace({
                 <CloseRoundedIcon fontSize="small" />
               </IconButton>
               {(buildingCount === 1 || row.assetId) && (
-                <Box sx={{ gridColumn: '1 / -1', maxWidth: 420 }}>
-                  <MediaQuotaFields value={row} onChange={(quotas) => {
-                    const next = [...lineItems];
-                    next[index] = { ...row, ...quotas };
-                    syncLineItems(next);
-                  }} />
+                <Box sx={{ gridColumn: '1 / -1' }}>
+                  <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                    <Chip
+                      size="small"
+                      variant={quotaExpanded || quotaParts.length > 0 ? 'outlined' : 'filled'}
+                      label={quotaLabel}
+                      onClick={() => {
+                        const next = [...lineItems];
+                        next[index] = { ...row, quotaOpen: !row.quotaOpen };
+                        setLineItems(next);
+                      }}
+                      sx={{
+                        height: 22,
+                        borderRadius: '6px',
+                        fontSize: '0.7rem',
+                        fontWeight: quotaParts.length > 0 ? 600 : 500,
+                        color: quotaParts.length > 0 ? 'primary.main' : 'text.secondary',
+                        bgcolor: quotaParts.length > 0 ? 'transparent' : 'action.hover',
+                        borderColor: quotaParts.length > 0 ? 'primary.light' : 'transparent',
+                      }}
+                    />
+                  </Stack>
+                  {quotaExpanded && (
+                    <Box sx={{ mt: 1, maxWidth: 420 }}>
+                      <MediaQuotaFields
+                        value={row}
+                        onChange={(quotas) => {
+                          const next = [...lineItems];
+                          next[index] = { ...row, ...quotas };
+                          syncLineItems(next);
+                        }}
+                      />
+                    </Box>
+                  )}
                 </Box>
               )}
             </Box>
@@ -943,15 +830,10 @@ export function ManagerQuoteWorkspace({
   const sharedEntries = lineItems
     .map((row, index) => ({ row, index }))
     .filter(({ row }) => !row.assetId);
-  const sharedSubtotal = sharedEntries.reduce((sum, { row }) => {
-    const unit = parsePriceInput(row.unitPriceVnd) ?? 0;
-    const qty = Math.max(1, Number.parseInt(row.quantity, 10) || 1);
-    return sum + unit * qty;
-  }, 0);
-  const sharedTitle =
-    locale === 'vi'
-      ? 'Phí chung hợp đồng (tùy chọn · phân bổ tỷ lệ)'
-      : 'Shared contract fees (optional · allocated pro-rata)';
+  const sharedSubtotal = sharedEntries.reduce(
+    (sum, { row }) => sum + (parsePriceInput(row.priceVnd) ?? 0),
+    0,
+  );
   const primaryDims = resolveAssetDimensions(
     requestAssets[0]?.assetId ?? request.assetId ?? null,
     requestAssets,
@@ -971,12 +853,7 @@ export function ManagerQuoteWorkspace({
       direction={{ xs: 'column', sm: 'row' }}
       spacing={1}
       sx={{
-        mt: opts.hasRowsAbove ? 1 : 0,
-        p: 1,
-        borderRadius: '8px',
-        bgcolor: 'background.default',
-        border: '1px solid',
-        borderColor: 'divider',
+        mt: opts.hasRowsAbove ? 1.25 : 0,
       }}
     >
       <TextField
@@ -1014,6 +891,48 @@ export function ManagerQuoteWorkspace({
     </Stack>
   );
 
+  const secondaryRequestActions = (
+    <>
+      <Button
+        size="small"
+        variant="outlined"
+        startIcon={<ChatOutlinedIcon fontSize="small" />}
+        onClick={() => onOpenInbox(request.id)}
+        sx={{
+          borderRadius: '8px',
+          textTransform: 'none',
+          fontWeight: 600,
+          whiteSpace: 'nowrap',
+          borderColor: 'divider',
+          color: 'text.primary',
+          bgcolor: 'background.default',
+          '&:hover': { bgcolor: 'action.hover', borderColor: 'text.secondary' },
+        }}
+      >
+        {t('Messages')}
+      </Button>
+      <Button
+        size="small"
+        variant="text"
+        color="error"
+        onClick={() => {
+          setCancelReason('');
+          setCancelOpen(true);
+        }}
+        sx={{
+          borderRadius: '8px',
+          textTransform: 'none',
+          fontWeight: 600,
+          whiteSpace: 'nowrap',
+          bgcolor: 'rgba(220, 38, 38, 0.06)',
+          '&:hover': { bgcolor: 'rgba(220, 38, 38, 0.13)' },
+        }}
+      >
+        {t('Cancel request')}
+      </Button>
+    </>
+  );
+
   return (
     <Box
       sx={{
@@ -1031,140 +950,51 @@ export function ManagerQuoteWorkspace({
           footprintAreaSquareMeters={assetQuery?.data?.footprintAreaSquareMeters}
         />
 
-        {/* Top Header Bento Tile */}
-        <Box sx={bentoTileSx}>
-          <Stack
-            direction={{ xs: 'column', sm: 'row' }}
-            spacing={1.5}
-            sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}
-          >
-            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', minWidth: 0 }}>
-              <Typography
-                variant="subtitle1"
-                component="h2"
-                sx={{ fontWeight: 700, fontSize: '1.125rem', lineHeight: 1.3 }}
-              >
-                {currentQuote ? t('Current quote') : t('Request review')}
-              </Typography>
-              {buildingCount > 1 && (
-                <Chip
-                  size="small"
-                  label={`${buildingCount} ${locale === 'vi' ? 'công trình' : 'buildings'}`}
-                  sx={{
-                    borderRadius: '6px',
-                    fontWeight: 700,
-                    bgcolor: 'rgba(55, 88, 249, 0.1)',
-                    color: 'primary.main',
-                  }}
-                />
-              )}
-              {currentQuote && (
-                <Chip size="small" label={t('Current terms')} sx={{ borderRadius: '6px' }} />
-              )}
-            </Stack>
-
-            <Stack
-              direction="row"
-              spacing={1}
-              sx={{ alignItems: 'center', flexWrap: 'wrap', flexShrink: 0 }}
-            >
-              <Button
-                size="small"
-                variant="outlined"
-                startIcon={<ChatOutlinedIcon fontSize="small" />}
-                onClick={() => onOpenInbox(request.id)}
-                sx={{
-                  borderRadius: '8px',
-                  textTransform: 'none',
-                  fontWeight: 600,
-                  whiteSpace: 'nowrap',
-                  borderColor: 'divider',
-                  color: 'text.primary',
-                  bgcolor: 'background.default',
-                  '&:hover': { bgcolor: 'action.hover', borderColor: 'text.secondary' },
-                }}
-              >
-                {t('Messages')}
-              </Button>
-              <Button
-                size="small"
-                variant="text"
-                color="error"
-                onClick={() => {
-                  setCancelReason('');
-                  setCancelOpen(true);
-                }}
-                sx={{
-                  borderRadius: '8px',
-                  textTransform: 'none',
-                  fontWeight: 600,
-                  whiteSpace: 'nowrap',
-                  bgcolor: 'rgba(220, 38, 38, 0.06)',
-                  '&:hover': { bgcolor: 'rgba(220, 38, 38, 0.13)' },
-                }}
-              >
-                {t('Cancel request')}
-              </Button>
-              {showQuoteForm ? (
-                <>
-                  {currentQuote && (
-                    <Button
-                      size="small"
-                      variant="text"
-                      disabled={save.isPending}
-                      onClick={() => setQuoteEditing(false)}
-                      sx={{
-                        borderRadius: '8px',
-                        textTransform: 'none',
-                        fontWeight: 600,
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {t('Cancel editing')}
-                    </Button>
-                  )}
-                  <LoadingButton
-                    loading={save.isPending}
-                    size="small"
-                    variant="contained"
-                    onClick={() => void saveQuote()}
-                    sx={{
-                      borderRadius: '8px',
-                      fontWeight: 700,
-                      px: 2.25,
-                      textTransform: 'none',
-                      boxShadow:
-                        '0 4px 12px color-mix(in srgb, var(--mui-palette-primary-main) 28%, transparent)',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    {currentQuote ? t('Save quote changes') : t('Save quote')}
-                  </LoadingButton>
-                </>
-              ) : (
-                <Button
-                  size="small"
-                  variant="contained"
-                  startIcon={<EditOutlinedIcon fontSize="small" />}
-                  onClick={() => setQuoteEditing(true)}
-                  sx={{
-                    borderRadius: '8px',
-                    textTransform: 'none',
-                    fontWeight: 700,
-                    px: 2.25,
-                    boxShadow:
-                      '0 4px 12px color-mix(in srgb, var(--mui-palette-primary-main) 28%, transparent)',
-                  }}
-                >
-                  {t('Edit quote')}
-                </Button>
-              )}
-            </Stack>
-          </Stack>
-        </Box>
-
         {!showQuoteForm && currentQuote && (
           <>
+            <Box sx={bentoTileSx}>
+              <Stack
+                direction={{ xs: 'column', sm: 'row' }}
+                spacing={1.5}
+                sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}
+              >
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', minWidth: 0 }}>
+                  <Typography
+                    variant="subtitle1"
+                    component="h2"
+                    sx={{ fontWeight: 700, fontSize: '1.125rem', lineHeight: 1.3 }}
+                  >
+                    {t('Current quote')}
+                  </Typography>
+                  <Chip size="small" label={t('Current terms')} sx={{ borderRadius: '6px' }} />
+                </Stack>
+
+                <Stack
+                  direction="row"
+                  spacing={1}
+                  sx={{ alignItems: 'center', flexWrap: 'wrap', flexShrink: 0 }}
+                >
+                  {secondaryRequestActions}
+                  <Button
+                    size="small"
+                    variant="contained"
+                    startIcon={<EditOutlinedIcon fontSize="small" />}
+                    onClick={() => setQuoteEditing(true)}
+                    sx={{
+                      borderRadius: '8px',
+                      textTransform: 'none',
+                      fontWeight: 700,
+                      px: 2.25,
+                      boxShadow:
+                        '0 4px 12px color-mix(in srgb, var(--mui-palette-primary-main) 28%, transparent)',
+                    }}
+                  >
+                    {t('Edit quote')}
+                  </Button>
+                </Stack>
+              </Stack>
+            </Box>
+
             <Box sx={bentoTileSx}>
               <Stack spacing={1.5}>
                 <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center' }}>
@@ -1293,16 +1123,16 @@ export function ManagerQuoteWorkspace({
                       }}
                     >
                       {buildingCount > 1
-                        ? hasPerAssetItems
+                        ? locale === 'vi'
+                          ? 'Tổng giá mỗi chu kỳ'
+                          : 'Cycle total'
+                        : cycles > 1
                           ? locale === 'vi'
-                            ? 'Tổng giá mỗi chu kỳ'
-                            : 'Cycle total'
+                            ? 'Đơn giá mỗi đợt bay'
+                            : 'Per occurrence'
                           : locale === 'vi'
-                            ? 'Đơn giá mỗi công trình / đợt'
-                            : 'Per building / occurrence'
-                        : locale === 'vi'
-                          ? 'Đơn giá mỗi đợt bay'
-                          : 'Per occurrence'}
+                            ? 'Tổng báo giá'
+                            : 'Quote total'}
                     </Typography>
                     {buildingCount > 1 && (
                       <Chip
@@ -1333,11 +1163,7 @@ export function ManagerQuoteWorkspace({
                       whiteSpace: 'nowrap',
                     }}
                   >
-                    {(buildingCount > 1 && hasPerAssetItems
-                      ? cycleTotalVnd
-                      : effectivePriceValue
-                    ).toLocaleString(localeTag)}{' '}
-                    ₫
+                    {cycleTotalVnd.toLocaleString(localeTag)} ₫
                   </Typography>
                 </Box>
 
@@ -1459,35 +1285,18 @@ export function ManagerQuoteWorkspace({
                     ))}
                   </Stack>
                 ) : (
-                  <Box sx={{ mt: 1.5 }}>
-                    <TextField
-                      fullWidth
-                      label={
-                        locale === 'vi'
-                          ? 'Đơn giá mỗi đợt bay (VND)'
-                          : 'Price per occurrence (VND)'
-                      }
-                      placeholder={locale === 'vi' ? 'Ví dụ: 11000000' : 'e.g. 11000000'}
-                      size="small"
-                      value={price}
-                      onChange={(event) => setPrice(event.target.value)}
-                      slotProps={{
-                        htmlInput: {
-                          inputMode: 'decimal',
-                          spellCheck: false,
-                          'data-lpignore': 'true',
-                        },
-                      }}
-                    />
-                  </Box>
+                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.25 }}>
+                    {locale === 'vi'
+                      ? 'Chọn từ danh mục hoặc thêm hạng mục bên dưới để tự động tính tổng.'
+                      : 'Pick from catalog or add itemized checkpoints below to calculate the quote.'}
+                  </Typography>
                 )}
               </Box>
 
               {(request.requestType === 'RECURRING' ||
-                (buildingCount > 1 && !hasPerAssetItems) ||
                 (configuredDepositRate !== null &&
                   configuredDepositRate > 0 &&
-                  (hasPerAssetItems ? cycleTotalVnd > 0 : effectivePriceValue > 0))) && (
+                  cycleTotalVnd > 0)) && (
                 <Box
                   sx={{
                     pt: 1.25,
@@ -1519,14 +1328,14 @@ export function ManagerQuoteWorkspace({
                         </Typography>
                       </>
                     )}
-                    {(cycles > 1 || (buildingCount > 1 && !hasPerAssetItems)) && (
+                    {cycles > 1 && contractTotalVnd > 0 && (
                       <Stack
                         direction="row"
                         spacing={1}
                         sx={{ justifyContent: 'space-between', alignItems: 'baseline' }}
                       >
                         <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                          {buildingCount > 1 && hasPerAssetItems
+                          {buildingCount > 1
                             ? locale === 'vi'
                               ? `Tổng hợp đồng (${cycles} chu kỳ)`
                               : `Contract total (${cycles} cycles)`
@@ -1544,7 +1353,7 @@ export function ManagerQuoteWorkspace({
                     )}
                     {configuredDepositRate !== null &&
                       configuredDepositRate > 0 &&
-                      (hasPerAssetItems ? cycleTotalVnd > 0 : effectivePriceValue > 0) && (
+                      cycleTotalVnd > 0 && (
                         <Stack
                           direction="row"
                           spacing={1}
@@ -1580,34 +1389,11 @@ export function ManagerQuoteWorkspace({
             <Box sx={{ ...bentoTileSx, gridColumn: '1 / -1' }}>
               {buildingCount > 1 ? (
                 <Stack spacing={1.5}>
-                  <Stack
-                    direction={{ xs: 'column', sm: 'row' }}
-                    spacing={1.25}
-                    sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}
-                  >
-                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.75 }}>
-                      <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-                        {locale === 'vi'
-                          ? 'Bảng giá theo từng công trình (VND)'
-                          : 'Per-asset quotation (VND)'}
-                      </Typography>
-                      <Chip
-                        size="small"
-                        color="primary"
-                        label={`${buildingCount} ${locale === 'vi' ? 'công trình' : 'buildings'}`}
-                        sx={{ borderRadius: '6px', fontWeight: 700 }}
-                      />
-                    </Stack>
-                    <Typography
-                      variant="caption"
-                      color="text.secondary"
-                      sx={{ fontVariantNumeric: 'tabular-nums' }}
-                    >
-                      {locale === 'vi'
-                        ? 'Báo giá riêng từng công trình và phí chung toàn đơn'
-                        : 'Price each building individually plus optional shared fees'}
-                    </Typography>
-                  </Stack>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                    {locale === 'vi'
+                      ? 'Bảng giá theo từng công trình (VND)'
+                      : 'Per-asset quotation (VND)'}
+                  </Typography>
 
                   {requestAssets.map((asset) => {
                     const assetLabel = asset.assetCode
@@ -1693,14 +1479,16 @@ export function ManagerQuoteWorkspace({
                           </Stack>
 
                           <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', flexShrink: 0 }}>
-                            <Box sx={{ textAlign: 'right' }}>
-                              <Typography
-                                variant="body2"
-                                sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}
-                              >
-                                {directSubtotal.toLocaleString(localeTag)} ₫
-                              </Typography>
-                            </Box>
+                            {directSubtotal > 0 && (
+                              <Box sx={{ textAlign: 'right' }}>
+                                <Typography
+                                  variant="body2"
+                                  sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}
+                                >
+                                  {directSubtotal.toLocaleString(localeTag)} ₫
+                                </Typography>
+                              </Box>
+                            )}
                             <Button
                               size="small"
                               variant="outlined"
@@ -1719,15 +1507,7 @@ export function ManagerQuoteWorkspace({
                         </Stack>
 
                         <Box sx={{ p: 1.25 }}>
-                          {assetEntries.length > 0 ? (
-                            renderLineItemRows(assetEntries, assetDims)
-                          ) : (
-                            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
-                              {locale === 'vi'
-                                ? 'Chưa có hạng mục cho công trình này — chọn từ danh mục hoặc thêm dòng bên dưới.'
-                                : 'No checkpoints for this building yet — pick from catalog or add a line item below.'}
-                            </Typography>
-                          )}
+                          {assetEntries.length > 0 && renderLineItemRows(assetEntries)}
 
                           {renderAddItemBar({
                             label: t('Add custom checkpoint'),
@@ -1748,93 +1528,48 @@ export function ManagerQuoteWorkspace({
                     );
                   })}
 
-                  {/* Shared Contract Fees / Adjustments (assetId = null) */}
-                  <Box
-                    component="section"
-                    aria-label={sharedTitle}
-                    sx={{
-                      border: '1px dashed',
-                      borderColor: 'divider',
-                      borderRadius: '8px',
-                      overflow: 'hidden',
-                    }}
-                  >
-                    <Stack
-                      direction={{ xs: 'column', sm: 'row' }}
-                      spacing={1}
+                  {/* Legacy shared fee rows kept editable only if already present on an older quote */}
+                  {sharedEntries.length > 0 && (
+                    <Box
+                      component="section"
+                      aria-label={locale === 'vi' ? 'Phí chung hiện có' : 'Existing shared fees'}
                       sx={{
-                        px: 1.5,
-                        py: 1,
-                        alignItems: { sm: 'center' },
-                        justifyContent: 'space-between',
-                        borderBottom:
-                          sharedEntries.length > 0 || sharedFeeExpanded ? '1px solid' : 0,
+                        border: '1px dashed',
                         borderColor: 'divider',
+                        borderRadius: '8px',
+                        overflow: 'hidden',
                       }}
                     >
-                      <Typography variant="body2" sx={{ fontWeight: 700, color: 'text.secondary' }}>
-                        {sharedTitle}
-                      </Typography>
-                      {sharedEntries.length > 0 ? (
+                      <Stack
+                        direction="row"
+                        spacing={1}
+                        sx={{
+                          px: 1.5,
+                          py: 1,
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          borderBottom: '1px solid',
+                          borderColor: 'divider',
+                        }}
+                      >
+                        <Typography variant="body2" sx={{ fontWeight: 700, color: 'text.secondary' }}>
+                          {locale === 'vi' ? 'Phí chung hiện có' : 'Existing shared fees'}
+                        </Typography>
                         <Typography
                           variant="body2"
                           sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}
                         >
                           {sharedSubtotal.toLocaleString(localeTag)} ₫
                         </Typography>
-                      ) : !sharedFeeExpanded ? (
-                        <Button
-                          size="small"
-                          variant="outlined"
-                          startIcon={<AddRoundedIcon fontSize="small" />}
-                          onClick={() => setSharedFeeExpanded(true)}
-                          sx={{
-                            borderRadius: '8px',
-                            textTransform: 'none',
-                            fontWeight: 600,
-                            whiteSpace: 'nowrap',
-                            alignSelf: { xs: 'flex-start', sm: 'center' },
-                          }}
-                        >
-                          {locale === 'vi' ? 'Thêm phụ phí chung' : 'Add optional shared fee'}
-                        </Button>
-                      ) : (
-                        <Button
-                          size="small"
-                          color="inherit"
-                          onClick={() => {
-                            setSharedFeeExpanded(false);
-                            setSharedFeeInput('');
-                          }}
-                          sx={{ textTransform: 'none', fontWeight: 600 }}
-                        >
-                          {t('Cancel')}
-                        </Button>
-                      )}
-                    </Stack>
-                    {(sharedEntries.length > 0 || sharedFeeExpanded) && (
+                      </Stack>
                       <Box sx={{ p: 1.25 }}>
-                        {sharedEntries.length > 0 &&
-                          renderLineItemRows(
-                            sharedEntries,
-                            { areaM2: null, heightM: null },
-                            locale === 'vi' ? 'KHOẢN PHỤ PHÍ CHUNG' : 'FEE ITEM',
-                          )}
-                        {renderAddItemBar({
-                          label: locale === 'vi' ? 'Thêm phí chung' : 'Add shared fee',
-                          placeholder:
-                            locale === 'vi'
-                              ? 'Ví dụ: Phí huy động thiết bị / Xin phép bay'
-                              : 'e.g. Mobilization / Flight permit coordination',
-                          value: sharedFeeInput,
-                          onChange: setSharedFeeInput,
-                          onAdd: () => handleAddCustomCheckpointForAsset(null, sharedFeeInput),
-                          buttonLabel: locale === 'vi' ? 'Thêm phí chung' : 'Add shared fee',
-                          hasRowsAbove: sharedEntries.length > 0,
-                        })}
+                        {renderLineItemRows(
+                          sharedEntries,
+                          locale === 'vi' ? 'KHOẢN PHỤ PHÍ CHUNG' : 'FEE ITEM',
+                        )}
                       </Box>
-                    )}
-                  </Box>
+                    </Box>
+                  )}
                 </Stack>
               ) : (
                 <>
@@ -1869,7 +1604,7 @@ export function ManagerQuoteWorkspace({
                           <Chip
                             size="small"
                             variant="outlined"
-                            label={`${allCatalogSuggestions.length} · ${t('Asset suggested')}`}
+                            label={`${allCatalogSuggestions.length} · ${t('Category templates')}`}
                             sx={{ borderRadius: '6px', fontWeight: 600 }}
                           />
                         )
@@ -1911,7 +1646,6 @@ export function ManagerQuoteWorkspace({
                   {hasLineItems &&
                     renderLineItemRows(
                       lineItems.map((row, index) => ({ row, index })),
-                      primaryDims,
                     )}
 
                   {renderAddItemBar({
@@ -1925,6 +1659,58 @@ export function ManagerQuoteWorkspace({
                   })}
                 </>
               )}
+            </Box>
+
+            {/* Bottom Form Actions Footer */}
+            <Box sx={{ ...bentoTileSx, gridColumn: '1 / -1', py: { xs: 1.5, sm: 1.5 } }}>
+              <Stack
+                direction={{ xs: 'column', sm: 'row' }}
+                spacing={1.25}
+                sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}
+              >
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                  {secondaryRequestActions}
+                </Stack>
+                <Stack
+                  direction="row"
+                  spacing={1}
+                  sx={{ alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap' }}
+                >
+                  {currentQuote && (
+                    <Button
+                      size="small"
+                      variant="text"
+                      disabled={save.isPending}
+                      onClick={() => setQuoteEditing(false)}
+                      sx={{
+                        borderRadius: '8px',
+                        textTransform: 'none',
+                        fontWeight: 600,
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {t('Cancel editing')}
+                    </Button>
+                  )}
+                  <LoadingButton
+                    loading={save.isPending}
+                    size="medium"
+                    variant="contained"
+                    onClick={() => void saveQuote()}
+                    sx={{
+                      borderRadius: '8px',
+                      fontWeight: 700,
+                      px: 2.5,
+                      textTransform: 'none',
+                      boxShadow:
+                        '0 4px 12px color-mix(in srgb, var(--mui-palette-primary-main) 28%, transparent)',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {currentQuote ? t('Save quote changes') : t('Save quote')}
+                  </LoadingButton>
+                </Stack>
+              </Stack>
             </Box>
           </Box>
         )}
@@ -2039,7 +1825,6 @@ export function ManagerQuoteWorkspace({
                       {group.items.map((item, idx) => {
                         const tpl = defaultTemplateByLabel.get(item.toLowerCase());
                         const defaultPrice = tpl?.defaultUnitPriceVnd;
-                        const defaultBasis = normalizeDefaultUnitBasis(tpl?.defaultUnitBasis);
                         return (
                           <ListItem
                             key={item}
@@ -2062,15 +1847,11 @@ export function ManagerQuoteWorkspace({
                               >
                                 {item}
                               </Typography>
-                              {defaultPrice != null && defaultPrice > 0 ? (
+                              {defaultPrice != null && defaultPrice > 0 && (
                                 <Chip
                                   size="small"
                                   variant="outlined"
-                                  label={
-                                    defaultBasis !== 'FIXED'
-                                      ? `${Math.round(defaultPrice).toLocaleString(localeTag)} ₫ / ${formatUnitBasisShortLabel(defaultBasis, locale)}`
-                                      : `${Math.round(defaultPrice).toLocaleString(localeTag)} ₫`
-                                  }
+                                  label={`${Math.round(defaultPrice).toLocaleString(localeTag)} ₫`}
                                   sx={{
                                     borderRadius: '6px',
                                     fontWeight: 600,
@@ -2078,20 +1859,6 @@ export function ManagerQuoteWorkspace({
                                     flexShrink: 0,
                                   }}
                                 />
-                              ) : (
-                                tpl?.defaultUnitBasis &&
-                                defaultBasis !== 'FIXED' && (
-                                  <Chip
-                                    size="small"
-                                    variant="outlined"
-                                    label={formatUnitBasisShortLabel(defaultBasis, locale)}
-                                    sx={{
-                                      borderRadius: '6px',
-                                      fontWeight: 600,
-                                      flexShrink: 0,
-                                    }}
-                                  />
-                                )
                               )}
                             </ListItemButton>
                           </ListItem>
