@@ -20,13 +20,21 @@ export function ContractWordDialog({ title, file, saveLabel, onSave, onClose }: 
   return (
     <Dialog open fullWidth maxWidth="lg" disableEnforceFocus onClose={() => { if (!saving) onClose(); }}>
       <DialogTitle>{title}</DialogTitle>
-      <DialogContent dividers>
-        {error && <Alert severity="error">{error}</Alert>}
-        <Suspense fallback={<CircularProgress size={24} />}>
-          <Editor ref={editor} document={file} mode="editing" onReady={onReady} onError={onEditorError} />
+      <DialogContent dividers sx={{ p: 0, overflow: 'hidden' }}>
+        {error && <Alert severity="error" sx={{ m: 2 }}>{error}</Alert>}
+        <Suspense fallback={<CircularProgress size={24} sx={{ m: 3 }} />}>
+          <Editor
+            ref={editor}
+            document={file}
+            mode="editing"
+            fitToWidth
+            height="max(420px, calc(100dvh - 210px))"
+            onReady={onReady}
+            onError={onEditorError}
+          />
         </Suspense>
       </DialogContent>
-      <DialogActions>
+      <DialogActions sx={{ px: 2.5, py: 1.5 }}>
         <Button disabled={saving} onClick={onClose}>{vi ? 'Đóng' : 'Close'}</Button>
         <Button disabled={!ready || saving} variant="contained" onClick={() => void save()}>{saveLabel}</Button>
       </DialogActions>

@@ -48,12 +48,7 @@ function ContractDocumentPane({ id, tabId, active, fileName, children }: {
           <Typography variant="caption" color="text.secondary" component="div"
             noWrap title={fileName} sx={{ px: 2, pt: 1.25 }}>{fileName}</Typography>
         )}
-        <Box sx={{
-          minWidth: 0,
-          p: 1.5,
-          '& .superdoc--contained': { justifyContent: 'safe center', bgcolor: 'action.hover' },
-          '& .presentation-editor__viewport': { marginInline: 'auto' },
-        }}>{children}</Box>
+        <Box sx={{ minWidth: 0, p: 1.5 }}>{children}</Box>
       </>}
     </Box>
   );

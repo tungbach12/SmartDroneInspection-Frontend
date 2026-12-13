@@ -86,20 +86,7 @@ function TemplateWordWorkspace({ title, fileName, file, backTo, onSave }: Templa
       </TemplateEditorHeader>
       <Stack spacing={1.5}>
         {error && <Alert severity="error">{error}</Alert>}
-        <Paper variant="outlined" sx={{
-          borderRadius: 2,
-          minWidth: 0,
-          overflow: 'hidden',
-          '& .superdoc-toolbar': { flexWrap: { xs: 'wrap', sm: 'nowrap' } },
-          '& .superdoc-toolbar > .button-group': { minWidth: 0, flexWrap: 'wrap' },
-          '& .superdoc--contained': {
-            justifyContent: 'safe center',
-            bgcolor: 'action.hover',
-            overflowX: 'auto',
-            overflowY: 'hidden',
-          },
-          '& .presentation-editor__viewport': { marginInline: 'auto' },
-        }}>
+        <Paper variant="outlined" sx={{ borderRadius: 2, minWidth: 0, overflow: 'hidden' }}>
           <Suspense fallback={<CircularProgress size={24} sx={{ m: 2 }} />}>
             <Editor
               ref={editor}

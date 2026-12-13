@@ -23,6 +23,8 @@ interface ReceiptPreviewDialogProps {
   readonly title: string;
   readonly fileName: string;
   readonly fetchBlob: () => Promise<Blob>;
+  readonly loadingText?: string;
+  readonly errorText?: string;
   readonly onClose: () => void;
 }
 
@@ -31,6 +33,8 @@ export function ReceiptPreviewDialog({
   title,
   fileName,
   fetchBlob,
+  loadingText,
+  errorText,
   onClose,
 }: ReceiptPreviewDialogProps) {
   const { t } = useLocale();
@@ -59,7 +63,7 @@ export function ReceiptPreviewDialog({
       })
       .catch((err) => {
         if (cancelled) return;
-        setError(extractContractErrorText(err, 'Unable to load receipt preview.'));
+        setError(extractContractErrorText(err, errorText ?? 'Unable to load receipt preview.'));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -90,12 +94,16 @@ export function ReceiptPreviewDialog({
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
-      <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Box>
+      <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1.5 }}>
+        <Box sx={{ minWidth: 0 }}>
           <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
             {title}
           </Typography>
-          <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'monospace' }}>
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            sx={{ fontFamily: 'monospace', display: 'block', overflowWrap: 'anywhere' }}
+          >
             {fileName}
           </Typography>
         </Box>
@@ -108,7 +116,7 @@ export function ReceiptPreviewDialog({
           <Stack sx={{ py: 10, alignItems: 'center', justifyContent: 'center' }} spacing={1.5}>
             <CircularProgress size={28} />
             <Typography variant="body2" color="text.secondary">
-              {t('Loading receipt…')}
+              {loadingText ?? t('Loading receipt…')}
             </Typography>
           </Stack>
         )}

@@ -537,7 +537,7 @@ export function ManagerQuoteWorkspace({
       onError(
         locale === 'vi'
           ? 'Thêm ít nhất một hạng mục và nhập giá cho báo giá.'
-          : 'Add at least one itemized checkpoint with a positive price.',
+          : 'Add at least one inspection item with a positive price.',
       );
       return;
     }
@@ -691,7 +691,7 @@ export function ManagerQuoteWorkspace({
               noWrap
               sx={{ fontWeight: 700, fontSize: '0.6875rem', letterSpacing: '0.05em' }}
             >
-              {itemColumnLabel ?? (locale === 'vi' ? 'HẠNG MỤC KIỂM TRA' : 'CHECKPOINT ITEM')}
+              {itemColumnLabel ?? (locale === 'vi' ? 'HẠNG MỤC KIỂM TRA' : 'INSPECTION ITEM')}
             </Typography>
             <Typography
               variant="caption"
@@ -744,7 +744,7 @@ export function ManagerQuoteWorkspace({
               <TextField
                 size="small"
                 fullWidth
-                placeholder={locale === 'vi' ? 'Hạng mục kiểm tra' : 'Checkpoint item'}
+                placeholder={locale === 'vi' ? 'Hạng mục kiểm tra' : 'Inspection item'}
                 value={row.itemLabel}
                 onChange={(e) => {
                   const next = [...lineItems];
@@ -1288,7 +1288,7 @@ export function ManagerQuoteWorkspace({
                   <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.25 }}>
                     {locale === 'vi'
                       ? 'Chọn từ danh mục hoặc thêm hạng mục bên dưới để tự động tính tổng.'
-                      : 'Pick from catalog or add itemized checkpoints below to calculate the quote.'}
+                      : 'Pick from catalog or add inspection items below to calculate the quote.'}
                   </Typography>
                 )}
               </Box>
@@ -1510,8 +1510,8 @@ export function ManagerQuoteWorkspace({
                           {assetEntries.length > 0 && renderLineItemRows(assetEntries)}
 
                           {renderAddItemBar({
-                            label: t('Add custom checkpoint'),
-                            placeholder: t('Add custom checkpoint...'),
+                            label: t('Add custom item'),
+                            placeholder: t('Add custom item...'),
                             value: draftInput,
                             onChange: (value) =>
                               setCustomCheckpointByAsset((prev) => ({
@@ -1590,7 +1590,7 @@ export function ManagerQuoteWorkspace({
                       <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
                         {locale === 'vi'
                           ? 'Bảng giá theo hạng mục (VND)'
-                          : 'Itemized checkpoints (VND)'}
+                          : 'Inspection items (VND)'}
                       </Typography>
                       {lineItems.length > 0 ? (
                         <Chip
@@ -1649,8 +1649,8 @@ export function ManagerQuoteWorkspace({
                     )}
 
                   {renderAddItemBar({
-                    label: t('Add custom checkpoint'),
-                    placeholder: t('Add custom checkpoint...'),
+                    label: t('Add custom item'),
+                    placeholder: t('Add custom item...'),
                     value: customCheckpointInput,
                     onChange: setCustomCheckpointInput,
                     onAdd: handleAddCustomCheckpoint,
@@ -1746,7 +1746,7 @@ export function ManagerQuoteWorkspace({
             <Box sx={{ minWidth: 0, flex: 1 }}>
               <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                 <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
-                  {t('Inspection Checkpoints')}
+                  {t('Inspection items')}
                 </Typography>
                 {buildingCount > 1 && catalogTargetAsset && (
                   <Chip
@@ -1784,7 +1784,7 @@ export function ManagerQuoteWorkspace({
               <Typography variant="body2" color="text.secondary">
                 {locale === 'vi'
                   ? 'Tất cả hạng mục từ tài sản và mẫu công trình đã có trong bảng báo giá.'
-                  : 'All asset and category template checkpoints are already in the quote table.'}
+                  : 'All asset and category template items are already in the quote table.'}
               </Typography>
             ) : (
               catalogSuggestionGroups.map((group) => (

@@ -125,7 +125,7 @@ describe('AssetsPage checkpoint visibility', () => {
     await openAssetDetail();
 
     expect(await screen.findByRole('dialog')).toBeTruthy();
-    expect(screen.queryByText('Inspection Checkpoints')).toBeNull();
+    expect(screen.queryByText('Inspection items')).toBeNull();
     expect(screen.queryByText('Checkpoints Configured')).toBeNull();
     expect(screen.queryByText('Roof')).toBeNull();
   });
@@ -134,7 +134,7 @@ describe('AssetsPage checkpoint visibility', () => {
     state.role = 'MANAGER';
     await openAssetDetail();
 
-    expect(await screen.findByText('Inspection Checkpoints')).toBeTruthy();
+    expect(await screen.findByText('Inspection items')).toBeTruthy();
     expect(screen.getByText('Roof')).toBeTruthy();
     expect(screen.queryByText('+ Add / Edit custom items')).toBeNull();
   });

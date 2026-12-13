@@ -230,13 +230,13 @@ export function RequestOverviewCard({
   const hasGroupedAssets = Boolean(multiCheckpoints && multiCheckpoints.groups.length > 1);
   const checkpointsCountLabel = isMultiAsset
     ? checkpointCount > 0
-      ? `${checkpointCount} ${checkpointCount === 1 ? t('checkpoint') : t('checkpoints')} · ${requestAssets.length} ${locale === 'vi' ? 'công trình' : 'buildings'}`
+      ? `${checkpointCount} ${checkpointCount === 1 ? t('item') : t('items')} · ${requestAssets.length} ${locale === 'vi' ? 'công trình' : 'buildings'}`
       : locale === 'vi'
         ? 'Theo từng công trình'
         : 'Per building'
     : checkpointCount === 1
-      ? `1 ${t('checkpoint')}`
-      : `${checkpointCount} ${t('checkpoints')}`;
+      ? `1 ${t('item')}`
+      : `${checkpointCount} ${t('items')}`;
   const checkpointsValue: ReactNode =
     isMultiAsset && checkpointCount === 0 && !hasRequestCheckpoints ? (
       <Typography
@@ -252,7 +252,7 @@ export function RequestOverviewCard({
       <ButtonBase
         type="button"
         onClick={() => setCheckpointsDialogOpen(true)}
-        aria-label={`${t('View checkpoints')}: ${checkpointsCountLabel}`}
+        aria-label={`${t('View inspection items')}: ${checkpointsCountLabel}`}
         sx={{
           display: 'inline-flex',
           alignItems: 'center',
@@ -390,19 +390,19 @@ export function RequestOverviewCard({
       ? [
           { label: t('Customer'), value: customerValue },
           { label: t('Inspector'), value: inspectorValue },
-          { label: t('Checkpoints'), value: checkpointsValue },
+          { label: t('Inspection items'), value: checkpointsValue },
           { label: t('Requested window'), value: scheduleLabel, tabular: true },
         ]
       : isMultiAsset
         ? [
             { label: t('Service manager'), value: managerValue },
-            { label: t('Checkpoints'), value: checkpointsValue },
+            { label: t('Inspection items'), value: checkpointsValue },
             { label: t('Requested window'), value: scheduleLabel, tabular: true },
           ]
         : [
             { label: t('Service manager'), value: managerValue },
             { label: t('Location'), value: compactLocation },
-            { label: t('Checkpoints'), value: checkpointsValue },
+            { label: t('Inspection items'), value: checkpointsValue },
             { label: t('Requested window'), value: scheduleLabel, tabular: true },
           ];
 

@@ -10,6 +10,9 @@ import type { ServiceRequest } from '../api/contractApi';
 import * as contractHooks from '../hooks/useContracts';
 
 vi.mock('../hooks/useContracts');
+vi.mock('@/shared/ui/InlinePdfViewer', () => ({
+  InlinePdfViewer: ({ title }: { title: string }) => <div data-testid="inline-pdf-viewer">{title}</div>,
+}));
 
 function renderWithClient(ui: React.ReactElement) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -149,7 +152,22 @@ describe('ContractDepositCard', () => {
     expect(onOpenInbox).toHaveBeenCalledWith('req-1');
   });
 
-  it.each(['ONE_TIME', 'RECURRING'] as const)('opens %s deposit payment after the signed scan arrives', (requestType) => {
+  it.each(['ONE_TIME', 'RECURRING'] as const)('opens %s deposit payment after the signed scan arrives', async (requestType) => {
+    const downloadSignedMutateAsync = vi.fn().mockResolvedValue(new Blob(['%PDF-1.4'], { type: 'application/pdf' }));
+    vi.spyOn(contractHooks, 'useDownloadSignedContract').mockReturnValue({
+      mutateAsync: downloadSignedMutateAsync,
+      isPending: false,
+    } as any);
+    Object.defineProperty(URL, 'createObjectURL', {
+      value: vi.fn(() => 'blob:signed-preview'),
+      writable: true,
+      configurable: true,
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      value: vi.fn(),
+      writable: true,
+      configurable: true,
+    });
     const signed = baseRequest({ requestType });
     const awaitingSignature = {
       ...signed,
@@ -165,15 +183,24 @@ describe('ContractDepositCard', () => {
     );
 
     expect(screen.getByText(/You can pay the deposit here once the Manager uploads the signed scan/)).toBeTruthy();
+    expect(screen.queryByText('Quoted scope')).toBeNull();
     expect(screen.queryByRole('button', { name: /Pay 30% deposit/ })).toBeNull();
 
     rerender(<CustomerSignedContractStep request={signed} onError={onError} />);
 
+    expect(screen.queryByText('Current terms')).toBeNull();
+    expect(screen.queryByText('Quoted scope')).toBeNull();
+    expect(screen.getByRole('button', { name: 'View' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Download signed contract' })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Pay 30% deposit · Sepay VietQR/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Pay 30% deposit · VNPay/ })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'View' }));
+    expect(await screen.findByTestId('inline-pdf-viewer')).toBeTruthy();
+    expect(downloadSignedMutateAsync).toHaveBeenCalledWith('req-1');
   });
 
-  it('shows online deposit waiting banner (no cash form) for Manager when pending', () => {
+  it('shows pending payment status in the summary table (no cash form) for Manager when pending', () => {
     renderWithClient(
       <ContractDepositCard
         request={baseRequest()}
@@ -183,7 +210,10 @@ describe('ContractDepositCard', () => {
       />,
     );
 
-    expect(screen.getByText(/Awaiting customer online deposit payment/i)).toBeTruthy();
+    expect(screen.getByText('Pending payment')).toBeTruthy();
+    expect(screen.getByText('Pending customer payment')).toBeTruthy();
+    expect(screen.queryByText(/Unlocks Step 4/i)).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByRole('button', { name: /Confirm cash deposit/i })).toBeNull();
   });
 

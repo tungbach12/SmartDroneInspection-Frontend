@@ -150,7 +150,7 @@ describe('AssetCatalogPage', () => {
   it('filters empty categories and sorts by most checkpoints', async () => {
     renderPage();
 
-    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Checkpoints' }));
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Inspection items' }));
     fireEvent.click(await screen.findByRole('option', { name: 'Empty' }));
 
     expect(screen.getByText('Warehouse')).toBeTruthy();
@@ -194,8 +194,8 @@ describe('AssetCatalogPage', () => {
     renderPage();
     fireEvent.click(screen.getByText('High-rise office'));
 
-    fireEvent.click(await screen.findByRole('button', { name: '+ Add checkpoint' }));
-    fireEvent.change(screen.getByPlaceholderText('Add standard inspection checkpoint...'), {
+    fireEvent.click(await screen.findByRole('button', { name: '+ Add inspection item' }));
+    fireEvent.change(screen.getByPlaceholderText('Add standard inspection item...'), {
       target: { value: 'Check elevators' },
     });
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Suggested minimum photos' }), { target: { value: '4' } });
@@ -293,9 +293,9 @@ describe('AssetCatalogPage', () => {
     renderPage();
 
     fireEvent.click(screen.getByText('High-rise office'));
-    fireEvent.click(await screen.findByRole('button', { name: '+ Add checkpoint' }));
+    fireEvent.click(await screen.findByRole('button', { name: '+ Add inspection item' }));
 
-    fireEvent.change(screen.getByPlaceholderText('Add standard inspection checkpoint...'), {
+    fireEvent.change(screen.getByPlaceholderText('Add standard inspection item...'), {
       target: { value: 'Roof cooling tower mount' },
     });
     expect(screen.queryByRole('combobox', { name: 'Default unit basis' })).toBeNull();
@@ -350,7 +350,7 @@ describe('AssetCatalogPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Master price catalog' }));
 
-    expect(screen.getByText('Total checkpoints')).toBeTruthy();
+    expect(screen.getByText('Total inspection items')).toBeTruthy();
     expect(screen.getByText('1 / 2')).toBeTruthy();
     expect(screen.getByText('250,000 ₫')).toBeTruthy();
     expect(screen.getByText('Not priced')).toBeTruthy();
@@ -480,8 +480,8 @@ describe('AssetCatalogPage', () => {
     });
 
     // Adds a checkpoint with EN + VI fields
-    fireEvent.click(screen.getByRole('button', { name: '+ Add checkpoint' }));
-    fireEvent.change(screen.getByPlaceholderText('Add standard inspection checkpoint...'), {
+    fireEvent.click(screen.getByRole('button', { name: '+ Add inspection item' }));
+    fireEvent.change(screen.getByPlaceholderText('Add standard inspection item...'), {
       target: { value: 'Parapet Flashing' },
     });
     fireEvent.change(screen.getByPlaceholderText('Vietnamese label (optional)'), {

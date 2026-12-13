@@ -27,7 +27,7 @@ const getRoleSteps = (status: string, role: ContractRole) =>
         { key: 'OPEN', label: 'Review request' },
         { key: 'QUOTED', label: 'Prepare quote' },
         { key: 'CONTRACT_SIGNED', label: 'Record contract' },
-        { key: 'ASSIGNED', label: 'Assign team' },
+        { key: 'ASSIGNED', label: 'Assign inspector' },
       ] as const);
 
 export function ContractLifecycleStepper({

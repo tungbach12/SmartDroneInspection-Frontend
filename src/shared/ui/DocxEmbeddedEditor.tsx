@@ -1,4 +1,5 @@
 import { useImperativeHandle, useRef, type Ref } from 'react';
+import { Box } from '@mui/material';
 import { SuperDocEditor, type SuperDocRef } from '@superdoc-dev/react';
 import '@superdoc-dev/react/style.css';
 
@@ -16,7 +17,15 @@ interface Props {
   onError?: () => void;
 }
 
-export default function DocxEmbeddedEditor({ ref, document, mode, height = '65vh', fitToWidth = mode === 'viewing', onReady, onError }: Props) {
+export default function DocxEmbeddedEditor({
+  ref,
+  document,
+  mode,
+  height = '65vh',
+  fitToWidth = true,
+  onReady,
+  onError,
+}: Props) {
   const editor = useRef<SuperDocRef>(null);
   const exportState = useRef({ inProgress: false, failed: false });
   useImperativeHandle(ref, () => ({
@@ -37,23 +46,40 @@ export default function DocxEmbeddedEditor({ ref, document, mode, height = '65vh
   }), []);
 
   return (
-    <SuperDocEditor
-      ref={editor}
-      document={document}
-      documentMode={mode}
-      hideToolbar={mode === 'viewing'}
-      contained
-      {...(fitToWidth && { zoom: { mode: 'fit-width', fitWidth: { padding: 24 } } })}
-      style={{ width: '100%', minWidth: 0, height, minHeight: 360 }}
-      onReady={() => onReady?.()}
-      onContentError={() => onError?.()}
-      onException={() => {
-        if (exportState.current.inProgress) {
-          exportState.current.failed = true;
-        } else {
-          onError?.();
-        }
+    <Box
+      sx={{
+        width: '100%',
+        minWidth: 0,
+        overflow: 'hidden',
+        '& .superdoc-toolbar': { flexWrap: { xs: 'wrap', sm: 'nowrap' } },
+        '& .superdoc-toolbar > .button-group': { minWidth: 0, flexWrap: 'wrap' },
+        '& .superdoc--contained': {
+          justifyContent: 'safe center',
+          bgcolor: 'action.hover',
+          overflowX: 'auto',
+          overflowY: 'hidden',
+        },
+        '& .presentation-editor__viewport': { marginInline: 'auto' },
       }}
-    />
+    >
+      <SuperDocEditor
+        ref={editor}
+        document={document}
+        documentMode={mode}
+        hideToolbar={mode === 'viewing'}
+        contained
+        {...(fitToWidth && { zoom: { mode: 'fit-width', fitWidth: { padding: 24 } } })}
+        style={{ width: '100%', minWidth: 0, height, minHeight: 360 }}
+        onReady={() => onReady?.()}
+        onContentError={() => onError?.()}
+        onException={() => {
+          if (exportState.current.inProgress) {
+            exportState.current.failed = true;
+          } else {
+            onError?.();
+          }
+        }}
+      />
+    </Box>
   );
 }

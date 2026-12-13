@@ -14,16 +14,24 @@ import {
   DialogTitle,
   Divider,
   IconButton,
+  ListItemIcon,
+  ListItemText,
+  Menu,
+  MenuItem,
   Stack,
   TextField,
+  Tooltip,
   Typography,
 } from '@mui/material';
 import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded';
+import CancelOutlinedIcon from '@mui/icons-material/CancelOutlined';
 import ChatOutlinedIcon from '@mui/icons-material/ChatOutlined';
 import CalendarTodayOutlinedIcon from '@mui/icons-material/CalendarTodayOutlined';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import EditCalendarOutlinedIcon from '@mui/icons-material/EditCalendarOutlined';
 import FlightOutlinedIcon from '@mui/icons-material/FlightOutlined';
+import MoreVertOutlinedIcon from '@mui/icons-material/MoreVertOutlined';
+import PersonRemoveOutlinedIcon from '@mui/icons-material/PersonRemoveOutlined';
 import PersonSearchOutlinedIcon from '@mui/icons-material/PersonSearchOutlined';
 import { Link, useSearchParams } from 'react-router-dom';
 import { mf1ReviewApi } from '@/features/admin/api/mf1ReviewApi';
@@ -32,6 +40,7 @@ import { NoFlyFootprintAlert } from '@/shared/airspace/RestrictedAirspaceNotice'
 import { AuthenticatedImage } from '@/shared/ui/AuthenticatedImage';
 import { LoadingButton } from '@/shared/ui/LoadingButton';
 import { StatusChip } from '@/shared/ui/StatusChip';
+import { useToastStore } from '@/shared/ui/Toast';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import {
   type AssignOccurrenceInput,
@@ -48,6 +57,7 @@ import {
   useEvaluatePartnerCandidates,
   usePartnerDrones,
   usePartnerInspectors,
+  useUnassignServiceOccurrence,
 } from '../../hooks/useContracts';
 import {
   getInspectorInitials,
@@ -61,6 +71,37 @@ import {
 } from '../../shared/contractStage';
 import { InspectorOverviewDialog } from '../../shared/InspectorOverviewDialog';
 
+function intervalsOverlap(startA: string, endA: string, startB: string, endB: string): boolean {
+  const a0 = Date.parse(startA);
+  const a1 = Date.parse(endA);
+  const b0 = Date.parse(startB);
+  const b1 = Date.parse(endB);
+  if (!Number.isFinite(a0) || !Number.isFinite(a1) || !Number.isFinite(b0) || !Number.isFinite(b1)) {
+    return false;
+  }
+  return a0 < b1 && b0 < a1;
+}
+
+function selectNonOverlappingRemaining(
+  occurrences: ServiceRequestOccurrence[],
+  anchorId: string,
+  anchorStartAt: string,
+  anchorEndAt: string,
+): ServiceRequestOccurrence[] {
+  const selected: ServiceRequestOccurrence[] = [];
+  for (const item of occurrences) {
+    if (item.status !== 'PENDING_ASSIGNMENT' || item.id === anchorId) continue;
+    if (intervalsOverlap(item.plannedStartAt, item.plannedEndAt, anchorStartAt, anchorEndAt)) {
+      continue;
+    }
+    if (selected.some((kept) => intervalsOverlap(item.plannedStartAt, item.plannedEndAt, kept.plannedStartAt, kept.plannedEndAt))) {
+      continue;
+    }
+    selected.push(item);
+  }
+  return selected;
+}
+
 interface ManagerOccurrencesStepProps {
   request: ServiceRequest;
   onChanged: () => void;
@@ -73,9 +114,11 @@ export function ManagerOccurrencesStep({
   onError,
 }: ManagerOccurrencesStepProps) {
   const { t } = useLocale();
+  const showToast = useToastStore((state) => state.showToast);
   const [searchParams] = useSearchParams();
   const activeOccurrenceId = searchParams.get('occurrenceId');
   const stepActive = activeOccurrenceId !== null;
+  const [stepError, setStepError] = useState('');
   const [detailInspector, setDetailInspector] = useState<{ id: string; name: string } | null>(null);
   const [detailDrone, setDetailDrone] = useState<{
     droneId: string;
@@ -84,6 +127,19 @@ export function ManagerOccurrencesStep({
   } | null>(null);
   const partnerDronesQuery = usePartnerDrones(Boolean(detailDrone));
   const assetQuery = useAsset(request.assetId);
+
+  const reportError = (message: string) => {
+    setStepError(message);
+    if (message) {
+      showToast(message, 'error');
+      onError(message);
+    }
+  };
+
+  const clearError = () => {
+    setStepError('');
+    onError('');
+  };
 
   const isOneTimeSchedule = request.requestType === 'ONE_TIME';
   const isOneTime = isOneTimeSchedule && request.occurrences.length <= 1;
@@ -143,6 +199,12 @@ export function ManagerOccurrencesStep({
           />
         )}
 
+        {stepError && (
+          <Alert severity="error" onClose={() => setStepError('')} sx={{ mb: 2, borderRadius: '8px' }}>
+            {stepError}
+          </Alert>
+        )}
+
         <Stack spacing={stepActive ? 0 : 1.5}>
           {request.occurrences.map((occurrence) => {
             const isActive = activeOccurrenceId === occurrence.id;
@@ -153,8 +215,13 @@ export function ManagerOccurrencesStep({
                   occurrence={occurrence}
                   isOneTime={isOneTime}
                   activePairSelection={isActive}
-                  onChanged={onChanged}
-                  onError={onError}
+                  onChanged={() => {
+                    clearError();
+                    onChanged();
+                  }}
+                  onRefreshPartial={onChanged}
+                  onClearError={clearError}
+                  onError={reportError}
                   onOpenInspector={(inspectorId, inspectorName) =>
                     setDetailInspector({ id: inspectorId, name: inspectorName })
                   }
@@ -193,6 +260,8 @@ function ManagerOccurrenceRow({
   isOneTime,
   activePairSelection,
   onChanged,
+  onRefreshPartial,
+  onClearError,
   onError,
   onOpenInspector,
   onOpenDrone,
@@ -202,12 +271,15 @@ function ManagerOccurrenceRow({
   isOneTime: boolean;
   activePairSelection: boolean;
   onChanged: () => void;
+  onRefreshPartial: () => void;
+  onClearError: () => void;
   onError: (message: string) => void;
   onOpenInspector: (inspectorId: string, inspectorName: string) => void;
   onOpenDrone: (droneId: string, inspectorName: string | null, fallbackLabel: string) => void;
 }) {
   const { formatNumber, locale, t } = useLocale();
   const assign = useAssignServiceOccurrence(request.id, occurrence.id);
+  const unassign = useUnassignServiceOccurrence(request.id, occurrence.id);
   const bulkAssign = useAssignRemainingOccurrences(request.id);
   const cancelOccurrence = useCancelServiceOccurrence(request.id, occurrence.id);
   const evaluate = useEvaluatePartnerCandidates(request.id);
@@ -215,12 +287,10 @@ function ManagerOccurrenceRow({
   const drones = usePartnerDrones(true);
   const [searchParams, setSearchParams] = useSearchParams();
   const [bulkPair, setBulkPair] = useState<{ inspectorId: string; droneId: string } | null>(null);
+  const [flightMenuAnchor, setFlightMenuAnchor] = useState<HTMLElement | null>(null);
+  const [unassignOpen, setUnassignOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
-
-  const remainingUnassignedOther = request.occurrences.filter(
-    (item) => item.status === 'PENDING_ASSIGNMENT' && item.id !== occurrence.id,
-  );
 
   const setStepOpen = (open: boolean) => {
     const next = new URLSearchParams(searchParams);
@@ -268,7 +338,15 @@ function ManagerOccurrenceRow({
         (item): item is string => typeof item === 'string',
       )
     : [];
-  const currentCriteriaKey = `${request.id}|${occurrence.id}|${request.acceptedQuoteId ?? ''}|${start}|${end}|${[...snapshotFeatures].sort().join(',')}`;
+  const assignedWindowsSignature = request.occurrences
+    .filter((item) => item.id !== occurrence.id && item.status === 'ASSIGNED')
+    .map(
+      (item) =>
+        `${item.id}:${item.inspectorId ?? ''}:${item.droneId ?? ''}:${item.plannedStartAt}:${item.plannedEndAt}`,
+    )
+    .sort()
+    .join(';');
+  const currentCriteriaKey = `${request.id}|${occurrence.id}|${request.acceptedQuoteId ?? ''}|${start}|${end}|${[...snapshotFeatures].sort().join(',')}|${assignedWindowsSignature}`;
   const isEvaluationStale = evaluatedKey !== null && evaluatedKey !== currentCriteriaKey;
 
   const availableDrones = (drones.data ?? []).filter((item) => item.inspectorOwnerId === inspector);
@@ -287,6 +365,7 @@ function ManagerOccurrenceRow({
     !isSelectablePartnerCandidate(selectedCandidate);
 
   const runPartnerEvaluation = async () => {
+    onClearError();
     try {
       const plannedStartAt = dateTimeInputToInstant(start, request.timezone);
       const plannedEndAt = dateTimeInputToInstant(end, request.timezone);
@@ -308,6 +387,7 @@ function ManagerOccurrenceRow({
   };
 
   const submit = async () => {
+    onClearError();
     if (!inspector || !selectedDrone) {
       onError(t('Select an Inspector and one of their registered drones for this occurrence.'));
       return;
@@ -342,7 +422,7 @@ function ManagerOccurrenceRow({
     }
   };
 
-  if (occurrence.status !== 'CANCELLED' && activePairSelection && candidates !== null) {
+  if (occurrence.status === 'PENDING_ASSIGNMENT' && activePairSelection && candidates !== null) {
     return (
       <PartnerCandidateResults
         variant="step"
@@ -392,9 +472,23 @@ function ManagerOccurrenceRow({
       return occurrence.plannedEndAt;
     }
   })();
+  const remainingUnassignedOther = selectNonOverlappingRemaining(
+    request.occurrences,
+    occurrence.id,
+    isAssigned ? occurrence.plannedStartAt : displayStartIso,
+    isAssigned ? occurrence.plannedEndAt : displayEndIso,
+  );
   const occurrenceChip = resolveOccurrenceStatusChipProps(occurrence.status);
   const isPaid = occurrence.paymentStatus === 'PAID';
   const isPaymentDue = occurrence.paymentStatus === 'PAYMENT_DUE';
+  const canCancelAssignment =
+    isAssigned &&
+    !isPaid &&
+    !occurrence.reportAcceptedAt &&
+    (occurrence.assignmentStatus === 'PENDING_ACCEPTANCE' ||
+      occurrence.assignmentStatus === 'DECLINED' ||
+      Boolean(occurrence.reassignmentRequired));
+  const canCancelFlight = isAssigned && !isPaid && !occurrence.reportAcceptedAt;
   const feeVnd =
     occurrence.totalPrice != null && occurrence.totalPrice > 0
       ? `${formatNumber(occurrence.totalPrice)} ₫`
@@ -625,6 +719,24 @@ function ManagerOccurrenceRow({
                       >
                         {assignedInspectorName}
                       </Typography>
+                      {occurrence.assignmentStatus === 'PENDING_ACCEPTANCE' &&
+                        occurrence.acceptanceDeadlineAt && (
+                          <Typography
+                            variant="caption"
+                            color="text.secondary"
+                            noWrap
+                            sx={{
+                              display: 'block',
+                              fontVariantNumeric: 'tabular-nums',
+                              fontSize: '0.75rem',
+                            }}
+                          >
+                            {locale === 'vi' ? 'Hạn xác nhận' : 'Confirm by'}:{' '}
+                            {new Date(occurrence.acceptanceDeadlineAt).toLocaleString(undefined, {
+                              timeZone: request.timezone,
+                            })}
+                          </Typography>
+                        )}
                     </Box>
                   </Stack>
                 );
@@ -807,7 +919,7 @@ function ManagerOccurrenceRow({
                     >
                       {bulkAssign.isPending
                         ? t('Assigning…')
-                        : `${t('Apply this team to the remaining')} (${remainingUnassignedOther.length})`}
+                        : `${t('Apply to remaining')} (${remainingUnassignedOther.length})`}
                     </Button>
                   )}
                 {occurrence.inspectorId && (
@@ -827,6 +939,61 @@ function ManagerOccurrenceRow({
                   >
                     {t('Messages')}
                   </Button>
+                )}
+                {(canCancelAssignment || canCancelFlight) && (
+                  <>
+                    <Tooltip title={t('More flight actions')}>
+                      <IconButton
+                        size="small"
+                        aria-label={t('More flight actions')}
+                        onClick={(e) => setFlightMenuAnchor(e.currentTarget)}
+                        sx={{
+                          border: '1px solid',
+                          borderColor: 'divider',
+                          borderRadius: '8px',
+                          color: 'text.secondary',
+                        }}
+                      >
+                        <MoreVertOutlinedIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                    <Menu
+                      anchorEl={flightMenuAnchor}
+                      open={Boolean(flightMenuAnchor)}
+                      onClose={() => setFlightMenuAnchor(null)}
+                    >
+                      {canCancelAssignment && (
+                        <MenuItem
+                          disabled={unassign.isPending}
+                          onClick={() => {
+                            setFlightMenuAnchor(null);
+                            setUnassignOpen(true);
+                          }}
+                        >
+                          <ListItemIcon>
+                            <PersonRemoveOutlinedIcon fontSize="small" />
+                          </ListItemIcon>
+                          <ListItemText>{t('Cancel assignment')}</ListItemText>
+                        </MenuItem>
+                      )}
+                      {canCancelAssignment && canCancelFlight && <Divider />}
+                      {canCancelFlight && (
+                        <MenuItem
+                          onClick={() => {
+                            setFlightMenuAnchor(null);
+                            setCancelReason('');
+                            setCancelOpen(true);
+                          }}
+                          sx={{ color: 'error.main' }}
+                        >
+                          <ListItemIcon sx={{ color: 'inherit' }}>
+                            <CancelOutlinedIcon fontSize="small" />
+                          </ListItemIcon>
+                          <ListItemText>{t('Cancel flight')}</ListItemText>
+                        </MenuItem>
+                      )}
+                    </Menu>
+                  </>
                 )}
               </Stack>
             </Box>
@@ -852,17 +1019,19 @@ function ManagerOccurrenceRow({
                     <Typography variant="body2" sx={{ mt: 0.25, wordBreak: 'break-word' }}>
                       {occurrence.declineReason
                         ? `${t('Decline reason')}: ${occurrence.declineReason}`
-                        : t('Reassign this flight to another Inspector or cancel it.')}
+                        : t(
+                            'Cancel assignment to adjust the schedule or pick another Inspector, or cancel the flight.',
+                          )}
                     </Typography>
                   </Box>
                   <Stack direction="row" spacing={1} sx={{ flexShrink: 0, flexWrap: 'wrap' }}>
-                    {occurrence.inspectionId && (
+                    {canCancelAssignment && (
                       <Button
-                        component={Link}
-                        to={`/manager/inspections/${occurrence.inspectionId}?action=reassign`}
                         size="small"
                         variant="outlined"
                         color="error"
+                        disabled={unassign.isPending}
+                        onClick={() => setUnassignOpen(true)}
                         sx={{
                           borderRadius: '8px',
                           textTransform: 'none',
@@ -870,7 +1039,7 @@ function ManagerOccurrenceRow({
                           whiteSpace: 'nowrap',
                         }}
                       >
-                        {t('Assign another team')}
+                        {t('Cancel assignment')}
                       </Button>
                     )}
                     <Button
@@ -895,38 +1064,6 @@ function ManagerOccurrenceRow({
                   </Stack>
                 </Stack>
               </Alert>
-            )}
-
-            {occurrence.assignmentStatus === 'PENDING_ACCEPTANCE' && (
-              <Stack
-                direction={{ xs: 'column', sm: 'row' }}
-                spacing={1}
-                sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
-              >
-                <Typography variant="caption" color="text.secondary">
-                  {occurrence.acceptanceDeadlineAt
-                    ? locale === 'vi'
-                      ? `Đang chờ Inspector xác nhận trước ${new Date(
-                          occurrence.acceptanceDeadlineAt,
-                        ).toLocaleString(undefined, { timeZone: request.timezone })}.`
-                      : `Waiting for the Inspector to confirm before ${new Date(
-                          occurrence.acceptanceDeadlineAt,
-                        ).toLocaleString(undefined, { timeZone: request.timezone })}.`
-                    : t('Waiting for the Inspector to confirm the flight.')}
-                </Typography>
-                <Button
-                  size="small"
-                  variant="text"
-                  color="error"
-                  onClick={() => {
-                    setCancelReason('');
-                    setCancelOpen(true);
-                  }}
-                  sx={{ textTransform: 'none', fontWeight: 600, alignSelf: { xs: 'flex-start', sm: 'center' } }}
-                >
-                  {t('Cancel flight')}
-                </Button>
-              </Stack>
             )}
           </Stack>
         ) : isCancelled ? (
@@ -1291,7 +1428,7 @@ function ManagerOccurrenceRow({
         fullWidth
       >
         <DialogTitle sx={{ fontWeight: 700, fontSize: '1rem' }}>
-          {t('Apply this team to the remaining flights?')}
+          {t('Apply Inspector & drone to remaining flights?')}
         </DialogTitle>
         <DialogContent>
           <Typography variant="body2" color="text.secondary">
@@ -1316,6 +1453,7 @@ function ManagerOccurrenceRow({
               const pair = bulkPair;
               setBulkPair(null);
               if (!pair) return;
+              onClearError();
               void bulkAssign
                 .mutateAsync({
                   occurrences: remainingUnassignedOther.map((item) => ({
@@ -1327,18 +1465,78 @@ function ManagerOccurrenceRow({
                   droneId: pair.droneId,
                 })
                 .then((result) => {
-                  if (result.failed > 0) {
-                    onError(
-                      `${result.assigned} assigned, ${result.failed} could not be assigned.`,
-                    );
+                  if (result.assigned > 0) {
+                    onRefreshPartial();
                   }
-                  onChanged();
+                  if (result.failed > 0) {
+                    const detail = result.errors[0];
+                    onError(
+                      detail
+                        ? `${result.assigned} assigned, ${result.failed} could not be assigned: ${detail}`
+                        : `${result.assigned} assigned, ${result.failed} could not be assigned.`,
+                    );
+                  } else if (result.assigned > 0) {
+                    onClearError();
+                  }
                 })
                 .catch((error) => onError(extractContractErrorText(error, 'Unable to assign flights.')));
             }}
             sx={{ textTransform: 'none', fontWeight: 700, boxShadow: 'none', borderRadius: '8px' }}
           >
             {t('Apply to remaining')}
+          </LoadingButton>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog
+        open={unassignOpen}
+        onClose={() => !unassign.isPending && setUnassignOpen(false)}
+        maxWidth="xs"
+        fullWidth
+      >
+        <DialogTitle sx={{ fontWeight: 700, fontSize: '1rem' }}>
+          {t('Cancel assignment for this flight?')}
+        </DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary">
+            {t(
+              'The flight stays active and returns to Unassigned so you can adjust the schedule or assign another Inspector.',
+            )}
+          </Typography>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button
+            size="small"
+            disabled={unassign.isPending}
+            onClick={() => setUnassignOpen(false)}
+            sx={{ textTransform: 'none', fontWeight: 600 }}
+          >
+            {t('Back')}
+          </Button>
+          <LoadingButton
+            size="small"
+            color="warning"
+            variant="contained"
+            loading={unassign.isPending}
+            onClick={async () => {
+              onClearError();
+              try {
+                await unassign.mutateAsync();
+                setUnassignOpen(false);
+                setInspector('');
+                setDrone('');
+                setCandidates(null);
+                setEvaluatedKey(null);
+                setScheduleEditing(false);
+                onChanged();
+              } catch (error) {
+                setUnassignOpen(false);
+                onError(extractContractErrorText(error, 'Unable to cancel assignment.'));
+              }
+            }}
+            sx={{ textTransform: 'none', fontWeight: 700, boxShadow: 'none', borderRadius: '8px' }}
+          >
+            {t('Cancel assignment')}
           </LoadingButton>
         </DialogActions>
       </Dialog>

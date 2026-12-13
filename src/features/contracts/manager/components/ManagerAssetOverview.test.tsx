@@ -213,7 +213,7 @@ describe('ManagerAssetOverview', () => {
     ];
 
     render(<ManagerAssetOverview request={req} />);
-    expect(screen.getByText('3 checkpoints')).toBeTruthy();
+    expect(screen.getByText('3 items')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Overview' })).toBeNull();
     expect(screen.queryByText('Asset suggested')).toBeNull();
     expect(screen.queryByText('1/2 occurrences assigned')).toBeNull();
@@ -250,7 +250,7 @@ describe('ManagerAssetOverview', () => {
     render(<RequestOverviewCard request={req} role="CUSTOMER" />);
 
     expect(screen.getByText('Can Tho Riverbank')).toBeTruthy();
-    expect(screen.getByText('2 checkpoints')).toBeTruthy();
+    expect(screen.getByText('2 items')).toBeTruthy();
     expect(screen.getByText('MF2 Test Manager')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Overview' })).toBeNull();
     expect(screen.queryByText('Asset suggested')).toBeNull();
@@ -322,8 +322,8 @@ describe('ManagerAssetOverview', () => {
     expect(dialog.textContent).toContain('10.034100, 105.788000');
     expect(dialog.textContent).toContain('CLEAR_ZONE');
     expect(dialog.textContent).not.toContain('Coordinates are outside published static');
-    expect(dialog.textContent).not.toContain('Inspection Checkpoints');
-    expect(dialog.textContent).not.toContain('Checkpoints status');
+    expect(dialog.textContent).not.toContain('Inspection items');
+    expect(dialog.textContent).not.toContain('Items status');
     expect(dialog.textContent).toContain('bridge-blueprint.pdf');
     expect(within(dialog).getAllByRole('img').map((img) => img.getAttribute('src'))).toEqual([
       '/assets/asset-1/documents/photo-1/content',
@@ -348,10 +348,10 @@ describe('ManagerAssetOverview', () => {
 
     render(<ManagerAssetOverview request={req} />);
 
-    expect(screen.getByText('2 checkpoints')).toBeTruthy();
+    expect(screen.getByText('2 items')).toBeTruthy();
     expect(screen.queryByText('Asset suggested')).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: /View checkpoints/i }));
+    fireEvent.click(screen.getByRole('button', { name: /View inspection items/i }));
     const dialog = screen.getByRole('dialog');
     expect(dialog.textContent).toContain('Configured for this request');
     expect(dialog.textContent).toContain('Thermal roof sweep');
@@ -626,8 +626,8 @@ describe('ManagerAssetOverview', () => {
 
     render(<ManagerAssetOverview request={req} />);
 
-    expect(screen.getByText('3 checkpoints · 3 buildings')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /View checkpoints: 3 checkpoints · 3 buildings/i }));
+    expect(screen.getByText('3 items · 3 buildings')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /View inspection items: 3 items · 3 buildings/i }));
 
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText('Quoted per building')).toBeTruthy();
@@ -665,8 +665,8 @@ describe('ManagerAssetOverview', () => {
 
     render(<ManagerAssetOverview request={req} />);
 
-    expect(screen.getByText('3 checkpoints · 2 buildings')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /View checkpoints: 3 checkpoints · 2 buildings/i }));
+    expect(screen.getByText('3 items · 2 buildings')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /View inspection items: 3 items · 2 buildings/i }));
 
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText('By building')).toBeTruthy();
