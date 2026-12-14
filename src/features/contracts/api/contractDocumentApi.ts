@@ -68,6 +68,7 @@ export const contractDocumentApi = {
   },
   activate: (id: string) =>
     api.post<ContractTemplateVersion>(`${templates}/versions/${id}/activate`).then(({ data }) => data),
+  remove: (id: string) => api.delete<void>(`${templates}/versions/${id}`).then(() => undefined),
   templateFile: (id: string) =>
     api.get<Blob>(`/contracts/templates/versions/${id}/file`, { responseType: 'blob' }).then(({ data }) => data),
   request: (id: string) =>

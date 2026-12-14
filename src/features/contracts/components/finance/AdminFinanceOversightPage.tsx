@@ -143,7 +143,7 @@ export function AdminFinanceOversightPage() {
             : 'Read-only platform cashflow, commission, and contract reconciliation oversight.'
         }
         breadcrumbs={[
-          { label: t('Administration'), to: '/admin/dashboard' },
+          { label: t('Dashboard'), to: '/admin/dashboard' },
           { label: t('Finance oversight') },
         ]}
         actions={
@@ -203,8 +203,7 @@ export function AdminFinanceOversightPage() {
                     label={t('Commission earned')}
                     value={summaryMoney(summary.totalCommissionEarned, locale, summary.currency)}
                     change={locale === 'vi' ? 'Doanh thu nền tảng' : 'Platform fee'}
-                    showTrend={summary.totalCommissionEarned > 0}
-                    positive
+                    showTrend={false}
                     iconType="wallet"
                   />
                   <MetricCard

@@ -427,9 +427,10 @@ export function AdminFlightLogTelemetryView({
           violations.length > 0 ? (
             <Button
               size="small"
+              variant="outlined"
               color="inherit"
               onClick={() => setViolationsTableOpen((prev) => !prev)}
-              sx={{ textTransform: 'none', fontWeight: 600, whiteSpace: 'nowrap' }}
+              sx={{ textTransform: 'none', fontWeight: 600, whiteSpace: 'nowrap', borderRadius: '8px', borderColor: 'divider' }}
             >
               {violationsTableOpen
                 ? t('Hide details')

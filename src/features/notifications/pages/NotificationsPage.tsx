@@ -177,7 +177,7 @@ export default function NotificationsPage() {
       <PageHeader
         title={t('Notifications')}
         breadcrumbs={[
-          { label: t('Home'), to: getSectionPath(portal, 'dashboard') },
+          { label: portal === 'admin' ? t('Dashboard') : t('Home'), to: getSectionPath(portal, 'dashboard') },
           { label: t('Notifications') },
         ]}
       />

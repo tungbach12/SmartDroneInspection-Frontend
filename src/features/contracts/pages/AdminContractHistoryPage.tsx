@@ -151,7 +151,7 @@ function ContractHistoryDetail({ entry, onClose }: { entry: ContractHistoryEntry
 }
 
 export default function AdminContractHistoryPage() {
-  const { locale } = useLocale();
+  const { locale, t } = useLocale();
   const vi = locale === 'vi';
   const [type, setType] = useState<ServiceRequestType | ''>('');
   const [search, setSearch] = useState('');
@@ -164,7 +164,18 @@ export default function AdminContractHistoryPage() {
   });
   return (
     <>
-      <PageHeader title={vi ? 'Lịch sử hợp đồng' : 'Contract history'} />
+      <PageHeader
+        title={vi ? 'Lịch sử hợp đồng' : 'Contract history'}
+        subtitle={
+          vi
+            ? 'Tra cứu và xem lại các hợp đồng kiểm định đã ký theo từng yêu cầu.'
+            : 'Browse and inspect signed service contracts across requests.'
+        }
+        breadcrumbs={[
+          { label: t('Dashboard'), to: '/admin/dashboard' },
+          { label: vi ? 'Lịch sử hợp đồng' : 'Contract history' },
+        ]}
+      />
       <Paper variant="outlined" sx={{ borderRadius: 2, overflow: 'hidden' }}>
         <Stack component="form" direction={{ xs: 'column', md: 'row' }} spacing={1.5} sx={{ p: 2 }}
           onSubmit={(event) => {

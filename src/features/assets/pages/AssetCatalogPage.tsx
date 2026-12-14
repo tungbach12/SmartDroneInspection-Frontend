@@ -210,7 +210,7 @@ export default function AssetCatalogPage() {
           'Manage asset categories and the standard inspection items inspectors apply to each asset type.',
         )}
         breadcrumbs={[
-          { label: t('Governance'), to: '/admin/dashboard' },
+          { label: t('Dashboard'), to: '/admin/dashboard' },
           { label: t('Asset catalog') },
         ]}
         actions={
@@ -307,6 +307,7 @@ export default function AssetCatalogPage() {
             key: 'sort',
             label: t('Sort'),
             value: sort,
+            allValue: 'NAME_ASC',
             options: [
               { value: 'NAME_ASC', label: t('Name A–Z') },
               { value: 'MOST_ITEMS', label: t('Most items') },
@@ -485,7 +486,7 @@ export default function AssetCatalogPage() {
                 sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}
               >
                 <Box sx={{ minWidth: 0 }}>
-                  <Typography component="span" sx={{ fontWeight: 700, fontSize: '1.0625rem' }}>
+                  <Typography component="span" sx={{ fontWeight: 700, fontSize: '1rem' }}>
                     {t('Category profile')}
                   </Typography>
                   <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>

@@ -995,7 +995,7 @@ export function InspectorProfileDialog({ open, onClose, inspectorId }: Inspector
                                     component="img"
                                     src={item.url}
                                     alt={item.label}
-                                    sx={{ width: '100%', height: 96, objectFit: 'contain', borderRadius: '4px', bgcolor: 'action.hover' }}
+                                    sx={{ width: '100%', height: 96, objectFit: 'contain', borderRadius: '6px', bgcolor: 'action.hover' }}
                                   />
                                 ) : (
                                   <Typography variant="caption" color="text.secondary">
@@ -1022,8 +1022,8 @@ export function InspectorProfileDialog({ open, onClose, inspectorId }: Inspector
                       sx={{
                         p: 2.5,
                         borderRadius: '12px',
-                        borderColor: '#cbd5e1',
-                        bgcolor: '#f8fafc',
+                        borderColor: 'divider',
+                        bgcolor: 'background.default',
                         display: 'flex',
                         flexDirection: { xs: 'column', sm: 'row' },
                         justifyContent: 'space-between',
@@ -1032,7 +1032,7 @@ export function InspectorProfileDialog({ open, onClose, inspectorId }: Inspector
                       }}
                     >
                       <Box>
-                        <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#0f172a' }}>
+                        <Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'text.primary' }}>
                           Bước 1 — Tải Dự thảo Hợp đồng Đối tác (PDF điền sẵn thông tin)
                         </Typography>
                         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>

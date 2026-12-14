@@ -284,15 +284,15 @@ export function PlatformRevenueLedgerSection({
               size="small"
               sx={{
                 '&& .MuiTableHead-root .MuiTableCell-root, && .MuiTableBody-root .MuiTableCell-root': {
-                  px: 1.25,
+                  px: { xs: 0.75, xl: 1.25 },
                   py: 1.25,
                 },
                 '&& .MuiTableHead-root .MuiTableCell-root': { whiteSpace: 'nowrap' },
                 '&& .MuiTableHead-root .MuiTableCell-root:first-of-type, && .MuiTableBody-root .MuiTableCell-root:first-of-type': {
-                  pl: 2,
+                  pl: { xs: 1.25, xl: 2 },
                 },
                 '&& .MuiTableHead-root .MuiTableCell-root:last-of-type, && .MuiTableBody-root .MuiTableCell-root:last-of-type': {
-                  pr: 1.5,
+                  pr: { xs: 1.25, xl: 1.5 },
                 },
               }}
             >
@@ -304,8 +304,19 @@ export function PlatformRevenueLedgerSection({
                   <TableCell>{t('Payment type')}</TableCell>
                   <TableCell>{t('Method & Reference')}</TableCell>
                   <TableCell align="right">{t('Collected')}</TableCell>
-                  <TableCell align="right" sx={{ whiteSpace: 'normal', minWidth: 115, lineHeight: 1.2 }}>
-                    {t('Platform commission')}
+                  <TableCell align="right">
+                    <Box
+                      component="span"
+                      sx={{
+                        display: 'inline-block',
+                        whiteSpace: 'normal',
+                        lineHeight: 1.2,
+                        textAlign: 'right',
+                        maxWidth: 92,
+                      }}
+                    >
+                      {t('Platform commission')}
+                    </Box>
                   </TableCell>
                   <TableCell align="right">{t('Actions')}</TableCell>
                 </TableRow>
@@ -343,7 +354,7 @@ export function PlatformRevenueLedgerSection({
                       <TableCell sx={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: 'text.secondary', fontSize: '0.8125rem' }}>
                         {formatShortDate(row.confirmedAt)}
                       </TableCell>
-                      <TableCell sx={{ maxWidth: 185, overflow: 'hidden' }}>
+                      <TableCell sx={{ maxWidth: { md: 128, xl: 185 }, overflow: 'hidden' }}>
                         <Typography variant="body2" noWrap title={row.assetName ?? undefined} sx={{ fontWeight: 600 }}>
                           {row.assetName ?? t('Asset')}
                         </Typography>
@@ -355,7 +366,7 @@ export function PlatformRevenueLedgerSection({
                             : `${t('Occurrence')} #${row.occurrenceIndex}`}
                         </Typography>
                       </TableCell>
-                      <TableCell sx={{ maxWidth: 165, overflow: 'hidden' }}>
+                      <TableCell sx={{ maxWidth: { md: 116, xl: 165 }, overflow: 'hidden' }}>
                         <Stack direction="row" spacing={0.875} sx={{ alignItems: 'center', minWidth: 0 }}>
                           <Avatar
                             src={customerAvatar}
@@ -392,7 +403,7 @@ export function PlatformRevenueLedgerSection({
                           }
                         />
                       </TableCell>
-                      <TableCell sx={{ maxWidth: 155, overflow: 'hidden' }}>
+                      <TableCell sx={{ maxWidth: { md: 115, xl: 155 }, overflow: 'hidden' }}>
                         <Typography variant="body2" noWrap sx={{ fontWeight: 500 }}>
                           {methodLabel}
                         </Typography>

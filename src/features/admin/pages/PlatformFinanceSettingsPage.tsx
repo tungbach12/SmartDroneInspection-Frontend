@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   Alert,
   Box,
@@ -12,6 +12,7 @@ import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { QueryState } from '@/shared/ui/QueryState';
 import { StatusChip } from '@/shared/ui/StatusChip';
+import { SettingsRow, UnsavedSettingsGuard } from '../components/AdminSettingsShared';
 import {
   useInspectionFinanceSettings,
   useUpdateInspectionFinanceSettings,
@@ -21,43 +22,12 @@ import { useLocale } from '@/shared/i18n/LocaleProvider';
 interface PlatformFinanceSettingsPageProps {
   /** Rendered inside the Platform settings hub, which owns the page header. */
   embedded?: boolean;
-}
-
-function SettingsRow({
-  title,
-  description,
-  children,
-}: {
-  title: string;
-  description: string;
-  children: ReactNode;
-}) {
-  return (
-    <Box
-      sx={{
-        display: 'grid',
-        gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1fr) minmax(280px, 380px)' },
-        gap: { xs: 1.5, md: 4 },
-        alignItems: { xs: 'stretch', md: 'start' },
-        px: { xs: 2, sm: 3 },
-        py: { xs: 2, sm: 2.5 },
-      }}
-    >
-      <Box sx={{ minWidth: 0 }}>
-        <Typography sx={{ fontWeight: 700, fontSize: '0.9375rem', color: 'text.primary' }}>
-          {title}
-        </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, maxWidth: 520 }}>
-          {description}
-        </Typography>
-      </Box>
-      <Box sx={{ minWidth: 0 }}>{children}</Box>
-    </Box>
-  );
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 export default function PlatformFinanceSettingsPage({
   embedded = false,
+  onDirtyChange,
 }: PlatformFinanceSettingsPageProps) {
   const { formatNumber, t } = useLocale();
   const settingsQuery = useInspectionFinanceSettings();
@@ -87,6 +57,10 @@ export default function PlatformFinanceSettingsPage({
     formValues !== null &&
       (commissionRate !== savedCommission || depositRate !== savedDepositRate),
   );
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
 
   const isRateOutOfRange = (value: string) => {
     if (value.trim() === '') return false;
@@ -158,7 +132,7 @@ export default function PlatformFinanceSettingsPage({
         <PageHeader
           title={t('Inspection Finance Settings')}
           subtitle={t('Configure platform commission and contract deposit rates for inspection contracts.')}
-          breadcrumbs={[{ label: t('Governance'), to: '/admin/dashboard' }, { label: t('Finance settings') }]}
+          breadcrumbs={[{ label: t('Dashboard'), to: '/admin/dashboard' }, { label: t('Finance settings') }]}
         />
       )}
 
@@ -272,52 +246,47 @@ export default function PlatformFinanceSettingsPage({
               title={t('Sample Settlement Breakdown (10,000,000 ₫ Order)')}
               description={t('Live settlement simulation using configured rates')}
             >
-              <Box
-                sx={{
-                  border: '1px solid',
-                  borderColor: 'divider',
-                  borderRadius: '8px',
-                  bgcolor: 'background.default',
-                  p: 1.75,
-                }}
-              >
-                <Stack spacing={1}>
-                  <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
-                    <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                      {t('Customer total')}
-                    </Typography>
-                    <Typography variant="body2" sx={{ fontWeight: 800, color: 'primary.main', fontVariantNumeric: 'tabular-nums' }}>
-                      {formatNumber(sampleContractTotal)} ₫
-                    </Typography>
-                  </Stack>
-                  <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
-                    <Typography variant="body2" color="text.secondary">
-                      {t('Upfront contract deposit')} ({depositNum}%)
-                    </Typography>
-                    <Typography variant="body2" sx={{ fontWeight: 600, color: 'info.main', fontVariantNumeric: 'tabular-nums' }}>
-                      {formatNumber(sampleDeposit)} ₫
-                    </Typography>
-                  </Stack>
-                  <Divider />
-                  <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
-                    <Typography variant="body2" color="text.secondary">
-                      {t('Platform commission fee')} ({commNum}%)
-                    </Typography>
-                    <Typography variant="body2" sx={{ fontWeight: 600, color: 'warning.main', fontVariantNumeric: 'tabular-nums' }}>
-                      - {formatNumber(samplePlatformFee)} ₫
-                    </Typography>
-                  </Stack>
-                  <Divider />
-                  <Stack direction="row" sx={{ justifyContent: 'space-between', pt: 0.25 }}>
-                    <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                      {t('Partner inspector net payout')}
-                    </Typography>
-                    <Typography variant="body2" sx={{ fontWeight: 800, color: 'success.main', fontVariantNumeric: 'tabular-nums' }}>
-                      {formatNumber(sampleInspectorNet)} ₫
-                    </Typography>
-                  </Stack>
+              <Stack divider={<Divider />} spacing={1}>
+                <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
+                  <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                    {t('Customer total')}
+                  </Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 800, color: 'primary.main', fontVariantNumeric: 'tabular-nums' }}>
+                    {formatNumber(sampleContractTotal)} ₫
+                  </Typography>
                 </Stack>
-              </Box>
+                <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
+                  <Typography variant="body2" color="text.secondary">
+                    {t('Upfront contract deposit')} ({depositNum}%)
+                  </Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 600, color: 'info.main', fontVariantNumeric: 'tabular-nums' }}>
+                    {formatNumber(sampleDeposit)} ₫
+                  </Typography>
+                </Stack>
+                <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
+                  <Typography variant="body2" color="text.secondary">
+                    {t('Platform commission fee')} ({commNum}%)
+                  </Typography>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      fontWeight: 600,
+                      color: 'warning.main',
+                      fontVariantNumeric: 'tabular-nums',
+                    }}
+                  >
+                    - {formatNumber(samplePlatformFee)} ₫
+                  </Typography>
+                </Stack>
+                <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'baseline', pt: 0.25 }}>
+                  <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                    {t('Partner inspector net payout')}
+                  </Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 800, color: 'success.main', fontVariantNumeric: 'tabular-nums' }}>
+                    {formatNumber(sampleInspectorNet)} ₫
+                  </Typography>
+                </Stack>
+              </Stack>
             </SettingsRow>
 
             <Divider />
@@ -358,6 +327,8 @@ export default function PlatformFinanceSettingsPage({
           </Box>
         </Stack>
       </QueryState>
+
+      <UnsavedSettingsGuard isDirty={isDirty} />
 
       <ConfirmDialog
         open={Boolean(pendingSubmit)}

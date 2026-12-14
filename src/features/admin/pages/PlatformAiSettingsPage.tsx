@@ -14,7 +14,7 @@ export default function PlatformAiSettingsPage({ embedded = false }: { embedded?
       {!embedded && (
         <PageHeader
           title={t('AI Configuration & Model Performance')}
-          breadcrumbs={[{ label: t('Governance'), to: '/admin/dashboard' }, { label: t('AI settings') }]}
+          breadcrumbs={[{ label: t('Dashboard'), to: '/admin/dashboard' }, { label: t('AI settings') }]}
         />
       )}
 

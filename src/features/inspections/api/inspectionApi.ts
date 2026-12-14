@@ -557,6 +557,17 @@ export interface UploadFlightPermitInput {
   maxAltitudeM?: number | null | undefined;
 }
 
+export interface FlightPermitExtractionResponse {
+  permitNumber: string | null;
+  issuingAuthority: string | null;
+  validFrom: string | null;
+  validTo: string | null;
+  visionEnabled: boolean;
+  source: string;
+  extractedFields: string[];
+  notices: string[];
+}
+
 /** The phase an organization manageristrator is being asked to decide. */
 export type PendingAction =
   | 'REPORT_REVIEW'
@@ -761,6 +772,20 @@ export const inspectionApi = {
         responseType: 'blob',
       })
       .then((response) => response.data),
+
+  extractFlightPermit: (inspectionId: string, file: File, ocrText?: string) => {
+    const form = new FormData();
+    form.append('file', file);
+    if (ocrText?.trim()) {
+      form.append('ocrText', ocrText.trim());
+    }
+    return api
+      .post<FlightPermitExtractionResponse>(
+        `/inspections/${inspectionId}/flight-permit/extract`,
+        form,
+      )
+      .then((response) => response.data);
+  },
 
   reschedule: (inspectionId: string, payload: { plannedStartAt: string; plannedEndAt: string }) =>
     api

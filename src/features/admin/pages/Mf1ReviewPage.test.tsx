@@ -138,7 +138,9 @@ describe('MF1 review queues', () => {
     const viewBtn = await screen.findByRole('button', { name: /View details|Xem chi tiết/i });
     fireEvent.click(viewBtn);
     expect(
-      await screen.findByText(/Review Compliance Application|Thẩm định hồ sơ Phương tiện Drone/i),
+      await screen.findByText(
+        /Drone registration details \(Read-only\)|Chi tiết hồ sơ Phương tiện Drone \(Chỉ xem\)/i,
+      ),
     ).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Approve$|^Duyệt$/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Reject$|^Từ chối$/i })).toBeNull();
@@ -286,8 +288,8 @@ describe('MF1 review queues', () => {
     expect(
       await screen.findByText(/Drone registration approved|Hồ sơ drone đã được phê duyệt/i),
     ).toBeTruthy();
-    expect(screen.getByText(/Loại 3 \(2 – < 25 kg\)/)).toBeTruthy();
-    expect(screen.queryByText(/Loại 5/)).toBeNull();
+    expect(screen.getByText(/Category 3 \(2 – < 25 kg\)/)).toBeTruthy();
+    expect(screen.queryByText(/Category 5/)).toBeNull();
     expect(screen.getByText(/6\.47 kg/)).toBeTruthy();
     expect(screen.getByText(/20 MP/)).toBeTruthy();
     expect(screen.getByText('inspector2@test.com')).toBeTruthy();

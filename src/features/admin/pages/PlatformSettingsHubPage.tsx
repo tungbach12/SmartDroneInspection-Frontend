@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Box, Tab, Tabs } from '@mui/material';
 import AnalyticsOutlined from '@mui/icons-material/AnalyticsOutlined';
@@ -5,6 +6,7 @@ import PermMediaOutlined from '@mui/icons-material/PermMediaOutlined';
 import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
 import StarOutlineRounded from '@mui/icons-material/StarOutlineRounded';
 import TuneRounded from '@mui/icons-material/TuneRounded';
+import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import PlatformFinanceSettingsPage from './PlatformFinanceSettingsPage';
@@ -28,16 +30,28 @@ function resolveTab(value: string | null): PlatformSettingsTab {
   return match?.value ?? 'finance';
 }
 
-/**
- * Single Governance entry point for platform-wide configuration. Finance, dispatch operations,
- * and AI model settings live here as tabs so the sidebar stays at six clean workspaces; the
- * retired `/admin/finance-settings`, `/admin/operations-settings`, and `/admin/ai-settings` links
- * redirect into the matching tab.
- */
 export default function PlatformSettingsHubPage() {
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
+  const vi = locale === 'vi';
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = resolveTab(searchParams.get('tab'));
+  const [tabDirty, setTabDirty] = useState(false);
+  const [pendingTab, setPendingTab] = useState<PlatformSettingsTab | null>(null);
+
+  const commitTabChange = (value: PlatformSettingsTab) => {
+    setTabDirty(false);
+    setPendingTab(null);
+    setSearchParams(value === 'finance' ? {} : { tab: value });
+  };
+
+  const handleTabChange = (value: PlatformSettingsTab) => {
+    if (value === activeTab) return;
+    if (tabDirty) {
+      setPendingTab(value);
+      return;
+    }
+    commitTabChange(value);
+  };
 
   return (
     <Box className="workspace-page workspace-page--platform-settings">
@@ -47,16 +61,14 @@ export default function PlatformSettingsHubPage() {
           'Configure settlement rates, dispatch acceptance rules, and AI defect-analysis thresholds in one place.',
         )}
         breadcrumbs={[
-          { label: t('Governance'), to: '/admin/dashboard' },
+          { label: t('Dashboard'), to: '/admin/dashboard' },
           { label: t('Platform settings') },
         ]}
       />
 
       <Tabs
         value={activeTab}
-        onChange={(_, value: PlatformSettingsTab) => {
-          setSearchParams(value === 'finance' ? {} : { tab: value });
-        }}
+        onChange={(_, value: PlatformSettingsTab) => handleTabChange(value)}
         variant="scrollable"
         scrollButtons="auto"
         aria-label={t('Platform settings')}
@@ -64,7 +76,15 @@ export default function PlatformSettingsHubPage() {
           mb: 2.5,
           borderBottom: 1,
           borderColor: 'divider',
-          '& .MuiTab-root': { px: 1.5 },
+          '& .MuiTab-root': {
+            px: { xs: 1.125, md: 1.25 },
+            py: 1,
+            fontSize: '0.8125rem',
+            minHeight: 44,
+            minWidth: 0,
+            textTransform: 'none',
+            fontWeight: 600,
+          },
         }}
       >
         {SETTINGS_TABS.map((tab) => (
@@ -78,11 +98,34 @@ export default function PlatformSettingsHubPage() {
         ))}
       </Tabs>
 
-      {activeTab === 'finance' && <PlatformFinanceSettingsPage embedded />}
-      {activeTab === 'operations' && <PlatformOperationsSettingsPage embedded />}
-      {activeTab === 'media' && <PlatformMediaSettingsPage embedded />}
+      {activeTab === 'finance' && (
+        <PlatformFinanceSettingsPage embedded onDirtyChange={setTabDirty} />
+      )}
+      {activeTab === 'operations' && (
+        <PlatformOperationsSettingsPage embedded onDirtyChange={setTabDirty} />
+      )}
+      {activeTab === 'media' && (
+        <PlatformMediaSettingsPage embedded onDirtyChange={setTabDirty} />
+      )}
       {activeTab === 'ai' && <PlatformAiSettingsPage embedded />}
       {activeTab === 'ratings' && <RatingCriteriaConfigTab />}
+
+      <ConfirmDialog
+        open={pendingTab !== null}
+        title={vi ? 'Có thay đổi chưa lưu' : 'Unsaved changes'}
+        message={
+          vi
+            ? 'Bạn có thay đổi chưa lưu trong mục hiện tại. Chuyển tab và hủy chỉnh sửa?'
+            : 'You have unsaved edits in this tab. Switch tabs and discard your changes?'
+        }
+        confirmLabel={vi ? 'Chuyển tab' : 'Discard & switch'}
+        cancelLabel={vi ? 'Ở lại' : 'Stay'}
+        confirmColor="warning"
+        onCancel={() => setPendingTab(null)}
+        onConfirm={() => {
+          if (pendingTab) commitTabChange(pendingTab);
+        }}
+      />
     </Box>
   );
 }

@@ -15,7 +15,7 @@ export function PageHeader({ title, subtitle, actions, breadcrumbs }: PageHeader
       component="header"
       sx={{
         display: 'flex',
-        flexDirection: { xs: 'column-reverse', sm: 'row' },
+        flexDirection: { xs: 'column', sm: 'row' },
         alignItems: { xs: 'flex-start', sm: 'center' },
         justifyContent: 'space-between',
         gap: { xs: 1.5, sm: 2 },

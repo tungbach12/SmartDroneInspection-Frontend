@@ -42,7 +42,7 @@ function TemplateEditorHeader({ title, fileName, backTo, saving, children }: {
       sx={{ alignItems: 'center', flexWrap: 'wrap', justifyContent: 'space-between', gap: 1, mb: 1.5 }}>
       <Box sx={{ minWidth: 0, flex: '1 1 220px' }}>
         <Typography component="h1" variant="subtitle1"
-          sx={{ fontSize: '1.125rem', fontWeight: 700, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{title}</Typography>
+          sx={{ fontSize: '1rem', fontWeight: 700, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{title}</Typography>
         {fileName && (
           <Typography variant="caption" color="text.secondary" noWrap title={fileName} sx={{ display: 'block' }}>
             {fileName}

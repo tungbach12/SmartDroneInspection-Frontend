@@ -7,10 +7,16 @@ import type { DocxEmbeddedEditorHandle } from '@/shared/ui/DocxEmbeddedEditor';
 import ContractTemplatesPage from './ContractTemplatesPage';
 import ContractTemplateEditorPage from './ContractTemplateEditorPage';
 import { contractDocumentApi, type ContractTemplateVersion } from '../api/contractDocumentApi';
-import recurringStarter from '../templates/hop-dong-kiem-dinh-dinh-ky.docx?url';
 
 vi.mock('../api/contractDocumentApi', () => ({
-  contractDocumentApi: { list: vi.fn(), templateFile: vi.fn(), activate: vi.fn(), blank: vi.fn(), upload: vi.fn() },
+  contractDocumentApi: {
+    list: vi.fn(),
+    templateFile: vi.fn(),
+    activate: vi.fn(),
+    remove: vi.fn(),
+    blank: vi.fn(),
+    upload: vi.fn(),
+  },
 }));
 vi.mock('@/shared/ui/DocxEmbeddedEditor', () => ({
   default: function Editor({ ref, onReady }: { ref: Ref<DocxEmbeddedEditorHandle>; onReady: () => void }) {
@@ -69,28 +75,45 @@ it('opens a saved DOCX as a page and returns to the list after saving a new vers
   expect(await screen.findByRole('heading', { name: 'Contract templates' })).toBeTruthy();
 });
 
-it('opens the recurring starter and only saves a new inactive version after editing', async () => {
+it('uploads a .docx directly with optional notes and removes starter and blank template controls', async () => {
   vi.mocked(contractDocumentApi.list).mockResolvedValue([]);
-  const fetchStarter = vi.fn().mockResolvedValue(new Response(new Blob(['starter'])));
-  vi.stubGlobal('fetch', fetchStarter);
+  vi.mocked(contractDocumentApi.upload).mockResolvedValue({
+    id: 'template-3',
+    contractType: 'RECURRING',
+    versionNo: 1,
+    title: 'recurring inspection template',
+    notes: null,
+    fileName: 'recurring_inspection_template.docx',
+    active: true,
+    createdAt: '2026-12-12T00:00:00Z',
+  });
 
   renderTemplates();
+  expect(screen.queryByRole('link', { name: /Use starter template/i })).toBeNull();
+  expect(screen.queryByRole('button', { name: /Create blank/i })).toBeNull();
+  expect(screen.getByLabelText(/Notes \(optional\)/i)).toBeTruthy();
+
   fireEvent.click(screen.getByRole('tab', { name: 'Recurring' }));
   fireEvent.click(screen.getByRole('checkbox', { name: 'Activate uploaded version' }));
-  fireEvent.click(screen.getByRole('link', { name: 'Use starter template' }));
-  expect(await screen.findByRole('heading', { name: 'Recurring inspection contract' })).toBeTruthy();
-  await screen.findByText('Word editor');
 
-  expect(fetchStarter).toHaveBeenCalledWith(recurringStarter);
-  expect(contractDocumentApi.blank).not.toHaveBeenCalled();
-  expect(contractDocumentApi.upload).not.toHaveBeenCalled();
-  const save = screen.getByRole('button', { name: 'Save new version' });
-  await waitFor(() => expect(save).toHaveProperty('disabled', false));
-  fireEvent.click(save);
-  await waitFor(() => expect(contractDocumentApi.upload).toHaveBeenCalledWith(
-    { contractType: 'RECURRING', title: 'Recurring inspection contract', notes: '', activate: false },
-    expect.any(Blob), 'hop-dong-kiem-dinh-dinh-ky.docx',
-  ));
+  const fileInput = screen.getByLabelText('Template .docx file');
+  const file = new File(['docx-bytes'], 'recurring_inspection_template.docx', {
+    type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  });
+  fireEvent.change(fileInput, { target: { files: [file] } });
+
+  await waitFor(() =>
+    expect(contractDocumentApi.upload).toHaveBeenCalledWith(
+      {
+        contractType: 'RECURRING',
+        title: 'recurring inspection template',
+        notes: '',
+        activate: true,
+      },
+      file,
+      'recurring_inspection_template.docx',
+    ),
+  );
   expect(await screen.findByRole('tab', { name: 'Recurring', selected: true })).toBeTruthy();
 });
 
@@ -108,4 +131,47 @@ it('loads a saved recurring version from a direct editor link and returns to the
   fireEvent.click(screen.getByRole('link', { name: 'Back to templates' }));
   expect(await screen.findByRole('tab', { name: 'Recurring', selected: true })).toBeTruthy();
   expect(contractDocumentApi.upload).not.toHaveBeenCalled();
+});
+
+it('soft deletes an inactive version after confirmation while keeping the active version protected', async () => {
+  const activeVersion: ContractTemplateVersion = {
+    id: 'template-active',
+    contractType: 'ONE_TIME',
+    versionNo: 2,
+    title: 'Active v2',
+    notes: null,
+    fileName: 'active.docx',
+    active: true,
+    createdAt: '2026-12-13T00:00:00Z',
+  };
+  const oldVersion: ContractTemplateVersion = {
+    id: 'template-old',
+    contractType: 'ONE_TIME',
+    versionNo: 1,
+    title: 'Old v1',
+    notes: null,
+    fileName: 'old.docx',
+    active: false,
+    createdAt: '2026-12-12T00:00:00Z',
+  };
+  vi.mocked(contractDocumentApi.list)
+    .mockResolvedValueOnce([activeVersion, oldVersion])
+    .mockResolvedValue([activeVersion]);
+  vi.mocked(contractDocumentApi.remove).mockResolvedValue(undefined);
+
+  renderTemplates();
+  expect(await screen.findByText('v2 · Active v2')).toBeTruthy();
+
+  const deleteButtons = screen.getAllByRole('button', { name: 'Delete version' });
+  expect(deleteButtons).toHaveLength(2);
+  expect(deleteButtons[0]).toHaveProperty('disabled', true);
+  expect(deleteButtons[1]).toHaveProperty('disabled', false);
+
+  fireEvent.click(deleteButtons[1]!);
+  expect(await screen.findByRole('dialog')).toBeTruthy();
+  const confirmButtons = screen.getAllByRole('button', { name: 'Delete version' });
+  fireEvent.click(confirmButtons[confirmButtons.length - 1]!);
+
+  await waitFor(() => expect(contractDocumentApi.remove).toHaveBeenCalledWith('template-old'));
+  await waitFor(() => expect(screen.queryByText('v1 · Old v1')).toBeNull());
 });

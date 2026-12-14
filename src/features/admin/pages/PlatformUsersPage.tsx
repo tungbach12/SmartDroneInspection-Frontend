@@ -10,6 +10,7 @@ import {
   DialogContent,
   DialogTitle,
   Divider,
+  IconButton,
   MenuItem,
   Stack,
   Tab,
@@ -22,7 +23,10 @@ import {
   Tabs,
   TextField,
   Typography,
+  useMediaQuery,
+  useTheme,
 } from '@mui/material';
+import CloseRounded from '@mui/icons-material/CloseRounded';
 import PersonAddAlt from '@mui/icons-material/PersonAddAlt';
 import { useQuery } from '@tanstack/react-query';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
@@ -78,6 +82,8 @@ const STATUS_FILTER_OPTIONS = [
 
 export default function PlatformUsersPage() {
   const { formatNumber, t } = useLocale();
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const currentRoles = useAuthStore((state) => state.roles);
   const currentUserId = useAuthStore((state) => state.userId);
   const isManager = currentRoles.includes('MANAGER') && !currentRoles.includes('ADMIN');
@@ -201,7 +207,7 @@ export default function PlatformUsersPage() {
         title={isManager ? t('Partner workforce') : t('Platform accounts')}
         subtitle={t('Provision platform accounts, review roles, and manage access status.')}
         breadcrumbs={[
-          { label: t('Governance'), to: isManager ? '/manager/dashboard' : '/admin/dashboard' },
+          { label: t('Dashboard'), to: isManager ? '/manager/dashboard' : '/admin/dashboard' },
           { label: isManager ? t('Partner workforce') : t('Platform accounts') },
         ]}
         actions={newAccountButton}
@@ -226,23 +232,20 @@ export default function PlatformUsersPage() {
             value={users.isLoading ? '…' : formatNumber(roleCounts.total)}
             change={t('Active directory')}
             showTrend={false}
-            subtext={t('all provisioned accounts')}
             iconType="user"
           />
           <MetricCard
             label={t('Platform governance')}
             value={users.isLoading ? '…' : formatNumber(roleCounts.platformCount)}
-            change="ADMIN / MANAGER"
+            change={t('Admin & Manager')}
             showTrend={false}
-            subtext={t('platform operators')}
             iconType="shield"
           />
           <MetricCard
             label={t('Customer accounts')}
             value={users.isLoading ? '…' : formatNumber(roleCounts.customerCount)}
-            change="CUSTOMER"
+            change={t('Organization owners')}
             showTrend={false}
-            subtext={t('organization owners')}
             iconType="building"
           />
           <MetricCard
@@ -250,7 +253,6 @@ export default function PlatformUsersPage() {
             value={users.isLoading ? '…' : formatNumber(roleCounts.inspectorCount)}
             change={t('Partner inspectors')}
             showTrend={false}
-            subtext={t('inspectors & engineers')}
             iconType="plane"
           />
         </Box>
@@ -342,135 +344,206 @@ export default function PlatformUsersPage() {
             overflow: 'hidden',
           }}
         >
-          <TableContainer>
-            <Table aria-label={t('Platform accounts')}>
-              <TableHead>
-                <TableRow>
-                  {[t('Account'), t('Roles'), t('Status'), ''].map((header, index) => (
-                    <TableCell
-                      key={header || 'manage'}
-                      align={index === 3 ? 'right' : 'left'}
+          {isMobile ? (
+            <Stack divider={<Divider />}>
+              {paginatedItems.items.map((user) => (
+                <Box
+                  key={user.id}
+                  onClick={() => openAccount(user)}
+                  sx={{ p: 2, cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' } }}
+                >
+                  <Stack spacing={1}>
+                    <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 1 }}>
+                      <Box sx={{ minWidth: 0 }}>
+                        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                          <Typography sx={{ fontWeight: 650, fontSize: '0.875rem' }}>
+                            {user.fullName}
+                          </Typography>
+                          {currentUserId && user.id === currentUserId && (
+                            <Chip
+                              size="small"
+                              color="primary"
+                              variant="outlined"
+                              label={t('You')}
+                              sx={{ height: 20, fontSize: '0.75rem', fontWeight: 700 }}
+                            />
+                          )}
+                        </Stack>
+                        <Typography sx={{ color: 'text.secondary', fontSize: '0.75rem', overflowWrap: 'anywhere' }}>
+                          {user.email}
+                        </Typography>
+                      </Box>
+                      <StatusChip status={user.status ?? 'ACTIVE'} />
+                    </Stack>
+                    <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap' }}>
+                      {user.roles.map((role) => (
+                        <Chip
+                          key={role}
+                          size="small"
+                          label={t(ROLE_LABELS[role as PlatformUserRole] ?? role)}
+                          color={
+                            role === 'ADMIN'
+                              ? 'primary'
+                              : role === 'MANAGER'
+                                ? 'info'
+                                : role === 'INSPECTOR'
+                                  ? 'success'
+                                  : 'default'
+                          }
+                          variant="outlined"
+                          sx={{ height: 22, fontSize: '0.75rem', fontWeight: 650 }}
+                        />
+                      ))}
+                    </Stack>
+                    <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                      {!isManager && user.roles.includes('INSPECTOR') && (
+                        <Button
+                          component={Link}
+                          to={`/admin/flight-logs?inspectorId=${user.id}`}
+                          size="small"
+                          variant="text"
+                          onClick={(event) => event.stopPropagation()}
+                          sx={{ textTransform: 'none', fontWeight: 600 }}
+                        >
+                          {t('Telemetry logs')}
+                        </Button>
+                      )}
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        aria-label={`${t('Manage')} ${user.fullName}`}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          openAccount(user);
+                        }}
+                        sx={{ borderColor: 'divider' }}
+                      >
+                        {t('Manage')}
+                      </Button>
+                    </Stack>
+                  </Stack>
+                </Box>
+              ))}
+            </Stack>
+          ) : (
+            <TableContainer>
+              <Table aria-label={t('Platform accounts')}>
+                <TableHead>
+                  <TableRow>
+                    {[t('Account'), t('Roles'), t('Status'), ''].map((header, index) => (
+                      <TableCell
+                        key={header || 'manage'}
+                        align={index === 3 ? 'right' : 'left'}
+                        sx={{
+                          width: index === 2 ? 140 : index === 3 ? 110 : undefined,
+                          bgcolor: (muiTheme) =>
+                            muiTheme.palette.mode === 'dark'
+                              ? 'rgba(255, 255, 255, 0.03)'
+                              : '#F9FAFB',
+                          color: 'text.secondary',
+                          fontSize: '0.75rem',
+                          fontWeight: 600,
+                          letterSpacing: '0.02em',
+                        }}
+                      >
+                        {header}
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {paginatedItems.items.map((user) => (
+                    <TableRow
+                      key={user.id}
+                      hover
+                      onClick={() => openAccount(user)}
                       sx={{
-                        width: index === 2 ? 140 : index === 3 ? 110 : undefined,
-                        bgcolor: (muiTheme) =>
-                          muiTheme.palette.mode === 'dark'
-                            ? 'rgba(255, 255, 255, 0.03)'
-                            : '#F9FAFB',
-                        color: 'text.secondary',
-                        fontSize: '0.75rem',
-                        fontWeight: 600,
-                        letterSpacing: '0.02em',
+                        cursor: 'pointer',
+                        '&:hover': { bgcolor: 'action.hover' },
                       }}
                     >
-                      {header}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {paginatedItems.items.map((user) => (
-                  <TableRow
-                    key={user.id}
-                    hover
-                    tabIndex={0}
-                    onClick={() => openAccount(user)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' || event.key === ' ') {
-                        event.preventDefault();
-                        openAccount(user);
-                      }
-                    }}
-                    sx={{
-                      cursor: 'pointer',
-                      '&:hover': { bgcolor: 'action.hover' },
-                      '&:focus-visible': {
-                        outline: '2px solid',
-                        outlineColor: 'primary.main',
-                        outlineOffset: -2,
-                      },
-                    }}
-                  >
-                    <TableCell sx={{ py: 1.5 }}>
-                      <Stack
-                        direction="row"
-                        spacing={1}
-                        sx={{ alignItems: 'center', flexWrap: 'wrap' }}
-                      >
-                        <Typography sx={{ fontWeight: 650, fontSize: '0.875rem' }}>
-                          {user.fullName}
-                        </Typography>
-                        {currentUserId && user.id === currentUserId && (
-                          <Chip
-                            size="small"
-                            color="primary"
-                            variant="outlined"
-                            label={t('You')}
-                            sx={{ height: 20, fontSize: '0.75rem', fontWeight: 700 }}
-                          />
-                        )}
-                      </Stack>
-                      <Typography sx={{ color: 'text.secondary', fontSize: '0.75rem' }}>
-                        {user.email}
-                      </Typography>
-                    </TableCell>
-                    <TableCell>
-                      <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap' }}>
-                        {user.roles.map((role) => (
-                          <Chip
-                            key={role}
-                            size="small"
-                            label={role}
-                            color={
-                              role === 'ADMIN'
-                                ? 'primary'
-                                : role === 'MANAGER'
-                                  ? 'info'
-                                  : role === 'INSPECTOR'
-                                    ? 'success'
-                                    : 'default'
-                            }
-                            variant="outlined"
-                            sx={{ height: 22, fontSize: '0.75rem', fontWeight: 650 }}
-                          />
-                        ))}
-                      </Stack>
-                    </TableCell>
-                    <TableCell>
-                      <StatusChip status={user.status ?? 'ACTIVE'} />
-                    </TableCell>
-                    <TableCell align="right">
-                      <Stack direction="row" spacing={0.75} sx={{ justifyContent: 'flex-end', alignItems: 'center' }}>
-                        {!isManager && user.roles.includes('INSPECTOR') && (
-                          <Button
-                            component={Link}
-                            to={`/admin/flight-logs?inspectorId=${user.id}`}
-                            size="small"
-                            variant="text"
-                            onClick={(event) => event.stopPropagation()}
-                            sx={{ textTransform: 'none', fontWeight: 600, whiteSpace: 'nowrap' }}
-                          >
-                            {t('Flight logs')}
-                          </Button>
-                        )}
-                        <Button
-                          size="small"
-                          variant="outlined"
-                          aria-label={`${t('Manage')} ${user.fullName}`}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            openAccount(user);
-                          }}
-                          sx={{ borderColor: 'divider' }}
+                      <TableCell sx={{ py: 1.5 }}>
+                        <Stack
+                          direction="row"
+                          spacing={1}
+                          sx={{ alignItems: 'center', flexWrap: 'wrap' }}
                         >
-                          {t('Manage')}
-                        </Button>
-                      </Stack>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
+                          <Typography sx={{ fontWeight: 650, fontSize: '0.875rem' }}>
+                            {user.fullName}
+                          </Typography>
+                          {currentUserId && user.id === currentUserId && (
+                            <Chip
+                              size="small"
+                              color="primary"
+                              variant="outlined"
+                              label={t('You')}
+                              sx={{ height: 20, fontSize: '0.75rem', fontWeight: 700 }}
+                            />
+                          )}
+                        </Stack>
+                        <Typography sx={{ color: 'text.secondary', fontSize: '0.75rem' }}>
+                          {user.email}
+                        </Typography>
+                      </TableCell>
+                      <TableCell>
+                        <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap' }}>
+                          {user.roles.map((role) => (
+                            <Chip
+                              key={role}
+                              size="small"
+                              label={t(ROLE_LABELS[role as PlatformUserRole] ?? role)}
+                              color={
+                                role === 'ADMIN'
+                                  ? 'primary'
+                                  : role === 'MANAGER'
+                                    ? 'info'
+                                    : role === 'INSPECTOR'
+                                      ? 'success'
+                                      : 'default'
+                              }
+                              variant="outlined"
+                              sx={{ height: 22, fontSize: '0.75rem', fontWeight: 650 }}
+                            />
+                          ))}
+                        </Stack>
+                      </TableCell>
+                      <TableCell>
+                        <StatusChip status={user.status ?? 'ACTIVE'} />
+                      </TableCell>
+                      <TableCell align="right">
+                        <Stack direction="row" spacing={0.75} sx={{ justifyContent: 'flex-end', alignItems: 'center' }}>
+                          {!isManager && user.roles.includes('INSPECTOR') && (
+                            <Button
+                              component={Link}
+                              to={`/admin/flight-logs?inspectorId=${user.id}`}
+                              size="small"
+                              variant="text"
+                              onClick={(event) => event.stopPropagation()}
+                              sx={{ textTransform: 'none', fontWeight: 600, whiteSpace: 'nowrap' }}
+                            >
+                              {t('Telemetry logs')}
+                            </Button>
+                          )}
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            aria-label={`${t('Manage')} ${user.fullName}`}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              openAccount(user);
+                            }}
+                            sx={{ borderColor: 'divider' }}
+                          >
+                            {t('Manage')}
+                          </Button>
+                        </Stack>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
           <PaginationFooter
             page={paginatedItems.page}
             pageSize={paginatedItems.pageSize}
@@ -485,13 +558,32 @@ export default function PlatformUsersPage() {
       <Dialog open={Boolean(selectedUser)} onClose={closeAccount} fullWidth maxWidth="md">
         {selectedUser && (
           <>
-            <DialogTitle sx={{ fontWeight: 700 }}>
-              <Typography component="span" sx={{ fontWeight: 700, fontSize: '1.0625rem' }}>
-                {selectedUser.fullName}
-              </Typography>
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                {selectedUser.email}
-              </Typography>
+            <DialogTitle
+              sx={{
+                fontWeight: 700,
+                display: 'flex',
+                alignItems: 'flex-start',
+                justifyContent: 'space-between',
+                gap: 1.5,
+                pr: 1.5,
+              }}
+            >
+              <Box sx={{ minWidth: 0 }}>
+                <Typography component="span" sx={{ fontWeight: 700, fontSize: '1rem' }}>
+                  {selectedUser.fullName}
+                </Typography>
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                  {selectedUser.email}
+                </Typography>
+              </Box>
+              <IconButton
+                size="small"
+                onClick={closeAccount}
+                aria-label={t('Close')}
+                sx={{ color: 'text.secondary', mt: -0.25 }}
+              >
+                <CloseRounded fontSize="small" />
+              </IconButton>
             </DialogTitle>
             <Divider />
             <Box sx={{ borderBottom: 1, borderColor: 'divider', px: 2 }}>
@@ -506,10 +598,12 @@ export default function PlatformUsersPage() {
                 {selectedIsInspector && (
                   <Tab label={t('Pilot Profile & License')} sx={{ fontWeight: 600 }} />
                 )}
-                {selectedIsInspector && <Tab label={t('Flight Logs')} sx={{ fontWeight: 600 }} />}
+                {selectedIsInspector && (
+                  <Tab label={t('Manual pilot logbook')} sx={{ fontWeight: 600 }} />
+                )}
               </Tabs>
             </Box>
-            <DialogContent sx={{ p: { xs: 2, sm: 3 }, minHeight: 320 }}>
+            <DialogContent sx={{ p: { xs: 2, sm: 3 } }}>
               {effectiveAccountTab === 0 && (
                 <Stack spacing={2.5}>
                   <Box>

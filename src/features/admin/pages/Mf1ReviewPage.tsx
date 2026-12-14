@@ -26,6 +26,8 @@ import {
   Tabs,
   TextField,
   Typography,
+  useMediaQuery,
+  useTheme,
 } from '@mui/material';
 import CheckCircleOutlineRounded from '@mui/icons-material/CheckCircleOutlineRounded';
 import CloseRounded from '@mui/icons-material/CloseRounded';
@@ -87,42 +89,61 @@ function stripLegacySpecsFromModel(rawModel?: string | null): string {
     .trim();
 }
 
-function resolveMtowCategoryInfo(mtow: number): {
+function formatDroneDocLabel(code: string, tr: (vi: string, en: string) => string): string {
+  switch (code.trim().toUpperCase()) {
+    case 'REGISTRATION':
+      return tr('Đăng ký drone', 'Drone registration');
+    case 'OWNERSHIP':
+      return tr('Chứng từ sở hữu', 'Proof of ownership');
+    case 'INSURANCE':
+      return tr('Bảo hiểm trách nhiệm', 'Liability insurance');
+    default:
+      return code
+        .toLowerCase()
+        .replace(/_/g, ' ')
+        .replace(/\b\w/g, (ch) => ch.toUpperCase());
+  }
+}
+
+function resolveMtowCategoryInfo(
+  mtow: number,
+  tr: (vi: string, en: string) => string,
+): {
   categoryLabel: string;
   requiredPilotLicenseLabel: string;
   requiresClassB: boolean;
 } {
   if (mtow < 0.25) {
     return {
-      categoryLabel: 'Loại 1 (< 0.25 kg)',
-      requiredPilotLicenseLabel: 'Bằng Hạng A',
+      categoryLabel: tr('Loại 1 (< 0.25 kg)', 'Category 1 (< 0.25 kg)'),
+      requiredPilotLicenseLabel: tr('Bằng Hạng A', 'Class A license'),
       requiresClassB: false,
     };
   }
   if (mtow < 2) {
     return {
-      categoryLabel: 'Loại 2 (0.25 – < 2 kg)',
-      requiredPilotLicenseLabel: 'Bằng Hạng A / B',
+      categoryLabel: tr('Loại 2 (0.25 – < 2 kg)', 'Category 2 (0.25 – < 2 kg)'),
+      requiredPilotLicenseLabel: tr('Bằng Hạng A / B', 'Class A / B license'),
       requiresClassB: false,
     };
   }
   if (mtow < 25) {
     return {
-      categoryLabel: 'Loại 3 (2 – < 25 kg)',
-      requiredPilotLicenseLabel: 'Bằng Hạng B (≥ 2 kg)',
+      categoryLabel: tr('Loại 3 (2 – < 25 kg)', 'Category 3 (2 – < 25 kg)'),
+      requiredPilotLicenseLabel: tr('Bằng Hạng B (≥ 2 kg)', 'Class B license (≥ 2 kg)'),
       requiresClassB: true,
     };
   }
   if (mtow < 150) {
     return {
-      categoryLabel: 'Loại 4 (25 – < 150 kg)',
-      requiredPilotLicenseLabel: 'Bằng Hạng B (≥ 2 kg)',
+      categoryLabel: tr('Loại 4 (25 – < 150 kg)', 'Category 4 (25 – < 150 kg)'),
+      requiredPilotLicenseLabel: tr('Bằng Hạng B (≥ 2 kg)', 'Class B license (≥ 2 kg)'),
       requiresClassB: true,
     };
   }
   return {
-    categoryLabel: 'Loại 5 (≥ 150 kg)',
-    requiredPilotLicenseLabel: 'Bằng Hạng B (≥ 2 kg)',
+    categoryLabel: tr('Loại 5 (≥ 150 kg)', 'Category 5 (≥ 150 kg)'),
+    requiredPilotLicenseLabel: tr('Bằng Hạng B (≥ 2 kg)', 'Class B license (≥ 2 kg)'),
     requiresClassB: true,
   };
 }
@@ -146,7 +167,8 @@ function extractLegacyDroneSpecs(rawModel?: string | null): {
 }
 
 function classifyDroneLegalTier(
-  applicationOrRaw?: DroneRegistrationApplication | string | null,
+  applicationOrRaw: DroneRegistrationApplication | string | null | undefined,
+  tr: (vi: string, en: string) => string,
 ): {
   categoryLabel: string;
   requiredPilotLicenseLabel: string;
@@ -157,7 +179,7 @@ function classifyDroneLegalTier(
   const rawText = typeof applicationOrRaw === 'string' ? applicationOrRaw : application?.model;
 
   if (application?.mtowKg != null && application.mtowKg > 0) {
-    return resolveMtowCategoryInfo(application.mtowKg);
+    return resolveMtowCategoryInfo(application.mtowKg, tr);
   }
   if (application?.legalCategory) {
     const categoryRepresentativeMtow: Record<string, number> = {
@@ -169,13 +191,13 @@ function classifyDroneLegalTier(
     };
     const mappedMtow = categoryRepresentativeMtow[application.legalCategory];
     if (mappedMtow != null) {
-      return resolveMtowCategoryInfo(mappedMtow);
+      return resolveMtowCategoryInfo(mappedMtow, tr);
     }
   }
 
   const legacySpecs = extractLegacyDroneSpecs(rawText);
   if (legacySpecs.mtowKg != null) {
-    return resolveMtowCategoryInfo(legacySpecs.mtowKg);
+    return resolveMtowCategoryInfo(legacySpecs.mtowKg, tr);
   }
 
   const text = (rawText ?? '').toLowerCase();
@@ -190,7 +212,7 @@ function classifyDroneLegalTier(
       : text.includes('mini')
         ? 0.249
         : 0.92;
-  return resolveMtowCategoryInfo(fallbackMtow);
+  return resolveMtowCategoryInfo(fallbackMtow, tr);
 }
 
 function getInitials(name?: string | null): string {
@@ -480,7 +502,7 @@ export default function Mf1ReviewPage({
       .filter(({ status, application }) => {
         if (statusFilter !== 'ALL' && status !== statusFilter) return false;
         if (droneTierFilter !== 'ALL') {
-          const tier = classifyDroneLegalTier(application);
+          const tier = classifyDroneLegalTier(application, (_vi, en) => en);
           const mismatch = tier.requiresClassB && application.inspectorPilotLicenseClass === 'CLASS_A';
           if (droneTierFilter === 'CLASS_A' && tier.requiresClassB) return false;
           if (droneTierFilter === 'CLASS_B_REQUIRED' && !tier.requiresClassB) return false;
@@ -555,7 +577,7 @@ export default function Mf1ReviewPage({
     try {
       const documents = Object.keys(application.documentFiles ?? {}).length
         ? Object.keys(application.documentFiles ?? {}).map((code) => ({
-            label: code,
+            label: formatDroneDocLabel(code, tr),
             type: code,
             load: () => mf1ReviewApi.droneEvidence(application.id, code),
           }))
@@ -804,8 +826,16 @@ export default function Mf1ReviewPage({
     <Box className="workspace-page" sx={{ maxWidth: 1200, mx: 'auto', pb: 6 }}>
       <PageHeader
         title={pageTitle}
+        {...(fixedQueue && !canReview
+          ? {
+              subtitle: tr(
+                'Chế độ xem chỉ đọc của Admin — Manager thực hiện phê duyệt.',
+                'Read-only Admin compliance view — Manager performs approvals.',
+              ),
+            }
+          : {})}
         breadcrumbs={[
-          { label: tr('Quản trị', 'Governance'), to: isAdmin ? '/admin/dashboard' : '/manager/dashboard' },
+          { label: t('Dashboard'), to: isAdmin ? '/admin/dashboard' : '/manager/dashboard' },
           { label: pageTitle },
         ]}
       />
@@ -1045,19 +1075,69 @@ export default function Mf1ReviewPage({
             rowsPerPage={rowsPerPage}
             onPageChange={setPage}
             summaryText={`${t('Showing')} ${safePage * rowsPerPage + 1}–${Math.min((safePage + 1) * rowsPerPage, inspectorRows.length)} ${t('of')} ${inspectorRows.length}`}
+            mobileCards={
+              <Stack divider={<Divider />}>
+                {pagedInspectorRows.map(({ kind, application }) => (
+                  <Box
+                    key={application.id}
+                    onClick={() => void openInspectorAppReview(application)}
+                    sx={{ p: 2, cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' } }}
+                  >
+                    <Stack spacing={1}>
+                      <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 1 }}>
+                        <Box sx={{ minWidth: 0 }}>
+                          <Typography sx={{ fontWeight: 650, fontSize: '0.875rem' }}>
+                            {application.fullName}
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', overflowWrap: 'anywhere' }}>
+                            {application.email} · {application.pilotLicenseNumber}
+                          </Typography>
+                        </Box>
+                        <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
+                          {new Date(application.createdAt).toLocaleDateString(dateLocale)}
+                        </Typography>
+                      </Stack>
+                      <Stack direction="row" spacing={0.5} sx={{ flexWrap: 'wrap' }}>
+                        <Chip
+                          size="small"
+                          label={application.hasLicenseScan ? tr('Bằng lái', 'License scan') : tr('Thiếu bằng lái', 'Missing license')}
+                          color={application.hasLicenseScan ? 'success' : 'error'}
+                          variant="outlined"
+                          sx={{ fontWeight: 600 }}
+                        />
+                        <Chip
+                          size="small"
+                          label={kind === 'AWAITING_CONTRACT' ? tr('Chờ hợp đồng', 'Awaiting contract') : tr('Chờ duyệt', 'Pending')}
+                          color={kind === 'AWAITING_CONTRACT' ? 'info' : 'warning'}
+                          variant="outlined"
+                          sx={{ fontWeight: 600 }}
+                        />
+                      </Stack>
+                      <Stack direction="row" sx={{ justifyContent: 'flex-end' }}>
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          startIcon={canReview ? <FactCheckOutlined /> : <VisibilityOutlined />}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            void openInspectorAppReview(application);
+                          }}
+                          sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}
+                        >
+                          {canReview ? tr('Xem hồ sơ & Duyệt', 'Review application') : tr('Xem hồ sơ', 'View details')}
+                        </Button>
+                      </Stack>
+                    </Stack>
+                  </Box>
+                ))}
+              </Stack>
+            }
           >
             {pagedInspectorRows.map(({ kind, application }) => (
               <TableRow
                 key={application.id}
                 hover
-                tabIndex={0}
                 onClick={() => void openInspectorAppReview(application)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault();
-                    void openInspectorAppReview(application);
-                  }
-                }}
                 sx={{ cursor: 'pointer' }}
               >
                 <TableCell>
@@ -1176,6 +1256,63 @@ export default function Mf1ReviewPage({
             rowsPerPage={rowsPerPage}
             onPageChange={setPage}
             summaryText={`${t('Showing')} ${safePage * rowsPerPage + 1}–${Math.min((safePage + 1) * rowsPerPage, droneVisibleCount)} ${t('of')} ${droneVisibleCount}`}
+            mobileCards={
+              <Stack divider={<Divider />}>
+                {pagedDroneRows.map(({ status, application }) => {
+                  const cleanModel = stripLegacySpecsFromModel(application.model) || application.model;
+                  const inspectorName = application.inspectorFullName || 'Inspector';
+                  return (
+                    <Box
+                      key={application.id}
+                      onClick={() => void openDroneReview(application)}
+                      sx={{ p: 2, cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' } }}
+                    >
+                      <Stack spacing={1}>
+                        <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 1 }}>
+                          <Box sx={{ minWidth: 0 }}>
+                            <Typography sx={{ fontWeight: 650, fontSize: '0.875rem' }}>
+                              {cleanModel || tr('Thiết bị Drone', 'Drone Aircraft')}
+                            </Typography>
+                            <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                              {inspectorName} · {application.serialNumber}
+                            </Typography>
+                          </Box>
+                          <StatusChip
+                            status={
+                              status === 'APPROVED' ? 'approved' : status === 'REJECTED' ? 'rejected' : 'pending'
+                            }
+                            label={
+                              status === 'APPROVED'
+                                ? tr('Đã duyệt', 'Approved')
+                                : status === 'REJECTED'
+                                  ? tr('Từ chối', 'Rejected')
+                                  : tr('Chờ duyệt', 'Pending')
+                            }
+                          />
+                        </Stack>
+                        <Stack direction="row" sx={{ justifyContent: 'flex-end' }}>
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            color={status === 'PENDING' && canReview ? 'primary' : 'inherit'}
+                            startIcon={status === 'PENDING' && canReview ? <FactCheckOutlined /> : <VisibilityOutlined />}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              void openDroneReview(application);
+                            }}
+                            sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}
+                          >
+                            {status === 'PENDING' && canReview
+                              ? tr('Thẩm định hồ sơ', 'Review application')
+                              : tr('Xem chi tiết', 'View details')}
+                          </Button>
+                        </Stack>
+                      </Stack>
+                    </Box>
+                  );
+                })}
+              </Stack>
+            }
           >
             {pagedDroneRows.map(({ status, application }) => {
               const cleanModel = stripLegacySpecsFromModel(application.model) || application.model;
@@ -1188,14 +1325,7 @@ export default function Mf1ReviewPage({
                 <TableRow
                   key={application.id}
                   hover
-                  tabIndex={0}
                   onClick={() => void openDroneReview(application)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault();
-                      void openDroneReview(application);
-                    }
-                  }}
                   sx={{ cursor: 'pointer' }}
                 >
                   <TableCell>
@@ -1309,7 +1439,11 @@ export default function Mf1ReviewPage({
                 pr: 1.5,
               }}
             >
-              <span>{tr('Thẩm định hồ sơ Phương tiện Drone', 'Review Compliance Application')}</span>
+              <span>
+                {canReview
+                  ? tr('Thẩm định hồ sơ Phương tiện Drone', 'Review Compliance Application')
+                  : tr('Chi tiết hồ sơ Phương tiện Drone (Chỉ xem)', 'Drone registration details (Read-only)')}
+              </span>
               <IconButton
                 size="small"
                 onClick={clearReview}
@@ -1327,7 +1461,7 @@ export default function Mf1ReviewPage({
                 <>
                     {(() => {
                       const droneApp = selected as DroneRegistrationApplication;
-                      const tier = classifyDroneLegalTier(droneApp);
+                      const tier = classifyDroneLegalTier(droneApp, tr);
                       const licenseMismatch =
                         tier.requiresClassB && droneApp.inspectorPilotLicenseClass === 'CLASS_A';
                       const inspectorName = droneApp.inspectorFullName || 'Inspector';
@@ -1434,7 +1568,7 @@ export default function Mf1ReviewPage({
                                   sx={{
                                     width: 28,
                                     height: 28,
-                                    fontSize: '0.7rem',
+                                    fontSize: '0.75rem',
                                     fontWeight: 700,
                                     bgcolor: 'primary.main',
                                     color: 'primary.contrastText',
@@ -1724,7 +1858,11 @@ export default function Mf1ReviewPage({
                 pr: 1.5,
               }}
             >
-              <span>{tr('Thẩm định Đơn đăng ký Inspector', 'Review Inspector Application')}</span>
+              <span>
+                {canReview
+                  ? tr('Thẩm định Đơn đăng ký Inspector', 'Review Inspector Application')
+                  : tr('Chi tiết hồ sơ Kiểm định viên (Chỉ xem)', 'Inspector application details (Read-only)')}
+              </span>
               <IconButton
                 size="small"
                 onClick={closeInspectorAppDialog}
@@ -1995,6 +2133,7 @@ function QueueTable({
   headers,
   ariaLabel,
   children,
+  mobileCards,
   totalCount,
   page,
   rowsPerPage,
@@ -2004,43 +2143,51 @@ function QueueTable({
   headers: string[];
   ariaLabel: string;
   children: ReactNode;
+  mobileCards?: ReactNode;
   totalCount: number;
   page: number;
   rowsPerPage: number;
   onPageChange: (nextPage: number) => void;
   summaryText: string;
 }) {
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
+
   return (
     <Paper variant="outlined" sx={{ borderRadius: '10px', overflow: 'hidden', borderColor: 'divider' }}>
-      <TableContainer>
-        <Table aria-label={ariaLabel}>
-          <TableHead>
-            <TableRow>
-              {headers.map((header, index) => (
-                <TableCell
-                  key={header || `actions-${index}`}
-                  align={index === headers.length - 1 ? 'right' : 'left'}
-                  sx={{
-                    bgcolor: (muiTheme) =>
-                      muiTheme.palette.mode === 'dark'
-                        ? 'rgba(255, 255, 255, 0.03)'
-                        : '#F9FAFB',
-                    color: 'text.secondary',
-                    fontSize: '0.75rem',
-                    fontWeight: 600,
-                    letterSpacing: '0.02em',
-                    py: 1.25,
-                    px: 2,
-                  }}
-                >
-                  {header}
-                </TableCell>
-              ))}
-            </TableRow>
-          </TableHead>
-          <TableBody>{children}</TableBody>
-        </Table>
-      </TableContainer>
+      {isMobile && mobileCards ? (
+        mobileCards
+      ) : (
+        <TableContainer>
+          <Table aria-label={ariaLabel}>
+            <TableHead>
+              <TableRow>
+                {headers.map((header, index) => (
+                  <TableCell
+                    key={header || `actions-${index}`}
+                    align={index === headers.length - 1 ? 'right' : 'left'}
+                    sx={{
+                      bgcolor: (muiTheme) =>
+                        muiTheme.palette.mode === 'dark'
+                          ? 'rgba(255, 255, 255, 0.03)'
+                          : '#F9FAFB',
+                      color: 'text.secondary',
+                      fontSize: '0.75rem',
+                      fontWeight: 600,
+                      letterSpacing: '0.02em',
+                      py: 1.25,
+                      px: 2,
+                    }}
+                  >
+                    {header}
+                  </TableCell>
+                ))}
+              </TableRow>
+            </TableHead>
+            <TableBody>{children}</TableBody>
+          </Table>
+        </TableContainer>
+      )}
       <Box
         sx={{
           display: 'flex',

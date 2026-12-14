@@ -7,6 +7,7 @@ import {
   ButtonBase,
   Checkbox,
   Chip,
+  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
@@ -87,8 +88,16 @@ import {
   localizeChecklistText,
   localizeInspectionItemLabel,
 } from '@/shared/i18n/inspectionItemsI18n';
-import type { ItemEvidenceProgress } from '../api/inspectionApi';
+import { inspectionApi, type ItemEvidenceProgress } from '../api/inspectionApi';
 import { resolveCategoryMatch } from '../utils/evidenceCategory';
+import {
+  downscalePermitImageForUpload,
+  extractPdfPermitText,
+  extractPermitImageText,
+  isFlightPermitParsedComplete,
+  parseFlightPermitText,
+  type ParsedFlightPermitFields,
+} from '../utils/flightPermitOcr';
 
 const FlightSimulationDemoDialog = lazy(() =>
   import('../components/FlightSimulationDemoDialog').then((m) => ({
@@ -690,6 +699,13 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
   const [permitValidFromDraft, setPermitValidFrom] = useState<string | null>(null);
   const [permitValidToDraft, setPermitValidTo] = useState<string | null>(null);
   const [permitFormError, setPermitFormError] = useState<string | null>(null);
+  const [permitScanning, setPermitScanning] = useState(false);
+  const [permitScanNotice, setPermitScanNotice] = useState<{
+    severity: 'success' | 'info';
+    message: string;
+  } | null>(null);
+  const permitScanSeqRef = useRef(0);
+  const permitEditedDuringScanRef = useRef(false);
   const [permitPreviewOpen, setPermitPreviewOpen] = useState(false);
   const [replacePermitOpen, setReplacePermitOpen] = useState(false);
   const [pendingPermitPayload, setPendingPermitPayload] = useState<UploadFlightPermitInput | null>(null);
@@ -989,6 +1005,139 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
       (isForeignReassignedPermit ? null : inspection?.flightPermitValidTo) ??
         defaultPermitValidToIso,
     );
+  const applyExtractedPermitFields = (fields: ParsedFlightPermitFields): number => {
+    let sectionsFilled = 0;
+    if (fields.permitNumber) {
+      setPermitNumber(fields.permitNumber);
+      sectionsFilled += 1;
+    }
+    if (fields.issuingAuthority) {
+      setIssuingAuthority(fields.issuingAuthority);
+      sectionsFilled += 1;
+    }
+    if (fields.validFrom || fields.validTo) {
+      if (fields.validFrom) setPermitValidFrom(fields.validFrom);
+      if (fields.validTo) setPermitValidTo(fields.validTo);
+      sectionsFilled += 1;
+    }
+    return sectionsFilled;
+  };
+
+  const handlePermitFileSelected = async (selected: File | null) => {
+    const seq = ++permitScanSeqRef.current;
+    permitEditedDuringScanRef.current = false;
+    setPermitScanNotice(null);
+
+    if (!selected) {
+      setPermitFile(null);
+      setPermitScanning(false);
+      return;
+    }
+
+    const err = validatePermitFileSelection(selected, t);
+    setPermitFormError(err);
+    if (err) {
+      setPermitFile(null);
+      setPermitScanning(false);
+      return;
+    }
+
+    setPermitFile(selected);
+    setPermitScanning(true);
+    const t0 = performance.now();
+    const lowerName = selected.name.toLowerCase();
+    const isPdf = selected.type === 'application/pdf' || lowerName.endsWith('.pdf');
+
+    try {
+      let merged: ParsedFlightPermitFields = {
+        permitNumber: null,
+        issuingAuthority: null,
+        validFrom: null,
+        validTo: null,
+      };
+      let sourceKind: 'pdf' | 'vision' | 'ocr' = isPdf ? 'pdf' : 'ocr';
+
+      if (isPdf) {
+        const pdfText = await extractPdfPermitText(selected);
+        if (seq !== permitScanSeqRef.current || permitEditedDuringScanRef.current) return;
+        merged = parseFlightPermitText(pdfText);
+
+        if (!isFlightPermitParsedComplete(merged) && inspectionId) {
+          const remote = await inspectionApi
+            .extractFlightPermit(inspectionId, selected, pdfText)
+            .catch(() => null);
+          if (seq !== permitScanSeqRef.current || permitEditedDuringScanRef.current) return;
+          if (remote) {
+            merged = {
+              permitNumber: merged.permitNumber ?? remote.permitNumber,
+              issuingAuthority: merged.issuingAuthority ?? remote.issuingAuthority,
+              validFrom: merged.validFrom ?? remote.validFrom,
+              validTo: merged.validTo ?? remote.validTo,
+            };
+            if (remote.source === 'VISION_AI') sourceKind = 'vision';
+          }
+        }
+      } else {
+        const preparedFile = await downscalePermitImageForUpload(selected);
+        if (seq !== permitScanSeqRef.current || permitEditedDuringScanRef.current) return;
+
+        const ocrAbort = new AbortController();
+        const ocrPromise = extractPermitImageText(preparedFile, ocrAbort.signal);
+        const remote = inspectionId
+          ? await inspectionApi.extractFlightPermit(inspectionId, preparedFile).catch(() => null)
+          : null;
+        if (seq !== permitScanSeqRef.current || permitEditedDuringScanRef.current) {
+          ocrAbort.abort();
+          return;
+        }
+
+        if (remote) {
+          merged = {
+            permitNumber: remote.permitNumber,
+            issuingAuthority: remote.issuingAuthority,
+            validFrom: remote.validFrom,
+            validTo: remote.validTo,
+          };
+          if (remote.source === 'VISION_AI') sourceKind = 'vision';
+        }
+
+        if (isFlightPermitParsedComplete(merged)) {
+          ocrAbort.abort();
+        } else {
+          const ocrText = await ocrPromise;
+          if (seq !== permitScanSeqRef.current || permitEditedDuringScanRef.current) return;
+          const ocrParsed = parseFlightPermitText(ocrText);
+          merged = {
+            permitNumber: merged.permitNumber ?? ocrParsed.permitNumber,
+            issuingAuthority: merged.issuingAuthority ?? ocrParsed.issuingAuthority,
+            validFrom: merged.validFrom ?? ocrParsed.validFrom,
+            validTo: merged.validTo ?? ocrParsed.validTo,
+          };
+        }
+      }
+
+      if (seq !== permitScanSeqRef.current || permitEditedDuringScanRef.current) return;
+      const filledSections = applyExtractedPermitFields(merged);
+      const elapsedMs = Math.max(1, Math.round(performance.now() - t0));
+
+      if (filledSections > 0) {
+        const sourceLabel =
+          sourceKind === 'pdf' ? 'PDF' : sourceKind === 'vision' ? 'Vision AI' : 'OCR';
+        setPermitScanNotice({
+          severity: 'success',
+          message: tr(
+            `Đã tự điền ${filledSections}/3 mục từ ${sourceLabel} (${elapsedMs} ms). Vui lòng kiểm tra trước khi lưu.`,
+            `Auto-filled ${filledSections}/3 sections from ${sourceLabel} (${elapsedMs} ms). Please verify before saving.`,
+          ),
+        });
+      }
+    } finally {
+      if (seq === permitScanSeqRef.current) {
+        setPermitScanning(false);
+      }
+    }
+  };
+
   const canContinueToEvidence =
     !openSession &&
     (inspection?.status === 'FIELD_COMPLETED' || Boolean(latestCompletedSession));
@@ -1621,6 +1770,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                           placeholder="e.g. 184/GP-TC"
                           value={permitNumber}
                           onChange={(e) => {
+                            permitEditedDuringScanRef.current = true;
                             setPermitNumber(e.target.value);
                             setPermitFormError(null);
                           }}
@@ -1635,6 +1785,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                           placeholder="e.g. Cục Tác chiến - Bộ Tổng Tham mưu"
                           value={issuingAuthority}
                           onChange={(e) => {
+                            permitEditedDuringScanRef.current = true;
                             setIssuingAuthority(e.target.value);
                             setPermitFormError(null);
                           }}
@@ -1647,6 +1798,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                                   data-testid="permit-hidden-autofill-trigger"
                                   tabIndex={-1}
                                   onClick={() => {
+                                    permitEditedDuringScanRef.current = true;
                                     setPermitNumber('245/GP-TC-2026');
                                     setIssuingAuthority('Cục Tác chiến - Bộ Tổng Tham mưu');
                                     setPermitFormError(null);
@@ -1688,6 +1840,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                           slotProps={{ inputLabel: { shrink: true } }}
                           value={permitValidFrom}
                           onChange={(e) => {
+                            permitEditedDuringScanRef.current = true;
                             setPermitValidFrom(e.target.value);
                             setPermitFormError(null);
                           }}
@@ -1703,6 +1856,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                           slotProps={{ inputLabel: { shrink: true } }}
                           value={permitValidTo}
                           onChange={(e) => {
+                            permitEditedDuringScanRef.current = true;
                             setPermitValidTo(e.target.value);
                             setPermitFormError(null);
                           }}
@@ -1718,11 +1872,9 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                       onDrop={(event) => {
                         event.preventDefault();
                         event.stopPropagation();
-                        const droppedFile = event.dataTransfer.files?.[0];
+                        const droppedFile = event.dataTransfer.files?.[0] ?? null;
                         if (droppedFile) {
-                          const err = validatePermitFileSelection(droppedFile, t);
-                          setPermitFormError(err);
-                          setPermitFile(err ? null : droppedFile);
+                          void handlePermitFileSelected(droppedFile);
                         }
                       }}
                       sx={{
@@ -1808,13 +1960,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                             accept=".pdf,image/png,image/jpeg,image/webp"
                             onChange={(event) => {
                               const selected = event.target.files?.[0] ?? null;
-                              if (!selected) {
-                                setPermitFile(null);
-                                return;
-                              }
-                              const err = validatePermitFileSelection(selected, t);
-                              setPermitFormError(err);
-                              setPermitFile(err ? null : selected);
+                              void handlePermitFileSelected(selected);
                             }}
                           />
                         </Button>
@@ -1838,7 +1984,21 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                           </Button>
                         )}
                       </Stack>
+                      {permitScanning && (
+                        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', color: 'text.secondary' }}>
+                          <CircularProgress size={14} />
+                          <Typography variant="caption">
+                            {tr('Đang quét nhanh thông tin giấy phép bay…', 'Scanning flight permit details…')}
+                          </Typography>
+                        </Stack>
+                      )}
                     </Box>
+
+                    {permitScanNotice && (
+                      <Alert severity={permitScanNotice.severity} sx={{ borderRadius: '10px' }}>
+                        {permitScanNotice.message}
+                      </Alert>
+                    )}
 
                     {permitFormError && (
                       <Alert severity="error" sx={{ borderRadius: '10px' }}>

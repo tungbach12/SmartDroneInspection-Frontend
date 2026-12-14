@@ -77,7 +77,7 @@ export default function AccountSecurityPage() {
       subtitle:
         locale === 'vi'
           ? 'Đổi mật khẩu và phiên đăng nhập'
-          : 'Set your password, authentication & etc',
+          : 'Manage your password and active sign-in sessions',
       tone: 'emerald',
       icon: <GlassSecurityIcon size={18} />,
     },
@@ -122,9 +122,9 @@ export default function AccountSecurityPage() {
   return (
     <Box sx={{ maxWidth: 1440, mx: 'auto', p: { xs: 2, md: 3.5 } }}>
       <PageHeader
-        title={locale === 'vi' ? 'Hồ sơ & Cài đặt' : 'Profile'}
+        title={t('Settings')}
         breadcrumbs={[
-          { label: t('Home'), to: `/${portal}/dashboard` },
+          { label: portal === 'admin' ? t('Dashboard') : t('Home'), to: `/${portal}/dashboard` },
           { label: t('Settings') },
         ]}
       />

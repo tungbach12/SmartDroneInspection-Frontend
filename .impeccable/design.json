@@ -4,9 +4,9 @@
   "version": "1.0.0",
   "tokens": {
     "colors": {
-      "primary": "#5750F1",
-      "primary-dark": "#463EC5",
-      "primary-light": "#7B75F5",
+      "primary": "#3758F9",
+      "primary-dark": "#2646E8",
+      "primary-light": "#6B83FB",
       "primary-soft": "#EEF2FF",
       "harbor": "#17364A",
       "harbor-light": "#234C62",
@@ -29,7 +29,7 @@
       "fontFamily": "\"Geist Sans\", \"Helvetica Neue\", Arial, sans-serif"
     },
     "rounded": {
-      "sm": "5px",
+      "sm": "6px",
       "md": "8px",
       "lg": "10px",
       "xl": "16px",
