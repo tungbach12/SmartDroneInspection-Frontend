@@ -627,5 +627,126 @@ describe('FlightOperationsReportView', () => {
     expect(screen.getAllByText('Near No-Fly Zone · Sector B Buffer · 24m')).toHaveLength(1);
     expect(screen.queryByText(/BQP|44238|⛔|⚠️/)).toBeNull();
   });
+
+  it('scopes airspace violations to the selected flight when flights are switched', async () => {
+    mocks.report.mockResolvedValue({
+      inspectionId: 'inspection-1',
+      fieldSessionId: 'session-1',
+      telemetrySource: 'MISSION_PLANNER_MAVLINK',
+      startedAt: '2026-11-10T01:00:00Z',
+      endedAt: '2026-11-10T01:05:00Z',
+      durationSeconds: 300,
+      distanceFlownMeters: 142.5,
+      maxAltitudeMeters: 35.0,
+      startBatteryPercent: 92,
+      endBatteryPercent: 78,
+      finalState: 'LANDED',
+      note: 'Recorded from MAVLink stream.',
+      flightTrace: [],
+    });
+    mocks.violations.mockResolvedValue([
+      {
+        id: 'v-f1',
+        inspectionId: 'inspection-1',
+        fieldSessionId: 'session-1',
+        flightId: 'flight-1',
+        inspectorId: 'insp-1',
+        droneId: null,
+        zoneCode: 'ZONE-1',
+        zoneName: 'Alpha Zone',
+        zoneType: 'NO_FLY_ZONE',
+        violationSeverity: 'NO_FLY_BREACH',
+        distanceToZoneMeters: 0,
+        latitude: 10.875,
+        longitude: 106.8,
+        altitudeMeters: 30,
+        detectionSource: 'LIVE_TELEMETRY',
+        detectedAt: '2026-12-10T10:00:00Z',
+        acknowledgedAt: null,
+        acknowledgedByUserId: null,
+      },
+      {
+        id: 'v-f2',
+        inspectionId: 'inspection-1',
+        fieldSessionId: 'session-1',
+        flightId: 'flight-2',
+        inspectorId: 'insp-1',
+        droneId: null,
+        zoneCode: 'ZONE-2',
+        zoneName: 'Bravo Restricted',
+        zoneType: 'RESTRICTED_ZONE',
+        violationSeverity: 'RESTRICTED_ENTRY',
+        distanceToZoneMeters: 0,
+        latitude: 10.876,
+        longitude: 106.801,
+        altitudeMeters: 30,
+        detectionSource: 'LIVE_TELEMETRY',
+        detectedAt: '2026-12-10T10:15:00Z',
+        acknowledgedAt: null,
+        acknowledgedByUserId: null,
+      },
+    ]);
+
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <FlightOperationsReportView
+          inspectionId="inspection-1"
+          fieldSessionId="session-1"
+          flights={[
+            {
+              id: 'flight-1',
+              fieldSessionId: 'session-1',
+              inspectionId: 'inspection-1',
+              flightNumber: 1,
+              flightDate: '2026-12-10',
+              flightLabel: 'Flight 1',
+              telemetrySource: 'MISSION_PLANNER_MAVLINK',
+              startedAt: '2026-12-10T10:00:00Z',
+              endedAt: '2026-12-10T10:05:00Z',
+              flightDurationSeconds: 300,
+              distanceFlownMeters: 120,
+              maxAltitudeMeters: 30,
+              startBatteryPercent: 90,
+              endBatteryPercent: 80,
+              flightFinalState: 'LANDED',
+              flightReportNote: null,
+              flightVideoEvidenceId: null,
+              hasFlightReport: true,
+            },
+            {
+              id: 'flight-2',
+              fieldSessionId: 'session-1',
+              inspectionId: 'inspection-1',
+              flightNumber: 2,
+              flightDate: '2026-12-10',
+              flightLabel: 'Flight 2',
+              telemetrySource: 'MISSION_PLANNER_MAVLINK',
+              startedAt: '2026-12-10T10:15:00Z',
+              endedAt: '2026-12-10T10:20:00Z',
+              flightDurationSeconds: 300,
+              distanceFlownMeters: 140,
+              maxAltitudeMeters: 32,
+              startBatteryPercent: 88,
+              endBatteryPercent: 76,
+              flightFinalState: 'LANDED',
+              flightReportNote: null,
+              flightVideoEvidenceId: null,
+              hasFlightReport: true,
+            },
+          ]}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText('Entered Restricted Zone · Bravo Restricted')).toBeTruthy();
+    expect(screen.queryByText('Entered No-Fly Zone · Alpha Zone')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /Flight 1/i }));
+
+    expect(await screen.findByText('Entered No-Fly Zone · Alpha Zone')).toBeTruthy();
+    expect(screen.queryByText('Entered Restricted Zone · Bravo Restricted')).toBeNull();
+  });
 });
 

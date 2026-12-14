@@ -1201,10 +1201,12 @@ function GpsTrajectoryMapCard({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            rowGap: 1,
             py: 1.5,
           }}
         >
-          <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center' }}>
+          <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 0.5 }}>
             <RouteRounded color="primary" />
             <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>
               {t('Flight Path Map')}
@@ -1212,7 +1214,14 @@ function GpsTrajectoryMapCard({
             <LegendSwatch color={pal.series3} label={t('Start')} />
             <LegendSwatch color={pal.series2} label={t('End')} />
           </Stack>
-          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 0.5 }}>
+            {activeSample && (
+              <Chip
+                size="small"
+                label={`${fmtOffsetSec(activeSample.elapsedSec)} · ${activeSample.altitude == null ? '—' : `${activeSample.altitude.toFixed(1)} m`}`}
+                sx={{ height: 24, fontSize: '0.75rem', fontWeight: 600 }}
+              />
+            )}
             <Button
               size="small"
               variant={effectiveDimension === '3d' ? 'contained' : 'outlined'}
@@ -1232,7 +1241,7 @@ function GpsTrajectoryMapCard({
             >
               {mapStyle === 'street' ? t('Satellite') : t('Street Map')}
             </Button>
-            <IconButton size="small" onClick={() => setExpanded(false)}>
+            <IconButton size="small" aria-label={t('Close')} onClick={() => setExpanded(false)}>
               <CloseRounded />
             </IconButton>
           </Stack>

@@ -1631,4 +1631,163 @@ describe('FieldSessionPage', () => {
       }),
     );
   });
+
+  it('shows non-zero photo/video requirements on Step 3 and hides zero or empty quotas', async () => {
+    useAuthStore.setState({ roles: ['INSPECTOR'] });
+    mocks.getById.mockResolvedValue({
+      ...INSPECTION,
+      status: 'IN_PROGRESS',
+      inspectionItems: [
+        'Mố cầu & Trụ đỡ (Abutments & Piers)',
+        'Dầm chính & Dầm biên (Girders & Beams)',
+        'Khe co giãn & Khớp nối (Expansion Joints)',
+        'Hệ cáp văng / Cáp treo (Stay Cables)',
+      ],
+      itemEvidenceProgress: [
+        {
+          itemLabel: 'Mố cầu & Trụ đỡ (Abutments & Piers)',
+          minPhotos: 4,
+          minVideos: 1,
+          uploadedPhotos: 0,
+          uploadedVideos: 0,
+          met: false,
+        },
+        {
+          itemLabel: 'Dầm chính & Dầm biên (Girders & Beams)',
+          minPhotos: 2,
+          minVideos: 0,
+          uploadedPhotos: 0,
+          uploadedVideos: 0,
+          met: false,
+        },
+        {
+          itemLabel: 'Khe co giãn & Khớp nối (Expansion Joints)',
+          minPhotos: 0,
+          minVideos: 1,
+          uploadedPhotos: 0,
+          uploadedVideos: 0,
+          met: false,
+        },
+        {
+          itemLabel: 'Hệ cáp văng / Cáp treo (Stay Cables)',
+          minPhotos: 0,
+          minVideos: 0,
+          uploadedPhotos: 0,
+          uploadedVideos: 0,
+          met: true,
+        },
+      ],
+    });
+    mocks.list.mockResolvedValue([SESSION]);
+
+    renderWithClient('flight');
+
+    expect(await screen.findByText('Bridge Abutments & Piers')).toBeTruthy();
+    expect(screen.getByText('Required: 4 photos · 1 video')).toBeTruthy();
+    expect(screen.getByText('Required: 2 photos')).toBeTruthy();
+    expect(screen.getByText('Required: 1 video')).toBeTruthy();
+    expect(screen.queryByText(/0 photos/i)).toBeNull();
+    expect(screen.queryByText(/0 videos/i)).toBeNull();
+  });
+
+  it('shows non-zero photo/video requirements on Step 4 post-flight interactive and verified views', async () => {
+    useAuthStore.setState({ roles: ['INSPECTOR'] });
+    mocks.getById.mockResolvedValue({
+      ...INSPECTION,
+      status: 'IN_PROGRESS',
+      flightPermitVerificationStatus: 'APPROVED',
+      inspectionItems: [
+        'Mố cầu & Trụ đỡ (Abutments & Piers)',
+        'Dầm chính & Dầm biên (Girders & Beams)',
+      ],
+      itemEvidenceProgress: [
+        {
+          itemLabel: 'Mố cầu & Trụ đỡ (Abutments & Piers)',
+          minPhotos: 4,
+          minVideos: 1,
+          uploadedPhotos: 0,
+          uploadedVideos: 0,
+          met: false,
+        },
+        {
+          itemLabel: 'Dầm chính & Dầm biên (Girders & Beams)',
+          minPhotos: 0,
+          minVideos: 0,
+          uploadedPhotos: 0,
+          uploadedVideos: 0,
+          met: true,
+        },
+      ],
+    });
+    mocks.list.mockResolvedValue([
+      { ...SESSION, hasFlightReport: true, telemetrySource: 'IMPORTED_LOG_SRT' },
+    ]);
+
+    const { unmount } = render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}
+      >
+        <MemoryRouter initialEntries={['/operations/inspections/inspection-1/post-flight']}>
+          <Routes>
+            <Route
+              path="/operations/inspections/:inspectionId/post-flight"
+              element={<FieldSessionPage stage="post-flight" />}
+            />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText('Bridge Abutments & Piers')).toBeTruthy();
+    expect(screen.getByText('Required: 4 photos · 1 video')).toBeTruthy();
+    expect(screen.queryByText(/0 photos/i)).toBeNull();
+    unmount();
+
+    mocks.getById.mockResolvedValue({
+      ...INSPECTION,
+      status: 'UNDER_REVIEW',
+      flightPermitVerificationStatus: 'APPROVED',
+      inspectionItems: ['Mố cầu & Trụ đỡ (Abutments & Piers)'],
+      itemEvidenceProgress: [
+        {
+          itemLabel: 'Mố cầu & Trụ đỡ (Abutments & Piers)',
+          minPhotos: 4,
+          minVideos: 1,
+          uploadedPhotos: 4,
+          uploadedVideos: 1,
+          met: true,
+        },
+      ],
+    });
+    mocks.listVersions.mockResolvedValue([{ id: 'version-1', status: 'SUBMITTED' }]);
+    mocks.list.mockResolvedValue([
+      {
+        ...SESSION,
+        status: 'FIELD_COMPLETED',
+        endedAt: '2026-10-20T03:00:00Z',
+        hasFlightReport: true,
+        outcomeNotes:
+          '[✓] Aircraft landed cleanly & propulsion/power completely disarmed · [✓] Inspected: Mố cầu & Trụ đỡ (Abutments & Piers)',
+      },
+    ]);
+
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}
+      >
+        <MemoryRouter initialEntries={['/operations/inspections/inspection-1/post-flight']}>
+          <Routes>
+            <Route
+              path="/operations/inspections/:inspectionId/post-flight"
+              element={<FieldSessionPage stage="post-flight" />}
+            />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText('Post-flight & Inspection Items verified')).toBeTruthy();
+    expect(screen.getByText('Bridge Abutments & Piers')).toBeTruthy();
+    expect(screen.getByText('Required: 4 photos · 1 video')).toBeTruthy();
+  });
 });

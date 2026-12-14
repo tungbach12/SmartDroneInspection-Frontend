@@ -12,6 +12,7 @@ import {
   Paper,
   Stack,
   TablePagination,
+  Tooltip,
   Typography,
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
@@ -55,6 +56,7 @@ import {
   type SavedUploadRef,
 } from '../components/EvidenceUploadToolbar';
 import { TargetFlightShotList } from '../components/TargetFlightShotList';
+import { formatItemMediaQuotaMessage } from '../components/itemMediaQuota';
 import { VideoFrameCropDialog } from '../components/VideoFrameCropDialog';
 import { StepActionBar } from '../components/StepActionBar';
 import type { MediaSeekRequest } from '@/shared/ui/AuthenticatedMedia';
@@ -1288,26 +1290,58 @@ export default function InspectionEvidencePage() {
         </QueryState>
       </Paper>
 
-      {isInspector && (
-        <StepActionBar
-          backTo="../post-flight"
-          backLabel={t('Post-flight & Items')}
-          primaryAction={
-            activeCount > 0 && !uploading ? (
-              <Button
-                component={RouterLink}
-                to="../findings"
-                variant="contained"
-                size="medium"
-                endIcon={<ArrowForwardRounded fontSize="small" />}
-                sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600, px: 2.5 }}
-              >
-                {t('Continue to Defect Findings')}
-              </Button>
-            ) : undefined
-          }
-        />
-      )}
+      {isInspector && (() => {
+        const isEvidenceQuotaBlocked =
+          !isReinspection && inspection?.allRequirementsMet === false;
+        const quotaBlockerMessage =
+          formatItemMediaQuotaMessage(inspection?.itemEvidenceProgress, locale) ??
+          t('Upload the required photos and videos for all inspection items to continue.');
+
+        return (
+          <StepActionBar
+            backTo="../post-flight"
+            backLabel={t('Post-flight & Items')}
+            leftSlot={
+              activeCount > 0 && !uploading && isEvidenceQuotaBlocked ? (
+                <Typography variant="body2" color="warning.main" sx={{ fontWeight: 600 }}>
+                  {quotaBlockerMessage}
+                </Typography>
+              ) : undefined
+            }
+            primaryAction={
+              activeCount > 0 && !uploading ? (
+                !isEvidenceQuotaBlocked ? (
+                  <Button
+                    component={RouterLink}
+                    to="../findings"
+                    variant="contained"
+                    size="medium"
+                    endIcon={<ArrowForwardRounded fontSize="small" />}
+                    sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600, px: 2.5 }}
+                  >
+                    {t('Continue to Defect Findings')}
+                  </Button>
+                ) : (
+                  <Tooltip title={quotaBlockerMessage}>
+                    <span>
+                      <Button
+                        type="button"
+                        variant="contained"
+                        size="medium"
+                        disabled
+                        endIcon={<ArrowForwardRounded fontSize="small" />}
+                        sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600, px: 2.5 }}
+                      >
+                        {t('Continue to Defect Findings')}
+                      </Button>
+                    </span>
+                  </Tooltip>
+                )
+              ) : undefined
+            }
+          />
+        );
+      })()}
 
       <ConfirmDialog
         open={showDeleteConfirm}

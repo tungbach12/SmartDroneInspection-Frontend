@@ -901,6 +901,8 @@ export default function InspectionDetailPage() {
   const hasEvidence =
     activeEvidenceCount > 0 ||
     ['FIELD_COMPLETED', 'UNDER_REVIEW', 'COMPLETED'].includes(workflowStatus);
+  const hasRequiredMediaMet = isReinspection || inspection?.allRequirementsMet !== false;
+  const canOpenFindings = (isReinspection ? isFieldWorkComplete : hasEvidence) && hasRequiredMediaMet;
   const findingsComplete = isStepCompleted('findings');
   const readinessFor = (step: WorkflowStep): WorkflowStepState => {
     if (workflowStatus === 'CANCELLED') {
@@ -933,7 +935,7 @@ export default function InspectionDetailPage() {
     }
     if (step.value === 'post-flight' && !hasSessionStarted) return 'blocked';
     if (step.value === 'evidence' && !isFieldWorkComplete) return 'blocked';
-    if (step.value === 'findings' && !hasEvidence) return 'blocked';
+    if (step.value === 'findings' && (!hasEvidence || (!isReinspection && !hasRequiredMediaMet))) return 'blocked';
     if (step.value === 'report' && !findingsComplete) return 'blocked';
     if (step.value === 'settlement' && !hasPublishedVersion) return 'blocked';
     if (
@@ -955,7 +957,7 @@ export default function InspectionDetailPage() {
     if (step.value === 'pre-flight') return hasPermitReady ? 'ready' : 'blocked';
     if (step.value === 'post-flight') return hasSessionStarted ? 'ready' : 'blocked';
     if (step.value === 'evidence') return isFieldWorkComplete ? 'ready' : 'blocked';
-    if (step.value === 'findings') return (isReinspection ? isFieldWorkComplete : hasEvidence) ? 'ready' : 'blocked';
+    if (step.value === 'findings') return canOpenFindings ? 'ready' : 'blocked';
     if (step.value === 'report') return findingsComplete ? 'ready' : 'blocked';
     return 'pending';
   };
@@ -995,6 +997,9 @@ export default function InspectionDetailPage() {
       return t('Complete the re-inspection flight session before verifying target defects.');
     }
     if (step.value === 'findings' && !isReinspection && !hasEvidence) return t('Upload evidence to review findings.');
+    if (step.value === 'findings' && !isReinspection && !hasRequiredMediaMet) {
+      return t('Upload the required photos and videos for all inspection items before reviewing findings.');
+    }
     if (step.value === 'report' && !findingsComplete) return t('Confirm findings before compiling the report.');
     if (step.value === 'review' && !versions.data?.length) {
       return t('Awaiting Inspector report submission before manager review.');
