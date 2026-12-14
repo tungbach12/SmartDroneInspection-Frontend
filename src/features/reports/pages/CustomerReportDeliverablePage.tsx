@@ -44,6 +44,7 @@ import { EmptyState } from '@/shared/ui/EmptyState';
 import { QueryState } from '@/shared/ui/QueryState';
 import { StatusChip } from '@/shared/ui/StatusChip';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
+import { isPaymentMockUiEnabled } from '@/shared/config/paymentMock';
 import { getErrorMessage } from '@/shared/api/errorMessage';
 
 export interface CustomerReportDeliverablePageProps {
@@ -307,7 +308,7 @@ export default function CustomerReportDeliverablePage({
                 );
               }}
               onMockPay={
-                import.meta.env.DEV && inspectionId && sepayLink.data
+                isPaymentMockUiEnabled() && inspectionId && sepayLink.data
                   ? async () => {
                       await mockConfirmSepay.mutateAsync();
                       await paymentStatusQuery.refetch();
