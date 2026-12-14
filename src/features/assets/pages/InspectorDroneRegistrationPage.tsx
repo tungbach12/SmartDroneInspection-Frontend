@@ -6,6 +6,7 @@ import {
   Button,
   Card,
   CardMedia,
+  Checkbox,
   Chip,
   CircularProgress,
   Dialog,
@@ -13,6 +14,7 @@ import {
   DialogContent,
   DialogTitle,
   Divider,
+  FormControlLabel,
   IconButton,
   InputAdornment,
   Paper,
@@ -23,6 +25,7 @@ import {
   Typography,
 } from '@mui/material';
 import AddCircleOutlineRounded from '@mui/icons-material/AddCircleOutlineRounded';
+import AddRounded from '@mui/icons-material/AddRounded';
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import CloudUploadOutlined from '@mui/icons-material/CloudUploadOutlined';
 import CheckCircleRounded from '@mui/icons-material/CheckCircleRounded';
@@ -46,6 +49,8 @@ import {
   type DroneRegistrationApplication,
 } from '../api/mf1DroneApi';
 import { extractImageText } from '../utils/imageOcr';
+import { isDroneSpecCoreComplete, parseDroneSpecDocumentText } from '../utils/droneSpecOcr';
+import { downscaleImageForUpload, extractPdfTextPages } from '@/shared/utils/documentScanUtils';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { AuthenticatedImage } from '@/shared/ui/AuthenticatedImage';
 import { PaginationFooter } from '@/shared/ui/PaginationFooter';
@@ -218,6 +223,7 @@ export default function InspectorDroneRegistrationPage() {
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [openRegisterDialog, setOpenRegisterDialog] = useState(false);
+  const [customFeatureInput, setCustomFeatureInput] = useState('');
   const [tabIndex, setTabIndex] = useState<'APPROVED' | 'APPLICATIONS'>('APPROVED');
   const [fleetPage, setFleetPage] = useState(1);
   const [applicationsPage, setApplicationsPage] = useState(1);
@@ -251,13 +257,36 @@ export default function InspectorDroneRegistrationPage() {
     retry: false,
   });
 
+  const presetsQuery = useQuery({
+    queryKey: ['drone-spec-presets'],
+    queryFn: () => (mf1DroneApi.presets ? mf1DroneApi.presets() : Promise.resolve([])),
+    enabled: isInspector,
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+
   const extractSpecsMutation = useMutation({
     mutationFn: async (file: File) => {
       const lowerName = file.name.toLowerCase();
-      const ocrText = file.type.startsWith('image/') && !lowerName.endsWith('.docx')
-        ? await extractImageText(file)
-        : '';
-      return mf1DroneApi.extractSpecs(file, ocrText);
+      const isPdf = file.type === 'application/pdf' || lowerName.endsWith('.pdf');
+      if (isPdf) {
+        const pdfText = await extractPdfTextPages(file, 2);
+        if (pdfText) {
+          const localResult = parseDroneSpecDocumentText(pdfText, file.name, presetsQuery.data ?? []);
+          if (isDroneSpecCoreComplete(localResult)) {
+            return localResult;
+          }
+        }
+        return mf1DroneApi.extractSpecs(file, pdfText);
+      }
+
+      if (file.type.startsWith('image/') && !lowerName.endsWith('.docx')) {
+        const preparedFile = await downscaleImageForUpload(file, 'drone-spec');
+        const ocrText = await extractImageText(preparedFile);
+        return mf1DroneApi.extractSpecs(preparedFile, ocrText);
+      }
+
+      return mf1DroneApi.extractSpecs(file, '');
     },
     onMutate: () => {
       setScanError(null);
@@ -640,10 +669,33 @@ export default function InspectorDroneRegistrationPage() {
     setImagePreviews([]);
     setExistingImageKeys(existingApp?.imageFileKeys ? [...existingApp.imageFileKeys] : []);
     setAutoFilledFields({});
+    setCustomFeatureInput('');
     setScanResult(null);
     setScanError(null);
     setOpenRegisterDialog(true);
   };
+
+  const handleAddCustomFeature = () => {
+    const trimmed = customFeatureInput.trim();
+    if (!trimmed) return;
+    const normalized = trimmed.toLowerCase();
+    const matchedConfig = effectiveFeatures.find(
+      (f) =>
+        f.code.toLowerCase() === normalized ||
+        f.nameVi.toLowerCase() === normalized ||
+        f.nameEn.toLowerCase() === normalized,
+    );
+    const valueToAdd = matchedConfig ? matchedConfig.code : trimmed;
+    setForm((curr) => {
+      const exists = curr.features.some((c) => c.toLowerCase() === valueToAdd.toLowerCase());
+      return exists ? curr : { ...curr, features: [...curr.features, valueToAdd] };
+    });
+    setCustomFeatureInput('');
+  };
+
+  const customFeatures = form.features.filter(
+    (code) => !effectiveFeatures.some((f) => f.code === code),
+  );
 
   const hasAtLeastOneImage = imageFiles.length > 0 || existingImageKeys.length > 0;
   const invalidRegistrationExpiry =
@@ -1522,7 +1574,7 @@ export default function InspectorDroneRegistrationPage() {
               <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }}>
                 <TextField
                   required
-                  label={tr('Tên Drone / Model *', 'Drone Model *')}
+                  label={tr('Tên Drone / Model', 'Drone Model')}
                   placeholder={tr('VD: DJI Matrice 350 RTK, Autel EVO Max 4T', 'e.g. DJI Matrice 350 RTK, Autel EVO Max 4T')}
                   value={form.droneName}
                   onChange={updateField('droneName')}
@@ -1531,7 +1583,7 @@ export default function InspectorDroneRegistrationPage() {
                 />
                 <TextField
                   required
-                  label={tr('Hãng sản xuất *', 'Manufacturer *')}
+                  label={tr('Hãng sản xuất', 'Manufacturer')}
                   placeholder={tr('VD: DJI, Autel Robotics, Skydio', 'e.g. DJI, Autel Robotics, Skydio')}
                   value={form.manufacturer}
                   onChange={updateField('manufacturer')}
@@ -1540,7 +1592,7 @@ export default function InspectorDroneRegistrationPage() {
                 />
                 <TextField
                   required
-                  label={tr('Số Serial thân máy *', 'Airframe Serial Number *')}
+                  label={tr('Số Serial thân máy', 'Airframe Serial Number')}
                   placeholder={tr('VD: 1581F4B0C2301001', 'e.g. 1581F4B0C2301001')}
                   value={form.serialNumber}
                   onChange={updateField('serialNumber')}
@@ -1549,7 +1601,7 @@ export default function InspectorDroneRegistrationPage() {
                 />
                 <TextField
                   required
-                  label={tr('Số Đăng ký phương tiện *', 'UAV Registration Number *')}
+                  label={tr('Số Đăng ký phương tiện', 'UAV Registration Number')}
                   placeholder={tr('VD: ĐK-2026-00892', 'e.g. DK-2026-00892')}
                   value={form.registrationNumber}
                   onChange={updateField('registrationNumber')}
@@ -1559,7 +1611,7 @@ export default function InspectorDroneRegistrationPage() {
                 <TextField
                   required
                   type="date"
-                  label={tr('Ngày hết hạn đăng ký *', 'Registration Expiry *')}
+                  label={tr('Ngày hết hạn đăng ký', 'Registration Expiry')}
                   value={form.registrationExpiresAt}
                   onChange={updateField('registrationExpiresAt')}
                   slotProps={{
@@ -1654,6 +1706,147 @@ export default function InspectorDroneRegistrationPage() {
                   onChange={updateField('cameraSensor')}
                   sx={{ gridColumn: { sm: '1 / -1' } }}
                 />
+
+                <Box sx={{ gridColumn: '1 / -1', mt: 0.5 }}>
+                  <Box
+                    sx={{
+                      p: 1.5,
+                      borderRadius: '8px',
+                      border: 1,
+                      borderColor: 'divider',
+                      bgcolor: 'background.default',
+                    }}
+                  >
+                    <Box
+                      sx={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 1,
+                        flexWrap: 'wrap',
+                        mb: 1,
+                      }}
+                    >
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                        <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                          {tr('Tính năng & An toàn', 'Capabilities & Safety Checklist')}
+                        </Typography>
+                        <Chip
+                          size="small"
+                          color={form.features.length > 0 ? 'primary' : 'default'}
+                          variant="outlined"
+                          label={tr(`${form.features.length} đã chọn`, `${form.features.length} selected`)}
+                          sx={{ height: 22, fontSize: '0.75rem', fontWeight: 600 }}
+                        />
+                        {autoFilledFields.features && (
+                          <Typography variant="caption" color="primary.main" sx={{ fontWeight: 600 }}>
+                            {tr('Tự động điền — vui lòng đối chiếu', 'Auto-filled — please verify')}
+                          </Typography>
+                        )}
+                      </Box>
+                    </Box>
+
+                    {effectiveFeatures.length === 0 ? (
+                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+                        {tr(
+                          'Chưa có danh mục tính năng cấu hình sẵn. Bạn có thể tự thêm tính năng bên dưới.',
+                          'No pre-configured capabilities yet. Add custom capabilities below.',
+                        )}
+                      </Typography>
+                    ) : (
+                      <Box
+                        sx={{
+                          display: 'grid',
+                          gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' },
+                          gap: 0.75,
+                        }}
+                      >
+                        {effectiveFeatures.map((feat) => {
+                          const checked = form.features.includes(feat.code);
+                          return (
+                            <FormControlLabel
+                              key={feat.code}
+                              sx={{ m: 0 }}
+                              control={
+                                <Checkbox
+                                  size="small"
+                                  checked={checked}
+                                  onChange={(e) => {
+                                    const isChecked = e.target.checked;
+                                    setForm((curr) => ({
+                                      ...curr,
+                                      features: isChecked
+                                        ? Array.from(new Set([...curr.features, feat.code]))
+                                        : curr.features.filter((c) => c !== feat.code),
+                                    }));
+                                  }}
+                                />
+                              }
+                              label={
+                                <Typography
+                                  variant="body2"
+                                  sx={{ fontSize: '0.84rem', fontWeight: checked ? 600 : 400 }}
+                                >
+                                  {locale === 'vi' ? feat.nameVi : feat.nameEn}
+                                </Typography>
+                              }
+                            />
+                          );
+                        })}
+                      </Box>
+                    )}
+
+                    {customFeatures.length > 0 && (
+                      <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', mt: 1.25 }}>
+                        {customFeatures.map((custom) => (
+                          <Chip
+                            key={custom}
+                            size="small"
+                            color="primary"
+                            variant="outlined"
+                            label={custom}
+                            onDelete={() =>
+                              setForm((curr) => ({
+                                ...curr,
+                                features: curr.features.filter((c) => c !== custom),
+                              }))
+                            }
+                          />
+                        ))}
+                      </Box>
+                    )}
+
+                    <Box sx={{ display: 'flex', gap: 1, mt: 1.25, alignItems: 'center' }}>
+                      <TextField
+                        size="small"
+                        fullWidth
+                        placeholder={tr(
+                          'Thêm tính năng khác (VD: Loa phát thanh, Cảm biến khí)...',
+                          'Add custom capability (e.g. Loudspeaker, Gas sensor)...',
+                        )}
+                        value={customFeatureInput}
+                        onChange={(e) => setCustomFeatureInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleAddCustomFeature();
+                          }
+                        }}
+                      />
+                      <Button
+                        type="button"
+                        size="small"
+                        variant="outlined"
+                        startIcon={<AddRounded />}
+                        onClick={handleAddCustomFeature}
+                        disabled={!customFeatureInput.trim()}
+                        sx={{ textTransform: 'none', whiteSpace: 'nowrap', flexShrink: 0 }}
+                      >
+                        {tr('Thêm', 'Add')}
+                      </Button>
+                    </Box>
+                  </Box>
+                </Box>
               </Box>
             </Box>
 
@@ -1849,21 +2042,37 @@ export default function InspectorDroneRegistrationPage() {
                       }}
                     >
                       <Box>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.75, flexWrap: 'wrap' }}>
-                          {isUploaded ? (
-                            <CheckCircleRounded sx={{ color: 'success.main', fontSize: 18 }} />
-                          ) : (
-                            <CloudUploadOutlined sx={{ color: 'text.secondary', fontSize: 18 }} />
-                          )}
-                          <Typography variant="subtitle2" sx={{ fontWeight: 700, fontSize: '0.875rem' }}>
-                            {docTitle}
-                          </Typography>
+                        <Box
+                          sx={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 1,
+                            mb: 0.75,
+                            flexWrap: 'nowrap',
+                          }}
+                        >
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
+                            {isUploaded ? (
+                              <CheckCircleRounded sx={{ color: 'success.main', fontSize: 18, flexShrink: 0 }} />
+                            ) : (
+                              <CloudUploadOutlined sx={{ color: 'text.secondary', fontSize: 18, flexShrink: 0 }} />
+                            )}
+                            <Typography
+                              variant="subtitle2"
+                              noWrap
+                              title={docTitle}
+                              sx={{ fontWeight: 700, fontSize: '0.875rem' }}
+                            >
+                              {docTitle}
+                            </Typography>
+                          </Box>
                           <Chip
                             size="small"
                             label={doc.isRequired ? tr('Bắt buộc', 'Required') : tr('Tùy chọn', 'Optional')}
                             color={doc.isRequired ? 'warning' : 'default'}
                             variant={doc.isRequired ? 'filled' : 'outlined'}
-                            sx={{ height: 20, fontSize: '0.68rem', fontWeight: 600 }}
+                            sx={{ height: 20, fontSize: '0.68rem', fontWeight: 600, flexShrink: 0 }}
                           />
                         </Box>
 
@@ -1966,20 +2175,36 @@ export default function InspectorDroneRegistrationPage() {
                   }}
                 >
                   <Box>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.75, flexWrap: 'wrap' }}>
-                      {techSpecFile ? (
-                        <CheckCircleRounded sx={{ color: 'success.main', fontSize: 18 }} />
-                      ) : (
-                        <CloudUploadOutlined sx={{ color: 'text.secondary', fontSize: 18 }} />
-                      )}
-                      <Typography variant="subtitle2" sx={{ fontWeight: 700, fontSize: '0.875rem' }}>
-                        {tr('Thông số kỹ thuật (PDF, DOCX, Ảnh)', 'Technical Specs (PDF, DOCX, Image)')}
-                      </Typography>
+                    <Box
+                      sx={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 1,
+                        mb: 0.75,
+                        flexWrap: 'nowrap',
+                      }}
+                    >
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
+                        {techSpecFile ? (
+                          <CheckCircleRounded sx={{ color: 'success.main', fontSize: 18, flexShrink: 0 }} />
+                        ) : (
+                          <CloudUploadOutlined sx={{ color: 'text.secondary', fontSize: 18, flexShrink: 0 }} />
+                        )}
+                        <Typography
+                          variant="subtitle2"
+                          noWrap
+                          title={tr('Thông số kỹ thuật', 'Technical Specs')}
+                          sx={{ fontWeight: 700, fontSize: '0.875rem' }}
+                        >
+                          {tr('Thông số kỹ thuật', 'Technical Specs')}
+                        </Typography>
+                      </Box>
                       <Chip
                         size="small"
                         label={tr('Tùy chọn', 'Optional')}
                         variant="outlined"
-                        sx={{ height: 20, fontSize: '0.68rem', fontWeight: 600 }}
+                        sx={{ height: 20, fontSize: '0.68rem', fontWeight: 600, flexShrink: 0 }}
                       />
                     </Box>
 
@@ -2005,7 +2230,7 @@ export default function InspectorDroneRegistrationPage() {
                       type="button"
                       fullWidth
                       variant={techSpecFile ? 'outlined' : 'contained'}
-                      color={techSpecFile ? 'success' : 'secondary'}
+                      color={techSpecFile ? 'success' : 'primary'}
                       size="small"
                       disabled={extractSpecsMutation.isPending}
                       startIcon={extractSpecsMutation.isPending ? <CircularProgress size={14} /> : <CloudUploadOutlined />}

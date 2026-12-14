@@ -1132,7 +1132,10 @@ describe('FieldSessionPage', () => {
         '2027-01-14T23:59',
       );
     });
-    expect(await screen.findByText(/Auto-filled 3\/3 sections/i)).toBeTruthy();
+    const notice = await screen.findByText(
+      /Auto-filled 4\/4 fields from Vision AI\. Please verify before saving\./i,
+    );
+    expect(notice.textContent).not.toMatch(/\(\d+\s*ms\)/i);
   });
 
   it('keeps Post-flight checklist free of duplicated Inspected items and localizes standard inspection items', async () => {

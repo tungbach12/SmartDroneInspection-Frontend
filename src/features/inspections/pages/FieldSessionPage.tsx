@@ -1006,21 +1006,24 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
         defaultPermitValidToIso,
     );
   const applyExtractedPermitFields = (fields: ParsedFlightPermitFields): number => {
-    let sectionsFilled = 0;
+    let fieldsFilled = 0;
     if (fields.permitNumber) {
       setPermitNumber(fields.permitNumber);
-      sectionsFilled += 1;
+      fieldsFilled += 1;
     }
     if (fields.issuingAuthority) {
       setIssuingAuthority(fields.issuingAuthority);
-      sectionsFilled += 1;
+      fieldsFilled += 1;
     }
-    if (fields.validFrom || fields.validTo) {
-      if (fields.validFrom) setPermitValidFrom(fields.validFrom);
-      if (fields.validTo) setPermitValidTo(fields.validTo);
-      sectionsFilled += 1;
+    if (fields.validFrom) {
+      setPermitValidFrom(fields.validFrom);
+      fieldsFilled += 1;
     }
-    return sectionsFilled;
+    if (fields.validTo) {
+      setPermitValidTo(fields.validTo);
+      fieldsFilled += 1;
+    }
+    return fieldsFilled;
   };
 
   const handlePermitFileSelected = async (selected: File | null) => {
@@ -1044,7 +1047,6 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
 
     setPermitFile(selected);
     setPermitScanning(true);
-    const t0 = performance.now();
     const lowerName = selected.name.toLowerCase();
     const isPdf = selected.type === 'application/pdf' || lowerName.endsWith('.pdf');
 
@@ -1117,17 +1119,16 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
       }
 
       if (seq !== permitScanSeqRef.current || permitEditedDuringScanRef.current) return;
-      const filledSections = applyExtractedPermitFields(merged);
-      const elapsedMs = Math.max(1, Math.round(performance.now() - t0));
+      const filledFields = applyExtractedPermitFields(merged);
 
-      if (filledSections > 0) {
+      if (filledFields > 0) {
         const sourceLabel =
           sourceKind === 'pdf' ? 'PDF' : sourceKind === 'vision' ? 'Vision AI' : 'OCR';
         setPermitScanNotice({
           severity: 'success',
           message: tr(
-            `Đã tự điền ${filledSections}/3 mục từ ${sourceLabel} (${elapsedMs} ms). Vui lòng kiểm tra trước khi lưu.`,
-            `Auto-filled ${filledSections}/3 sections from ${sourceLabel} (${elapsedMs} ms). Please verify before saving.`,
+            `Đã tự điền ${filledFields}/4 trường từ ${sourceLabel}. Vui lòng kiểm tra trước khi lưu.`,
+            `Auto-filled ${filledFields}/4 fields from ${sourceLabel}. Please verify before saving.`,
           ),
         });
       }

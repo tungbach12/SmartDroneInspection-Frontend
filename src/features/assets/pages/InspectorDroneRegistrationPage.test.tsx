@@ -61,7 +61,7 @@ describe('InspectorDroneRegistrationPage Capabilities & Safety Checklist', () =>
     vi.clearAllMocks();
   });
 
-  it('hides the capabilities and safety checklist in the registration dialog', async () => {
+  it('renders and toggles configured capabilities and supports custom capabilities in the registration dialog', async () => {
     const { droneFeatureConfigApi } = await import('../api/droneFeatureConfigApi');
     vi.mocked(droneFeatureConfigApi.list).mockResolvedValueOnce([
       {
@@ -85,12 +85,20 @@ describe('InspectorDroneRegistrationPage Capabilities & Safety Checklist', () =>
     fireEvent.click(registerBtn);
 
     const dialog = await screen.findByRole('dialog');
-    expect(
-      within(dialog).queryByRole('button', {
-        name: /Capabilities & Safety Checklist/i,
-      }),
-    ).toBeNull();
-    expect(within(dialog).queryByPlaceholderText(/Add custom capability/i)).toBeNull();
+    expect(within(dialog).getByText('Capabilities & Safety Checklist')).toBeTruthy();
+
+    const thermalCheckbox = (await within(dialog).findByRole('checkbox', {
+      name: 'Thermal Camera',
+    })) as HTMLInputElement;
+    expect(thermalCheckbox.checked).toBe(false);
+    fireEvent.click(thermalCheckbox);
+    expect(thermalCheckbox.checked).toBe(true);
+
+    const customInput = within(dialog).getByPlaceholderText(/Add custom capability/i);
+    fireEvent.change(customInput, { target: { value: 'Gas sensor' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
+    expect(within(dialog).getByText('Gas sensor')).toBeTruthy();
+    expect(within(dialog).getByText('2 selected')).toBeTruthy();
   });
 
   it('opens detail dialog when clicking an approved drone card', async () => {
