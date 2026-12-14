@@ -20,6 +20,7 @@ import { LoadingButton } from '@/shared/ui/LoadingButton';
 import { SepayVietQrLogoMark, VnPayLogoMark } from '@/shared/ui/PaymentBrandLogos';
 import { StatusChip } from '@/shared/ui/StatusChip';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
+import { isPaymentMockUiEnabled } from '@/shared/config/paymentMock';
 import { contractApi, type ServiceRequest } from '../api/contractApi';
 import {
   useCancelUnpaidDepositOrder,
@@ -406,7 +407,7 @@ export function ContractDepositCard({
         checking={pollRequestQuery.isFetching}
         onCheckNow={() => void pollRequestQuery.refetch()}
         onMockPay={
-          import.meta.env.DEV && sepayLink.data && !isPaid
+          isPaymentMockUiEnabled() && sepayLink.data && !isPaid
             ? async () => {
                 await mockConfirmSepay.mutateAsync();
                 setSepayQrOpen(false);

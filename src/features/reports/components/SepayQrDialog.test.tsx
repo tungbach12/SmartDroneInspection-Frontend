@@ -124,12 +124,18 @@ describe('SepayQrDialog', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('hides the test payment action outside development', () => {
+  it('hides the test payment action outside development unless opted in', () => {
     vi.stubEnv('DEV', false);
+    vi.stubEnv('VITE_PAYMENT_MOCK_ENABLED', 'false');
     render(<SepayQrDialog details={checkout} onMockPay={vi.fn()} onClose={vi.fn()} />);
 
     expect(screen.queryByRole('button', { name: 'Test payment' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();
+
+    cleanup();
+    vi.stubEnv('VITE_PAYMENT_MOCK_ENABLED', 'true');
+    render(<SepayQrDialog details={checkout} onMockPay={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Test payment' })).toBeTruthy();
   });
 
   it('falls back to details.amount when amountVnd prop is omitted', () => {

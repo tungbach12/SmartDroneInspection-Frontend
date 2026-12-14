@@ -57,6 +57,7 @@ import { isConflict } from '@/shared/api/problem';
 import { MutationProblemAlert, RefusalNotice } from '@/shared/ui/MutationProblemAlert';
 import { QueryState } from '@/shared/ui/QueryState';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
+import { isPaymentMockUiEnabled } from '@/shared/config/paymentMock';
 
 const NEXT_STEP: Record<string, string> = {
   SUBMITTED: 'Waiting for a qualified reviewer to approve or return.',
@@ -436,7 +437,7 @@ export default function ReportDetailPage() {
                   );
                 }}
                 onMockPay={
-                  import.meta.env.DEV && inspectionId && sepayLink.data
+                  isPaymentMockUiEnabled() && inspectionId && sepayLink.data
                     ? async () => {
                         await mockConfirmSepay.mutateAsync();
                         await paymentStatusQuery.refetch();
