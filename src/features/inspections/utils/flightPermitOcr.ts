@@ -1,13 +1,10 @@
-import { GlobalWorkerOptions, getDocument } from 'pdfjs-dist';
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-
-if (typeof window !== 'undefined' && GlobalWorkerOptions && !GlobalWorkerOptions.workerSrc) {
-  GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
-}
+import {
+  downscaleImageForUpload,
+  extractImageTextWithTesseract,
+  extractPdfTextPages,
+} from '@/shared/utils/documentScanUtils';
 
 const IMAGE_OCR_TIMEOUT_MS = 10_000;
-const MAX_UPLOAD_IMAGE_EDGE = 1400;
-const SKIP_RESIZE_BYTES = 350 * 1024;
 
 export interface ParsedFlightPermitFields {
   permitNumber: string | null;
@@ -218,121 +215,24 @@ export function isFlightPermitParsedComplete(fields: ParsedFlightPermitFields): 
  * Reads embedded text from up to the first 2 pages of a digital PDF inside the browser.
  * Avoids any backend roundtrip or Vision call when all fields are already readable.
  */
-export async function extractPdfPermitText(file: File): Promise<string> {
-  try {
-    const data = new Uint8Array(await file.arrayBuffer());
-    const task = getDocument({ data, verbosity: 0 });
-    const doc = await task.promise;
-    try {
-      const pageCount = Math.min(2, doc.numPages);
-      const chunks: string[] = [];
-      for (let pageNo = 1; pageNo <= pageCount; pageNo += 1) {
-        const page = await doc.getPage(pageNo);
-        const content = await page.getTextContent();
-        for (const item of content.items) {
-          if ('str' in item) {
-            chunks.push(item.str);
-            chunks.push(item.hasEOL ? '\n' : ' ');
-          }
-        }
-        chunks.push('\n');
-      }
-      return chunks.join('').trim();
-    } finally {
-      await task.destroy().catch(() => undefined);
-    }
-  } catch {
-    return '';
-  }
+export function extractPdfPermitText(file: File): Promise<string> {
+  return extractPdfTextPages(file, 2);
 }
 
 /**
  * Shrinks oversized camera photos client-side into a crisp JPEG (< 1400px long edge) so OCR and
  * Vision API upload complete much faster.
  */
-export async function downscalePermitImageForUpload(file: File): Promise<File> {
-  if (!file.type.startsWith('image/') || file.size <= SKIP_RESIZE_BYTES || typeof document === 'undefined') {
-    return file;
-  }
-
-  let objectUrl: string | null = null;
-  try {
-    objectUrl = URL.createObjectURL(file);
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const el = new Image();
-      el.onload = () => resolve(el);
-      el.onerror = reject;
-      el.src = objectUrl!;
-    });
-    const maxEdge = Math.max(img.naturalWidth || 0, img.naturalHeight || 0);
-    if (maxEdge <= MAX_UPLOAD_IMAGE_EDGE || maxEdge <= 0) {
-      return file;
-    }
-    const scale = MAX_UPLOAD_IMAGE_EDGE / maxEdge;
-    const width = Math.max(1, Math.round(img.naturalWidth * scale));
-    const height = Math.max(1, Math.round(img.naturalHeight * scale));
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return file;
-    ctx.drawImage(img, 0, 0, width, height);
-    const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, 'image/jpeg', 0.85),
-    );
-    if (!blob || blob.size >= file.size) return file;
-    const baseName = file.name.replace(/\.[^.]+$/, '') || 'flight-permit';
-    return new File([blob], `${baseName}.jpg`, { type: 'image/jpeg' });
-  } catch {
-    return file;
-  } finally {
-    if (objectUrl) {
-      URL.revokeObjectURL(objectUrl);
-    }
-  }
+export function downscalePermitImageForUpload(file: File): Promise<File> {
+  return downscaleImageForUpload(file, 'flight-permit');
 }
 
 /**
  * Browser-side Tesseract fallback for permit images when Vision LLM is disabled or offline.
  */
-export async function extractPermitImageText(
+export function extractPermitImageText(
   file: File,
   signal?: AbortSignal,
 ): Promise<string> {
-  if (!file.type.startsWith('image/') || typeof Worker === 'undefined' || signal?.aborted) {
-    return '';
-  }
-
-  let worker: Awaited<ReturnType<typeof import('tesseract.js')['createWorker']>> | null = null;
-  let timeoutId: number | undefined;
-  const terminateWorker = () => {
-    if (worker) {
-      const active = worker;
-      worker = null;
-      void active.terminate().catch(() => undefined);
-    }
-  };
-  signal?.addEventListener('abort', terminateWorker, { once: true });
-
-  try {
-    const { createWorker } = await import('tesseract.js');
-    if (signal?.aborted) return '';
-    worker = await createWorker('vie+eng');
-    if (signal?.aborted) return '';
-    const timeoutPromise = new Promise<string>((resolve) => {
-      timeoutId = window.setTimeout(() => resolve(''), IMAGE_OCR_TIMEOUT_MS);
-    });
-    const ocrPromise = worker
-      .recognize(file)
-      .then((result) => result.data.text?.trim() ?? '');
-    return await Promise.race([ocrPromise, timeoutPromise]);
-  } catch {
-    return '';
-  } finally {
-    if (timeoutId !== undefined) {
-      window.clearTimeout(timeoutId);
-    }
-    signal?.removeEventListener('abort', terminateWorker);
-    terminateWorker();
-  }
+  return extractImageTextWithTesseract(file, 'vie+eng', IMAGE_OCR_TIMEOUT_MS, signal);
 }
