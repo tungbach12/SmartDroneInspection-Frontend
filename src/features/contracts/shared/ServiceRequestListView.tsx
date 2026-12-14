@@ -224,7 +224,7 @@ export function ServiceRequestListView({
       <PageHeader
         title={t('Inspection service requests')}
         breadcrumbs={[
-          { label: t('Home'), to: homePath },
+          { label: homePath.startsWith('/admin') ? t('Dashboard') : t('Home'), to: homePath },
           { label: t('Service requests') },
         ]}
       />

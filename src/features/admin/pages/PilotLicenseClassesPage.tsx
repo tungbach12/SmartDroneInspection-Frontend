@@ -16,6 +16,7 @@ import {
   Typography,
 } from '@mui/material';
 import AddRounded from '@mui/icons-material/AddRounded';
+import CloseRounded from '@mui/icons-material/CloseRounded';
 import EditRounded from '@mui/icons-material/EditRounded';
 import { DataTable, type DataTableColumn } from '@/shared/ui/DataTable';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
@@ -39,8 +40,25 @@ interface PilotLicenseClassesPageProps {
   embedded?: boolean;
 }
 
+function formatLicenseClassName(name: string, locale: string): string {
+  if (locale === 'vi') return name;
+  if (/^CLASS_(\d+)$/i.test(name.trim())) {
+    return name.trim().replace(/^CLASS_/i, 'Class ');
+  }
+  return name;
+}
+
+function formatLicenseClassDescription(description: string | null | undefined, locale: string): string {
+  if (!description) return '—';
+  if (locale === 'vi') return description;
+  if (/bằng hạng|loại drone|cỡ nhỏ|trọng lượng/i.test(description)) {
+    return 'Pilot license tier configured for qualified drone operations.';
+  }
+  return description;
+}
+
 export default function PilotLicenseClassesPage({ embedded = false }: PilotLicenseClassesPageProps) {
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
   const queryClient = useQueryClient();
   const showToast = useToastStore((state) => state.showToast);
   const classesQuery = useQuery({
@@ -78,6 +96,18 @@ export default function PilotLicenseClassesPage({ embedded = false }: PilotLicen
       setDeactivating(null);
     },
   });
+  const activateMutation = useMutation({
+    mutationFn: (item: PilotLicenseClass) =>
+      pilotLicenseClassApi.update(item.id, {
+        name: item.name,
+        description: item.description ?? '',
+        active: true,
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['pilot-license-classes'] });
+      showToast(t('License class activated'), 'success');
+    },
+  });
 
   const columns = useMemo<DataTableColumn<PilotLicenseClass>[]>(
     () => [
@@ -86,14 +116,18 @@ export default function PilotLicenseClassesPage({ embedded = false }: PilotLicen
         label: t('License class'),
         sortValue: (item) => item.name,
         width: 180,
-        render: (item) => <Typography sx={{ fontWeight: 650, fontSize: '0.875rem' }}>{item.name}</Typography>,
+        render: (item) => (
+          <Typography sx={{ fontWeight: 650, fontSize: '0.875rem' }}>
+            {formatLicenseClassName(item.name, locale)}
+          </Typography>
+        ),
       },
       {
         id: 'description',
         label: t('Description'),
         render: (item) => (
           <Typography variant="body2" color="text.secondary">
-            {item.description || '—'}
+            {formatLicenseClassDescription(item.description, locale)}
           </Typography>
         ),
       },
@@ -113,7 +147,7 @@ export default function PilotLicenseClassesPage({ embedded = false }: PilotLicen
         id: 'actions',
         label: t('Actions'),
         align: 'right',
-        width: 190,
+        width: 210,
         noWrap: true,
         render: (item) => (
           <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end', alignItems: 'center' }}>
@@ -131,7 +165,7 @@ export default function PilotLicenseClassesPage({ embedded = false }: PilotLicen
                 <EditRounded fontSize="small" />
               </IconButton>
             </Tooltip>
-            {item.active && (
+            {item.active ? (
               <Button
                 size="small"
                 variant="outlined"
@@ -143,12 +177,22 @@ export default function PilotLicenseClassesPage({ embedded = false }: PilotLicen
               >
                 {t('Deactivate')}
               </Button>
+            ) : (
+              <Button
+                size="small"
+                variant="outlined"
+                color="success"
+                disabled={activateMutation.isPending}
+                onClick={() => activateMutation.mutate(item)}
+              >
+                {t('Activate')}
+              </Button>
             )}
           </Stack>
         ),
       },
     ],
-    [deactivateMutation, saveMutation, t],
+    [activateMutation, deactivateMutation, locale, saveMutation, t],
   );
 
   const rows = useMemo(() => {
@@ -172,7 +216,7 @@ export default function PilotLicenseClassesPage({ embedded = false }: PilotLicen
         <PageHeader
           title={t('UAV Pilot License Classes')}
           subtitle={t('Manage the UAV pilot license tiers inspectors can select during onboarding or profile updates.')}
-          breadcrumbs={[{ label: t('Governance'), to: '/admin/dashboard' }, { label: t('UAV license classes') }]}
+          breadcrumbs={[{ label: t('Dashboard'), to: '/admin/dashboard' }, { label: t('UAV license classes') }]}
           actions={(
             <Button
               variant="contained"
@@ -250,7 +294,24 @@ export default function PilotLicenseClassesPage({ embedded = false }: PilotLicen
       </QueryState>
 
       <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} fullWidth maxWidth="sm">
-        <DialogTitle>{editing ? t('Edit license class') : t('Add license class')}</DialogTitle>
+        <DialogTitle
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            pr: 1.5,
+          }}
+        >
+          <span>{editing ? t('Edit license class') : t('Add license class')}</span>
+          <IconButton
+            size="small"
+            onClick={() => setDialogOpen(false)}
+            aria-label={t('Close')}
+            sx={{ color: 'text.secondary' }}
+          >
+            <CloseRounded fontSize="small" />
+          </IconButton>
+        </DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
             {saveMutation.isError && <Alert severity="error">{saveMutation.error.message}</Alert>}

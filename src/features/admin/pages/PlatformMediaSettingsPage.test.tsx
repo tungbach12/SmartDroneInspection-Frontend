@@ -77,11 +77,13 @@ describe('PlatformMediaSettingsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /HD 720p \(1280×720\)/i }));
 
     const qualityInput = screen.getByLabelText(/Primary JPEG quality \(%\)/i) as HTMLInputElement;
-    const crfInput = screen.getByLabelText(/H\.264 CRF quality factor/i) as HTMLInputElement;
+    const crfInput = screen.getByLabelText(/Video quality factor \(CRF\)/i) as HTMLInputElement;
     fireEvent.change(qualityInput, { target: { value: '80' } });
     fireEvent.change(crfInput, { target: { value: '26' } });
+    expect(screen.getByText('Unsaved changes')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /Save settings/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Confirm save/i }));
 
     await waitFor(() => {
       expect(updateSpy).toHaveBeenCalledWith({
@@ -103,7 +105,7 @@ describe('PlatformMediaSettingsPage', () => {
     });
 
     expect(
-      await screen.findByText(/Media compression settings updated successfully\./i),
+      await screen.findByText(/Media optimization settings updated successfully\./i),
     ).toBeTruthy();
   });
 

@@ -83,8 +83,8 @@ describe('PlatformUsersPage', () => {
 
     expect(await screen.findByText('platform.admin@example.test')).toBeTruthy();
     expect(screen.getByText('customer@example.test')).toBeTruthy();
-    expect(screen.getAllByText('ADMIN').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('CUSTOMER').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Admin').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Customer').length).toBeGreaterThan(0);
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
@@ -111,10 +111,10 @@ describe('PlatformUsersPage', () => {
     fireEvent.click(await screen.findByText('Platform Admin'));
 
     expect(await screen.findByRole('tab', { name: 'Account & Security' })).toBeTruthy();
-    expect(screen.getByText('Admin')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Reset password' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Suspend' })).toBeTruthy();
     const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('Admin')).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: 'Reset password' })).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: 'Suspend' })).toBeTruthy();
     expect(dialog).toBeTruthy();
   });
 

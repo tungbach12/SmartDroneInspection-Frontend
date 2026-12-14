@@ -235,24 +235,45 @@ export function buildUnifiedNotificationEntries(
   unreadOnly = false,
   locale: Locale = 'en',
 ): UnifiedNotificationEntry[] {
-  const entries: UnifiedNotificationEntry[] = notifications.map((item) => ({
-    id: item.id,
-    kind: 'notification',
-    eventType: item.eventType,
-    category: resolveNotificationCategory(item.eventType),
-    title: sanitizeNotificationDisplayText(
+  const entries: UnifiedNotificationEntry[] = notifications.map((item) => {
+    const rawTitle = sanitizeNotificationDisplayText(
       resolveLocalizedNotificationText(item.title, locale),
       locale,
-    ),
-    body: sanitizeNotificationDisplayText(
+    );
+    let body = sanitizeNotificationDisplayText(
       resolveLocalizedNotificationText(item.body, locale),
       locale,
-    ),
-    createdAt: item.createdAt,
-    isUnread: !item.read && item.status !== 'READ',
-    safeRoute: resolveSafeNotificationRoute(item.targetPath, portal, roles),
-    rawNotification: item,
-  }));
+    );
+    const upperEvent = item.eventType.toUpperCase();
+    if (
+      portal === 'admin' &&
+      (upperEvent.includes('DRONE') ||
+        upperEvent.includes('ONBOARDING') ||
+        upperEvent.includes('APPLICATION'))
+    ) {
+      body = body
+        .replace(
+          /Please review and approve\.?/gi,
+          'Compliance record visible (Manager reviews applications).',
+        )
+        .replace(
+          /Vui lòng kiểm tra và phê duyệt\.?/gi,
+          'Hồ sơ ghi nhận để Admin giám sát tuân thủ (Manager xét duyệt).',
+        );
+    }
+    return {
+      id: item.id,
+      kind: 'notification',
+      eventType: item.eventType,
+      category: resolveNotificationCategory(item.eventType),
+      title: rawTitle,
+      body,
+      createdAt: item.createdAt,
+      isUnread: !item.read && item.status !== 'READ',
+      safeRoute: resolveSafeNotificationRoute(item.targetPath, portal, roles),
+      rawNotification: item,
+    };
+  });
 
   if (unreadChatItems && unreadChatItems.length > 0) {
     const messagesBase = getSectionPath(portal, 'messages');

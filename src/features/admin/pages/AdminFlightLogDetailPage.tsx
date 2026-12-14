@@ -116,7 +116,7 @@ export default function AdminFlightLogDetailPage() {
       <PageHeader
         title={pageTitle}
         breadcrumbs={[
-          { label: t('Administration'), to: '/admin/dashboard' },
+          { label: t('Dashboard'), to: '/admin/dashboard' },
           { label: tr('Nhật ký chuyến bay', 'Flight logs'), to: '/admin/flight-logs' },
           { label: flightTitle },
         ]}

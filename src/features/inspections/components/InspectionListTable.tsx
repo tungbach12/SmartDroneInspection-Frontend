@@ -675,10 +675,10 @@ export function InspectionListTable({
                   fontWeight: 600,
                   letterSpacing: '0.02em',
                   py: 1.5,
-                  px: 1.25,
+                  px: { xs: 0.75, xl: 1 },
                   borderBottom: '1px solid',
                   borderColor: 'divider',
-                  minWidth: 145,
+                  minWidth: 110,
                 }}
               >
                 {t('Asset')}
@@ -691,10 +691,10 @@ export function InspectionListTable({
                   fontWeight: 600,
                   letterSpacing: '0.02em',
                   py: 1.5,
-                  px: 1.25,
+                  px: { xs: 0.75, xl: 1 },
                   borderBottom: '1px solid',
                   borderColor: 'divider',
-                  minWidth: 130,
+                  minWidth: 100,
                   whiteSpace: 'nowrap',
                 }}
               >
@@ -708,10 +708,10 @@ export function InspectionListTable({
                   fontWeight: 600,
                   letterSpacing: '0.02em',
                   py: 1.5,
-                  px: 1.25,
+                  px: { xs: 0.75, xl: 1 },
                   borderBottom: '1px solid',
                   borderColor: 'divider',
-                  width: 120,
+                  width: 98,
                   whiteSpace: 'nowrap',
                 }}
               >
@@ -725,10 +725,10 @@ export function InspectionListTable({
                   fontWeight: 600,
                   letterSpacing: '0.02em',
                   py: 1.5,
-                  px: 1.25,
+                  px: { xs: 0.75, xl: 1 },
                   borderBottom: '1px solid',
                   borderColor: 'divider',
-                  minWidth: 135,
+                  minWidth: 100,
                   whiteSpace: 'nowrap',
                 }}
               >
@@ -743,10 +743,10 @@ export function InspectionListTable({
                   fontWeight: 600,
                   letterSpacing: '0.02em',
                   py: 1.5,
-                  px: 1.25,
+                  px: { xs: 0.75, xl: 1 },
                   borderBottom: '1px solid',
                   borderColor: 'divider',
-                  minWidth: 125,
+                  minWidth: 92,
                   whiteSpace: 'nowrap',
                 }}
               >
@@ -761,10 +761,10 @@ export function InspectionListTable({
                     fontWeight: 600,
                     letterSpacing: '0.02em',
                     py: 1.5,
-                    px: 1.25,
+                    px: { xs: 0.75, xl: 1 },
                     borderBottom: '1px solid',
                     borderColor: 'divider',
-                    width: 105,
+                    width: 90,
                     whiteSpace: 'nowrap',
                   }}
                 >
@@ -780,10 +780,10 @@ export function InspectionListTable({
                   fontWeight: 600,
                   letterSpacing: '0.02em',
                   py: 1.5,
-                  px: 1.25,
+                  px: { xs: 0.75, xl: 1 },
                   borderBottom: '1px solid',
                   borderColor: 'divider',
-                  width: 56,
+                  width: 48,
                   whiteSpace: 'nowrap',
                 }}
               >
@@ -841,13 +841,13 @@ export function InspectionListTable({
                     <TableCell
                       sx={{
                         py: 1.5,
-                        px: 1.25,
+                        px: { xs: 0.75, xl: 1 },
                         fontSize: '0.875rem',
                         fontWeight: 600,
                         color: 'text.primary',
                         borderBottom: '1px solid',
                         borderColor: 'divider',
-                        maxWidth: 190,
+                        maxWidth: { md: 138, xl: 185 },
                         overflow: 'hidden',
                       }}
                     >
@@ -913,10 +913,10 @@ export function InspectionListTable({
                     <TableCell
                       sx={{
                         py: 1.5,
-                        px: 1.25,
+                        px: { xs: 0.75, xl: 1 },
                         borderBottom: '1px solid',
                         borderColor: 'divider',
-                        maxWidth: 165,
+                        maxWidth: { md: 128, xl: 165 },
                         overflow: 'hidden',
                       }}
                     >
@@ -985,7 +985,7 @@ export function InspectionListTable({
                       <TableCell
                         sx={{
                           py: 1.5,
-                          px: 1.25,
+                          px: { xs: 0.75, xl: 1 },
                           borderBottom: '1px solid',
                           borderColor: 'divider',
                           whiteSpace: 'nowrap',
@@ -1020,22 +1020,22 @@ export function InspectionListTable({
                       <TableCell
                         sx={{
                           py: 1.5,
-                          px: 1.25,
+                          px: { xs: 0.75, xl: 1 },
                           borderBottom: '1px solid',
                           borderColor: 'divider',
-                          whiteSpace: 'nowrap',
+                          maxWidth: { md: 128, xl: 165 },
                         }}
                       >
                         <Stack spacing={0.35} sx={{ alignItems: 'flex-start' }}>
                           {stage.chip}
                           <Typography
                             variant="caption"
-                            noWrap
                             sx={{
                               color: 'text.secondary',
                               fontSize: '0.75rem',
                               fontWeight: 400,
                               pl: 0.25,
+                              lineHeight: 1.25,
                             }}
                           >
                             {stage.subtitle}
@@ -1047,10 +1047,9 @@ export function InspectionListTable({
                         align="right"
                         sx={{
                           py: 1.5,
-                          px: 1.25,
+                          px: { xs: 0.75, xl: 1 },
                           borderBottom: '1px solid',
                           borderColor: 'divider',
-                          whiteSpace: 'nowrap',
                         }}
                       >
                         {isCustomer ? (
@@ -1118,6 +1117,8 @@ export function InspectionListTable({
                                   color: 'text.secondary',
                                   fontSize: '0.75rem',
                                   fontVariantNumeric: 'tabular-nums',
+                                  whiteSpace: 'normal',
+                                  display: 'block',
                                 }}
                               >
                                 {t('Order')}: {formatNumber(Math.round(finance.totalPrice))} ₫ ({finance.commissionRate}%)
@@ -1165,7 +1166,7 @@ export function InspectionListTable({
                       <TableCell
                         sx={{
                           py: 2,
-                          px: 1.25,
+                          px: { xs: 0.75, xl: 1 },
                           borderBottom: '1px solid',
                           borderColor: 'divider',
                         }}
@@ -1199,7 +1200,7 @@ export function InspectionListTable({
                       align="right"
                       sx={{
                         py: 1.75,
-                        px: 1.25,
+                        px: { xs: 0.75, xl: 1 },
                         borderBottom: '1px solid',
                         borderColor: 'divider',
                       }}

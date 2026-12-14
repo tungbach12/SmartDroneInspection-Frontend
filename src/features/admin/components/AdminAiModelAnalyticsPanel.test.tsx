@@ -106,6 +106,7 @@ describe('AdminAiModelAnalyticsPanel', () => {
     expect(screen.getByText(/9 confirmed · 2 rejected · 2 pending review/)).toBeTruthy();
     expect(screen.queryByText(/✓|✕/)).toBeNull();
     expect(screen.getByText('yolo11s')).toBeTruthy();
+    expect(screen.getByText('Other / unattributed')).toBeTruthy();
     expect(screen.getByText('abscission')).toBeTruthy();
     expect(screen.getByText('crack')).toBeTruthy();
   });

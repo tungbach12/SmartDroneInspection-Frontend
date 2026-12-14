@@ -33,6 +33,7 @@ import {
   Toolbar,
   Tooltip,
   Typography,
+  alpha,
   useMediaQuery,
   useTheme,
 } from '@mui/material';
@@ -117,6 +118,7 @@ const NAV_ITEMS = [
   { section: 'contract-history', icon: <GlassCatalogIcon /> },
   { section: 'flight-drone-config', icon: <GlassAiFindingsIcon /> },
   { section: 'inspections', icon: <GlassInspectionIcon /> },
+  { section: 'reports', icon: <GlassChartsIcon /> },
   { section: 'inspector-drones', icon: <GlassDroneIcon /> },
   { section: 'finance-history', icon: <GlassPaymentIcon /> },
   { section: 'payout-settlements', icon: <GlassChartsIcon /> },
@@ -147,7 +149,7 @@ const NAV_GROUPS: ReadonlyArray<{
     key: 'operations',
     labelEn: 'OPERATIONS',
     labelVi: 'VẬN HÀNH',
-    sections: ['contracts', 'messages', 'assets', 'assignments', 'schedule', 'inspections', 'inspector-drones', 'finance-history', 'payout-settlements'],
+    sections: ['contracts', 'messages', 'assets', 'assignments', 'schedule', 'inspections', 'reports', 'inspector-drones', 'finance-history', 'payout-settlements'],
   },
   {
     key: 'governance',
@@ -295,7 +297,7 @@ export function AppShell({ portal }: AppShellProps) {
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
   }, []);
 
-  const roleFilteredNavigation = NAV_ITEMS.filter(({ section }) => {
+  const accessibleNavigation = NAV_ITEMS.filter(({ section }) => {
     if (section === 'assignments') {
       return portal === 'operations' && roles.includes('INSPECTOR');
     }
@@ -305,19 +307,14 @@ export function AppShell({ portal }: AppShellProps) {
     if (section === 'partner-onboarding') {
       return false;
     }
+    if (section === 'reports' && portal !== 'admin') {
+      return false;
+    }
     if (
       portal === 'manager' &&
       (section === 'payout-settlements' ||
         section === 'onboarding-reviews' ||
         section === 'drone-registrations')
-    ) {
-      return false;
-    }
-    if (
-      portal === 'admin' &&
-      (section === 'onboarding-reviews' ||
-        section === 'drone-registrations' ||
-        section === 'flight-logs')
     ) {
       return false;
     }
@@ -358,7 +355,19 @@ export function AppShell({ portal }: AppShellProps) {
     };
   });
 
-  const visibleNavigation = roleFilteredNavigation.filter((item) => {
+  const roleFilteredNavigation = accessibleNavigation.filter(({ section }) => {
+    if (
+      portal === 'admin' &&
+      (section === 'onboarding-reviews' ||
+        section === 'drone-registrations' ||
+        section === 'flight-logs')
+    ) {
+      return false;
+    }
+    return true;
+  });
+
+  const visibleNavigation = accessibleNavigation.filter((item) => {
     const query = navFilter.trim().toLowerCase();
     if (!query) return true;
     return (
@@ -539,7 +548,7 @@ export function AppShell({ portal }: AppShellProps) {
           sx={{ p: 0, display: 'flex', flexDirection: 'column', gap: 0.5 }}
         >
           {NAV_GROUPS.map((group) => {
-            const groupItems = visibleNavigation.filter((item) =>
+            const groupItems = roleFilteredNavigation.filter((item) =>
               group.sections.includes(item.section),
             );
             if (groupItems.length === 0) return null;
@@ -569,6 +578,11 @@ export function AppShell({ portal }: AppShellProps) {
                     const isAssignmentsView =
                       location.pathname.startsWith('/operations/inspections') &&
                       (viewParam === 'assignments' || viewParam === 'pending');
+                    const isReportsView =
+                      portal === 'admin' &&
+                      (location.pathname.startsWith('/admin/reports') ||
+                        (location.pathname.startsWith('/admin/inspections') &&
+                          viewParam === 'reports'));
                     const isManagerPartnerSibling =
                       portal === 'manager' &&
                       (location.pathname.startsWith('/manager/onboarding-reviews') ||
@@ -588,11 +602,14 @@ export function AppShell({ portal }: AppShellProps) {
                         ? isAssignmentsView
                         : section === 'schedule'
                           ? isCalendarView
-                          : section === 'inspections'
-                            ? location.pathname.startsWith(getSectionPath(portal, 'inspections')) &&
-                              !isCalendarView &&
-                              !isAssignmentsView
-                            : section === 'finance-history'
+                          : section === 'reports'
+                            ? isReportsView
+                            : section === 'inspections'
+                              ? location.pathname.startsWith(getSectionPath(portal, 'inspections')) &&
+                                !isCalendarView &&
+                                !isAssignmentsView &&
+                                !isReportsView
+                              : section === 'finance-history'
                               ? location.pathname === path || isManagerPayoutSibling
                               : section === 'platform-users'
                                 ? location.pathname === path ||
@@ -716,7 +733,7 @@ export function AppShell({ portal }: AppShellProps) {
               </Box>
             );
           })}
-          {visibleNavigation.length === 0 && (
+          {roleFilteredNavigation.length === 0 && (
             <Typography role="status" variant="body2" color="text.secondary" sx={{ px: 1.5, py: 2 }}>
               {t('No matching sections.')}
             </Typography>
@@ -869,14 +886,20 @@ export function AppShell({ portal }: AppShellProps) {
                   </IconButton>
                 )}
 
-                <Box
+                <Button
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-expanded={searchModalOpen}
+                  aria-label={t('Search pages...')}
                   onClick={() => {
+                    setNavFilter('');
                     setActiveSearchIdx(0);
                     setSearchModalOpen(true);
                   }}
                   sx={{
                     display: { xs: 'none', sm: 'flex' },
                     alignItems: 'center',
+                    justifyContent: 'space-between',
                     flex: '0 1 280px',
                     minWidth: 0,
                     height: 40,
@@ -886,36 +909,25 @@ export function AppShell({ portal }: AppShellProps) {
                     bgcolor: isDark ? 'rgba(255,255,255,0.04)' : '#F9FAFB',
                     px: 1.75,
                     gap: 1,
-                    cursor: 'pointer',
+                    textTransform: 'none',
+                    fontWeight: 400,
+                    color: 'text.secondary',
                     '&:hover': {
                       borderColor: 'text.secondary',
+                      bgcolor: isDark ? 'rgba(255,255,255,0.06)' : '#F3F4F6',
                     },
                   }}
                 >
-                  <Box component="span" sx={{ display: 'inline-flex', color: '#71717A', flexShrink: 0 }}>
-                    <NextAdminSearchIcon />
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
+                    <Box component="span" sx={{ display: 'inline-flex', color: 'text.secondary', flexShrink: 0 }}>
+                      <NextAdminSearchIcon />
+                    </Box>
+                    <Typography component="span" noWrap sx={{ fontSize: '0.875rem', color: 'text.secondary' }}>
+                      {t('Search pages...')}
+                    </Typography>
                   </Box>
-                  <InputBase
-                    value={navFilter}
-                    onChange={(event) => {
-                      setNavFilter(event.target.value);
-                      setActiveSearchIdx(0);
-                    }}
-                    onClick={() => {
-                      setActiveSearchIdx(0);
-                      setSearchModalOpen(true);
-                    }}
-                    placeholder={t('Search pages...')}
-                    inputProps={{ 'aria-label': t('Filter navigation') }}
-                    sx={{
-                      flex: 1,
-                      fontSize: '0.875rem',
-                      color: 'text.primary',
-                      cursor: 'pointer',
-                      '& input': { cursor: 'pointer' },
-                    }}
-                  />
                   <Box
+                    component="kbd"
                     sx={{
                       borderRadius: '6px',
                       border: '1px solid',
@@ -923,6 +935,7 @@ export function AppShell({ portal }: AppShellProps) {
                       bgcolor: 'background.paper',
                       px: 0.875,
                       py: 0.25,
+                      fontFamily: 'inherit',
                       fontSize: '0.75rem',
                       fontWeight: 500,
                       color: 'text.secondary',
@@ -932,7 +945,7 @@ export function AppShell({ portal }: AppShellProps) {
                   >
                     ⌘ K
                   </Box>
-                </Box>
+                </Button>
               </Box>
 
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, flexShrink: 0 }}>
@@ -1035,8 +1048,8 @@ export function AppShell({ portal }: AppShellProps) {
                     sx={{
                       width: 38,
                       height: 38,
-                      bgcolor: '#EFF3FF',
-                      color: '#2B84EB',
+                      bgcolor: (muiTheme) => alpha(muiTheme.palette.primary.main, 0.12),
+                      color: 'primary.main',
                       fontSize: '0.875rem',
                       fontWeight: 600,
                       flexShrink: 0,
@@ -1054,7 +1067,7 @@ export function AppShell({ portal }: AppShellProps) {
                       fontSize: '0.875rem',
                       fontWeight: 600,
                       color: 'text.primary',
-                      maxWidth: 160,
+                      maxWidth: { sm: 220, md: 280 },
                     }}
                   >
                     {userName ?? 'Signed-in user'}
@@ -1360,7 +1373,7 @@ export function AppShell({ portal }: AppShellProps) {
               </ListItemButton>
             ))}
 
-            {visibleNavigation.length === 0 && (
+            {roleFilteredNavigation.length === 0 && (
               <Typography role="status" variant="body2" color="text.secondary" sx={{ px: 1.5, py: 2 }}>
                 {t('No matching sections.')}
               </Typography>

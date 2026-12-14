@@ -1,17 +1,19 @@
-import { useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   Alert,
   Box,
   Button,
   Divider,
-  Paper,
   Stack,
   TextField,
   Typography,
 } from '@mui/material';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { QueryState } from '@/shared/ui/QueryState';
+import { StatusChip } from '@/shared/ui/StatusChip';
+import { SettingsRow, UnsavedSettingsGuard } from '../components/AdminSettingsShared';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { contractQueryKeys } from '@/features/contracts/api/contractApi';
 import {
@@ -37,10 +39,12 @@ const MAX_PRE_FLIGHT_HOURS = 24;
 interface PlatformOperationsSettingsPageProps {
   /** Rendered inside the Platform settings hub, which owns the page header. */
   embedded?: boolean;
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 export default function PlatformOperationsSettingsPage({
   embedded = false,
+  onDirtyChange,
 }: PlatformOperationsSettingsPageProps) {
   const { locale, t } = useLocale();
   const queryClient = useQueryClient();
@@ -67,41 +71,59 @@ export default function PlatformOperationsSettingsPage({
   const [preFlightHoursInput, setPreFlightHoursInput] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [pendingPayload, setPendingPayload] = useState<
+    Parameters<typeof operationsSettingsApi.updateSettings>[0] | null
+  >(null);
 
-  const effectiveValue =
-    hoursInput !== null
-      ? hoursInput
-      : settingsQuery.data?.assignmentAcceptanceTimeoutHours != null
-        ? String(settingsQuery.data.assignmentAcceptanceTimeoutHours)
-        : '24';
+  const savedHours =
+    settingsQuery.data?.assignmentAcceptanceTimeoutHours != null
+      ? String(settingsQuery.data.assignmentAcceptanceTimeoutHours)
+      : '24';
+  const savedLeadDays =
+    settingsQuery.data?.serviceRequestLeadDays != null
+      ? String(settingsQuery.data.serviceRequestLeadDays)
+      : String(DEFAULT_LEAD_DAYS);
+  const savedApiTimeout =
+    settingsQuery.data?.apiRequestTimeoutSeconds != null
+      ? String(settingsQuery.data.apiRequestTimeoutSeconds)
+      : String(DEFAULT_API_TIMEOUT_SECONDS);
+  const savedGeofenceBuffer =
+    settingsQuery.data?.geofenceProximityBufferMeters != null
+      ? String(settingsQuery.data.geofenceProximityBufferMeters)
+      : String(DEFAULT_GEOFENCE_PROXIMITY_BUFFER_METERS);
+  const savedPreFlightHours =
+    settingsQuery.data?.preFlightValidityHours != null
+      ? String(settingsQuery.data.preFlightValidityHours)
+      : String(DEFAULT_PRE_FLIGHT_VALIDITY_HOURS);
 
-  const effectiveLeadDaysValue =
-    leadDaysInput !== null
-      ? leadDaysInput
-      : settingsQuery.data?.serviceRequestLeadDays != null
-        ? String(settingsQuery.data.serviceRequestLeadDays)
-        : String(DEFAULT_LEAD_DAYS);
-
-  const effectiveApiTimeoutValue =
-    apiTimeoutInput !== null
-      ? apiTimeoutInput
-      : settingsQuery.data?.apiRequestTimeoutSeconds != null
-        ? String(settingsQuery.data.apiRequestTimeoutSeconds)
-        : String(DEFAULT_API_TIMEOUT_SECONDS);
-
+  const effectiveValue = hoursInput !== null ? hoursInput : savedHours;
+  const effectiveLeadDaysValue = leadDaysInput !== null ? leadDaysInput : savedLeadDays;
+  const effectiveApiTimeoutValue = apiTimeoutInput !== null ? apiTimeoutInput : savedApiTimeout;
   const effectiveGeofenceBufferValue =
-    geofenceBufferInput !== null
-      ? geofenceBufferInput
-      : settingsQuery.data?.geofenceProximityBufferMeters != null
-        ? String(settingsQuery.data.geofenceProximityBufferMeters)
-        : String(DEFAULT_GEOFENCE_PROXIMITY_BUFFER_METERS);
-
+    geofenceBufferInput !== null ? geofenceBufferInput : savedGeofenceBuffer;
   const effectivePreFlightHoursValue =
-    preFlightHoursInput !== null
-      ? preFlightHoursInput
-      : settingsQuery.data?.preFlightValidityHours != null
-        ? String(settingsQuery.data.preFlightValidityHours)
-        : String(DEFAULT_PRE_FLIGHT_VALIDITY_HOURS);
+    preFlightHoursInput !== null ? preFlightHoursInput : savedPreFlightHours;
+
+  const isDirty = Boolean(
+    effectiveValue !== savedHours ||
+      effectiveLeadDaysValue !== savedLeadDays ||
+      effectiveApiTimeoutValue !== savedApiTimeout ||
+      effectiveGeofenceBufferValue !== savedGeofenceBuffer ||
+      effectivePreFlightHoursValue !== savedPreFlightHours,
+  );
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
+
+  const discardChanges = () => {
+    setHoursInput(null);
+    setLeadDaysInput(null);
+    setApiTimeoutInput(null);
+    setGeofenceBufferInput(null);
+    setPreFlightHoursInput(null);
+    setValidationError(null);
+  };
 
   const parsedHours = Number(effectiveValue);
   const isHoursInvalid =
@@ -145,7 +167,7 @@ export default function PlatformOperationsSettingsPage({
     isGeofenceBufferInvalid ||
     isPreFlightHoursInvalid;
 
-  const handleSave = async (event: React.FormEvent) => {
+  const handleSaveRequest = (event: FormEvent) => {
     event.preventDefault();
     setSaveSuccess(false);
     setValidationError(null);
@@ -220,28 +242,34 @@ export default function PlatformOperationsSettingsPage({
       return;
     }
 
-    await updateMutation.mutateAsync({
+    setPendingPayload({
       assignmentAcceptanceTimeoutHours: parsedHours,
       serviceRequestLeadDays: parsedLeadDays,
       apiRequestTimeoutSeconds: parsedApiTimeout,
       geofenceProximityBufferMeters: parsedGeofenceBuffer,
       preFlightValidityHours: parsedPreFlightHours,
     });
-    setHoursInput(String(parsedHours));
-    setLeadDaysInput(String(parsedLeadDays));
-    setApiTimeoutInput(String(parsedApiTimeout));
-    setGeofenceBufferInput(String(parsedGeofenceBuffer));
-    setPreFlightHoursInput(String(parsedPreFlightHours));
+  };
+
+  const handleConfirmSave = async () => {
+    if (!pendingPayload) return;
+    await updateMutation.mutateAsync(pendingPayload);
+    setHoursInput(null);
+    setLeadDaysInput(null);
+    setApiTimeoutInput(null);
+    setGeofenceBufferInput(null);
+    setPreFlightHoursInput(null);
+    setPendingPayload(null);
     setSaveSuccess(true);
   };
 
   return (
-    <Box sx={embedded ? undefined : { width: '100%', maxWidth: 960, mx: 'auto' }}>
+    <Box sx={embedded ? undefined : { width: '100%', maxWidth: 1200, mx: 'auto' }}>
       {!embedded && (
         <PageHeader
           title={t('Operations settings')}
           breadcrumbs={[
-            { label: t('Governance'), to: '/admin/dashboard' },
+            { label: t('Dashboard'), to: '/admin/dashboard' },
             { label: t('Operations settings') },
           ]}
         />
@@ -252,7 +280,7 @@ export default function PlatformOperationsSettingsPage({
         error={settingsQuery.error}
         onRetry={() => void settingsQuery.refetch()}
       >
-        <Stack spacing={2.5}>
+        <Stack spacing={2}>
           {saveSuccess && (
             <Alert severity="success" onClose={() => setSaveSuccess(false)}>
               {locale === 'vi'
@@ -267,26 +295,58 @@ export default function PlatformOperationsSettingsPage({
             </Alert>
           )}
 
-          <Paper
-            variant="outlined"
+          <Box
             component="form"
-            onSubmit={(e) => void handleSave(e)}
-            sx={{ p: { xs: 2, sm: 3 }, borderRadius: '8px' }}
+            noValidate
+            onSubmit={handleSaveRequest}
+            sx={{
+              border: '1px solid',
+              borderColor: 'divider',
+              borderRadius: '10px',
+              bgcolor: 'background.paper',
+              overflow: 'hidden',
+            }}
           >
-            <Stack spacing={2.25}>
+            <Box
+              sx={{
+                px: { xs: 2, sm: 3 },
+                py: 2,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 1,
+                borderBottom: '1px solid',
+                borderColor: 'divider',
+                bgcolor: 'background.default',
+              }}
+            >
               <Box>
-                <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
-                  {locale === 'vi'
-                    ? 'Thời hạn xác nhận phân công'
-                    : 'Assignment acceptance window'}
+                <Typography sx={{ fontWeight: 700, fontSize: '0.9375rem' }}>
+                  {locale === 'vi' ? 'Chính sách Điều phối & An toàn bay' : 'Dispatch & Flight Safety Policy'}
                 </Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                  {locale === 'vi'
-                    ? 'Tự động hủy phân công và báo lại cho Manager nếu Inspector không xác nhận kịp thời hạn.'
-                    : 'Auto-cancels an assignment and notifies the Manager if the Inspector does not accept in time.'}
+                <Typography variant="caption" color="text.secondary">
+                  {settingsQuery.data?.updatedAt
+                    ? `${locale === 'vi' ? 'Cập nhật gần nhất:' : 'Last updated:'} ${new Date(settingsQuery.data.updatedAt).toLocaleString()}`
+                    : locale === 'vi'
+                      ? 'Áp dụng cho phân công và phiên bay mới.'
+                      : 'Applies to new assignments, schedules, and field sorties.'}
                 </Typography>
               </Box>
+              {isDirty && <StatusChip status="pending" label={t('Unsaved changes')} />}
+            </Box>
 
+            <SettingsRow
+              title={
+                locale === 'vi'
+                  ? 'Thời hạn xác nhận phân công'
+                  : 'Assignment acceptance window'
+              }
+              description={
+                locale === 'vi'
+                  ? 'Tự động hủy phân công và báo lại cho Manager nếu Inspector không xác nhận kịp thời hạn.'
+                  : 'Auto-cancels an assignment and notifies the Manager if the Inspector does not accept in time.'
+              }
+            >
               <TextField
                 label={
                   locale === 'vi'
@@ -294,6 +354,8 @@ export default function PlatformOperationsSettingsPage({
                     : 'Assignment acceptance timeout (hours)'
                 }
                 type="number"
+                size="small"
+                fullWidth
                 value={effectiveValue}
                 onChange={(e) => setHoursInput(e.target.value)}
                 error={isHoursInvalid}
@@ -309,24 +371,23 @@ export default function PlatformOperationsSettingsPage({
                     step: 1,
                   },
                 }}
-                sx={{ maxWidth: 360 }}
               />
+            </SettingsRow>
 
-              <Divider />
+            <Divider />
 
-              <Box>
-                <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
-                  {locale === 'vi'
-                    ? 'Thời gian đặt lịch trước tối thiểu'
-                    : 'Service request scheduling lead time'}
-                </Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                  {locale === 'vi'
-                    ? 'Số ngày tối thiểu tính từ hôm nay cho ngày kiểm định đầu tiên khi Customer tạo yêu cầu.'
-                    : 'Minimum days from today before a Customer’s first requested inspection date.'}
-                </Typography>
-              </Box>
-
+            <SettingsRow
+              title={
+                locale === 'vi'
+                  ? 'Thời gian đặt lịch trước tối thiểu'
+                  : 'Service request scheduling lead time'
+              }
+              description={
+                locale === 'vi'
+                  ? 'Số ngày tối thiểu tính từ hôm nay cho ngày kiểm định đầu tiên khi Customer tạo yêu cầu.'
+                  : 'Minimum days from today before a Customer’s first requested inspection date.'
+              }
+            >
               <TextField
                 label={
                   locale === 'vi'
@@ -334,6 +395,8 @@ export default function PlatformOperationsSettingsPage({
                     : 'Minimum scheduling lead time (days)'
                 }
                 type="number"
+                size="small"
+                fullWidth
                 value={effectiveLeadDaysValue}
                 onChange={(e) => setLeadDaysInput(e.target.value)}
                 error={isLeadDaysInvalid}
@@ -349,24 +412,23 @@ export default function PlatformOperationsSettingsPage({
                     step: 1,
                   },
                 }}
-                sx={{ maxWidth: 360 }}
               />
+            </SettingsRow>
 
-              <Divider />
+            <Divider />
 
-              <Box>
-                <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
-                  {locale === 'vi'
-                    ? 'Thời gian chờ phản hồi API'
-                    : 'API request timeout'}
-                </Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                  {locale === 'vi'
-                    ? 'Thời gian tối đa trình duyệt chờ phản hồi API (bao gồm phân tích ảnh và soạn nháp AI) trước khi báo quá thời gian.'
-                    : 'Maximum time the web client waits for API responses (including AI analysis and drafting requests) before timing out.'}
-                </Typography>
-              </Box>
-
+            <SettingsRow
+              title={
+                locale === 'vi'
+                  ? 'Thời gian chờ phản hồi API'
+                  : 'API request timeout'
+              }
+              description={
+                locale === 'vi'
+                  ? 'Thời gian tối đa trình duyệt chờ phản hồi API (bao gồm phân tích ảnh và soạn nháp AI) trước khi báo quá thời gian.'
+                  : 'Maximum time the web client waits for API responses (including AI analysis and drafting requests) before timing out.'
+              }
+            >
               <TextField
                 label={
                   locale === 'vi'
@@ -374,6 +436,8 @@ export default function PlatformOperationsSettingsPage({
                     : 'API request timeout (seconds)'
                 }
                 type="number"
+                size="small"
+                fullWidth
                 value={effectiveApiTimeoutValue}
                 onChange={(e) => setApiTimeoutInput(e.target.value)}
                 error={isApiTimeoutInvalid}
@@ -389,24 +453,23 @@ export default function PlatformOperationsSettingsPage({
                     step: 1,
                   },
                 }}
-                sx={{ maxWidth: 360 }}
               />
+            </SettingsRow>
 
-              <Divider />
+            <Divider />
 
-              <Box>
-                <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
-                  {locale === 'vi'
-                    ? 'Ngưỡng cảnh báo tiếp cận vùng cấm bay'
-                    : 'No-fly zone proximity threshold'}
-                </Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                  {locale === 'vi'
-                    ? 'Khoảng cách bảo vệ tính bằng mét quanh các vùng cấm bay BQP (cambay.mod.gov.vn) để bật cảnh báo tức thì và vòng bảo vệ trên bản đồ telemetry Step 3.'
-                    : 'Safety buffer in meters around official BQP no-fly zones before triggering real-time telemetry proximity alerts and map warning halos in Step 3.'}
-                </Typography>
-              </Box>
-
+            <SettingsRow
+              title={
+                locale === 'vi'
+                  ? 'Ngưỡng cảnh báo tiếp cận vùng cấm bay'
+                  : 'No-fly zone proximity threshold'
+              }
+              description={
+                locale === 'vi'
+                  ? 'Khoảng cách bảo vệ tính bằng mét quanh các vùng cấm bay BQP (cambay.mod.gov.vn) để bật cảnh báo tức thì và vòng bảo vệ trên bản đồ telemetry Step 3.'
+                  : 'Safety buffer in meters around official BQP no-fly zones before triggering real-time telemetry proximity alerts and map warning halos in Step 3.'
+              }
+            >
               <TextField
                 label={
                   locale === 'vi'
@@ -414,6 +477,8 @@ export default function PlatformOperationsSettingsPage({
                     : 'No-fly zone proximity threshold (meters)'
                 }
                 type="number"
+                size="small"
+                fullWidth
                 value={effectiveGeofenceBufferValue}
                 onChange={(e) => setGeofenceBufferInput(e.target.value)}
                 error={isGeofenceBufferInvalid}
@@ -429,24 +494,23 @@ export default function PlatformOperationsSettingsPage({
                     step: 1,
                   },
                 }}
-                sx={{ maxWidth: 360 }}
               />
+            </SettingsRow>
 
-              <Divider />
+            <Divider />
 
-              <Box>
-                <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
-                  {locale === 'vi'
-                    ? 'Thời hạn hiệu lực kiểm tra Pre-flight'
-                    : 'Pre-flight check validity window'}
-                </Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                  {locale === 'vi'
-                    ? 'Số giờ tối đa cho phép thêm chuyến bay con liên tiếp (thay pin) trước khi yêu cầu kiểm tra nhanh lại thời tiết và thiết bị (đặt 0 để kiểm tra lại ở mọi chuyến bay mới).'
-                    : 'Hours before adding another sortie (Flight #2+) prompts a quick weather & turnaround re-check (set 0 to require a quick check on every additional flight).'}
-                </Typography>
-              </Box>
-
+            <SettingsRow
+              title={
+                locale === 'vi'
+                  ? 'Thời hạn hiệu lực kiểm tra Pre-flight'
+                  : 'Pre-flight check validity window'
+              }
+              description={
+                locale === 'vi'
+                  ? 'Số giờ tối đa cho phép thêm chuyến bay con liên tiếp (thay pin) trước khi yêu cầu kiểm tra nhanh lại thời tiết và thiết bị (đặt 0 để kiểm tra lại ở mọi chuyến bay mới).'
+                  : 'Hours before adding another sortie (Flight #2+) prompts a quick weather & turnaround re-check (set 0 to require a quick check on every additional flight).'
+              }
+            >
               <TextField
                 label={
                   locale === 'vi'
@@ -454,6 +518,8 @@ export default function PlatformOperationsSettingsPage({
                     : 'Pre-flight validity window (hours)'
                 }
                 type="number"
+                size="small"
+                fullWidth
                 value={effectivePreFlightHoursValue}
                 onChange={(e) => setPreFlightHoursInput(e.target.value)}
                 error={isPreFlightHoursInvalid}
@@ -469,36 +535,67 @@ export default function PlatformOperationsSettingsPage({
                     step: 1,
                   },
                 }}
-                sx={{ maxWidth: 360 }}
               />
+            </SettingsRow>
 
-              {settingsQuery.data?.updatedAt && (
-                <Typography variant="caption" color="text.secondary">
-                  {locale === 'vi' ? 'Cập nhật gần nhất:' : 'Last updated:'}{' '}
-                  {new Date(settingsQuery.data.updatedAt).toLocaleString()}
-                </Typography>
-              )}
+            <Divider />
 
-              <Box>
+            <Stack
+              direction="row"
+              spacing={1.25}
+              sx={{
+                px: { xs: 2, sm: 3 },
+                py: 2,
+                justifyContent: 'flex-end',
+                bgcolor: 'background.default',
+              }}
+            >
+              {isDirty && (
                 <Button
-                  type="submit"
-                  variant="contained"
-                  disabled={updateMutation.isPending || isInvalid}
-                  sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 700, boxShadow: 'none' }}
+                  type="button"
+                  variant="outlined"
+                  color="inherit"
+                  disabled={updateMutation.isPending}
+                  onClick={discardChanges}
                 >
-                  {updateMutation.isPending
-                    ? locale === 'vi'
-                      ? 'Đang lưu…'
-                      : 'Saving…'
-                    : locale === 'vi'
-                      ? 'Lưu cấu hình'
-                      : 'Save settings'}
+                  {t('Reset')}
                 </Button>
-              </Box>
+              )}
+              <Button
+                type="submit"
+                variant="contained"
+                disabled={updateMutation.isPending || isInvalid}
+                sx={{ px: 3 }}
+              >
+                {updateMutation.isPending
+                  ? locale === 'vi'
+                    ? 'Đang lưu…'
+                    : 'Saving…'
+                  : locale === 'vi'
+                    ? 'Lưu cấu hình'
+                    : 'Save settings'}
+              </Button>
             </Stack>
-          </Paper>
+          </Box>
         </Stack>
       </QueryState>
+
+      <UnsavedSettingsGuard isDirty={isDirty} />
+
+      <ConfirmDialog
+        open={Boolean(pendingPayload)}
+        title={locale === 'vi' ? 'Cập nhật cấu hình điều phối?' : 'Update operations settings?'}
+        message={
+          locale === 'vi'
+            ? 'Thay đổi này áp dụng cho các phân công, lịch hẹn và chuyến bay tạo mới trên toàn hệ thống.'
+            : 'These policy updates take effect for newly dispatched assignments, requests, and field sorties.'
+        }
+        confirmLabel={t('Confirm save')}
+        cancelLabel={t('Cancel')}
+        loading={updateMutation.isPending}
+        onCancel={() => setPendingPayload(null)}
+        onConfirm={() => void handleConfirmSave()}
+      />
     </Box>
   );
 }

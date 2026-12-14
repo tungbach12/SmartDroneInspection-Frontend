@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   Box,
   Button,
+  ButtonBase,
   Chip,
   Divider,
   LinearProgress,
@@ -10,6 +11,7 @@ import {
   Tab,
   Tabs,
   Typography,
+  useTheme,
 } from '@mui/material';
 import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded';
 import CalendarTodayOutlined from '@mui/icons-material/CalendarTodayOutlined';
@@ -60,14 +62,20 @@ function formatDashboardStatus(status: string, locale: Locale): string {
   }
 }
 
-function toneColors(tone: string) {
+function toneColors(tone: string, isDark: boolean) {
   switch (tone) {
     case 'positive':
-      return { bgcolor: 'rgba(22, 163, 74, 0.12)', color: '#15803D' };
+      return isDark
+        ? { bgcolor: 'rgba(34, 197, 94, 0.16)', color: '#86EFAC' }
+        : { bgcolor: 'rgba(22, 163, 74, 0.12)', color: '#166534' };
     case 'warning':
-      return { bgcolor: 'rgba(217, 119, 6, 0.12)', color: '#B45309' };
+      return isDark
+        ? { bgcolor: 'rgba(245, 158, 11, 0.18)', color: '#FCD34D' }
+        : { bgcolor: 'rgba(217, 119, 6, 0.14)', color: '#92400E' };
     case 'negative':
-      return { bgcolor: 'rgba(220, 38, 38, 0.12)', color: '#B91C1C' };
+      return isDark
+        ? { bgcolor: 'rgba(239, 68, 68, 0.18)', color: '#FCA5A5' }
+        : { bgcolor: 'rgba(220, 38, 38, 0.12)', color: '#991B1B' };
     default:
       return { bgcolor: 'action.hover', color: 'text.secondary' };
   }
@@ -139,6 +147,7 @@ export function ServiceFunnelCard({
 
 export function ManagerActionQueueCard({ items }: { items: DashboardActionItem[] }) {
   const { locale } = useLocale();
+  const isDark = useTheme().palette.mode === 'dark';
   const tr = (vi: string, en: string) => (locale === 'vi' ? vi : en);
   const navigate = useNavigate();
   const [tab, setTab] = useState<'QUOTES' | 'REPORTS' | 'RESCHEDULE'>('QUOTES');
@@ -202,18 +211,26 @@ export function ManagerActionQueueCard({ items }: { items: DashboardActionItem[]
         ) : (
           <Stack divider={<Divider />}>
             {activeItems.slice(0, 6).map((item, idx) => (
-              <Box
+              <ButtonBase
                 key={`${item.code}-${idx}`}
+                component="button"
+                type="button"
                 onClick={() => navigate(item.link)}
                 sx={{
+                  width: '100%',
+                  textAlign: 'left',
                   px: 2.5,
                   py: 1.5,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   gap: 1.5,
-                  cursor: 'pointer',
                   '&:hover': { bgcolor: 'action.hover' },
+                  '&:focus-visible': {
+                    outline: '2px solid',
+                    outlineColor: 'primary.main',
+                    outlineOffset: -2,
+                  },
                 }}
               >
                 <Box sx={{ minWidth: 0 }}>
@@ -229,13 +246,13 @@ export function ManagerActionQueueCard({ items }: { items: DashboardActionItem[]
                   label={formatDashboardStatus(item.status, locale)}
                   sx={{
                     height: 22,
-                    fontSize: '0.7rem',
+                    fontSize: '0.75rem',
                     fontWeight: 700,
                     flexShrink: 0,
-                    ...toneColors(item.badgeTone),
+                    ...toneColors(item.badgeTone, isDark),
                   }}
                 />
-              </Box>
+              </ButtonBase>
             ))}
           </Stack>
         )}
@@ -294,10 +311,14 @@ export function ManagerScheduleAndWorkloadCard({
           ) : (
             <Stack spacing={1}>
               {schedule.slice(0, 4).map((slot) => (
-                <Box
+                <ButtonBase
                   key={slot.id}
+                  component="button"
+                  type="button"
                   onClick={() => navigate(slot.link)}
                   sx={{
+                    width: '100%',
+                    textAlign: 'left',
                     p: 1.25,
                     borderRadius: '8px',
                     bgcolor: 'action.hover',
@@ -305,8 +326,12 @@ export function ManagerScheduleAndWorkloadCard({
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     gap: 1.5,
-                    cursor: 'pointer',
                     '&:hover': { bgcolor: 'action.selected' },
+                    '&:focus-visible': {
+                      outline: '2px solid',
+                      outlineColor: 'primary.main',
+                      outlineOffset: -2,
+                    },
                   }}
                 >
                   <Box sx={{ minWidth: 0 }}>
@@ -323,7 +348,7 @@ export function ManagerScheduleAndWorkloadCard({
                       {slot.timeLabel}
                     </Typography>
                   </Stack>
-                </Box>
+                </ButtonBase>
               ))}
             </Stack>
           )}
@@ -369,7 +394,7 @@ export function ManagerScheduleAndWorkloadCard({
                       label={tr(`${w.activeMissions} ca`, `${w.activeMissions} active`)}
                       color={w.activeMissions === 0 ? 'success' : 'default'}
                       variant="outlined"
-                      sx={{ height: 22, fontSize: '0.72rem', fontWeight: 600 }}
+                      sx={{ height: 22, fontSize: '0.75rem', fontWeight: 600 }}
                     />
                   </Stack>
                 </Stack>
@@ -441,23 +466,30 @@ export function AdminServiceHealthCard({
           <Typography component="h3" sx={{ fontSize: '0.9375rem', fontWeight: 600, mb: 1.25 }}>
             {tr('Trạng thái dịch vụ', 'Service Status')}
           </Typography>
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'minmax(0, 1fr) minmax(0, 1fr)' }, gap: 1 }}>
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'minmax(0, 1fr) minmax(0, 1fr)' },
+              columnGap: 2,
+              rowGap: 1.25,
+            }}
+          >
             {services.map((svc) => (
               <Box
                 key={svc.name}
                 sx={{
-                  p: 1.25,
-                  borderRadius: '8px',
-                  border: '1px solid',
+                  py: 0.75,
+                  borderBottom: '1px solid',
                   borderColor: 'divider',
-                  bgcolor: 'background.default',
                 }}
               >
                 <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 0.5 }}>
-                  <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.primary' }} noWrap>
+                  <Typography variant="caption" sx={{ fontWeight: 700, fontSize: '0.75rem', color: 'text.primary' }} noWrap>
                     {svc.name}
                   </Typography>
                   <Box
+                    role="img"
+                    aria-label={svc.status === 'HEALTHY' ? tr('Hoạt động tốt', 'Healthy') : svc.status}
                     sx={{
                       width: 8,
                       height: 8,
@@ -467,7 +499,7 @@ export function AdminServiceHealthCard({
                     }}
                   />
                 </Stack>
-                <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block', mt: 0.25 }}>
+                <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block', mt: 0.25, fontSize: '0.75rem' }}>
                   {svc.detail}
                 </Typography>
               </Box>
@@ -481,18 +513,21 @@ export function AdminServiceHealthCard({
 
 export function AdminActionListCard({
   title,
+  subtitle,
   emptyText,
   viewAllLink,
   viewAllLabel,
   items,
 }: {
   title: string;
+  subtitle?: string;
   emptyText: string;
   viewAllLink: string;
   viewAllLabel: string;
   items: DashboardActionItem[];
 }) {
   const { locale } = useLocale();
+  const isDark = useTheme().palette.mode === 'dark';
   const navigate = useNavigate();
   return (
     <Paper
@@ -519,9 +554,16 @@ export function AdminActionListCard({
           gap: 1,
         }}
       >
-        <Typography component="h2" sx={{ fontSize: '1rem', fontWeight: 600 }}>
-          {title}
-        </Typography>
+        <Box sx={{ minWidth: 0 }}>
+          <Typography component="h2" sx={{ fontSize: '1rem', fontWeight: 600 }}>
+            {title}
+          </Typography>
+          {subtitle && (
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+              {subtitle}
+            </Typography>
+          )}
+        </Box>
         <Button
           component={RouterLink}
           to={viewAllLink}
@@ -539,18 +581,26 @@ export function AdminActionListCard({
       ) : (
         <Stack divider={<Divider />}>
           {items.slice(0, 6).map((item, idx) => (
-            <Box
+            <ButtonBase
               key={`${item.code}-${idx}`}
+              component="button"
+              type="button"
               onClick={() => navigate(item.link)}
               sx={{
+                width: '100%',
+                textAlign: 'left',
                 px: 2.5,
                 py: 1.35,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 gap: 1.5,
-                cursor: 'pointer',
                 '&:hover': { bgcolor: 'action.hover' },
+                '&:focus-visible': {
+                  outline: '2px solid',
+                  outlineColor: 'primary.main',
+                  outlineOffset: -2,
+                },
               }}
             >
               <Box sx={{ minWidth: 0 }}>
@@ -569,13 +619,13 @@ export function AdminActionListCard({
                 )}
                 sx={{
                   height: 22,
-                  fontSize: '0.7rem',
+                  fontSize: '0.75rem',
                   fontWeight: 700,
                   flexShrink: 0,
-                  ...toneColors(item.badgeTone),
+                  ...toneColors(item.badgeTone, isDark),
                 }}
               />
-            </Box>
+            </ButtonBase>
           ))}
         </Stack>
       )}
@@ -593,6 +643,7 @@ export function DefectSeverityDonutCard({
   low: number;
 }) {
   const { locale, formatNumber } = useLocale();
+  const isDark = useTheme().palette.mode === 'dark';
   const tr = (vi: string, en: string) => (locale === 'vi' ? vi : en);
   const total = criticalHigh + medium + low;
   const r = 46;
@@ -650,11 +701,9 @@ export function DefectSeverityDonutCard({
           }
           sx={{
             height: 22,
-            fontSize: '0.72rem',
+            fontSize: '0.75rem',
             fontWeight: 700,
-            ...(criticalHigh > 0
-              ? { bgcolor: 'rgba(240, 68, 56, 0.12)', color: '#B91C1C' }
-              : { bgcolor: 'rgba(18, 183, 106, 0.12)', color: '#15803D' }),
+            ...toneColors(criticalHigh > 0 ? 'negative' : 'positive', isDark),
           }}
         />
       </Stack>
@@ -703,7 +752,7 @@ export function DefectSeverityDonutCard({
             <Typography sx={{ fontSize: '1.25rem', fontWeight: 700, lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>
               {formatNumber(total)}
             </Typography>
-            <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.68rem', mt: 0.25 }}>
+            <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.75rem', mt: 0.25 }}>
               {tr('phát hiện', 'findings')}
             </Typography>
           </Box>

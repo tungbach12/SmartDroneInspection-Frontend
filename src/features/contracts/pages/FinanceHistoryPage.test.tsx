@@ -304,7 +304,7 @@ describe('finance history page', () => {
     const customerCell = screen.getByText('Alpha Energy').closest('td');
     expect(customerCell?.textContent).toContain('AE');
     expect(customerCell?.querySelector('img')).toBeNull();
-    expect(screen.getByText('Showing 2 of 2')).toBeTruthy();
+    expect(screen.getByText('2 records')).toBeTruthy();
 
     fireEvent.change(screen.getByRole('textbox', { name: 'Search revenue' }), { target: { value: 'SEP-123' } });
     expect(await screen.findByText('Saigon Tower B')).toBeTruthy();
@@ -938,7 +938,7 @@ describe('finance history page', () => {
     expect(within(orderDialog).getByText(/Flight #1/)).toBeTruthy();
     expect(within(orderDialog).getByText(/Flight #2/)).toBeTruthy();
     expect(within(orderDialog).getByText(/Sepay \(VietQR\) · .*2026.*\d{1,2}:\d{2}/i)).toBeTruthy();
-    expect(within(orderDialog).getByText(/₫10,000,000.*−.*₫3,000,000.*2026.*\d{1,2}:\d{2}/)).toBeTruthy();
+    expect(within(orderDialog).getByText(/10,000,000\s*₫.*−.*3,000,000\s*₫.*2026.*\d{1,2}:\d{2}/)).toBeTruthy();
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Download statement (PDF)' })[0]!);
     expect(mocks.downloadContractStatement).toHaveBeenCalledWith('req-order-1');

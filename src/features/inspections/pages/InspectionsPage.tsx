@@ -300,9 +300,9 @@ export default function InspectionsPage() {
           <Typography
             component="h1"
             sx={{
-              fontSize: '1.75rem',
+              fontSize: '1.625rem',
               lineHeight: '2rem',
-              fontWeight: 500,
+              fontWeight: 600,
               color: 'text.primary',
             }}
           >
@@ -362,20 +362,31 @@ export default function InspectionsPage() {
           title={
             view === 'assignments'
               ? t('Assignments')
-              : isOrganizationAdmin
-                ? view === 'reports'
+              : view === 'reports'
+                ? isOrganizationAdmin
                   ? t('Report review queue')
-                  : t('Organization inspections')
-                : t('Inspections')
+                  : t('Reports')
+                : isOrganizationAdmin
+                  ? t('Organization inspections')
+                  : t('Inspections')
           }
+          {...(portal === 'admin' && view === 'reports'
+            ? {
+                subtitle: t(
+                  'Inspection reports submitted for review and published across the platform.',
+                ),
+              }
+            : {})}
           breadcrumbs={[
             { label: t('Dashboard'), to: getSectionPath(portal, 'dashboard') },
             {
               label:
                 view === 'assignments'
                   ? t('Assignments')
-                  : isOrganizationAdmin && view === 'reports'
-                    ? t('Report review queue')
+                  : view === 'reports'
+                    ? isOrganizationAdmin
+                      ? t('Report review queue')
+                      : t('Reports')
                     : t('Inspections'),
             },
           ]}
