@@ -940,7 +940,7 @@ export default function InspectionDetailPage() {
     if (step.value === 'settlement' && !hasPublishedVersion) return 'blocked';
     if (
       step.value === 'payout' &&
-      ((!hasPublishedVersion && !hasApprovedVersion) || (!isPaymentSettled && !isPayoutSettled))
+      !hasPublishedVersion && !hasApprovedVersion
     ) {
       return 'blocked';
     }
@@ -952,7 +952,7 @@ export default function InspectionDetailPage() {
       return hasPublishedVersion ? 'ready' : 'blocked';
     }
     if (step.value === 'payout') {
-      return (hasPublishedVersion && isPaymentSettled) || isPayoutSettled ? 'ready' : 'blocked';
+      return hasPublishedVersion || hasApprovedVersion ? 'ready' : 'blocked';
     }
     if (step.value === 'pre-flight') return hasPermitReady ? 'ready' : 'blocked';
     if (step.value === 'post-flight') return hasSessionStarted ? 'ready' : 'blocked';
@@ -1009,11 +1009,9 @@ export default function InspectionDetailPage() {
     }
     if (
       step.value === 'payout' &&
-      ((!hasPublishedVersion && !hasApprovedVersion) || (!isPaymentSettled && !isPayoutSettled))
+      !hasPublishedVersion && !hasApprovedVersion
     ) {
-      return hasPublishedVersion || hasApprovedVersion
-        ? t('Complete Customer Settlement before settling Inspector payout.')
-        : t('Approve and publish the report, and complete Customer Settlement before paying Inspector.');
+      return t('Approve and publish the report before paying Inspector.');
     }
     return null;
   };

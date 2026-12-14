@@ -193,6 +193,16 @@ export function AdminFinanceOversightPage() {
                     iconType="building"
                   />
                   <MetricCard
+                    label={t('Net cash after Inspector payouts')}
+                    value={summaryMoney(
+                      depositCollected + settlementCollected - summary.totalRefunded - summary.paidInspectorPayout,
+                      locale,
+                      summary.currency,
+                    )}
+                    showTrend={false}
+                    iconType="wallet"
+                  />
+                  <MetricCard
                     label={t('Deposits')}
                     value={summaryMoney(depositCollected, locale, summary.currency)}
                     change={`${contractDeposits.length} ${t('records')}`}

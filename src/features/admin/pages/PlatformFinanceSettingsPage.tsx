@@ -66,6 +66,7 @@ export default function PlatformFinanceSettingsPage({
   const [formValues, setFormValues] = useState<{
     commissionRate: string;
     depositRate: string;
+    paymentDueDays: string;
   } | null>(null);
 
   const [saveSuccess, setSaveSuccess] = useState(false);
@@ -73,6 +74,7 @@ export default function PlatformFinanceSettingsPage({
   const [pendingSubmit, setPendingSubmit] = useState<{
     commissionRate: number;
     depositRate: number;
+    paymentDueDays?: number;
   } | null>(null);
 
   const savedCommission =
@@ -80,12 +82,19 @@ export default function PlatformFinanceSettingsPage({
   const savedDepositRate =
     settingsQuery.data?.depositRate != null ? String(settingsQuery.data.depositRate) : '30';
 
+  const savedPaymentDueDays = String(settingsQuery.data?.paymentDueDays ?? 7);
+  const paymentDueDays = formValues?.paymentDueDays ?? savedPaymentDueDays;
+  const dueDays = Number(paymentDueDays);
+  const paymentTermInvalid = !Number.isInteger(dueDays) || dueDays < 1 || dueDays > 365;
+
   const commissionRate = formValues !== null ? formValues.commissionRate : savedCommission;
   const depositRate = formValues !== null ? formValues.depositRate : savedDepositRate;
 
   const isDirty = Boolean(
     formValues !== null &&
-      (commissionRate !== savedCommission || depositRate !== savedDepositRate),
+      (commissionRate !== savedCommission ||
+        depositRate !== savedDepositRate ||
+        paymentDueDays !== savedPaymentDueDays),
   );
 
   const isRateOutOfRange = (value: string) => {
@@ -111,6 +120,7 @@ export default function PlatformFinanceSettingsPage({
     setFormValues({
       commissionRate,
       depositRate,
+      paymentDueDays,
       [field]: value,
     });
   };
@@ -135,21 +145,29 @@ export default function PlatformFinanceSettingsPage({
       return;
     }
 
+    if (paymentTermInvalid) {
+      setValidationError(t('Enter a whole number from 1 to 365 days.'));
+      return;
+    }
+
     setPendingSubmit({
       commissionRate: comm,
       depositRate: deposit,
+      ...(dueDays !== Number(savedPaymentDueDays) ? { paymentDueDays: dueDays } : {}),
     });
   };
 
   const handleConfirmSave = async () => {
     if (!pendingSubmit) return;
-    await updateSettings.mutateAsync(pendingSubmit);
-    setFormValues({
-      commissionRate: String(pendingSubmit.commissionRate),
-      depositRate: String(pendingSubmit.depositRate),
-    });
-    setPendingSubmit(null);
-    setSaveSuccess(true);
+    try {
+      await updateSettings.mutateAsync(pendingSubmit);
+      setFormValues(null);
+      setSaveSuccess(true);
+    } catch {
+      // The mutation error is shown on the form, preserving the user's inputs.
+    } finally {
+      setPendingSubmit(null);
+    }
   };
 
   return (
@@ -157,7 +175,7 @@ export default function PlatformFinanceSettingsPage({
       {!embedded && (
         <PageHeader
           title={t('Inspection Finance Settings')}
-          subtitle={t('Configure platform commission and contract deposit rates for inspection contracts.')}
+          subtitle={t('Configure commission, contract deposit, and payment terms.')}
           breadcrumbs={[{ label: t('Governance'), to: '/admin/dashboard' }, { label: t('Finance settings') }]}
         />
       )}
@@ -219,7 +237,7 @@ export default function PlatformFinanceSettingsPage({
             >
               <Box>
                 <Typography sx={{ fontWeight: 700, fontSize: '0.9375rem' }}>
-                  {t('Commission & Deposit Configuration')}
+                  {t('Finance Configuration')}
                 </Typography>
                 <Typography variant="caption" color="text.secondary">
                   {t('Rates apply to newly issued quotations.')}
@@ -263,6 +281,30 @@ export default function PlatformFinanceSettingsPage({
                 size="small"
                 type="number"
                 slotProps={{ htmlInput: { min: 0, max: 100, step: '0.01' } }}
+              />
+            </SettingsRow>
+
+            <Divider />
+
+            <SettingsRow
+              title={t('Settlement deadline')}
+              description={t('Applies to reports accepted after the setting is saved. Existing deadlines stay unchanged.')}
+            >
+              <TextField
+                label={t('Payment Term (days)')}
+                value={paymentDueDays}
+                error={paymentTermInvalid}
+                helperText={
+                  paymentTermInvalid
+                    ? t('Enter a whole number from 1 to 365 days.')
+                    : t('Calendar days after report acceptance.')
+                }
+                onChange={(event) => updateField('paymentDueDays', event.target.value)}
+                fullWidth
+                required
+                size="small"
+                type="number"
+                slotProps={{ htmlInput: { min: 1, max: 365, step: 1 } }}
               />
             </SettingsRow>
 
@@ -352,7 +394,7 @@ export default function PlatformFinanceSettingsPage({
                 disabled={updateSettings.isPending}
                 sx={{ px: 3 }}
               >
-                {updateSettings.isPending ? t('Saving…') : t('Save Rates')}
+                {updateSettings.isPending ? t('Saving…') : t('Save changes')}
               </Button>
             </Stack>
           </Box>
@@ -361,10 +403,10 @@ export default function PlatformFinanceSettingsPage({
 
       <ConfirmDialog
         open={Boolean(pendingSubmit)}
-        title={t('Update platform finance rates?')}
+        title={t('Update platform finance settings?')}
         message={
           pendingSubmit
-            ? `${t('New rates')}: ${t('Deposit')} ${pendingSubmit.depositRate}%, ${t('Commission')} ${pendingSubmit.commissionRate}%. ${t('These rates apply to newly issued quotations.')}`
+            ? `${t('New rates')}: ${t('Deposit')} ${pendingSubmit.depositRate}%, ${t('Commission')} ${pendingSubmit.commissionRate}%. ${t('Payment Term (days)')}: ${pendingSubmit.paymentDueDays ?? savedPaymentDueDays}. ${t('Existing deadlines stay unchanged.')}`
             : ''
         }
         confirmLabel={t('Confirm save')}

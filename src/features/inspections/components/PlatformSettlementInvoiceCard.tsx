@@ -9,6 +9,7 @@ import { useIsDarkMode } from '@/app/layouts/ColorModeContext';
 import { getErrorMessage } from '@/shared/api/errorMessage';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { resolveInspectorFinanceBreakdown, resolveSettlementPayableAmount } from '../utils/inspectorFinance';
+import { buildPaymentDocumentFileName } from '@/features/contracts/components/finance/financeFormatters';
 import {
   inspectionApi,
   type InspectionListItem,
@@ -180,7 +181,7 @@ export function PlatformSettlementInvoiceCard({
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `${finance.isPaid ? 'SDI-payment-receipt' : 'SDI-payment-notice'}-${inspectionId.slice(0, 8)}.pdf`;
+      link.download = buildPaymentDocumentFileName(inspectionId, finance.isPaid);
       document.body.appendChild(link);
       link.click();
       link.remove();

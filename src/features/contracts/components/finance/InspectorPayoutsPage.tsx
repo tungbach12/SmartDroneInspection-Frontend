@@ -389,7 +389,7 @@ export function InspectorPayoutsPage() {
                       </TableCell>
                       <TableCell sx={{ whiteSpace: 'nowrap' }}>{item.paymentMethod ?? '—'}</TableCell>
                       <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                        <Chip size="small" color="success" label={t(item.status)} />
+                        <Chip size="small" color={item.status === 'ADVANCED' ? 'info' : 'success'} label={t(item.status)} />
                       </TableCell>
                       <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                         <Button size="small" sx={{ whiteSpace: 'nowrap' }}>
@@ -458,6 +458,14 @@ export function InspectorPayoutsPage() {
                   }
                   value={money(detail.commissionAmount, locale, detail.currency)}
                 />
+              )}
+              {detail.payout?.advance && (
+                <>
+                  <DetailRow label={t('Paid in advance')} value={money(detail.payout.advance.amount, locale, detail.currency)} />
+                  <DetailRow label={t('Advance transfer reference')} value={detail.payout.advance.reference} />
+                  <DetailRow label={t('Advance recorded')} value={formatTime(detail.payout.advance.recordedAt)} />
+                  <DetailRow label={t('Remaining to pay Inspector')} value={money(detail.payout.advance.remainingToPay, locale, detail.currency)} />
+                </>
               )}
               <DetailRow label={t('Payout reference')} value={detail.payoutReference} />
               <DetailRow label={t('Payout recorded')} value={formatTime(detail.payoutRecordedAt)} />

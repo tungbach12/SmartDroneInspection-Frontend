@@ -535,7 +535,7 @@ describe('InspectionDetailPage', () => {
     const managerNav = screen.getByRole('navigation', { name: 'Inspection workflow stages' });
     expect(managerNav.querySelector('a[aria-label="Report Decision: Complete"]')).toBeTruthy();
     expect(managerNav.querySelector('a[aria-label="Customer Settlement: Complete"]')).toBeNull();
-    expect(managerNav.querySelector('a[aria-label="Inspector Payout: Waiting"]')).toBeTruthy();
+    expect(managerNav.querySelector('a[aria-label="Inspector Payout: Ready"]')).toBeTruthy();
     expect(managerNav.querySelector('a[aria-label="Inspector Payout: Complete"]')).toBeNull();
     expect(screen.getAllByText('Awaiting customer').length).toBeGreaterThan(0);
     const navLabelsBeforePay = Array.from(managerNav.querySelectorAll('a')).map((a) =>
