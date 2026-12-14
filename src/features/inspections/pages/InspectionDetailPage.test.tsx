@@ -1781,4 +1781,49 @@ describe('InspectionDetailPage', () => {
       ),
     ).toBeNull();
   });
+
+  it('marks Step 6 Defect Findings as blocked when inspection item media quotas are unmet', async () => {
+    signInAs('INSPECTOR');
+    mocks.inspectionQuery = {
+      data: {
+        id: 'inspection-1',
+        assetId: 'asset-1',
+        assetName: 'Phu My Bridge',
+        status: 'FIELD_COMPLETED',
+        allRequirementsMet: false,
+      },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+    mocks.workflowQuery = {
+      data: { status: 'FIELD_COMPLETED', findingsConfirmedAt: null },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+    mocks.evidenceQuery = {
+      data: [{ id: 'ev-1', isDeleted: false }],
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    renderInspectionPage({ route: '/operations/inspections/inspection-1/evidence' });
+
+    await waitFor(() => {
+      const stageNav = screen.getByRole('navigation', { name: 'Inspection workflow stages' });
+      const blockedFindingsLink = stageNav.querySelector(
+        'a[aria-label*="Defect Findings: Waiting"]',
+      );
+      expect(blockedFindingsLink).toBeTruthy();
+      expect(blockedFindingsLink?.getAttribute('aria-disabled')).toBe('true');
+      expect(blockedFindingsLink?.getAttribute('aria-label')).toContain(
+        'Upload the required photos and videos for all inspection items before reviewing findings.',
+      );
+    });
+  });
 });

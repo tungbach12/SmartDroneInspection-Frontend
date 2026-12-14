@@ -13,6 +13,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import FlightTakeoffRounded from '@mui/icons-material/FlightTakeoffRounded';
 import PictureAsPdfRounded from '@mui/icons-material/PictureAsPdfRounded';
 import { useAuthStore } from '@/features/auth/store/authStore';
@@ -286,12 +287,15 @@ export default function InspectionReportPage() {
                     }
                     sx={
                       openVersion.status === 'PUBLISHED'
-                        ? {
+                        ? (theme) => ({
                             fontWeight: 700,
-                            bgcolor: '#ECFDF5',
-                            borderColor: '#A7F3D0',
-                            color: '#047857',
-                          }
+                            bgcolor: alpha(theme.palette.success.main, 0.12),
+                            borderColor: alpha(theme.palette.success.main, 0.36),
+                            color:
+                              theme.palette.mode === 'dark'
+                                ? theme.palette.success.light
+                                : theme.palette.success.dark,
+                          })
                         : { fontWeight: 700 }
                     }
                   />
@@ -367,8 +371,13 @@ export default function InspectionReportPage() {
                 severity="info"
                 sx={{ borderRadius: '10px' }}
                 action={!(canOpenRevisionStep && revisionStep === 'findings') && (
-                  <Button component={RouterLink} to="../findings" color="inherit" size="small">
-                    {t('Go to Findings')}
+                  <Button
+                    component={RouterLink}
+                    to={inspectionData?.allRequirementsMet === false ? '../evidence' : '../findings'}
+                    color="inherit"
+                    size="small"
+                  >
+                    {inspectionData?.allRequirementsMet === false ? t('Go to Evidence') : t('Go to Findings')}
                   </Button>
                 )}
               >
@@ -452,33 +461,35 @@ export default function InspectionReportPage() {
               bgcolor: 'background.paper',
             }}
           >
-            <Stack
-              direction={{ xs: 'column', md: 'row' }}
-              spacing={2}
-              sx={{ alignItems: { xs: 'flex-start', md: 'center' }, justifyContent: 'space-between' }}
-            >
-              <Box>
-                <Typography variant="h6" component="h2" sx={{ fontWeight: 700, color: 'text.primary', mb: 0.5 }}>
-                  {findingsConfirmed ? t('Review reports') : t('Report not ready')}
-                </Typography>
-                <ItemMediaQuotaWarning progress={inspectionData?.itemEvidenceProgress} />
-                <Typography variant="body2" color="text.secondary">
-                  {findingsConfirmed
-                    ? t('Check both reports before submitting.')
-                    : t('Confirm findings to continue.')}
-                </Typography>
-              </Box>
+            <Stack spacing={1.5}>
+              <Stack
+                direction={{ xs: 'column', md: 'row' }}
+                spacing={2}
+                sx={{ alignItems: { xs: 'flex-start', md: 'center' }, justifyContent: 'space-between' }}
+              >
+                <Box>
+                  <Typography variant="h6" component="h2" sx={{ fontWeight: 700, color: 'text.primary', mb: 0.5 }}>
+                    {findingsConfirmed ? t('Review reports') : t('Report not ready')}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    {findingsConfirmed
+                      ? t('Check both reports before submitting.')
+                      : t('Confirm findings to continue.')}
+                  </Typography>
+                </Box>
 
-              {!findingsConfirmed && (
-                <Button
-                  component={RouterLink}
-                  to="../findings"
-                  variant="outlined"
-                  sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}
-                >
-                  {t('Go to Findings')}
-                </Button>
-              )}
+                {!findingsConfirmed && (
+                  <Button
+                    component={RouterLink}
+                    to={inspectionData?.allRequirementsMet === false ? '../evidence' : '../findings'}
+                    variant="outlined"
+                    sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}
+                  >
+                    {inspectionData?.allRequirementsMet === false ? t('Go to Evidence') : t('Go to Findings')}
+                  </Button>
+                )}
+              </Stack>
+              <ItemMediaQuotaWarning progress={inspectionData?.itemEvidenceProgress} />
             </Stack>
           </Paper>
 

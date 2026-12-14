@@ -1162,4 +1162,114 @@ describe('InspectionEvidencePage', () => {
     expect(screen.queryByText('1–1 of 1')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Next capture' })).toBeNull();
   });
+
+  it('renders compact per-item quota labels hiding zero quotas and blocks Continue until allRequirementsMet is true', () => {
+    mocks.inspectionData = {
+      id: 'inspection-1',
+      inspectionItems: [
+        'Bridge Abutments & Piers',
+        'Bridge Expansion Joints & Bearings',
+        'Stay Cables & Hanger Assemblies',
+        'Bridge Deck Surface & Safety Railings',
+      ],
+      allRequirementsMet: false,
+      itemEvidenceProgress: [
+        {
+          itemLabel: 'Bridge Abutments & Piers',
+          minPhotos: 4,
+          minVideos: 1,
+          uploadedPhotos: 1,
+          uploadedVideos: 0,
+          met: false,
+        },
+        {
+          itemLabel: 'Bridge Expansion Joints & Bearings',
+          minPhotos: 1,
+          minVideos: 0,
+          uploadedPhotos: 0,
+          uploadedVideos: 0,
+          met: false,
+        },
+        {
+          itemLabel: 'Stay Cables & Hanger Assemblies',
+          minPhotos: 0,
+          minVideos: 2,
+          uploadedPhotos: 0,
+          uploadedVideos: 0,
+          met: false,
+        },
+        {
+          itemLabel: 'Bridge Deck Surface & Safety Railings',
+          minPhotos: 0,
+          minVideos: 0,
+          uploadedPhotos: 0,
+          uploadedVideos: 0,
+          met: true,
+        },
+      ],
+    } as typeof mocks.inspectionData & { allRequirementsMet?: boolean };
+    mocks.evidenceQuery = {
+      data: {
+        items: [
+          {
+            ...imageEvidence(),
+            id: 'ev-1',
+            fileName: 'abutment-01.jpg',
+            inspectionItem: 'Bridge Abutments & Piers',
+          },
+        ],
+        page: 1,
+        pageSize: 50,
+        totalCount: 1,
+        totalPages: 1,
+        activeCount: 1,
+        retiredCount: 0,
+        latestCreatedAt: '2026-10-08T08:15:00Z',
+        latestRetiredAt: null,
+      },
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    const { unmount } = renderWithRouter(<InspectionEvidencePage />);
+
+    expect(screen.queryByText('Upload the missing evidence for these inspection items.')).toBeNull();
+    expect(screen.getByRole('button', { name: /Bridge Abutments & Piers/i }).textContent).toContain('Photos 1/4 · Video 0/1');
+    const jointsBtn = screen.getByRole('button', { name: /Bridge Expansion Joints & Bearings/i });
+    expect(jointsBtn.textContent).toContain('Photos 0/1');
+    expect(jointsBtn.textContent).not.toContain('Video 0/0');
+    const cablesBtn = screen.getByRole('button', { name: /Stay Cables & Hanger Assemblies/i });
+    expect(cablesBtn.textContent).toContain('Video 0/2');
+    expect(cablesBtn.textContent).not.toContain('Photos 0/0');
+    const deckBtn = screen.getByRole('button', { name: /Bridge Deck Surface & Safety Railings/i });
+    expect(deckBtn.textContent).not.toContain('0/0');
+    const blockedButton = screen.getByRole('button', { name: 'Continue to Defect Findings' }) as HTMLButtonElement;
+    expect(blockedButton.disabled).toBe(true);
+    expect(
+      screen.getByText('3 inspection items are missing required evidence (4 photos, 3 videos remaining).'),
+    ).toBeTruthy();
+    unmount();
+
+    mocks.inspectionData = {
+      id: 'inspection-1',
+      inspectionItems: ['Bridge Abutments & Piers'],
+      allRequirementsMet: true,
+      itemEvidenceProgress: [
+        {
+          itemLabel: 'Bridge Abutments & Piers',
+          minPhotos: 4,
+          minVideos: 1,
+          uploadedPhotos: 4,
+          uploadedVideos: 1,
+          met: true,
+        },
+      ],
+    } as typeof mocks.inspectionData & { allRequirementsMet?: boolean };
+
+    renderWithRouter(<InspectionEvidencePage />);
+
+    const continueLink = screen.getByRole('link', { name: 'Continue to Defect Findings' });
+    expect(continueLink.getAttribute('href')).toContain('findings');
+  });
 });

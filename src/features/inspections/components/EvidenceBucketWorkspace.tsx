@@ -11,7 +11,6 @@ import {
   Button,
   ButtonBase,
   Checkbox,
-  Chip,
   IconButton,
   MenuItem,
   Select,
@@ -31,6 +30,24 @@ import {
 } from './EvidenceStagedQueue';
 
 export const ALL_BUCKETS_KEY = '__ALL__';
+
+function formatBucketQuotaProgress(
+  progress: ItemEvidenceProgress | undefined,
+  locale: string,
+): string | null {
+  if (!progress) return null;
+  const minPhotos = Math.max(0, progress.minPhotos ?? 0);
+  const minVideos = Math.max(0, progress.minVideos ?? 0);
+  if (minPhotos === 0 && minVideos === 0) return null;
+  const parts: string[] = [];
+  if (minPhotos > 0) {
+    parts.push(`${locale === 'vi' ? 'Ảnh' : 'Photos'} ${progress.uploadedPhotos}/${minPhotos}`);
+  }
+  if (minVideos > 0) {
+    parts.push(`Video ${progress.uploadedVideos}/${minVideos}`);
+  }
+  return parts.join(' · ');
+}
 
 export interface EvidenceItemBucket {
   key: string;
@@ -406,7 +423,7 @@ export function EvidenceBucketWorkspace({
                   display: 'inline-grid',
                   placeItems: 'center',
                   flexShrink: 0,
-                  fontSize: '0.67rem',
+                  fontSize: '0.75rem',
                   fontWeight: 700,
                   fontFamily: 'monospace',
                   bgcolor: isAllScope
@@ -434,8 +451,8 @@ export function EvidenceBucketWorkspace({
               sx={(theme) => ({
                 px: 0.75,
                 py: 0.15,
-                borderRadius: '5px',
-                fontSize: '0.68rem',
+                borderRadius: '6px',
+                fontSize: '0.75rem',
                 fontWeight: 700,
                 fontVariantNumeric: 'tabular-nums',
                 bgcolor: alpha(theme.palette.text.primary, 0.06),
@@ -535,7 +552,7 @@ export function EvidenceBucketWorkspace({
                       display: 'grid',
                       placeItems: 'center',
                       flexShrink: 0,
-                      fontSize: '0.7rem',
+                      fontSize: '0.75rem',
                       fontWeight: 700,
                       fontFamily: 'monospace',
                       bgcolor: bucket.isUncategorized
@@ -568,11 +585,27 @@ export function EvidenceBucketWorkspace({
                     >
                       {bucket.label}
                     </Typography>
-                    {bucket.progress && (
-                      <Chip component="span" sx={{ display: 'flex', width: 'fit-content', mt: 0.5 }} size="small"
-                        color={bucket.progress.met ? 'success' : 'warning'}
-                        label={`${locale === 'vi' ? 'Ảnh' : 'Photos'} ${bucket.progress.uploadedPhotos}/${bucket.progress.minPhotos} · Video ${bucket.progress.uploadedVideos}/${bucket.progress.minVideos}`} />
-                    )}
+                    {(() => {
+                      const quotaLabel = formatBucketQuotaProgress(bucket.progress, locale);
+                      if (!quotaLabel) return null;
+                      return (
+                        <Typography
+                          component="span"
+                          variant="caption"
+                          sx={{
+                            display: 'block',
+                            mt: 0.25,
+                            fontSize: '0.75rem',
+                            fontWeight: 600,
+                            lineHeight: 1.25,
+                            fontVariantNumeric: 'tabular-nums',
+                            color: bucket.progress?.met ? 'success.main' : 'warning.dark',
+                          }}
+                        >
+                          {quotaLabel}
+                        </Typography>
+                      );
+                    })()}
                   </Stack>
                 </Stack>
 
@@ -583,8 +616,8 @@ export function EvidenceBucketWorkspace({
                       sx={(theme) => ({
                         px: 0.65,
                         py: 0.15,
-                        borderRadius: '5px',
-                        fontSize: '0.67rem',
+                        borderRadius: '6px',
+                        fontSize: '0.75rem',
                         fontWeight: 700,
                         fontVariantNumeric: 'tabular-nums',
                         bgcolor: alpha(theme.palette.primary.main, 0.12),
@@ -603,8 +636,8 @@ export function EvidenceBucketWorkspace({
                         py: 0.15,
                         minWidth: 24,
                         textAlign: 'center',
-                        borderRadius: '5px',
-                        fontSize: '0.685rem',
+                        borderRadius: '6px',
+                        fontSize: '0.75rem',
                         fontWeight: 700,
                         fontVariantNumeric: 'tabular-nums',
                         bgcolor: alpha(theme.palette.success.main, 0.12),
@@ -621,7 +654,7 @@ export function EvidenceBucketWorkspace({
                       variant="caption"
                       sx={{
                         px: 0.5,
-                        fontSize: '0.72rem',
+                        fontSize: '0.75rem',
                         fontWeight: 600,
                         fontVariantNumeric: 'tabular-nums',
                         color: 'text.disabled',
@@ -949,8 +982,8 @@ export function EvidenceBucketWorkspace({
                 }}
                 sx={{
                   height: 28,
-                  fontSize: '0.78rem',
-                  borderRadius: '7px',
+                  fontSize: '0.75rem',
+                  borderRadius: '8px',
                   '& .MuiSelect-select': { py: 0.25, px: 1 },
                 }}
               >
@@ -971,7 +1004,7 @@ export function EvidenceBucketWorkspace({
                   sx={(theme) => ({
                     width: 28,
                     height: 28,
-                    borderRadius: '7px',
+                    borderRadius: '8px',
                     border: `1px solid ${alpha(theme.palette.text.primary, 0.14)}`,
                   })}
                 >
@@ -992,7 +1025,7 @@ export function EvidenceBucketWorkspace({
                   sx={(theme) => ({
                     width: 28,
                     height: 28,
-                    borderRadius: '7px',
+                    borderRadius: '8px',
                     border: `1px solid ${alpha(theme.palette.text.primary, 0.14)}`,
                   })}
                 >

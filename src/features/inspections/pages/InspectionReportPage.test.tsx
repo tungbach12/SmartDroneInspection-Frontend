@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithRouter } from '@/test/renderWithRouter';
+import type { ItemEvidenceProgress } from '../api/inspectionApi';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { useToastStore } from '@/shared/ui/Toast';
 
@@ -30,7 +31,13 @@ const mocks = vi.hoisted(() => ({
     error: null as Error | null,
   },
   inspectionQuery: {
-    data: undefined as { inspectionType: 'RE_INSPECTION' } | undefined,
+    data: undefined as
+      | {
+          inspectionType?: 'INITIAL' | 'RE_INSPECTION';
+          allRequirementsMet?: boolean;
+          itemEvidenceProgress?: ItemEvidenceProgress[];
+        }
+      | undefined,
   },
   createDraft: {
     mutate: vi.fn(),
@@ -409,5 +416,49 @@ describe('InspectionReportPage', () => {
     expect(useToastStore.getState().message).toBe(
       'Report compiled successfully. Review the sections below.',
     );
+  });
+
+  it('shows a single-line media quota summary and Go to Evidence when quotas are unmet', () => {
+    mocks.inspectionQuery = {
+      data: {
+        inspectionType: 'INITIAL',
+        allRequirementsMet: false,
+        itemEvidenceProgress: [
+          {
+            itemLabel: 'Mố cầu & Trụ đỡ (Abutments & Piers)',
+            minPhotos: 4,
+            minVideos: 1,
+            uploadedPhotos: 4,
+            uploadedVideos: 0,
+            met: false,
+          },
+          {
+            itemLabel: 'Dầm chính & Dầm biên (Girders & Beams)',
+            minPhotos: 6,
+            minVideos: 2,
+            uploadedPhotos: 6,
+            uploadedVideos: 0,
+            met: false,
+          },
+          {
+            itemLabel: 'Khe co giãn & Khớp nối (Expansion Joints)',
+            minPhotos: 1,
+            minVideos: 0,
+            uploadedPhotos: 0,
+            uploadedVideos: 0,
+            met: false,
+          },
+        ],
+      },
+    };
+
+    renderWithRouter(<InspectionReportPage />);
+
+    expect(
+      screen.getByText('3 inspection items are missing required evidence (1 photo, 3 videos remaining).'),
+    ).toBeTruthy();
+    expect(screen.queryByRole('list')).toBeNull();
+    const goEvidence = screen.getByRole('link', { name: 'Go to Evidence' });
+    expect(goEvidence.getAttribute('href')).toContain('evidence');
   });
 });

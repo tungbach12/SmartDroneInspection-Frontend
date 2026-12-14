@@ -20,6 +20,7 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import AddRounded from '@mui/icons-material/AddRounded';
 import AirRounded from '@mui/icons-material/AirRounded';
 import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded';
@@ -86,6 +87,8 @@ import {
   localizeChecklistText,
   localizeInspectionItemLabel,
 } from '@/shared/i18n/inspectionItemsI18n';
+import type { ItemEvidenceProgress } from '../api/inspectionApi';
+import { resolveCategoryMatch } from '../utils/evidenceCategory';
 
 const FlightSimulationDemoDialog = lazy(() =>
   import('../components/FlightSimulationDemoDialog').then((m) => ({
@@ -386,18 +389,78 @@ function CircleSign({ state }: { state: 'checked' | 'unchecked' | 'skipped' }) {
   );
 }
 
+function formatRequiredMediaLabel(
+  progress: ItemEvidenceProgress | undefined,
+  locale: string,
+): string | null {
+  if (!progress) return null;
+  const minPhotos = Math.max(0, progress.minPhotos ?? 0);
+  const minVideos = Math.max(0, progress.minVideos ?? 0);
+  if (minPhotos === 0 && minVideos === 0) return null;
+  const isVi = locale === 'vi';
+  const parts: string[] = [];
+  if (minPhotos > 0) {
+    parts.push(
+      isVi
+        ? `${minPhotos} ảnh`
+        : `${minPhotos} ${minPhotos === 1 ? 'photo' : 'photos'}`,
+    );
+  }
+  if (minVideos > 0) {
+    parts.push(
+      isVi
+        ? `${minVideos} video`
+        : `${minVideos} ${minVideos === 1 ? 'video' : 'videos'}`,
+    );
+  }
+  return `${isVi ? 'Yêu cầu' : 'Required'}: ${parts.join(' · ')}`;
+}
+
+function findItemMediaProgress(
+  itemLabel: string,
+  progressList: ReadonlyArray<ItemEvidenceProgress> | null | undefined,
+  inspectionItems: ReadonlyArray<string> | null | undefined,
+): ItemEvidenceProgress | undefined {
+  if (!progressList || progressList.length === 0) return undefined;
+  const targetKey = resolveCategoryMatch(itemLabel, inspectionItems).compareKey;
+  return progressList.find(
+    (entry) => resolveCategoryMatch(entry.itemLabel, inspectionItems).compareKey === targetKey,
+  );
+}
+
+function RequiredMediaCaption({ label }: { label: string | null }) {
+  if (!label) return null;
+  return (
+    <Typography
+      variant="caption"
+      sx={{
+        display: 'block',
+        mt: 0.25,
+        fontSize: '0.75rem',
+        fontWeight: 500,
+        color: 'text.secondary',
+        fontVariantNumeric: 'tabular-nums',
+      }}
+    >
+      {label}
+    </Typography>
+  );
+}
+
 function ChecklistNoteDisplay({
   title,
   rawNote,
   fallbackItems,
   itemCodePrefix,
   pendingUnchecked,
+  getItemSubtitle,
 }: {
   title: string;
   rawNote: string;
   fallbackItems?: readonly string[];
   itemCodePrefix?: string;
   pendingUnchecked?: boolean;
+  getItemSubtitle?: (itemLabel: string) => string | null;
 }) {
   const { locale } = useLocale();
   const parsed = parseChecklistNote(rawNote);
@@ -461,120 +524,73 @@ function ChecklistNoteDisplay({
           gap: 1.5,
         }}
       >
-        {checkedItems.map((item, idx) => (
-          <Box
-            key={`ok-${idx}`}
-            sx={{
-              minHeight: 68,
-              px: 2,
-              py: 1.5,
-              borderRadius: '10px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 1.5,
-              border: '1px solid',
-              borderColor: 'rgba(22, 163, 74, 0.35)',
-              bgcolor: 'background.paper',
-            }}
-          >
-            <CircleSign state="checked" />
-            <Box sx={{ minWidth: 0, flex: 1 }}>
-              {itemCodePrefix && (
-                <Typography
-                  variant="caption"
-                  sx={{
-                    display: 'block',
-                    fontSize: '0.75rem',
-                    fontWeight: 600,
-                    color: '#16A34A',
-                    mb: 0.25,
-                  }}
-                >
-                  {`${itemCodePrefix}-${String(idx + 1).padStart(2, '0')}`}
+        {[
+          ...checkedItems.map((label, idx) => ({
+            key: `ok-${idx}`,
+            label,
+            state: 'checked' as const,
+            borderColor: 'rgba(22, 163, 74, 0.35)',
+            codeColor: '#16A34A',
+            codeNumber: idx + 1,
+          })),
+          ...uncheckedItems.map((label, idx) => ({
+            key: `pending-${idx}`,
+            label,
+            state: 'unchecked' as const,
+            borderColor: 'divider',
+            codeColor: 'text.secondary',
+            codeNumber: idx + 1,
+          })),
+          ...skippedItems.map((label, idx) => ({
+            key: `skip-${idx}`,
+            label,
+            state: 'skipped' as const,
+            borderColor: 'warning.main',
+            codeColor: 'warning.main',
+            codeNumber: checkedItems.length + idx + 1,
+          })),
+        ].map((entry) => {
+          const subtitle = getItemSubtitle?.(entry.label) ?? null;
+          return (
+            <Box
+              key={entry.key}
+              sx={{
+                minHeight: 68,
+                px: 2,
+                py: 1.5,
+                borderRadius: '10px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 1.5,
+                border: '1px solid',
+                borderColor: entry.borderColor,
+                bgcolor: 'background.paper',
+              }}
+            >
+              <CircleSign state={entry.state} />
+              <Box sx={{ minWidth: 0, flex: 1 }}>
+                {itemCodePrefix && (
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      display: 'block',
+                      fontSize: '0.75rem',
+                      fontWeight: 600,
+                      color: entry.codeColor,
+                      mb: 0.25,
+                    }}
+                  >
+                    {`${itemCodePrefix}-${String(entry.codeNumber).padStart(2, '0')}`}
+                  </Typography>
+                )}
+                <Typography variant="body2" sx={{ fontSize: '0.9375rem', fontWeight: 500, lineHeight: 1.4, color: 'text.primary' }}>
+                  {entry.label}
                 </Typography>
-              )}
-              <Typography variant="body2" sx={{ fontSize: '0.9375rem', fontWeight: 500, lineHeight: 1.4, color: 'text.primary' }}>
-                {item}
-              </Typography>
+                <RequiredMediaCaption label={subtitle} />
+              </Box>
             </Box>
-          </Box>
-        ))}
-        {uncheckedItems.map((item, idx) => (
-          <Box
-            key={`pending-${idx}`}
-            sx={{
-              minHeight: 68,
-              px: 2,
-              py: 1.5,
-              borderRadius: '10px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 1.5,
-              border: '1px solid',
-              borderColor: 'divider',
-              bgcolor: 'background.paper',
-            }}
-          >
-            <CircleSign state="unchecked" />
-            <Box sx={{ minWidth: 0, flex: 1 }}>
-              {itemCodePrefix && (
-                <Typography
-                  variant="caption"
-                  sx={{
-                    display: 'block',
-                    fontSize: '0.75rem',
-                    fontWeight: 600,
-                    color: 'text.secondary',
-                    mb: 0.25,
-                  }}
-                >
-                  {`${itemCodePrefix}-${String(idx + 1).padStart(2, '0')}`}
-                </Typography>
-              )}
-              <Typography variant="body2" sx={{ fontSize: '0.9375rem', fontWeight: 500, lineHeight: 1.4, color: 'text.primary' }}>
-                {item}
-              </Typography>
-            </Box>
-          </Box>
-        ))}
-        {skippedItems.map((item, idx) => (
-          <Box
-            key={`skip-${idx}`}
-            sx={{
-              minHeight: 68,
-              px: 2,
-              py: 1.5,
-              borderRadius: '10px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 1.5,
-              bgcolor: 'background.paper',
-              border: '1px solid',
-              borderColor: 'warning.main',
-            }}
-          >
-            <CircleSign state="skipped" />
-            <Box sx={{ minWidth: 0, flex: 1 }}>
-              {itemCodePrefix && (
-                <Typography
-                  variant="caption"
-                  sx={{
-                    display: 'block',
-                    fontSize: '0.75rem',
-                    fontWeight: 600,
-                    color: 'warning.main',
-                    mb: 0.25,
-                  }}
-                >
-                  {`${itemCodePrefix}-${String(checkedItems.length + idx + 1).padStart(2, '0')}`}
-                </Typography>
-              )}
-              <Typography variant="body2" sx={{ fontSize: '0.9375rem', fontWeight: 500, lineHeight: 1.4, color: 'text.primary' }}>
-                {item}
-              </Typography>
-            </Box>
-          </Box>
-        ))}
+          );
+        })}
       </Box>
 
       {remark && (
@@ -734,6 +750,11 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
   const abortReasonInputRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
 
   const assetInspectionItems = isReinspection ? [] : (inspection?.inspectionItems ?? []);
+  const getItemMediaRequirementLabel = (itemLabel: string) =>
+    formatRequiredMediaLabel(
+      findItemMediaProgress(itemLabel, inspection?.itemEvidenceProgress, assetInspectionItems),
+      locale,
+    );
 
   const preFlightTemplatesQuery = useChecklistTemplates(
     { type: 'PRE_FLIGHT' },
@@ -2247,7 +2268,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                                       <Typography
                                         variant="caption"
                                         sx={{
-                                          fontSize: '0.6875rem',
+                                          fontSize: '0.75rem',
                                           fontWeight: 500,
                                           color: 'text.secondary',
                                         }}
@@ -2584,6 +2605,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                         >
                           {assetInspectionItems.map((item, idx) => {
                             const checked = inspectedAssetItems.includes(item);
+                            const requirementLabel = getItemMediaRequirementLabel(item);
                             return (
                               <Box
                                 key={idx}
@@ -2638,6 +2660,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                                   >
                                     {localizeInspectionItemLabel(item, locale)}
                                   </Typography>
+                                  <RequiredMediaCaption label={requirementLabel} />
                                 </Box>
                               </Box>
                             );
@@ -2758,7 +2781,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                                       <Typography
                                         variant="caption"
                                         sx={{
-                                          fontSize: '0.6875rem',
+                                          fontSize: '0.75rem',
                                           fontWeight: 500,
                                           color: 'text.secondary',
                                         }}
@@ -2830,6 +2853,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                         rawNote={buildBuildingItemsOnlyNote(displayCompletedSession?.outcomeNotes)}
                         fallbackItems={assetInspectionItems}
                         itemCodePrefix="ITEM"
+                        getItemSubtitle={getItemMediaRequirementLabel}
                       />
                     )}
 
@@ -2869,6 +2893,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                         fallbackItems={assetInspectionItems}
                         itemCodePrefix="ITEM"
                         pendingUnchecked
+                        getItemSubtitle={getItemMediaRequirementLabel}
                       />
                     )}
                     <ChecklistNoteDisplay
@@ -2903,6 +2928,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                         fallbackItems={assetInspectionItems}
                         itemCodePrefix="ITEM"
                         pendingUnchecked
+                        getItemSubtitle={getItemMediaRequirementLabel}
                       />
                     )}
                     <ChecklistNoteDisplay
@@ -3319,54 +3345,59 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                             gap: 1.5,
                           }}
                         >
-                          {assetInspectionItems.map((item, idx) => (
-                            <Box
-                              key={idx}
-                              sx={{
-                                minHeight: 68,
-                                px: 2,
-                                py: 1.5,
-                                borderRadius: '10px',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: 1.5,
-                                border: '1px solid',
-                                borderColor: 'divider',
-                                bgcolor: 'background.paper',
-                              }}
-                            >
+                          {assetInspectionItems.map((item, idx) => {
+                            const requirementLabel = getItemMediaRequirementLabel(item);
+                            return (
                               <Box
-                                component="span"
+                                key={idx}
                                 sx={{
-                                  width: 28,
-                                  height: 28,
-                                  borderRadius: '8px',
-                                  bgcolor: '#EFF3FF',
-                                  color: '#2B84EB',
-                                  display: 'grid',
-                                  placeItems: 'center',
-                                  fontSize: '0.75rem',
-                                  fontWeight: 700,
-                                  fontFamily: 'monospace',
-                                  flexShrink: 0,
+                                  minHeight: 68,
+                                  px: 2,
+                                  py: 1.5,
+                                  borderRadius: '10px',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: 1.5,
+                                  border: '1px solid',
+                                  borderColor: 'divider',
+                                  bgcolor: 'background.paper',
                                 }}
                               >
-                                {String(idx + 1).padStart(2, '0')}
+                                <Box
+                                  component="span"
+                                  sx={(theme) => ({
+                                    width: 28,
+                                    height: 28,
+                                    borderRadius: '8px',
+                                    bgcolor: alpha(theme.palette.primary.main, 0.12),
+                                    color: theme.palette.primary.main,
+                                    display: 'grid',
+                                    placeItems: 'center',
+                                    fontSize: '0.75rem',
+                                    fontWeight: 700,
+                                    fontFamily: 'monospace',
+                                    flexShrink: 0,
+                                  })}
+                                >
+                                  {String(idx + 1).padStart(2, '0')}
+                                </Box>
+                                <Box sx={{ minWidth: 0, flex: 1 }}>
+                                  <Typography
+                                    variant="body2"
+                                    sx={{
+                                      fontSize: '0.9375rem',
+                                      fontWeight: 500,
+                                      lineHeight: 1.4,
+                                      color: 'text.primary',
+                                    }}
+                                  >
+                                    {localizeInspectionItemLabel(item, locale)}
+                                  </Typography>
+                                  <RequiredMediaCaption label={requirementLabel} />
+                                </Box>
                               </Box>
-                              <Typography
-                                variant="body2"
-                                sx={{
-                                  flex: 1,
-                                  fontSize: '0.9375rem',
-                                  fontWeight: 500,
-                                  lineHeight: 1.4,
-                                  color: 'text.primary',
-                                }}
-                              >
-                                {localizeInspectionItemLabel(item, locale)}
-                              </Typography>
-                            </Box>
-                          ))}
+                            );
+                          })}
                         </Box>
                       </Box>
                     )}
@@ -3433,6 +3464,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                     fallbackItems={assetInspectionItems}
                     itemCodePrefix="ITEM"
                     pendingUnchecked={!canContinueToEvidence}
+                    getItemSubtitle={getItemMediaRequirementLabel}
                   />
                 )}
                 {!openSession &&
@@ -3886,6 +3918,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                       <Stack spacing={0.25}>
                         {assetInspectionItems.map((item) => {
                           const checked = inspectedAssetItems.includes(item);
+                          const requirementLabel = getItemMediaRequirementLabel(item);
                           return (
                             <FormControlLabel
                               key={item}
@@ -3899,9 +3932,12 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                                 />
                               }
                               label={
-                                <Typography variant="body2">
-                                  {localizeInspectionItemLabel(item, locale)}
-                                </Typography>
+                                <Box>
+                                  <Typography variant="body2">
+                                    {localizeInspectionItemLabel(item, locale)}
+                                  </Typography>
+                                  <RequiredMediaCaption label={requirementLabel} />
+                                </Box>
                               }
                             />
                           );

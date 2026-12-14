@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { Box, IconButton, Stack, Tooltip } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import AddRounded from '@mui/icons-material/AddRounded';
 import MyLocationRounded from '@mui/icons-material/MyLocationRounded';
 import RemoveRounded from '@mui/icons-material/RemoveRounded';
@@ -10,6 +11,15 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import type { EvidenceItem } from '@/features/inspections/api/inspectionApi';
 import type { SmartDroneHubFlightTracePoint } from '@/features/inspections/api/smartDroneHubApi';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
+import {
+  build2DGeoJson,
+  CLEAN_GOOGLE_STREET_TILES,
+  createTrajectoryThreeController,
+  GOOGLE_HYBRID_SATELLITE_TILES,
+  pickNearestSampleIdx,
+  prepareTrajectoryData,
+  type TrajectoryThreeController,
+} from './flightTrajectory3d';
 
 maplibregl.setWorkerUrl(workerUrl);
 
@@ -39,285 +49,6 @@ export interface MapLibreFlightTrajectoryCanvasProps {
   onHoverIdx: (idx: number | null) => void;
 }
 
-const GOOGLE_STREET_TILES = [
-  'https://mt0.google.com/vt/lyrs=m&hl=vi&x={x}&y={y}&z={z}',
-  'https://mt1.google.com/vt/lyrs=m&hl=vi&x={x}&y={y}&z={z}',
-  'https://mt2.google.com/vt/lyrs=m&hl=vi&x={x}&y={y}&z={z}',
-  'https://mt3.google.com/vt/lyrs=m&hl=vi&x={x}&y={y}&z={z}',
-];
-const GOOGLE_HYBRID_SATELLITE_TILES = [
-  'https://mt0.google.com/vt/lyrs=y&hl=vi&x={x}&y={y}&z={z}',
-  'https://mt1.google.com/vt/lyrs=y&hl=vi&x={x}&y={y}&z={z}',
-  'https://mt2.google.com/vt/lyrs=y&hl=vi&x={x}&y={y}&z={z}',
-  'https://mt3.google.com/vt/lyrs=y&hl=vi&x={x}&y={y}&z={z}',
-];
-
-// Convert meters offset to [lon, lat] degrees at a given latitude
-function offsetMeters(
-  lon: number,
-  lat: number,
-  eastMeters: number,
-  northMeters: number,
-): [number, number] {
-  const dLat = northMeters / 111320;
-  const dLon =
-    eastMeters / (111320 * Math.max(0.2, Math.cos((lat * Math.PI) / 180)));
-  return [lon + dLon, lat + dLat];
-}
-
-// Create a small regular polygon around [lon, lat] with radius in meters
-function circlePolygon(
-  lon: number,
-  lat: number,
-  radiusMeters: number,
-  sides = 12,
-): Array<[number, number]> {
-  const ring: Array<[number, number]> = [];
-  for (let i = 0; i <= sides; i++) {
-    const angle = (i / sides) * Math.PI * 2;
-    ring.push(
-      offsetMeters(
-        lon,
-        lat,
-        Math.cos(angle) * radiusMeters,
-        Math.sin(angle) * radiusMeters,
-      ),
-    );
-  }
-  return ring;
-}
-
-// Create a sleek 3D ribbon polygon segment between two points with given half-width in meters
-function segmentPolygon(
-  lon1: number,
-  lat1: number,
-  lon2: number,
-  lat2: number,
-  halfWidthMeters: number,
-): Array<[number, number]> | null {
-  const cosLat = Math.max(0.2, Math.cos((((lat1 + lat2) / 2) * Math.PI) / 180));
-  const dx = (lon2 - lon1) * 111320 * cosLat;
-  const dy = (lat2 - lat1) * 111320;
-  const len = Math.hypot(dx, dy);
-  if (len < 0.08) return null;
-  const nx = (-dy / len) * halfWidthMeters;
-  const ny = (dx / len) * halfWidthMeters;
-  const p1L = offsetMeters(lon1, lat1, nx, ny);
-  const p1R = offsetMeters(lon1, lat1, -nx, -ny);
-  const p2R = offsetMeters(lon2, lat2, -nx, -ny);
-  const p2L = offsetMeters(lon2, lat2, nx, ny);
-  return [p1L, p1R, p2R, p2L, p1L];
-}
-
-function buildTrajectoryGeoJson(
-  samples: TrajectoryEnrichedSample[],
-  activeIdx: number | null,
-) {
-  const gpsSamples = samples.filter(
-    (s) => Number.isFinite(s.latitude) && Number.isFinite(s.longitude),
-  );
-  const altValues = gpsSamples
-    .map((s) => s.altitude)
-    .filter((alt): alt is number => alt != null && Number.isFinite(alt));
-  const hasAllAltitudes = gpsSamples.length > 0 && altValues.length === gpsSamples.length;
-  const maxAlt = altValues.length > 0 ? Math.max(...altValues) : 0;
-  const zScale = maxAlt > 0 && maxAlt < 10 ? 12 / maxAlt : 1.0;
-
-  // 1. 2D Ground LineString (only when >= 2 GPS points)
-  const lineFeature = {
-    type: 'FeatureCollection' as const,
-    features:
-      gpsSamples.length > 1
-        ? [
-            {
-              type: 'Feature' as const,
-              properties: {
-                idx: gpsSamples[Math.floor(gpsSamples.length / 2)]?.idx ?? 0,
-              },
-              geometry: {
-                type: 'LineString' as const,
-                coordinates: gpsSamples.map((s) => [s.longitude, s.latitude]),
-              },
-            },
-          ]
-        : [],
-  };
-
-  // 2. 2D Ground Points (only Start, End, and currently hovered/selected point)
-  const key2DPoints = gpsSamples
-    .map((s, idx) => ({ s, idx }))
-    .filter(
-      ({ s, idx }) =>
-        idx === 0 || idx === gpsSamples.length - 1 || activeIdx === s.idx,
-    );
-
-  const pointsFeature = {
-    type: 'FeatureCollection' as const,
-    features: key2DPoints.map(({ s, idx }) => ({
-      type: 'Feature' as const,
-      properties: {
-        idx: s.idx,
-        color:
-          activeIdx === s.idx
-            ? '#f59e0b'
-            : idx === 0
-              ? '#10b981'
-              : '#f97316',
-        radius: activeIdx === s.idx ? 8 : 6.5,
-      },
-      geometry: {
-        type: 'Point' as const,
-        coordinates: [s.longitude, s.latitude],
-      },
-    })),
-  };
-
-  // 3. Clean 3D Flight Path (only when altitudes are recorded across segments)
-  const extrusions: Array<{
-    type: 'Feature';
-    properties: Record<string, string | number>;
-    geometry: { type: 'Polygon'; coordinates: Array<Array<[number, number]>> };
-  }> = [];
-
-  for (let i = 0; i < gpsSamples.length - 1; i++) {
-    const a = gpsSamples[i]!;
-    const b = gpsSamples[i + 1]!;
-    if (a.altitude == null || b.altitude == null) {
-      continue;
-    }
-    const cosLat = Math.max(0.2, Math.cos((((a.latitude + b.latitude) / 2) * Math.PI) / 180));
-    const dx = (b.longitude - a.longitude) * 111320 * cosLat;
-    const dy = (b.latitude - a.latitude) * 111320;
-    const horizDist = Math.hypot(dx, dy);
-    const dAlt = Math.abs(b.altitude - a.altitude) * zScale;
-
-    if (horizDist < 0.35 && dAlt > 0.25) {
-      // Pure vertical climb / descent: draw one sleek vertical line segment
-      const lowZ = Math.min(a.altitude, b.altitude) * zScale;
-      const highZ = Math.max(a.altitude, b.altitude) * zScale;
-      const isDescending = b.altitude < a.altitude;
-      extrusions.push({
-        type: 'Feature',
-        properties: {
-          kind: 'beam',
-          idx: b.idx,
-          base: Math.max(0, lowZ),
-          height: Math.max(lowZ + 0.3, highZ),
-          color: isDescending ? '#f97316' : '#10b981',
-        },
-        geometry: {
-          type: 'Polygon',
-          coordinates: [circlePolygon(a.longitude, a.latitude, 0.32, 10)],
-        },
-      });
-      continue;
-    }
-
-    if (horizDist < 0.15) {
-      continue;
-    }
-
-    const steps = Math.max(2, Math.min(6, Math.ceil(horizDist / 3)));
-    for (let k = 0; k < steps; k++) {
-      const t0 = k / steps;
-      const t1 = (k + 1) / steps;
-      const lon0 = a.longitude + (b.longitude - a.longitude) * t0;
-      const lat0 = a.latitude + (b.latitude - a.latitude) * t0;
-      const lon1 = a.longitude + (b.longitude - a.longitude) * t1;
-      const lat1 = a.latitude + (b.latitude - a.latitude) * t1;
-      const altMid =
-        (a.altitude + (b.altitude - a.altitude) * ((t0 + t1) / 2)) * zScale;
-
-      const poly = segmentPolygon(lon0, lat0, lon1, lat1, 0.48);
-      if (poly) {
-        // Color-code by altitude tier so lower vs upper passes are immediately distinct
-        const altRatio = maxAlt > 0 ? altMid / (maxAlt * zScale) : 1;
-        const beamColor =
-          altRatio < 0.65 ? '#06b6d4' : '#2563eb';
-        extrusions.push({
-          type: 'Feature',
-          properties: {
-            kind: 'beam',
-            idx: b.idx,
-            base: Math.max(0.1, altMid - 0.38),
-            height: Math.max(0.8, altMid + 0.38),
-            color: beamColor,
-          },
-          geometry: {
-            type: 'Polygon',
-            coordinates: [poly],
-          },
-        });
-      }
-    }
-  }
-
-  // 3b. Only render Start, End, and currently hovered/selected node in 3D when altitude exists
-  gpsSamples.forEach((s, idx) => {
-    const isStart = idx === 0;
-    const isEnd = idx === gpsSamples.length - 1;
-    const isSelected = activeIdx === s.idx;
-
-    if ((!isStart && !isEnd && !isSelected) || s.altitude == null || !hasAllAltitudes) {
-      return;
-    }
-
-    const topZ = Math.max(0.6, s.altitude * zScale);
-
-    // Subtle vertical height-reference thread for Start, End, or Selected point
-    if (topZ > 1.5) {
-      extrusions.push({
-        type: 'Feature',
-        properties: {
-          kind: 'pillar',
-          idx: s.idx,
-          base: 0,
-          height: Math.max(0.2, topZ - 0.5),
-          color: isSelected ? '#f59e0b' : '#94a3b8',
-        },
-        geometry: {
-          type: 'Polygon',
-          coordinates: [circlePolygon(s.longitude, s.latitude, 0.16, 8)],
-        },
-      });
-    }
-
-    // 3D Node for Start, End, or Active hovered point
-    extrusions.push({
-      type: 'Feature',
-      properties: {
-        kind: 'cap',
-        idx: s.idx,
-        base: Math.max(0.15, topZ - (isSelected ? 0.85 : 0.65)),
-        height: topZ + (isSelected ? 0.85 : 0.65),
-        color: isSelected
-          ? '#f59e0b'
-          : isStart
-            ? '#10b981'
-            : '#f97316',
-      },
-      geometry: {
-        type: 'Polygon',
-        coordinates: [
-          circlePolygon(
-            s.longitude,
-            s.latitude,
-            isSelected ? 1.4 : 1.25,
-            12,
-          ),
-        ],
-      },
-    });
-  });
-
-  const extrusionFeatureCollection = {
-    type: 'FeatureCollection' as const,
-    features: extrusions,
-  };
-
-  return { lineFeature, pointsFeature, extrusionFeatureCollection, maxAlt };
-}
-
 export function MapLibreFlightTrajectoryCanvas({
   samples,
   geoEvidence,
@@ -333,67 +64,77 @@ export function MapLibreFlightTrajectoryCanvas({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const styleReadyRef = useRef(false);
+  const threeControllerRef = useRef<TrajectoryThreeController | null>(null);
 
-  const boundsInfo = useMemo(() => {
-    const allLats = [
-      ...samples.map((p) => p.latitude).filter(Number.isFinite),
-      ...geoEvidence.map((e) => Number(e.latitude)).filter(Number.isFinite),
-    ];
-    const allLons = [
-      ...samples.map((p) => p.longitude).filter(Number.isFinite),
-      ...geoEvidence.map((e) => Number(e.longitude)).filter(Number.isFinite),
-    ];
-    const minLat = allLats.length ? Math.min(...allLats) : 21.0918;
-    const maxLat = allLats.length ? Math.max(...allLats) : 21.0925;
-    const minLon = allLons.length ? Math.min(...allLons) : 105.819;
-    const maxLon = allLons.length ? Math.max(...allLons) : 105.8198;
-    const centerLat = (minLat + maxLat) / 2;
-    const centerLon = (minLon + maxLon) / 2;
-    return { minLat, maxLat, minLon, maxLon, centerLat, centerLon };
+  const trajectory = useMemo(() => {
+    const extraCoords = geoEvidence
+      .map((e) => ({ lat: Number(e.latitude), lon: Number(e.longitude) }))
+      .filter((c) => Number.isFinite(c.lat) && Number.isFinite(c.lon));
+    return prepareTrajectoryData(samples, extraCoords);
   }, [samples, geoEvidence]);
 
-  const geoData = useMemo(
-    () => buildTrajectoryGeoJson(samples, activeIdx),
-    [samples, activeIdx],
+  const geo2D = useMemo(
+    () => build2DGeoJson(trajectory, activeIdx),
+    [trajectory, activeIdx],
   );
+
+  // Refs for fresh state inside MapLibre DOM event callbacks without re-binding listeners
+  const trajectoryRef = useRef(trajectory);
+  const viewDimensionRef = useRef(viewDimension);
+  const onSelectIdxRef = useRef(onSelectIdx);
+  const onHoverIdxRef = useRef(onHoverIdx);
+  trajectoryRef.current = trajectory;
+  viewDimensionRef.current = viewDimension;
+  onSelectIdxRef.current = onSelectIdx;
+  onHoverIdxRef.current = onHoverIdx;
 
   const fitTrajectoryCamera = (
     map: maplibregl.Map,
     dim: '2d' | '3d',
     duration = 0,
   ) => {
+    const traj = trajectoryRef.current;
     const is3D = dim === '3d';
-    const altPadDeg = is3D ? Math.max(0.00008, (geoData.maxAlt || 20) / 280000) : 0.00003;
+    const altPadDeg = is3D
+      ? Math.max(0.000025, (traj.maxVisualAlt || 6) / 220000)
+      : 0.00002;
     map.fitBounds(
       [
-        [boundsInfo.minLon - altPadDeg, boundsInfo.minLat - altPadDeg * 0.4],
-        [boundsInfo.maxLon + altPadDeg, boundsInfo.maxLat + altPadDeg * 0.75],
+        [traj.minLon - altPadDeg * 0.65, traj.minLat - altPadDeg * 0.3],
+        [traj.maxLon + altPadDeg * 0.65, traj.maxLat + altPadDeg * 1.4],
       ],
       {
         padding: is3D
           ? {
-              top: isDialog ? 72 : 42,
-              bottom: isDialog ? 28 : 14,
-              left: isDialog ? 44 : 18,
-              right: isDialog ? 44 : 18,
+              top: isDialog ? 92 : 52,
+              bottom: isDialog ? 36 : 20,
+              left: isDialog ? 48 : 22,
+              right: isDialog ? 48 : 22,
             }
           : isDialog
-            ? 40
-            : 20,
-        maxZoom: is3D ? 19.2 : 19.6,
-        pitch: is3D ? 58 : 0,
-        bearing: is3D ? -28 : 0,
+            ? 44
+            : 24,
+        maxZoom: is3D ? (isDialog ? 19.8 : 19.35) : 19.6,
+        pitch: is3D ? 44 : 0,
+        bearing: is3D ? -25 : 0,
         duration,
       },
     );
   };
 
-  // Initialize single MapLibre GL instance once
+  // Initialize single MapLibre GL instance
   useEffect(() => {
     if (!containerRef.current || !WEBGL_SUPPORTED) return;
 
     const isSat = mapStyle === 'satellite';
     const is3D = viewDimension === '3d';
+
+    const controller = createTrajectoryThreeController(
+      trajectory,
+      activeIdx,
+      is3D,
+    );
+    threeControllerRef.current = controller;
 
     const map = new maplibregl.Map({
       container: containerRef.current,
@@ -402,7 +143,7 @@ export function MapLibreFlightTrajectoryCanvas({
         sources: {
           'google-street': {
             type: 'raster',
-            tiles: GOOGLE_STREET_TILES,
+            tiles: CLEAN_GOOGLE_STREET_TILES,
             tileSize: 256,
             maxzoom: 20,
           },
@@ -414,15 +155,11 @@ export function MapLibreFlightTrajectoryCanvas({
           },
           'trajectory-line': {
             type: 'geojson',
-            data: geoData.lineFeature,
+            data: geo2D.lineFeature,
           },
           'trajectory-points': {
             type: 'geojson',
-            data: geoData.pointsFeature,
-          },
-          'trajectory-3d': {
-            type: 'geojson',
-            data: geoData.extrusionFeatureCollection,
+            data: geo2D.pointsFeature,
           },
         },
         layers: [
@@ -438,59 +175,28 @@ export function MapLibreFlightTrajectoryCanvas({
             source: 'google-satellite',
             layout: { visibility: isSat ? 'visible' : 'none' },
           },
-          // Ground Track Shadow/Casing
           {
             id: 'ground-track-casing',
             type: 'line',
             source: 'trajectory-line',
             layout: { 'line-cap': 'round', 'line-join': 'round' },
             paint: {
-              'line-color': is3D ? '#0f172a' : '#ffffff',
-              'line-width': is3D ? 2 : 6,
-              'line-opacity': is3D ? 0.22 : 0.95,
+              'line-color': '#ffffff',
+              'line-width': is3D ? 3 : 6.5,
+              'line-opacity': is3D ? 0.35 : 0.95,
             },
           },
-          // Ground Track Core Line (subtle shadow on ground in 3D, primary blue in 2D)
           {
             id: 'ground-track-core',
             type: 'line',
             source: 'trajectory-line',
             layout: { 'line-cap': 'round', 'line-join': 'round' },
             paint: {
-              'line-color': is3D ? '#475569' : '#2a78d6',
-              'line-width': is3D ? 1.5 : 3.5,
-              'line-opacity': is3D ? 0.45 : 1,
+              'line-color': is3D ? '#64748b' : '#2563eb',
+              'line-width': is3D ? 1.8 : 3.5,
+              'line-opacity': is3D ? 0.5 : 1,
             },
           },
-          // 3D Thin Vertical Reference Pillars
-          {
-            id: 'flight-3d-curtain',
-            type: 'fill-extrusion',
-            source: 'trajectory-3d',
-            filter: ['==', ['get', 'kind'], 'pillar'],
-            layout: { visibility: is3D ? 'visible' : 'none' },
-            paint: {
-              'fill-extrusion-color': ['get', 'color'],
-              'fill-extrusion-base': ['get', 'base'],
-              'fill-extrusion-height': ['get', 'height'],
-              'fill-extrusion-opacity': 0.35,
-            },
-          },
-          // 3D Sleek Flight Path & Spaced Waypoint Nodes at True Altitude
-          {
-            id: 'flight-3d-solid',
-            type: 'fill-extrusion',
-            source: 'trajectory-3d',
-            filter: ['!=', ['get', 'kind'], 'pillar'],
-            layout: { visibility: is3D ? 'visible' : 'none' },
-            paint: {
-              'fill-extrusion-color': ['get', 'color'],
-              'fill-extrusion-base': ['get', 'base'],
-              'fill-extrusion-height': ['get', 'height'],
-              'fill-extrusion-opacity': 0.95,
-            },
-          },
-          // 2D Ground Waypoint Circles (only in 2D mode)
           {
             id: 'ground-waypoints',
             type: 'circle',
@@ -506,50 +212,55 @@ export function MapLibreFlightTrajectoryCanvas({
           },
         ],
       },
-      center: [boundsInfo.centerLon, boundsInfo.centerLat],
+      center: [trajectory.centerLon, trajectory.centerLat],
       zoom: 16,
-      pitch: is3D ? 58 : 0,
-      bearing: is3D ? -28 : 0,
-      maxPitch: 80,
+      pitch: is3D ? 44 : 0,
+      bearing: is3D ? -25 : 0,
+      maxPitch: 75,
       attributionControl: false,
     });
 
     map.on('load', () => {
+      if (!map.getLayer(controller.layer.id)) {
+        map.addLayer(controller.layer);
+      }
       styleReadyRef.current = true;
-      fitTrajectoryCamera(map, viewDimension, 0);
+      fitTrajectoryCamera(map, viewDimensionRef.current, 0);
     });
 
-    // Interactive waypoint hover & click on both 2D line/points and 3D flight path
-    const interactiveLayers = [
-      'ground-waypoints',
-      'ground-track-core',
-      'flight-3d-solid',
-    ];
+    const resolveHitIdx = (point: { x: number; y: number }): number | null => {
+      const container = map.getContainer();
+      return pickNearestSampleIdx(
+        trajectoryRef.current,
+        point.x,
+        point.y,
+        container.clientWidth,
+        container.clientHeight,
+        viewDimensionRef.current === '3d',
+        controller.getLatestMainMatrix(),
+        (lon, lat) => map.project([lon, lat]),
+        15,
+      );
+    };
+
     map.on('mousemove', (e) => {
       if (!styleReadyRef.current) return;
-      const features = map.queryRenderedFeatures(e.point, {
-        layers: interactiveLayers,
-      });
-      const hit = features.find((f) => f.properties?.idx != null);
-      if (hit) {
+      const idx = resolveHitIdx(e.point);
+      if (idx != null) {
         map.getCanvas().style.cursor = 'pointer';
-        onHoverIdx(Number(hit.properties.idx));
+        onHoverIdxRef.current(idx);
       } else {
         map.getCanvas().style.cursor = '';
-        onHoverIdx(null);
+        onHoverIdxRef.current(null);
       }
     });
 
     map.on('click', (e) => {
       if (!styleReadyRef.current) return;
-      const features = map.queryRenderedFeatures(e.point, {
-        layers: interactiveLayers,
-      });
-      const hit = features.find((f) => f.properties?.idx != null);
-      if (hit) {
-        const idx = Number(hit.properties.idx);
-        onSelectIdx(idx);
-        onHoverIdx(idx);
+      const idx = resolveHitIdx(e.point);
+      if (idx != null) {
+        onSelectIdxRef.current(idx);
+        onHoverIdxRef.current(idx);
       }
     });
 
@@ -557,26 +268,37 @@ export function MapLibreFlightTrajectoryCanvas({
 
     return () => {
       styleReadyRef.current = false;
+      controller.dispose();
+      threeControllerRef.current = null;
       map.remove();
       mapRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [boundsInfo.centerLat, boundsInfo.centerLon, isDialog]);
+  }, [trajectory.centerLat, trajectory.centerLon, isDialog]);
 
-  // Update GeoJSON data when activeIdx or samples change
+  // Update 2D GeoJSON + 3D Three.js meshes when samples change
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !styleReadyRef.current) return;
     (map.getSource('trajectory-line') as maplibregl.GeoJSONSource | undefined)?.setData(
-      geoData.lineFeature,
+      geo2D.lineFeature,
     );
     (map.getSource('trajectory-points') as maplibregl.GeoJSONSource | undefined)?.setData(
-      geoData.pointsFeature,
+      geo2D.pointsFeature,
     );
-    (map.getSource('trajectory-3d') as maplibregl.GeoJSONSource | undefined)?.setData(
-      geoData.extrusionFeatureCollection,
+    threeControllerRef.current?.updateData(trajectory, activeIdx);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trajectory, geo2D]);
+
+  // Fast hover / selection update without rebuilding 3D tube meshes
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleReadyRef.current) return;
+    (map.getSource('trajectory-points') as maplibregl.GeoJSONSource | undefined)?.setData(
+      geo2D.pointsFeature,
     );
-  }, [geoData]);
+    threeControllerRef.current?.updateActiveIdx(activeIdx);
+  }, [activeIdx, geo2D.pointsFeature]);
 
   // Toggle 2D <-> 3D smoothly on the same single MapLibre instance
   useEffect(() => {
@@ -584,20 +306,8 @@ export function MapLibreFlightTrajectoryCanvas({
     if (!map || !styleReadyRef.current) return;
     const is3D = viewDimension === '3d';
 
-    if (map.getLayer('flight-3d-curtain')) {
-      map.setLayoutProperty(
-        'flight-3d-curtain',
-        'visibility',
-        is3D ? 'visible' : 'none',
-      );
-    }
-    if (map.getLayer('flight-3d-solid')) {
-      map.setLayoutProperty(
-        'flight-3d-solid',
-        'visibility',
-        is3D ? 'visible' : 'none',
-      );
-    }
+    threeControllerRef.current?.setVisible(is3D);
+
     if (map.getLayer('ground-waypoints')) {
       map.setLayoutProperty(
         'ground-waypoints',
@@ -606,26 +316,17 @@ export function MapLibreFlightTrajectoryCanvas({
       );
     }
     if (map.getLayer('ground-track-casing')) {
-      map.setPaintProperty(
-        'ground-track-casing',
-        'line-color',
-        is3D ? '#0f172a' : '#ffffff',
-      );
-      map.setPaintProperty('ground-track-casing', 'line-width', is3D ? 2 : 6);
-      map.setPaintProperty(
-        'ground-track-casing',
-        'line-opacity',
-        is3D ? 0.22 : 0.95,
-      );
+      map.setPaintProperty('ground-track-casing', 'line-width', is3D ? 3 : 6.5);
+      map.setPaintProperty('ground-track-casing', 'line-opacity', is3D ? 0.35 : 0.95);
     }
     if (map.getLayer('ground-track-core')) {
       map.setPaintProperty(
         'ground-track-core',
         'line-color',
-        is3D ? '#475569' : '#2a78d6',
+        is3D ? '#64748b' : '#2563eb',
       );
-      map.setPaintProperty('ground-track-core', 'line-width', is3D ? 1.5 : 3.5);
-      map.setPaintProperty('ground-track-core', 'line-opacity', is3D ? 0.45 : 1);
+      map.setPaintProperty('ground-track-core', 'line-width', is3D ? 1.8 : 3.5);
+      map.setPaintProperty('ground-track-core', 'line-opacity', is3D ? 0.5 : 1);
     }
 
     fitTrajectoryCamera(map, viewDimension, 450);
@@ -688,7 +389,7 @@ export function MapLibreFlightTrajectoryCanvas({
         overflow: 'hidden',
         border: '1px solid',
         borderColor: 'divider',
-        bgcolor: '#e2e8f0',
+        bgcolor: 'background.default',
       }}
     >
       <Box
@@ -698,8 +399,13 @@ export function MapLibreFlightTrajectoryCanvas({
           inset: 0,
           width: '100%',
           height: '100%',
-          '& .maplibregl-canvas': {
+          '& .maplibregl-canvas:focus': {
             outline: 'none',
+          },
+          '& .maplibregl-canvas:focus-visible': {
+            outline: '2px solid',
+            outlineColor: 'primary.main',
+            outlineOffset: '-2px',
           },
         }}
       />
@@ -708,24 +414,26 @@ export function MapLibreFlightTrajectoryCanvas({
       <Stack
         direction="row"
         spacing={0.25}
-        sx={{
+        sx={(theme) => ({
           position: 'absolute',
           bottom: 8,
           right: 8,
           zIndex: 2,
-          bgcolor: 'rgba(255, 255, 255, 0.92)',
+          bgcolor: alpha(theme.palette.background.paper, 0.92),
+          backdropFilter: 'blur(6px)',
           borderRadius: '8px',
           p: 0.35,
           boxShadow: '0 2px 6px rgba(0,0,0,0.16)',
           border: '1px solid',
           borderColor: 'divider',
-        }}
+        })}
       >
         <Tooltip title={t('Zoom in')}>
           <IconButton
             size="small"
+            aria-label={t('Zoom in')}
             onClick={() => mapRef.current?.zoomIn({ duration: 220 })}
-            sx={{ p: 0.4, color: '#1e293b' }}
+            sx={{ p: 0.4, color: 'text.primary' }}
           >
             <AddRounded sx={{ fontSize: 17 }} />
           </IconButton>
@@ -733,8 +441,9 @@ export function MapLibreFlightTrajectoryCanvas({
         <Tooltip title={t('Zoom out')}>
           <IconButton
             size="small"
+            aria-label={t('Zoom out')}
             onClick={() => mapRef.current?.zoomOut({ duration: 220 })}
-            sx={{ p: 0.4, color: '#1e293b' }}
+            sx={{ p: 0.4, color: 'text.primary' }}
           >
             <RemoveRounded sx={{ fontSize: 17 }} />
           </IconButton>
@@ -743,6 +452,7 @@ export function MapLibreFlightTrajectoryCanvas({
           <Tooltip title={t('Rotate 45°')}>
             <IconButton
               size="small"
+              aria-label={t('Rotate 45°')}
               onClick={() => {
                 const map = mapRef.current;
                 if (!map) return;
@@ -751,7 +461,7 @@ export function MapLibreFlightTrajectoryCanvas({
                   duration: 380,
                 });
               }}
-              sx={{ p: 0.4, color: '#1e293b' }}
+              sx={{ p: 0.4, color: 'text.primary' }}
             >
               <RotateRightRounded sx={{ fontSize: 17 }} />
             </IconButton>
@@ -760,13 +470,14 @@ export function MapLibreFlightTrajectoryCanvas({
         <Tooltip title={t('Center flight path')}>
           <IconButton
             size="small"
+            aria-label={t('Center flight path')}
             onClick={() => {
               onSelectIdx(null);
               const map = mapRef.current;
               if (!map) return;
               fitTrajectoryCamera(map, viewDimension, 450);
             }}
-            sx={{ p: 0.4, color: '#1e293b' }}
+            sx={{ p: 0.4, color: 'text.primary' }}
           >
             <MyLocationRounded sx={{ fontSize: 17 }} />
           </IconButton>
