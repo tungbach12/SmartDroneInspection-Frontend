@@ -105,7 +105,7 @@ export default function FlightDroneConfigPage() {
           'Configure pre-flight and post-flight checklists, drone document requirements, safety features, and UAV license classes used across inspections.',
         )}
         breadcrumbs={[
-          { label: t('Governance'), to: '/admin/dashboard' },
+          { label: t('Dashboard'), to: '/admin/dashboard' },
           { label: t('Drone & Flight config') },
         ]}
       />
@@ -412,7 +412,7 @@ function FlightChecklistsTab() {
                             borderColor: 'divider',
                             bgcolor: 'background.default',
                             fontFamily: 'monospace',
-                            fontSize: '0.6875rem',
+                            fontSize: '0.75rem',
                             fontWeight: 700,
                             color: 'text.secondary',
                           }}

@@ -8,6 +8,8 @@ RUN npm ci --legacy-peer-deps
 
 # Copy source code and build
 COPY . .
+ARG VITE_PAYMENT_MOCK_ENABLED=false
+ENV VITE_PAYMENT_MOCK_ENABLED=$VITE_PAYMENT_MOCK_ENABLED
 RUN npm run build
 
 # Stage 2: Serve with Nginx

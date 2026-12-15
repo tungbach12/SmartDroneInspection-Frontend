@@ -10,6 +10,12 @@ export function money(
   currency = 'VND',
 ): string {
   if (value == null) return '—';
+  if (currency === 'VND') {
+    const amount = new Intl.NumberFormat(locale === 'vi' ? 'vi-VN' : 'en-US', {
+      maximumFractionDigits: 0,
+    }).format(value);
+    return `${amount}\u00A0₫`;
+  }
   return new Intl.NumberFormat(locale === 'vi' ? 'vi-VN' : 'en-US', {
     style: 'currency',
     currency,

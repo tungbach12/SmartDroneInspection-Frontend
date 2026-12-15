@@ -90,12 +90,20 @@ export function PortalHubNav({
         borderRadius: '10px',
         bgcolor: 'background.default',
         boxShadow: 'none',
-        display: 'inline-flex',
+        display: { xs: 'flex', sm: 'inline-flex' },
         maxWidth: '100%',
-        overflowX: 'auto',
+        overflowX: { xs: 'visible', sm: 'auto' },
       }}
     >
-      <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+      <Stack
+        direction="row"
+        useFlexGap
+        sx={{
+          alignItems: 'center',
+          flexWrap: { xs: 'wrap', sm: 'nowrap' },
+          gap: 0.5,
+        }}
+      >
         {items.map((item) => (
           <Button
             key={item.key}

@@ -16,6 +16,7 @@ export interface LyticPerformanceChartProps {
   months: string[];
   yTicks: string[];
   maxVal?: number;
+  periodLabel?: string;
   headerAction?: React.ReactNode;
 }
 
@@ -30,6 +31,7 @@ export const LyticPerformanceChart: React.FC<LyticPerformanceChartProps> = ({
   months,
   yTicks,
   maxVal = 100000,
+  periodLabel,
   headerAction,
 }) => {
   const { formatNumber, t } = useLocale();
@@ -90,6 +92,7 @@ export const LyticPerformanceChart: React.FC<LyticPerformanceChartProps> = ({
   return (
     <Box
       sx={{
+        position: 'relative',
         bgcolor: 'background.paper',
         border: '1px solid',
         borderColor: 'divider',
@@ -171,7 +174,7 @@ export const LyticPerformanceChart: React.FC<LyticPerformanceChartProps> = ({
               <Typography
                 component="span"
                 sx={{
-                  fontSize: '0.78rem',
+                  fontSize: '0.8125rem',
                   color: 'text.secondary',
                 }}
               >
@@ -218,48 +221,40 @@ export const LyticPerformanceChart: React.FC<LyticPerformanceChartProps> = ({
           </Box>
         </Box>
 
-        {/* Right: Custom toggle or NextAdmin "Monthly" pill */}
-        {headerAction ?? (
-          <Box
-            sx={{
-              height: 34,
-              px: 1.5,
-              borderRadius: '8px',
-              border: '1px solid',
-              borderColor: 'divider',
-              bgcolor: 'background.paper',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 1,
-              fontSize: '0.875rem',
-              fontWeight: 500,
-              color: 'text.primary',
-              boxShadow: '0 1px 2px 0 rgba(16,24,40,0.05)',
-              flexShrink: 0,
-              userSelect: 'none',
-            }}
-          >
-            <span>{t('Monthly')}</span>
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path
-                d="M4 6L8 10L12 6"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </Box>
-        )}
+        {/* Right: Custom toggle or factual static period label */}
+        {headerAction ??
+          (periodLabel ? (
+            <Box
+              sx={{
+                height: 32,
+                px: 1.5,
+                borderRadius: '8px',
+                border: '1px solid',
+                borderColor: 'divider',
+                bgcolor: 'background.default',
+                display: 'inline-flex',
+                alignItems: 'center',
+                fontSize: '0.8125rem',
+                fontWeight: 600,
+                color: 'text.secondary',
+                flexShrink: 0,
+              }}
+            >
+              {periodLabel}
+            </Box>
+          ) : null)}
       </Box>
 
       {/* SVG Responsive Chart */}
       <Box sx={{ width: '100%', overflowX: 'auto', position: 'relative', flexGrow: 1 }}>
         <Box sx={{ minWidth: { xs: 520, sm: '100%' }, position: 'relative' }}>
           <svg
+            role="img"
+            aria-label={`${t(headerLabel)}: ${t(headlineValue)}`}
             viewBox={`0 0 ${svgWidth} ${svgHeight}`}
             style={{ width: '100%', height: 'auto', minHeight: 220, display: 'block', overflow: 'visible' }}
           >
+            <title>{t(headerLabel)}</title>
           <defs>
             <linearGradient id="nextadminAreaGrad" x1="0" y1="0" x2="0" y2="1">
               <stop offset="5%" stopColor="#3758F9" stopOpacity="0.18" />
@@ -398,13 +393,13 @@ export const LyticPerformanceChart: React.FC<LyticPerformanceChartProps> = ({
               color: 'background.paper',
               borderRadius: '8px',
               p: 1.25,
-              fontSize: '11px',
+              fontSize: '0.75rem',
               boxShadow: '0 4px 6px -1px rgba(0,0,0,0.2)',
               pointerEvents: 'none',
               zIndex: 10,
             }}
           >
-            <Typography sx={{ fontWeight: 600, fontSize: '11px', mb: 0.5 }}>
+            <Typography sx={{ fontWeight: 600, fontSize: '0.75rem', mb: 0.5 }}>
               {t(months[hoverIndex] ?? '')} {t('Performance')}
             </Typography>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -417,6 +412,38 @@ export const LyticPerformanceChart: React.FC<LyticPerformanceChartProps> = ({
             </Box>
           </Box>
         )}
+        </Box>
+      </Box>
+      <Box
+        sx={{
+          position: 'absolute',
+          left: 0,
+          top: 0,
+          width: 1,
+          height: 1,
+          overflow: 'hidden',
+          clip: 'rect(0 0 0 0)',
+          whiteSpace: 'nowrap',
+          pointerEvents: 'none',
+        }}
+      >
+        <Box component="table" aria-label={t(headerLabel)} sx={{ border: 0 }}>
+          <thead>
+            <tr>
+              <th>{t('Period')}</th>
+              <th>{t(series1Name)}</th>
+              <th>{t(series2Name)}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {months.map((period, idx) => (
+              <tr key={`${period}-${idx}`}>
+                <td>{t(period)}</td>
+                <td>{series1Data[idx] ?? 0}</td>
+                <td>{series2Data[idx] ?? 0}</td>
+              </tr>
+            ))}
+          </tbody>
         </Box>
       </Box>
     </Box>

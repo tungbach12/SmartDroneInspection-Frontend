@@ -145,7 +145,7 @@ export default function AdminFlightLogsPage() {
       <PageHeader
         title={tr('Nhật ký chuyến bay toàn hệ thống', 'Centralized flight logs')}
         breadcrumbs={[
-          { label: t('Administration'), to: '/admin/dashboard' },
+          { label: t('Dashboard'), to: '/admin/dashboard' },
           { label: tr('Nhật ký chuyến bay', 'Flight logs') },
         ]}
         actions={
@@ -184,12 +184,14 @@ export default function AdminFlightLogsPage() {
           <MetricCard
             label={tr('Telemetry trực tiếp (trang này)', 'Live telemetry (page)')}
             value={String(liveCount)}
+            subtext={tr('Tính trên trang hiện tại', 'On current page')}
             showTrend={false}
             iconType="eye"
           />
           <MetricCard
             label={tr('Cảnh báo vùng bay (trang này)', 'Airspace alerts (page)')}
             value={String(violationsCount)}
+            subtext={tr('Tính trên trang hiện tại', 'On current page')}
             showTrend={false}
             iconType="alert"
           />
@@ -443,7 +445,10 @@ export default function AdminFlightLogsPage() {
                           key={item.flightId}
                           hover
                           onClick={() => openFlightDetail(item)}
-                          sx={{ cursor: 'pointer' }}
+                          sx={{
+                            cursor: 'pointer',
+                            '&:focus-within': { bgcolor: 'action.hover' },
+                          }}
                         >
                           <TableCell sx={{ whiteSpace: 'nowrap' }}>
                             <Typography variant="body2" noWrap sx={{ fontWeight: 650 }}>

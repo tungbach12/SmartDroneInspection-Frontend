@@ -5,6 +5,7 @@ import {
   Box,
   Button,
   Chip,
+  Divider,
   MenuItem,
   Paper,
   Stack,
@@ -16,6 +17,8 @@ import {
   TableRow,
   TextField,
   Typography,
+  useMediaQuery,
+  useTheme,
 } from '@mui/material';
 import CheckCircleRounded from '@mui/icons-material/CheckCircleRounded';
 import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
@@ -23,6 +26,7 @@ import RadioButtonUncheckedRounded from '@mui/icons-material/RadioButtonUnchecke
 import RefreshRounded from '@mui/icons-material/RefreshRounded';
 import WarningAmberRounded from '@mui/icons-material/WarningAmberRounded';
 import { EmptyState } from '@/shared/ui/EmptyState';
+import { PaginationFooter } from '@/shared/ui/PaginationFooter';
 import { QueryState } from '@/shared/ui/QueryState';
 import { StatusChip } from '@/shared/ui/StatusChip';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
@@ -116,7 +120,7 @@ export function FinanceLifecycleTimeline({
               {step.label}
             </Typography>
             {step.meta && (
-              <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.68rem' }} noWrap>
+              <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.75rem' }} noWrap>
                 {step.meta}
               </Typography>
             )}
@@ -130,8 +134,15 @@ export function FinanceLifecycleTimeline({
 /**
  * Filterable inbound Sepay / VNPay gateway webhook audit log for the Admin Audit & logs hub.
  */
-export function GatewayVerificationLogPanel({ portal }: { portal: 'admin' }) {
+export function GatewayVerificationLogPanel({
+  portal,
+  hideRefresh = false,
+}: {
+  portal: 'admin';
+  hideRefresh?: boolean;
+}) {
   const { locale, formatDateTime, t } = useLocale();
+  const isMobile = useMediaQuery(useTheme().breakpoints.down('sm'));
   const isVi = locale === 'vi';
   const [page, setPage] = useState(0);
   const [gatewayFilter, setGatewayFilter] = useState('ALL');
@@ -170,11 +181,40 @@ export function GatewayVerificationLogPanel({ portal }: { portal: 'admin' }) {
     <Stack spacing={1.75} data-testid="gateway-verification-panel">
       {data && (
         <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1 }}>
-          <Chip size="small" color="success" label={`APPLIED: ${data.appliedCount}`} sx={{ fontWeight: 700 }} />
-          <Chip size="small" color="warning" variant="outlined" label={`MISMATCH: ${data.mismatchCount}`} />
-          <Chip size="small" color="default" variant="outlined" label={`NOT FOUND: ${data.orderNotFoundCount}`} />
-          <Chip size="small" color="error" variant="outlined" label={`REJECTED: ${data.rejectedCount}`} />
-          <Chip size="small" color="error" label={`ERROR: ${data.errorCount}`} />
+          <Chip
+            size="small"
+            variant="outlined"
+            color={data.appliedCount > 0 ? 'success' : 'default'}
+            label={`APPLIED: ${data.appliedCount}`}
+            sx={{ fontWeight: data.appliedCount > 0 ? 700 : 500 }}
+          />
+          <Chip
+            size="small"
+            variant="outlined"
+            color={data.mismatchCount > 0 ? 'warning' : 'default'}
+            label={`MISMATCH: ${data.mismatchCount}`}
+            sx={{ fontWeight: data.mismatchCount > 0 ? 700 : 500 }}
+          />
+          <Chip
+            size="small"
+            variant="outlined"
+            color="default"
+            label={`NOT FOUND: ${data.orderNotFoundCount}`}
+          />
+          <Chip
+            size="small"
+            variant="outlined"
+            color={data.rejectedCount > 0 ? 'error' : 'default'}
+            label={`REJECTED: ${data.rejectedCount}`}
+            sx={{ fontWeight: data.rejectedCount > 0 ? 700 : 500 }}
+          />
+          <Chip
+            size="small"
+            variant="outlined"
+            color={data.errorCount > 0 ? 'error' : 'default'}
+            label={`ERROR: ${data.errorCount}`}
+            sx={{ fontWeight: data.errorCount > 0 ? 700 : 500 }}
+          />
         </Stack>
       )}
 
@@ -251,15 +291,17 @@ export function GatewayVerificationLogPanel({ portal }: { portal: 'admin' }) {
             slotProps={{ inputLabel: { shrink: true } }}
             sx={{ width: 145 }}
           />
-          <Button
-            size="small"
-            startIcon={<RefreshRounded />}
-            onClick={() => void query.refetch()}
-            disabled={query.isFetching}
-            sx={{ textTransform: 'none', fontWeight: 600 }}
-          >
-            {t('Refresh')}
-          </Button>
+          {!hideRefresh && (
+            <Button
+              size="small"
+              startIcon={<RefreshRounded />}
+              onClick={() => void query.refetch()}
+              disabled={query.isFetching}
+              sx={{ textTransform: 'none', fontWeight: 600 }}
+            >
+              {t('Refresh')}
+            </Button>
+          )}
         </Stack>
       </Paper>
 
@@ -270,92 +312,141 @@ export function GatewayVerificationLogPanel({ portal }: { portal: 'admin' }) {
         isEmpty={!query.isLoading && items.length === 0}
         empty={<EmptyState title={isVi ? 'Chưa có log đối soát cổng thanh toán' : 'No gateway logs'} />}
       >
-        <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: '10px' }}>
-          <Table size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell>{isVi ? 'Thời gian' : 'Received'}</TableCell>
-                <TableCell>{isVi ? 'Cổng' : 'Gateway'}</TableCell>
-                <TableCell>{isVi ? 'Mã lệnh' : 'Order code'}</TableCell>
-                <TableCell>{isVi ? 'Mã GD ngoài' : 'External ID'}</TableCell>
-                <TableCell align="right">{t('Amount')}</TableCell>
-                <TableCell>{t('Status')}</TableCell>
-                <TableCell>{isVi ? 'Chi tiết' : 'Detail'}</TableCell>
-                <TableCell align="right" />
-              </TableRow>
-            </TableHead>
-            <TableBody>
+        <Paper variant="outlined" sx={{ borderRadius: '10px', overflow: 'hidden' }}>
+          {isMobile ? (
+            <Stack divider={<Divider />}>
               {items.map((row) => (
-                <TableRow key={row.id} hover>
-                  <TableCell sx={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
-                    {row.receivedAt ? formatDateTime(row.receivedAt) : '—'}
-                  </TableCell>
-                  <TableCell>
-                    <Chip size="small" variant="outlined" label={row.gateway} sx={{ fontWeight: 700 }} />
-                  </TableCell>
-                  <TableCell sx={{ fontFamily: 'monospace', fontVariantNumeric: 'tabular-nums' }}>
-                    {row.orderCode ?? '—'}
-                  </TableCell>
-                  <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.78rem' }}>
-                    {row.externalId ?? '—'}
-                  </TableCell>
-                  <TableCell align="right" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
-                    {row.amount != null
-                      ? `${new Intl.NumberFormat(locale === 'vi' ? 'vi-VN' : 'en-US').format(row.amount)} ₫`
-                      : '—'}
-                  </TableCell>
-                  <TableCell>
-                    <StatusChip
-                      status={row.status}
-                      tone={
-                        row.status === 'APPLIED'
-                          ? 'success'
-                          : row.status === 'AMOUNT_MISMATCH'
-                            ? 'warning'
-                            : 'error'
-                      }
-                      label={row.status}
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="caption" color="text.secondary">
-                      {row.detail ?? '—'}
+                <Box key={row.id} sx={{ p: 2 }}>
+                  <Stack spacing={0.75}>
+                    <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 1 }}>
+                      <Chip size="small" variant="outlined" label={row.gateway} sx={{ fontWeight: 700 }} />
+                      <StatusChip
+                        status={row.status}
+                        tone={
+                          row.status === 'APPLIED'
+                            ? 'success'
+                            : row.status === 'AMOUNT_MISMATCH'
+                              ? 'warning'
+                              : 'error'
+                        }
+                        label={row.status}
+                      />
+                    </Stack>
+                    <Typography variant="body2" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+                      {row.amount != null
+                        ? `${new Intl.NumberFormat(locale === 'vi' ? 'vi-VN' : 'en-US').format(row.amount)} ₫`
+                        : '—'}
                     </Typography>
-                  </TableCell>
-                  <TableCell align="right">
-                    {row.matchedRequestId && (
-                      <Button
-                        component={Link}
-                        to={`/${portal}/contracts?requestId=${row.matchedRequestId}`}
-                        size="small"
-                        endIcon={<OpenInNewRoundedIcon fontSize="small" />}
-                        sx={{ textTransform: 'none', fontWeight: 600, whiteSpace: 'nowrap' }}
-                      >
-                        {row.matchedTargetKind ?? 'Request'}
-                      </Button>
+                    <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'monospace', overflowWrap: 'anywhere' }}>
+                      {row.orderCode ?? '—'} · {row.externalId ?? '—'}
+                    </Typography>
+                    {row.detail && (
+                      <Typography variant="caption" color="text.secondary">
+                        {row.detail}
+                      </Typography>
                     )}
-                  </TableCell>
-                </TableRow>
+                    <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 1 }}>
+                      <Typography variant="caption" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                        {row.receivedAt ? formatDateTime(row.receivedAt) : '—'}
+                      </Typography>
+                      {row.matchedRequestId && (
+                        <Button
+                          component={Link}
+                          to={`/${portal}/contracts?requestId=${row.matchedRequestId}`}
+                          size="small"
+                          endIcon={<OpenInNewRoundedIcon fontSize="small" />}
+                          sx={{ textTransform: 'none', fontWeight: 600 }}
+                        >
+                          {row.matchedTargetKind ?? 'Request'}
+                        </Button>
+                      )}
+                    </Stack>
+                  </Stack>
+                </Box>
               ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
+            </Stack>
+          ) : (
+            <TableContainer>
+              <Table size="small">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>{isVi ? 'Thời gian' : 'Received'}</TableCell>
+                    <TableCell>{isVi ? 'Cổng' : 'Gateway'}</TableCell>
+                    <TableCell>{isVi ? 'Mã lệnh' : 'Order code'}</TableCell>
+                    <TableCell>{isVi ? 'Mã GD ngoài' : 'External ID'}</TableCell>
+                    <TableCell align="right">{t('Amount')}</TableCell>
+                    <TableCell>{t('Status')}</TableCell>
+                    <TableCell>{isVi ? 'Chi tiết' : 'Detail'}</TableCell>
+                    <TableCell align="right" />
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {items.map((row) => (
+                    <TableRow key={row.id} hover>
+                      <TableCell sx={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                        {row.receivedAt ? formatDateTime(row.receivedAt) : '—'}
+                      </TableCell>
+                      <TableCell>
+                        <Chip size="small" variant="outlined" label={row.gateway} sx={{ fontWeight: 700 }} />
+                      </TableCell>
+                      <TableCell sx={{ fontFamily: 'monospace', fontVariantNumeric: 'tabular-nums' }}>
+                        {row.orderCode ?? '—'}
+                      </TableCell>
+                      <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.78rem' }}>
+                        {row.externalId ?? '—'}
+                      </TableCell>
+                      <TableCell align="right" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                        {row.amount != null
+                          ? `${new Intl.NumberFormat(locale === 'vi' ? 'vi-VN' : 'en-US').format(row.amount)} ₫`
+                          : '—'}
+                      </TableCell>
+                      <TableCell>
+                        <StatusChip
+                          status={row.status}
+                          tone={
+                            row.status === 'APPLIED'
+                              ? 'success'
+                              : row.status === 'AMOUNT_MISMATCH'
+                                ? 'warning'
+                                : 'error'
+                          }
+                          label={row.status}
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <Typography variant="caption" color="text.secondary">
+                          {row.detail ?? '—'}
+                        </Typography>
+                      </TableCell>
+                      <TableCell align="right">
+                        {row.matchedRequestId && (
+                          <Button
+                            component={Link}
+                            to={`/${portal}/contracts?requestId=${row.matchedRequestId}`}
+                            size="small"
+                            endIcon={<OpenInNewRoundedIcon fontSize="small" />}
+                            sx={{ textTransform: 'none', fontWeight: 600, whiteSpace: 'nowrap' }}
+                          >
+                            {row.matchedTargetKind ?? 'Request'}
+                          </Button>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
+        </Paper>
 
         {totalPages > 1 && (
-          <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end', alignItems: 'center' }}>
-            <Button size="small" variant="outlined" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>
-              {t('Previous')}
-            </Button>
-            <Typography variant="caption">{page + 1} / {totalPages}</Typography>
-            <Button
-              size="small"
-              variant="outlined"
-              disabled={page + 1 >= totalPages}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              {t('Next')}
-            </Button>
-          </Stack>
+          <PaginationFooter
+            page={page + 1}
+            pageSize={data?.size ?? 25}
+            totalCount={data?.totalElements ?? items.length}
+            onPageChange={(nextPage) => setPage(nextPage - 1)}
+            ariaLabel={isVi ? 'Phân trang nhật ký cổng thanh toán' : 'Gateway audit pagination'}
+          />
         )}
       </QueryState>
     </Stack>

@@ -3,6 +3,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        VITE_PAYMENT_MOCK_ENABLED: ${VITE_PAYMENT_MOCK_ENABLED:-false}
     image: smartdroneinspection-web:latest
     container_name: smartdroneinspection-web
     restart: unless-stopped

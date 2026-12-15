@@ -1,16 +1,67 @@
 import { Box, Typography } from '@mui/material';
 import { useAuthStore } from '@/features/auth/store/authStore';
-import { useAssets } from '@/features/assets/hooks/useAssets';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { MetricCard } from '@/shared/ui/MetricCard';
 import { LyticPerformanceChart } from '../components/LyticPerformanceChart';
 import { DashboardHeaderActions } from '../components/LyticHeaderActions';
+import type {
+  DashboardMetric,
+  DashboardServiceHealth,
+  PerformanceChartData,
+  PipelineStage,
+} from '../api/dashboardApi';
 import {
   AdminActionListCard,
   AdminServiceHealthCard,
 } from '../components/NextAdminWidgets';
 import type { RoleId } from '../data/report3DashboardData';
 import { useDashboardAnalytics } from '../hooks/useDashboardAnalytics';
+
+function escapeCsvCell(value: string | number): string {
+  const str = String(value);
+  const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  return `"${safe.replaceAll('"', '""')}"`;
+}
+
+function downloadAdminOverviewCsv(
+  metrics: readonly DashboardMetric[],
+  chart: PerformanceChartData,
+  stages: readonly PipelineStage[],
+  services: readonly DashboardServiceHealth[],
+) {
+  const lines: string[] = [
+    ['Section', 'Label', 'Value', 'Detail'].map(escapeCsvCell).join(','),
+    ...metrics.map((m) => ['KPI', m.label, m.value, m.change].map(escapeCsvCell).join(',')),
+    ...chart.months.map((week, idx) =>
+      [
+        chart.headerLabel,
+        week,
+        `${chart.series1Name}: ${chart.series1Data[idx] ?? 0}`,
+        `${chart.series2Name}: ${chart.series2Data[idx] ?? 0}`,
+      ]
+        .map(escapeCsvCell)
+        .join(','),
+    ),
+    ...stages.map((s) =>
+      ['AI & Fleet Breakdown', s.label, s.count, `${s.percentage}%`].map(escapeCsvCell).join(','),
+    ),
+    ...services.map((svc) =>
+      ['Service Status', svc.name, svc.status, svc.detail].map(escapeCsvCell).join(','),
+    ),
+  ];
+
+  const blob = new Blob([`\uFEFF${lines.join('\r\n')}`], {
+    type: 'text/csv;charset=utf-8;',
+  });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = `admin-platform-overview-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  URL.revokeObjectURL(url);
+}
 
 export function AdminDashboardPage({
   availableRoles = ['ADMIN'],
@@ -22,7 +73,6 @@ export function AdminDashboardPage({
   const { locale, t } = useLocale();
   const tr = (vi: string, en: string) => (locale === 'vi' ? vi : en);
   const roles = useAuthStore((state) => state.roles);
-  useAssets({ page: 1, pageSize: 50 }, false);
 
   const analytics = useDashboardAnalytics('ADMIN');
   const data = analytics.data;
@@ -86,7 +136,12 @@ export function AdminDashboardPage({
 
   const allItems = data?.actionItems ?? [];
   const mf1PendingItems = allItems.filter((i) => i.category === 'MF1');
-  const auditItems = allItems.filter((i) => i.category === 'AUDIT');
+  const auditItems = allItems.filter(
+    (i) => i.category === 'AUDIT' && !i.subtitle?.toUpperCase().startsWith('AUTH_REFRESH'),
+  );
+  const mf1OnlyDronePending =
+    mf1PendingItems.length > 0 &&
+    mf1PendingItems.every((i) => Boolean(i.link?.includes('drone-registrations')));
   const adminMix = data?.pipelineStages ?? [];
   const serviceHealth = data?.serviceHealth ?? [];
 
@@ -129,7 +184,7 @@ export function AdminDashboardPage({
             void analytics.refetch();
           }}
           onExport={() => {
-            window.print();
+            downloadAdminOverviewCsv(metrics, perfChart, adminMix, serviceHealth);
           }}
         />
       </Box>
@@ -156,7 +211,12 @@ export function AdminDashboardPage({
             value={m.value}
             change={m.change}
             positive={m.positive}
-            showTrend={m.value !== '0'}
+            showTrend={false}
+            subtext={
+              m.id === 'active_users'
+                ? tr('Tất cả vai trò trên nền tảng', 'All active roles (incl. Admin & Manager)')
+                : m.subtext
+            }
             iconType={m.iconType}
           />
         ))}
@@ -185,6 +245,7 @@ export function AdminDashboardPage({
           months={perfChart.months}
           yTicks={perfChart.yTicks}
           maxVal={perfChart.maxVal}
+          periodLabel={tr('8 tuần gần nhất', 'Last 8 weeks')}
         />
 
         <AdminServiceHealthCard stages={adminMix} services={serviceHealth} />
@@ -201,9 +262,14 @@ export function AdminDashboardPage({
       >
         <AdminActionListCard
           title={tr('Hồ sơ chờ xét duyệt', 'Applications awaiting review')}
+          subtitle={tr('Giám sát tuân thủ MF1 (chỉ đọc · Manager xét duyệt)', 'MF1 compliance monitor (read-only · Manager reviews)')}
           emptyText={tr('Không có hồ sơ chờ xét duyệt.', 'No applications awaiting review.')}
-          viewAllLink="/admin/onboarding-reviews"
-          viewAllLabel={tr('Xem hồ sơ kiểm định viên', 'View inspector applications')}
+          viewAllLink={mf1OnlyDronePending ? '/admin/drone-registrations' : '/admin/onboarding-reviews'}
+          viewAllLabel={
+            mf1OnlyDronePending
+              ? tr('Xem đăng ký drone', 'View drone registrations')
+              : tr('Xem hồ sơ kiểm định viên', 'View inspector applications')
+          }
           items={mf1PendingItems}
         />
         <AdminActionListCard

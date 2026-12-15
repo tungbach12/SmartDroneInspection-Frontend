@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { isPaymentMockUiEnabled } from '@/shared/config/paymentMock';
 import {
   Alert,
   Box,
@@ -72,7 +73,7 @@ export function SepayQrDialog({
   const [qrLoadError, setQrLoadError] = useState(false);
   const [mockBusy, setMockBusy] = useState(false);
   const [mockFailed, setMockFailed] = useState(false);
-  const testPayment = import.meta.env.DEV ? onMockPay : undefined;
+  const testPayment = isPaymentMockUiEnabled() ? onMockPay : undefined;
 
   const effectiveAmountVnd =
     amountVnd ??

@@ -1,5 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
+  Accordion,
+  AccordionDetails,
+  AccordionSummary,
   Alert,
   Box,
   Button,
@@ -7,15 +10,18 @@ import {
   Divider,
   FormControlLabel,
   MenuItem,
-  Paper,
   Stack,
   Switch,
   TextField,
   Typography,
 } from '@mui/material';
+import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { QueryState } from '@/shared/ui/QueryState';
+import { StatusChip } from '@/shared/ui/StatusChip';
+import { SettingsRow, UnsavedSettingsGuard } from '../components/AdminSettingsShared';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import {
   mediaSettingsApi,
@@ -102,10 +108,12 @@ function isIntInRange(value: number, min: number, max: number): boolean {
 
 interface PlatformMediaSettingsPageProps {
   embedded?: boolean;
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 export default function PlatformMediaSettingsPage({
   embedded = false,
+  onDirtyChange,
 }: PlatformMediaSettingsPageProps) {
   const { locale, t } = useLocale();
   const queryClient = useQueryClient();
@@ -127,8 +135,22 @@ export default function PlatformMediaSettingsPage({
   const [hasAttemptedSave, setHasAttemptedSave] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [pendingPayload, setPendingPayload] =
+    useState<UpdatePlatformMediaSettingsPayload | null>(null);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
 
   const serverData = settingsQuery.data;
+
+  const isDirty = Boolean(
+    draft.imageCompressionEnabled !== undefined ||
+      draft.videoCompressionEnabled !== undefined ||
+      draft.videoPreset !== undefined ||
+      (draft.numeric && Object.keys(draft.numeric).length > 0),
+  );
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
 
   const numericText = (key: NumericFieldKey): string =>
     draft.numeric?.[key] ?? String(serverData?.[key] ?? DEFAULT_FORM_VALUES[key]);
@@ -228,7 +250,13 @@ export default function PlatformMediaSettingsPage({
     });
   };
 
-  const handleSave = async (event: React.FormEvent) => {
+  const handleDiscardChanges = () => {
+    setDraft({});
+    setHasAttemptedSave(false);
+    setValidationError(null);
+  };
+
+  const handleSave = (event: FormEvent) => {
     event.preventDefault();
     setSaveSuccess(false);
     setHasAttemptedSave(true);
@@ -252,7 +280,7 @@ export default function PlatformMediaSettingsPage({
       return;
     }
 
-    await updateMutation.mutateAsync({
+    setPendingPayload({
       imageCompressionEnabled,
       imageMaxLongEdge,
       imageJpegQuality,
@@ -268,18 +296,24 @@ export default function PlatformMediaSettingsPage({
       videoPreset,
       videoAudioBitrateKbps,
     });
+  };
+
+  const handleConfirmSave = async () => {
+    if (!pendingPayload) return;
+    await updateMutation.mutateAsync(pendingPayload);
+    setPendingPayload(null);
     setDraft({});
     setHasAttemptedSave(false);
     setSaveSuccess(true);
   };
 
   return (
-    <Box sx={embedded ? undefined : { width: '100%', maxWidth: 960, mx: 'auto' }}>
+    <Box sx={embedded ? undefined : { width: '100%', maxWidth: 1200, mx: 'auto' }}>
       {!embedded && (
         <PageHeader
           title={t('Media & Compression')}
           breadcrumbs={[
-            { label: t('Governance'), to: '/admin/dashboard' },
+            { label: t('Dashboard'), to: '/admin/dashboard' },
             { label: t('Media & Compression') },
           ]}
         />
@@ -290,12 +324,12 @@ export default function PlatformMediaSettingsPage({
         error={settingsQuery.error}
         onRetry={() => void settingsQuery.refetch()}
       >
-        <Stack spacing={2.5}>
+        <Stack spacing={2}>
           {saveSuccess && (
             <Alert severity="success" onClose={() => setSaveSuccess(false)}>
               {locale === 'vi'
-                ? 'Đã lưu cấu hình nén ảnh và video thành công.'
-                : 'Media compression settings updated successfully.'}
+                ? 'Đã lưu cấu hình tối ưu ảnh và video thành công.'
+                : 'Media optimization settings updated successfully.'}
             </Alert>
           )}
 
@@ -305,54 +339,74 @@ export default function PlatformMediaSettingsPage({
             </Alert>
           )}
 
-          <Paper
-            variant="outlined"
+          <Box
             component="form"
             noValidate
-            onSubmit={(e) => void handleSave(e)}
-            sx={{ p: { xs: 2, sm: 3 }, borderRadius: '8px' }}
+            onSubmit={handleSave}
+            sx={{
+              border: '1px solid',
+              borderColor: 'divider',
+              borderRadius: '10px',
+              bgcolor: 'background.paper',
+              overflow: 'hidden',
+            }}
           >
-            <Stack spacing={2.5}>
+            <Box
+              sx={{
+                px: { xs: 2, sm: 3 },
+                py: 2,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 1,
+                borderBottom: '1px solid',
+                borderColor: 'divider',
+                bgcolor: 'background.default',
+              }}
+            >
               <Box>
-                <Stack
-                  direction={{ xs: 'column', sm: 'row' }}
-                  spacing={1}
-                  sx={{
-                    justifyContent: 'space-between',
-                    alignItems: { xs: 'flex-start', sm: 'center' },
-                  }}
-                >
-                  <Box>
-                    <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
-                      {locale === 'vi'
-                        ? 'Nén & chuẩn hóa hình ảnh (ImageIO)'
-                        : 'Image compression & normalization (ImageIO)'}
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                      {locale === 'vi'
-                        ? 'Áp dụng cho ảnh bằng chứng hiện trường, ảnh tài sản, ảnh cắt từ video và ảnh nhúng trong báo cáo PDF. Tự động chuyển WebP/TIFF sang JPEG/PNG.'
-                        : 'Applies to field evidence photos, asset photos, video frame crops, and PDF report plates. Automatically converts WebP/TIFF to browser-safe JPEG/PNG.'}
-                    </Typography>
-                  </Box>
-                  <FormControlLabel
-                    control={
-                      <Switch
-                        checked={imageCompressionEnabled}
-                        onChange={(e) => {
-                          setSaveSuccess(false);
-                          setValidationError(null);
-                          setDraft((prev) => ({
-                            ...prev,
-                            imageCompressionEnabled: e.target.checked,
-                          }));
-                        }}
-                      />
-                    }
-                    label={locale === 'vi' ? 'Bật nén ảnh' : 'Enable image compression'}
-                  />
-                </Stack>
+                <Typography sx={{ fontWeight: 700, fontSize: '0.9375rem' }}>
+                  {locale === 'vi' ? 'Tối ưu hình ảnh & video' : 'Image & Video Optimization'}
+                </Typography>
+                <Typography variant="caption" color="text.secondary">
+                  {serverData?.updatedAt
+                    ? `${locale === 'vi' ? 'Cập nhật gần nhất:' : 'Last updated:'} ${new Date(serverData.updatedAt).toLocaleString()}`
+                    : locale === 'vi'
+                      ? 'Áp dụng cho tệp bằng chứng và báo cáo tải lên mới.'
+                      : 'Applies to newly uploaded evidence photos, videos, and PDF plates.'}
+                </Typography>
+              </Box>
+              {isDirty && <StatusChip status="pending" label={t('Unsaved changes')} />}
+            </Box>
 
-                <Stack direction="row" spacing={1} useFlexGap sx={{ mt: 1.5, flexWrap: 'wrap' }}>
+            <SettingsRow
+              title={locale === 'vi' ? 'Tối ưu & đổi kích thước ảnh' : 'Image optimization & resizing'}
+              description={
+                locale === 'vi'
+                  ? 'Áp dụng cho ảnh hiện trường, ảnh công trình, khung hình video và ảnh trong PDF. Tự động chuyển định dạng tương thích trình duyệt.'
+                  : 'Optimizes field evidence, asset photos, video frames, and PDF report plates with automatic browser-safe formatting.'
+              }
+            >
+              <Stack spacing={2}>
+                <FormControlLabel
+                  control={
+                    <Switch
+                      checked={imageCompressionEnabled}
+                      onChange={(e) => {
+                        setSaveSuccess(false);
+                        setValidationError(null);
+                        setDraft((prev) => ({
+                          ...prev,
+                          imageCompressionEnabled: e.target.checked,
+                        }));
+                      }}
+                    />
+                  }
+                  label={locale === 'vi' ? 'Bật nén ảnh' : 'Enable image compression'}
+                  sx={{ m: 0 }}
+                />
+
+                <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
                   {IMAGE_RESOLUTION_PRESETS.map((preset) => (
                     <Chip
                       key={preset.value}
@@ -364,16 +418,10 @@ export default function PlatformMediaSettingsPage({
                     />
                   ))}
                 </Stack>
-              </Box>
 
-              <Box
-                sx={{
-                  display: 'grid',
-                  gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, minmax(0, 1fr))' },
-                  gap: 2,
-                }}
-              >
                 <TextField
+                  size="small"
+                  fullWidth
                   label={
                     locale === 'vi'
                       ? 'Cạnh dài tối đa ảnh chính (px)'
@@ -392,6 +440,8 @@ export default function PlatformMediaSettingsPage({
                 />
 
                 <TextField
+                  size="small"
+                  fullWidth
                   label={
                     locale === 'vi'
                       ? 'Chất lượng JPEG ảnh chính (%)'
@@ -404,134 +454,39 @@ export default function PlatformMediaSettingsPage({
                   helperText={locale === 'vi' ? '40–95% (mặc định 85%)' : '40–95% (default 85%)'}
                   slotProps={{ htmlInput: { min: 40, max: 95, step: 1 } }}
                 />
+              </Stack>
+            </SettingsRow>
 
-                <TextField
-                  label={
-                    locale === 'vi'
-                      ? 'Ngưỡng dung lượng nén lại (KB)'
-                      : 'Re-encode size threshold (KB)'
+            <Divider />
+
+            <SettingsRow
+              title={locale === 'vi' ? 'Tối ưu & chuẩn hóa video MP4' : 'Video optimization & MP4 delivery'}
+              description={
+                locale === 'vi'
+                  ? 'Chuyển video bay sang MP4 phát mượt trên trình duyệt. Khi tắt, giữ luồng gốc và chỉ tạo ảnh đại diện.'
+                  : 'Converts uploaded flight videos to web-ready MP4. When disabled, keeps original video streams and generates a preview poster.'
+              }
+            >
+              <Stack spacing={2}>
+                <FormControlLabel
+                  control={
+                    <Switch
+                      checked={videoCompressionEnabled}
+                      onChange={(e) => {
+                        setSaveSuccess(false);
+                        setValidationError(null);
+                        setDraft((prev) => ({
+                          ...prev,
+                          videoCompressionEnabled: e.target.checked,
+                        }));
+                      }}
+                    />
                   }
-                  type="number"
-                  value={numericText('imageReencodeThresholdKb')}
-                  onChange={(e) => setNumericField('imageReencodeThresholdKb', e.target.value)}
-                  error={invalidThresholdKb}
-                  helperText={
-                    locale === 'vi'
-                      ? 'Nén ảnh ≤ Full HD nếu vượt ngưỡng (50–10240 KB)'
-                      : 'Re-compress smaller-dimension files above threshold (50–10240 KB)'
-                  }
-                  slotProps={{ htmlInput: { min: 50, max: 10240, step: 1 } }}
+                  label={locale === 'vi' ? 'Bật nén video' : 'Enable video compression'}
+                  sx={{ m: 0 }}
                 />
 
-                <TextField
-                  label={
-                    locale === 'vi'
-                      ? 'Cạnh dài thumbnail (px)'
-                      : 'Thumbnail max long edge (px)'
-                  }
-                  type="number"
-                  value={numericText('thumbnailLongEdge')}
-                  onChange={(e) => setNumericField('thumbnailLongEdge', e.target.value)}
-                  error={invalidThumbEdge || thumbnailExceedsPrimary}
-                  helperText={
-                    thumbnailExceedsPrimary
-                      ? locale === 'vi'
-                        ? 'Không được lớn hơn cạnh dài tối đa ảnh chính'
-                        : 'Must be ≤ primary image max long edge'
-                      : locale === 'vi'
-                        ? '160–1080 px (mặc định 480 px)'
-                        : '160–1080 px (default 480 px)'
-                  }
-                  slotProps={{ htmlInput: { min: 160, max: 1080, step: 1 } }}
-                />
-
-                <TextField
-                  label={
-                    locale === 'vi'
-                      ? 'Chất lượng JPEG thumbnail (%)'
-                      : 'Thumbnail JPEG quality (%)'
-                  }
-                  type="number"
-                  value={numericText('thumbnailJpegQuality')}
-                  onChange={(e) => setNumericField('thumbnailJpegQuality', e.target.value)}
-                  error={invalidThumbQuality}
-                  helperText={locale === 'vi' ? '40–95% (mặc định 80%)' : '40–95% (default 80%)'}
-                  slotProps={{ htmlInput: { min: 40, max: 95, step: 1 } }}
-                />
-
-                <TextField
-                  label={
-                    locale === 'vi'
-                      ? 'Cạnh dài ảnh trong PDF (px)'
-                      : 'PDF report image max edge (px)'
-                  }
-                  type="number"
-                  value={numericText('pdfImageMaxLongEdge')}
-                  onChange={(e) => setNumericField('pdfImageMaxLongEdge', e.target.value)}
-                  error={invalidPdfEdge}
-                  helperText={
-                    locale === 'vi' ? '480–1920 px (mặc định 1024 px)' : '480–1920 px (default 1024 px)'
-                  }
-                  slotProps={{ htmlInput: { min: 480, max: 1920, step: 1 } }}
-                />
-
-                <TextField
-                  label={
-                    locale === 'vi'
-                      ? 'Chất lượng JPEG trong PDF (%)'
-                      : 'PDF report JPEG quality (%)'
-                  }
-                  type="number"
-                  value={numericText('pdfImageJpegQuality')}
-                  onChange={(e) => setNumericField('pdfImageJpegQuality', e.target.value)}
-                  error={invalidPdfQuality}
-                  helperText={locale === 'vi' ? '40–95% (mặc định 80%)' : '40–95% (default 80%)'}
-                  slotProps={{ htmlInput: { min: 40, max: 95, step: 1 } }}
-                />
-              </Box>
-
-              <Divider />
-
-              <Box>
-                <Stack
-                  direction={{ xs: 'column', sm: 'row' }}
-                  spacing={1}
-                  sx={{
-                    justifyContent: 'space-between',
-                    alignItems: { xs: 'flex-start', sm: 'center' },
-                  }}
-                >
-                  <Box>
-                    <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
-                      {locale === 'vi'
-                        ? 'Nén & chuyển mã video (FFmpeg H.264)'
-                        : 'Video transcoding & compression (FFmpeg H.264)'}
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                      {locale === 'vi'
-                        ? 'Chuyển video bay sang MP4 faststart (yuv420p + AAC). Khi tắt nén, hệ thống giữ nguyên stream gốc và chỉ đóng gói faststart + tạo ảnh poster.'
-                        : 'Transcodes uploaded flight videos to faststart MP4 (yuv420p + AAC). When disabled, streams are remuxed without re-encoding while still generating a poster thumbnail.'}
-                    </Typography>
-                  </Box>
-                  <FormControlLabel
-                    control={
-                      <Switch
-                        checked={videoCompressionEnabled}
-                        onChange={(e) => {
-                          setSaveSuccess(false);
-                          setValidationError(null);
-                          setDraft((prev) => ({
-                            ...prev,
-                            videoCompressionEnabled: e.target.checked,
-                          }));
-                        }}
-                      />
-                    }
-                    label={locale === 'vi' ? 'Bật nén video' : 'Enable video compression'}
-                  />
-                </Stack>
-
-                <Stack direction="row" spacing={1} useFlexGap sx={{ mt: 1.5, flexWrap: 'wrap' }}>
+                <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
                   {VIDEO_RESOLUTION_PRESETS.map((preset) => {
                     const active = videoMaxWidth === preset.width && videoMaxHeight === preset.height;
                     return (
@@ -557,109 +512,258 @@ export default function PlatformMediaSettingsPage({
                     );
                   })}
                 </Stack>
-              </Box>
+              </Stack>
+            </SettingsRow>
 
-              <Box
-                sx={{
-                  display: 'grid',
-                  gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, minmax(0, 1fr))' },
-                  gap: 2,
-                }}
+            <Accordion
+              expanded={advancedOpen}
+              onChange={(_, expanded) => setAdvancedOpen(expanded)}
+              disableGutters
+              elevation={0}
+              sx={{
+                borderTop: '1px solid',
+                borderColor: 'divider',
+                bgcolor: 'transparent',
+                '&:before': { display: 'none' },
+              }}
+            >
+              <AccordionSummary
+                expandIcon={<ExpandMoreRounded />}
+                sx={{ px: { xs: 2, sm: 3 }, py: 0.75 }}
               >
-                <TextField
-                  label={
-                    locale === 'vi' ? 'Chiều rộng video tối đa (px)' : 'Video max width (px)'
-                  }
-                  type="number"
-                  value={numericText('videoMaxWidth')}
-                  onChange={(e) => setNumericField('videoMaxWidth', e.target.value)}
-                  error={invalidVideoWidth}
-                  helperText={
-                    locale === 'vi' ? '640–3840 px (mặc định 1920 px)' : '640–3840 px (default 1920 px)'
-                  }
-                  slotProps={{ htmlInput: { min: 640, max: 3840, step: 2 } }}
-                />
-
-                <TextField
-                  label={
-                    locale === 'vi' ? 'Chiều cao video tối đa (px)' : 'Video max height (px)'
-                  }
-                  type="number"
-                  value={numericText('videoMaxHeight')}
-                  onChange={(e) => setNumericField('videoMaxHeight', e.target.value)}
-                  error={invalidVideoHeight}
-                  helperText={
-                    locale === 'vi' ? '360–2160 px (mặc định 1080 px)' : '360–2160 px (default 1080 px)'
-                  }
-                  slotProps={{ htmlInput: { min: 360, max: 2160, step: 2 } }}
-                />
-
-                <TextField
-                  label={
-                    locale === 'vi' ? 'Hệ số nén CRF (H.264)' : 'H.264 CRF quality factor'
-                  }
-                  type="number"
-                  value={numericText('videoCrf')}
-                  onChange={(e) => setNumericField('videoCrf', e.target.value)}
-                  error={invalidVideoCrf}
-                  helperText={
-                    locale === 'vi'
-                      ? '18–35 (thấp = nét hơn, cao = nhẹ hơn; mặc định 23)'
-                      : '18–35 (lower = sharper, higher = smaller; default 23)'
-                  }
-                  slotProps={{ htmlInput: { min: 18, max: 35, step: 1 } }}
-                />
-
-                <TextField
-                  select
-                  label={locale === 'vi' ? 'FFmpeg encoding preset' : 'FFmpeg encoding preset'}
-                  value={videoPreset}
-                  onChange={(e) => {
-                    setSaveSuccess(false);
-                    setValidationError(null);
-                    setDraft((prev) => ({ ...prev, videoPreset: e.target.value }));
-                  }}
-                  helperText={
-                    locale === 'vi'
-                      ? 'Nhanh hơn = tốn ít CPU hơn; chậm hơn = nén tốt hơn'
-                      : 'Faster uses less CPU; slower achieves higher compression'
-                  }
-                >
-                  {FFMPEG_PRESETS.map((preset) => (
-                    <MenuItem key={preset} value={preset}>
-                      {preset}
-                    </MenuItem>
-                  ))}
-                </TextField>
-
-                <TextField
-                  label={
-                    locale === 'vi' ? 'Bitrate âm thanh AAC (kbps)' : 'AAC audio bitrate (kbps)'
-                  }
-                  type="number"
-                  value={numericText('videoAudioBitrateKbps')}
-                  onChange={(e) => setNumericField('videoAudioBitrateKbps', e.target.value)}
-                  error={invalidAudioBitrate}
-                  helperText={
-                    locale === 'vi' ? '64–320 kbps (mặc định 128 kbps)' : '64–320 kbps (default 128 kbps)'
-                  }
-                  slotProps={{ htmlInput: { min: 64, max: 320, step: 16 } }}
-                />
-              </Box>
-
-              {serverData?.updatedAt && (
-                <Typography variant="caption" color="text.secondary">
-                  {locale === 'vi' ? 'Cập nhật gần nhất:' : 'Last updated:'}{' '}
-                  {new Date(serverData.updatedAt).toLocaleString()}
+                <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                  {locale === 'vi'
+                    ? 'Thông số nén & kích thước nâng cao'
+                    : 'Advanced encoding & sizing parameters'}
                 </Typography>
-              )}
+              </AccordionSummary>
+              <AccordionDetails sx={{ px: { xs: 2, sm: 3 }, pb: 2.5 }}>
+                <Box
+                  sx={{
+                    display: 'grid',
+                    gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, minmax(0, 1fr))' },
+                    gap: 2,
+                  }}
+                >
+                  <TextField
+                    size="small"
+                    label={
+                      locale === 'vi'
+                        ? 'Ngưỡng dung lượng nén lại (KB)'
+                        : 'Re-encode size threshold (KB)'
+                    }
+                    type="number"
+                    value={numericText('imageReencodeThresholdKb')}
+                    onChange={(e) => setNumericField('imageReencodeThresholdKb', e.target.value)}
+                    error={invalidThresholdKb}
+                    helperText={
+                      locale === 'vi'
+                        ? 'Nén ảnh ≤ Full HD nếu vượt ngưỡng (50–10240 KB)'
+                        : 'Re-compress smaller files above threshold (50–10240 KB)'
+                    }
+                    slotProps={{ htmlInput: { min: 50, max: 10240, step: 1 } }}
+                  />
 
-              <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                  <TextField
+                    size="small"
+                    label={
+                      locale === 'vi'
+                        ? 'Cạnh dài thumbnail (px)'
+                        : 'Thumbnail max long edge (px)'
+                    }
+                    type="number"
+                    value={numericText('thumbnailLongEdge')}
+                    onChange={(e) => setNumericField('thumbnailLongEdge', e.target.value)}
+                    error={invalidThumbEdge || thumbnailExceedsPrimary}
+                    helperText={
+                      thumbnailExceedsPrimary
+                        ? locale === 'vi'
+                          ? 'Không được lớn hơn cạnh dài tối đa ảnh chính'
+                          : 'Must be ≤ primary image max long edge'
+                        : locale === 'vi'
+                          ? '160–1080 px (mặc định 480 px)'
+                          : '160–1080 px (default 480 px)'
+                    }
+                    slotProps={{ htmlInput: { min: 160, max: 1080, step: 1 } }}
+                  />
+
+                  <TextField
+                    size="small"
+                    label={
+                      locale === 'vi'
+                        ? 'Chất lượng JPEG thumbnail (%)'
+                        : 'Thumbnail JPEG quality (%)'
+                    }
+                    type="number"
+                    value={numericText('thumbnailJpegQuality')}
+                    onChange={(e) => setNumericField('thumbnailJpegQuality', e.target.value)}
+                    error={invalidThumbQuality}
+                    helperText={locale === 'vi' ? '40–95% (mặc định 80%)' : '40–95% (default 80%)'}
+                    slotProps={{ htmlInput: { min: 40, max: 95, step: 1 } }}
+                  />
+
+                  <TextField
+                    size="small"
+                    label={
+                      locale === 'vi'
+                        ? 'Cạnh dài ảnh trong PDF (px)'
+                        : 'PDF report image max edge (px)'
+                    }
+                    type="number"
+                    value={numericText('pdfImageMaxLongEdge')}
+                    onChange={(e) => setNumericField('pdfImageMaxLongEdge', e.target.value)}
+                    error={invalidPdfEdge}
+                    helperText={
+                      locale === 'vi' ? '480–1920 px (mặc định 1024 px)' : '480–1920 px (default 1024 px)'
+                    }
+                    slotProps={{ htmlInput: { min: 480, max: 1920, step: 1 } }}
+                  />
+
+                  <TextField
+                    size="small"
+                    label={
+                      locale === 'vi'
+                        ? 'Chất lượng JPEG trong PDF (%)'
+                        : 'PDF report JPEG quality (%)'
+                    }
+                    type="number"
+                    value={numericText('pdfImageJpegQuality')}
+                    onChange={(e) => setNumericField('pdfImageJpegQuality', e.target.value)}
+                    error={invalidPdfQuality}
+                    helperText={locale === 'vi' ? '40–95% (mặc định 80%)' : '40–95% (default 80%)'}
+                    slotProps={{ htmlInput: { min: 40, max: 95, step: 1 } }}
+                  />
+
+                  <TextField
+                    size="small"
+                    label={
+                      locale === 'vi' ? 'Chiều rộng video tối đa (px)' : 'Video max width (px)'
+                    }
+                    type="number"
+                    value={numericText('videoMaxWidth')}
+                    onChange={(e) => setNumericField('videoMaxWidth', e.target.value)}
+                    error={invalidVideoWidth}
+                    helperText={
+                      locale === 'vi' ? '640–3840 px (mặc định 1920 px)' : '640–3840 px (default 1920 px)'
+                    }
+                    slotProps={{ htmlInput: { min: 640, max: 3840, step: 2 } }}
+                  />
+
+                  <TextField
+                    size="small"
+                    label={
+                      locale === 'vi' ? 'Chiều cao video tối đa (px)' : 'Video max height (px)'
+                    }
+                    type="number"
+                    value={numericText('videoMaxHeight')}
+                    onChange={(e) => setNumericField('videoMaxHeight', e.target.value)}
+                    error={invalidVideoHeight}
+                    helperText={
+                      locale === 'vi' ? '360–2160 px (mặc định 1080 px)' : '360–2160 px (default 1080 px)'
+                    }
+                    slotProps={{ htmlInput: { min: 360, max: 2160, step: 2 } }}
+                  />
+
+                  <TextField
+                    size="small"
+                    label={
+                      locale === 'vi' ? 'Hệ số chất lượng video (CRF)' : 'Video quality factor (CRF)'
+                    }
+                    type="number"
+                    value={numericText('videoCrf')}
+                    onChange={(e) => setNumericField('videoCrf', e.target.value)}
+                    error={invalidVideoCrf}
+                    helperText={
+                      locale === 'vi'
+                        ? '18–35 (thấp = nét hơn, cao = nhẹ hơn; mặc định 23)'
+                        : '18–35 (lower = sharper, higher = smaller; default 23)'
+                    }
+                    slotProps={{ htmlInput: { min: 18, max: 35, step: 1 } }}
+                  />
+
+                  <TextField
+                    size="small"
+                    select
+                    label={locale === 'vi' ? 'Tốc độ nén video' : 'Encoding speed preset'}
+                    value={videoPreset}
+                    onChange={(e) => {
+                      setSaveSuccess(false);
+                      setValidationError(null);
+                      setDraft((prev) => ({ ...prev, videoPreset: e.target.value }));
+                    }}
+                    helperText={
+                      locale === 'vi'
+                        ? 'Nhanh hơn = tốn ít CPU hơn; chậm hơn = nén tốt hơn'
+                        : 'Faster uses less CPU; slower achieves higher compression'
+                    }
+                  >
+                    {FFMPEG_PRESETS.map((preset) => (
+                      <MenuItem key={preset} value={preset}>
+                        {preset}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+
+                  <TextField
+                    size="small"
+                    label={
+                      locale === 'vi' ? 'Chất lượng âm thanh (kbps)' : 'Audio bitrate (kbps)'
+                    }
+                    type="number"
+                    value={numericText('videoAudioBitrateKbps')}
+                    onChange={(e) => setNumericField('videoAudioBitrateKbps', e.target.value)}
+                    error={invalidAudioBitrate}
+                    helperText={
+                      locale === 'vi' ? '64–320 kbps (mặc định 128 kbps)' : '64–320 kbps (default 128 kbps)'
+                    }
+                    slotProps={{ htmlInput: { min: 64, max: 320, step: 16 } }}
+                  />
+                </Box>
+              </AccordionDetails>
+            </Accordion>
+
+            <Divider />
+
+            <Stack
+              direction="row"
+              spacing={1.25}
+              useFlexGap
+              sx={{
+                px: { xs: 2, sm: 3 },
+                py: 2,
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                bgcolor: 'background.default',
+              }}
+            >
+              <Button
+                type="button"
+                variant="text"
+                color="inherit"
+                disabled={updateMutation.isPending}
+                onClick={handleResetDefaults}
+                sx={{ textTransform: 'none', fontWeight: 600 }}
+              >
+                {locale === 'vi' ? 'Nạp mặc định Full HD' : 'Restore Full HD defaults'}
+              </Button>
+              <Stack direction="row" spacing={1.25}>
+                {isDirty && (
+                  <Button
+                    type="button"
+                    variant="outlined"
+                    color="inherit"
+                    disabled={updateMutation.isPending}
+                    onClick={handleDiscardChanges}
+                  >
+                    {t('Discard changes')}
+                  </Button>
+                )}
                 <Button
                   type="submit"
                   variant="contained"
                   disabled={updateMutation.isPending}
-                  sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 700, boxShadow: 'none' }}
+                  sx={{ px: 3 }}
                 >
                   {updateMutation.isPending
                     ? locale === 'vi'
@@ -669,20 +773,28 @@ export default function PlatformMediaSettingsPage({
                       ? 'Lưu cấu hình'
                       : 'Save settings'}
                 </Button>
-                <Button
-                  type="button"
-                  variant="outlined"
-                  disabled={updateMutation.isPending}
-                  onClick={handleResetDefaults}
-                  sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}
-                >
-                  {locale === 'vi' ? 'Khôi phục mặc định Full HD' : 'Reset to Full HD defaults'}
-                </Button>
               </Stack>
             </Stack>
-          </Paper>
+          </Box>
         </Stack>
       </QueryState>
+
+      <UnsavedSettingsGuard isDirty={isDirty} />
+
+      <ConfirmDialog
+        open={Boolean(pendingPayload)}
+        title={locale === 'vi' ? 'Cập nhật cấu hình media?' : 'Update media optimization settings?'}
+        message={
+          locale === 'vi'
+            ? 'Thông số mới sẽ áp dụng cho ảnh và video tải lên sau khi lưu.'
+            : 'Updated sizing and encoding limits will apply to newly uploaded photos and videos.'
+        }
+        confirmLabel={t('Confirm save')}
+        cancelLabel={t('Cancel')}
+        loading={updateMutation.isPending}
+        onCancel={() => setPendingPayload(null)}
+        onConfirm={() => void handleConfirmSave()}
+      />
     </Box>
   );
 }

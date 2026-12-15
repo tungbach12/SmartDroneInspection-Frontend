@@ -173,9 +173,11 @@ export function AdminTableToolbar({
           <Typography
             variant="body2"
             color="text.secondary"
-            sx={{ fontSize: '0.8125rem', whiteSpace: 'nowrap' }}
+            sx={{ fontSize: '0.8125rem', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}
           >
-            {t('Showing')} {visibleCount} {t('of')} {totalCount}
+            {visibleCount === totalCount
+              ? `${visibleCount} ${t('records')}`
+              : `${visibleCount} ${t('of')} ${totalCount} ${t('matching')}`}
           </Typography>
         )}
 

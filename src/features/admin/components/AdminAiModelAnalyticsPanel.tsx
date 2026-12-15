@@ -435,14 +435,14 @@ export function AdminAiTelemetrySummary({
         <Box
           sx={{
             display: 'grid',
-            gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) minmax(0, 1.15fr)' },
+            gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 0.9fr) minmax(0, 1.3fr)' },
           }}
         >
           {/* Left: Confidence Distribution */}
           <Box
             sx={{
               minWidth: 0,
-              px: { xs: 2, sm: 3 },
+              px: { xs: 2, sm: 2.25 },
               py: 2.5,
               borderRight: { xs: 'none', lg: '1px solid' },
               borderBottom: { xs: '1px solid', lg: 'none' },
@@ -514,14 +514,14 @@ export function AdminAiTelemetrySummary({
 
                       <Typography
                         variant="caption"
-                        color={bucket.totalCount === 0 ? 'text.disabled' : 'text.secondary'}
+                        color="text.secondary"
                         sx={{ fontVariantNumeric: 'tabular-nums', textAlign: 'right' }}
                       >
                         <Box
                           component="span"
                           sx={{
                             fontWeight: 700,
-                            color: bucket.totalCount === 0 ? 'text.disabled' : 'text.primary',
+                            color: bucket.totalCount === 0 ? 'text.secondary' : 'text.primary',
                           }}
                         >
                           {bucket.totalCount}
@@ -551,7 +551,7 @@ export function AdminAiTelemetrySummary({
           </Box>
 
           {/* Right: Model & Defect Breakdown */}
-          <Box sx={{ minWidth: 0, px: { xs: 2, sm: 3 }, py: 2.5 }}>
+          <Box sx={{ minWidth: 0, px: { xs: 2, sm: 2.25 }, py: 2.5 }}>
             <Typography variant="h6" component="h3" sx={{ fontWeight: 700, fontSize: '0.875rem', mb: 1.5 }}>
               {t('Model & Defect Breakdown')}
             </Typography>
@@ -561,8 +561,9 @@ export function AdminAiTelemetrySummary({
                 size="small"
                 aria-label={t('Model & Defect Breakdown')}
                 sx={{
-                  minWidth: 380,
-                  '& th, & td': { borderColor: 'divider' },
+                  minWidth: 0,
+                  '& th, & td': { borderColor: 'divider', px: 0.75 },
+                  '& th': { whiteSpace: 'nowrap' },
                   '& th:first-of-type, & td:first-of-type': { pl: 0 },
                   '& th:last-of-type, & td:last-of-type': { pr: 0 },
                 }}
@@ -609,8 +610,13 @@ export function AdminAiTelemetrySummary({
                   )}
 
                   {data.modelBreakdown.map((m, idx) => {
+                    const modelAttributedTotal = data.modelBreakdown.reduce(
+                      (sum, item) => sum + item.totalDetections,
+                      0,
+                    );
+                    const hasUnattributed = data.totalAiDetections > modelAttributedTotal;
                     const isLastOverall =
-                      idx === data.modelBreakdown.length - 1 && defectRows.length === 0;
+                      idx === data.modelBreakdown.length - 1 && !hasUnattributed && defectRows.length === 0;
                     return (
                       <TableRow key={`model-${m.modelName}`}>
                         <TableCell
@@ -629,6 +635,7 @@ export function AdminAiTelemetrySummary({
                           sx={{
                             fontSize: '0.8125rem',
                             fontVariantNumeric: 'tabular-nums',
+                            whiteSpace: 'nowrap',
                             py: 1,
                             borderBottom: isLastOverall ? 'none' : undefined,
                           }}
@@ -641,6 +648,7 @@ export function AdminAiTelemetrySummary({
                             fontSize: '0.8125rem',
                             fontWeight: 600,
                             fontVariantNumeric: 'tabular-nums',
+                            whiteSpace: 'nowrap',
                             py: 1,
                             borderBottom: isLastOverall ? 'none' : undefined,
                           }}
@@ -653,6 +661,7 @@ export function AdminAiTelemetrySummary({
                             fontSize: '0.8125rem',
                             color: m.rejectedCount > 0 ? 'error.main' : 'text.secondary',
                             fontVariantNumeric: 'tabular-nums',
+                            whiteSpace: 'nowrap',
                             py: 1,
                             borderBottom: isLastOverall ? 'none' : undefined,
                           }}
@@ -665,6 +674,7 @@ export function AdminAiTelemetrySummary({
                             fontSize: '0.8125rem',
                             fontWeight: 600,
                             fontVariantNumeric: 'tabular-nums',
+                            whiteSpace: 'nowrap',
                             py: 1,
                             borderBottom: isLastOverall ? 'none' : undefined,
                           }}
@@ -674,6 +684,88 @@ export function AdminAiTelemetrySummary({
                       </TableRow>
                     );
                   })}
+
+                  {(() => {
+                    const modelAttributedTotal = data.modelBreakdown.reduce(
+                      (sum, item) => sum + item.totalDetections,
+                      0,
+                    );
+                    const unattributedTotal = Math.max(0, data.totalAiDetections - modelAttributedTotal);
+                    if (unattributedTotal <= 0) return null;
+                    const modelAccepted = data.modelBreakdown.reduce(
+                      (sum, item) => sum + item.confirmedCount,
+                      0,
+                    );
+                    const modelRejected = data.modelBreakdown.reduce(
+                      (sum, item) => sum + item.rejectedCount,
+                      0,
+                    );
+                    const unattributedAccepted = Math.max(0, data.confirmedAiFindings - modelAccepted);
+                    const unattributedRejected = Math.max(0, data.rejectedAiFindings - modelRejected);
+                    const isLastOverall = defectRows.length === 0;
+                    return (
+                      <TableRow key="model-unattributed">
+                        <TableCell
+                          sx={{
+                            fontSize: '0.8125rem',
+                            color: 'text.secondary',
+                            py: 1,
+                            borderBottom: isLastOverall ? 'none' : undefined,
+                          }}
+                        >
+                          {t('Other / unattributed')}
+                        </TableCell>
+                        <TableCell
+                          align="right"
+                          sx={{
+                            fontSize: '0.8125rem',
+                            fontVariantNumeric: 'tabular-nums',
+                            whiteSpace: 'nowrap',
+                            py: 1,
+                            borderBottom: isLastOverall ? 'none' : undefined,
+                          }}
+                        >
+                          {unattributedTotal}
+                        </TableCell>
+                        <TableCell
+                          align="right"
+                          sx={{
+                            fontSize: '0.8125rem',
+                            fontVariantNumeric: 'tabular-nums',
+                            whiteSpace: 'nowrap',
+                            py: 1,
+                            borderBottom: isLastOverall ? 'none' : undefined,
+                          }}
+                        >
+                          {unattributedAccepted}
+                        </TableCell>
+                        <TableCell
+                          align="right"
+                          sx={{
+                            fontSize: '0.8125rem',
+                            color: unattributedRejected > 0 ? 'error.main' : 'text.secondary',
+                            fontVariantNumeric: 'tabular-nums',
+                            whiteSpace: 'nowrap',
+                            py: 1,
+                            borderBottom: isLastOverall ? 'none' : undefined,
+                          }}
+                        >
+                          {unattributedRejected}
+                        </TableCell>
+                        <TableCell
+                          align="right"
+                          sx={{
+                            fontSize: '0.8125rem',
+                            color: 'text.secondary',
+                            py: 1,
+                            borderBottom: isLastOverall ? 'none' : undefined,
+                          }}
+                        >
+                          —
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })()}
 
                   {defectRows.length > 0 && (
                     <TableRow>

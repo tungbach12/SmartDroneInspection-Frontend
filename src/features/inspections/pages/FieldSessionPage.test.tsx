@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   listVersions: vi.fn(),
   decline: vi.fn(),
   uploadFlightPermit: vi.fn(),
+  extractFlightPermit: vi.fn(),
   listEvidence: vi.fn(),
   getReinspectionVerifications: vi.fn(),
   listChecklistTemplates: vi.fn(),
@@ -64,6 +65,7 @@ vi.mock('../api/inspectionApi', async (importOriginal) => {
       listVersions: mocks.listVersions,
       decline: mocks.decline,
       uploadFlightPermit: mocks.uploadFlightPermit,
+      extractFlightPermit: mocks.extractFlightPermit,
       listEvidence: mocks.listEvidence,
       getReinspectionVerifications: mocks.getReinspectionVerifications,
     },
@@ -183,6 +185,16 @@ describe('FieldSessionPage', () => {
     mocks.abort.mockResolvedValue({ ...SESSION, status: 'ABORTED' });
     mocks.telemetry.mockResolvedValue(null);
     mocks.weatherCheck.mockResolvedValue(null);
+    mocks.extractFlightPermit.mockResolvedValue({
+      permitNumber: null,
+      issuingAuthority: null,
+      validFrom: null,
+      validTo: null,
+      visionEnabled: false,
+      source: 'NONE',
+      extractedFields: [],
+      notices: [],
+    });
     mocks.probeLocalBridge.mockResolvedValue(null);
     mocks.listAirspaceViolations.mockResolvedValue([]);
     mocks.flightReport.mockResolvedValue({
@@ -1077,6 +1089,53 @@ describe('FieldSessionPage', () => {
       ),
     );
     expect(mocks.uploadFlightPermit.mock.calls[0]?.[1]).not.toHaveProperty('maxAltitudeM');
+  });
+
+  it('auto-fills permit number, issuing authority, and validity window when a permit file is selected', async () => {
+    useAuthStore.setState({ roles: ['INSPECTOR'] });
+    mocks.getById.mockResolvedValue({
+      ...INSPECTION,
+      id: 'inspection-1',
+      status: 'SCHEDULED',
+      flightPermitFileName: null,
+      flightPermitUploadedAt: null,
+      inspectionItems: ['Structure'],
+    });
+    mocks.list.mockResolvedValue([]);
+    mocks.extractFlightPermit.mockResolvedValue({
+      permitNumber: '184/TC-QC',
+      issuingAuthority: 'Cục Tác chiến - Bộ Tổng Tham mưu',
+      validFrom: '2026-12-15T00:00',
+      validTo: '2027-01-14T23:59',
+      visionEnabled: true,
+      source: 'VISION_AI',
+      extractedFields: ['permitNumber', 'issuingAuthority', 'validFrom', 'validTo'],
+      notices: [],
+    });
+
+    renderWithClient('permit');
+    expect(await screen.findByRole('button', { name: 'Choose permit file' })).toBeTruthy();
+
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const pngFile = new File(['png-bytes'], 'permit.png', { type: 'image/png' });
+    fireEvent.change(fileInput, { target: { files: [pngFile] } });
+
+    await waitFor(() => {
+      expect((screen.getByLabelText(/Permit number/) as HTMLInputElement).value).toBe('184/TC-QC');
+      expect((screen.getByLabelText(/Issuing authority/) as HTMLInputElement).value).toBe(
+        'Cục Tác chiến - Bộ Tổng Tham mưu',
+      );
+      expect((screen.getByLabelText(/Valid from/) as HTMLInputElement).value).toBe(
+        '2026-12-15T00:00',
+      );
+      expect((screen.getByLabelText(/Valid to/) as HTMLInputElement).value).toBe(
+        '2027-01-14T23:59',
+      );
+    });
+    const notice = await screen.findByText(
+      /Auto-filled 4\/4 fields from Vision AI\. Please verify before saving\./i,
+    );
+    expect(notice.textContent).not.toMatch(/\(\d+\s*ms\)/i);
   });
 
   it('keeps Post-flight checklist free of duplicated Inspected items and localizes standard inspection items', async () => {

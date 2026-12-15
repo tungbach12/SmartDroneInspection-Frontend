@@ -214,7 +214,7 @@ function AssetCard({
                         borderRadius: '6px',
                         bgcolor: 'rgba(15, 23, 42, 0.78)',
                         color: '#FFFFFF',
-                        fontSize: '0.6875rem',
+                        fontSize: '0.75rem',
                         fontWeight: 700,
                         lineHeight: 1.4,
                       }}
@@ -299,7 +299,7 @@ function AssetCard({
             <Chip
               size="small"
               icon={<PhotoLibraryOutlined sx={{ fontSize: 14 }} />}
-              label={`${imageDocs.length} ${t('photos')}`}
+              label={`${imageDocs.length} ${t(imageDocs.length === 1 ? 'photo' : 'photos')}`}
               variant="outlined"
               sx={{ height: 24, fontSize: '0.75rem', borderRadius: '6px' }}
             />
@@ -443,7 +443,7 @@ export function AssetsPage() {
         title={t('Assets')}
         breadcrumbs={[
           {
-            label: isClient ? t('Operations') : t('Overview'),
+            label: isClient ? t('Operations') : t('Dashboard'),
             to: isClient
               ? '/client/dashboard'
               : roles.includes('MANAGER')
@@ -1090,7 +1090,7 @@ function CreateAssetDialogForm({
                           height: 'auto',
                           objectFit: 'contain',
                           display: 'block',
-                          borderRadius: '4px',
+                          borderRadius: '6px',
                         }}
                       />
                     </Box>
@@ -1104,7 +1104,7 @@ function CreateAssetDialogForm({
                           top: 6,
                           left: 6,
                           height: 20,
-                          fontSize: '0.6875rem',
+                          fontSize: '0.75rem',
                           fontWeight: 600,
                         }}
                       />
@@ -1648,7 +1648,7 @@ function AssetDetailDrawer({
         scroll="paper"
         slotProps={{
           paper: {
-            sx: { borderRadius: '14px' },
+            sx: { borderRadius: '12px' },
           },
         }}
       >
@@ -2118,7 +2118,7 @@ function AssetDetailDrawer({
                                 size="small"
                                 variant="outlined"
                                 label={document.documentType}
-                                sx={{ height: 20, fontSize: '0.6875rem', flexShrink: 0 }}
+                                sx={{ height: 20, fontSize: '0.75rem', flexShrink: 0 }}
                               />
                             </Stack>
                           }

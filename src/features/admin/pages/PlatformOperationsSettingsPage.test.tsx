@@ -76,7 +76,9 @@ describe('PlatformOperationsSettingsPage', () => {
     fireEvent.change(apiTimeoutInput, { target: { value: '240' } });
     fireEvent.change(geofenceInput, { target: { value: '120' } });
     fireEvent.change(preFlightHoursInput, { target: { value: '4' } });
+    expect(screen.getByText('Unsaved changes')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Save settings/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Confirm save/i }));
 
     await waitFor(() => {
       expect(updateSpy).toHaveBeenCalledWith({

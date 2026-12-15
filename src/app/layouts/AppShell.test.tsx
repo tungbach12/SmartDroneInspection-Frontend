@@ -238,6 +238,9 @@ describe('AppShell with NotificationBell integration', () => {
     expect(screen.getByRole('link', { name: 'Accounts & partners' }).getAttribute('href')).toBe(
       '/admin/platform-users',
     );
+    expect(screen.getByRole('link', { name: 'Reports' }).getAttribute('href')).toBe(
+      '/admin/reports',
+    );
     expect(screen.getByRole('link', { name: 'Audit & logs' }).getAttribute('href')).toBe(
       '/admin/audit-logs',
     );
@@ -246,6 +249,13 @@ describe('AppShell with NotificationBell integration', () => {
     );
     expect(screen.queryByRole('link', { name: 'Flight logs' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Drone registrations' })).toBeNull();
+
+    const searchTrigger = screen.getByRole('button', { name: 'Search pages...' });
+    expect(searchTrigger.getAttribute('aria-haspopup')).toBe('dialog');
+    fireEvent.click(searchTrigger);
+    const searchDialog = screen.getByRole('dialog');
+    expect(within(searchDialog).getByText('Flight logs')).toBeTruthy();
+    expect(within(searchDialog).getByText('Drone registrations')).toBeTruthy();
   });
 });
 

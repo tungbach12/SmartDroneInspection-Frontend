@@ -2942,6 +2942,7 @@
   "Upload a reference photo so reviewers and pilots can visually identify this asset.": "Tải lên ảnh tham chiếu để quản trị viên và phi công dễ dàng nhận diện công trình.",
   "No description provided.": "Chưa có mô tả chi tiết.",
   "No photo yet — open details to upload": "Chưa có ảnh — mở chi tiết để tải lên",
+  "photo": "ảnh",
   "photos": "ảnh",
   "Asset is pending review. You can attach photos or supporting documents while waiting.": "Công trình đang chờ phê duyệt. Bạn có thể bổ sung ảnh hoặc tài liệu đính kèm trong lúc chờ.",
   "This asset is active and ready for drone inspection.": "Công trình đang hoạt động và sẵn sàng cho đợt kiểm định bằng drone.",
@@ -3985,4 +3986,21 @@
   "manual": "thủ công",
   "Rejection rate exceeds 35%. Consider raising the Auto-Confirm threshold.":
     "Tỷ lệ từ chối vượt 35%. Khuyến nghị tăng ngưỡng Auto-Confirm.",
+  "Inspection reports submitted for review and published across the platform.":
+    "Báo cáo kiểm tra đã gửi duyệt và đã phát hành trên toàn nền tảng.",
+  "Other / unattributed": "Khác / chưa gắn mô hình",
+  "Admin & Manager": "Quản trị & Điều phối",
+  "Organization owners": "Chủ sở hữu công trình",
+  "Telemetry logs": "Nhật ký telemetry",
+  "Manual pilot logbook": "Sổ bay thủ công",
+  "matching": "khớp",
+  "records": "bản ghi",
+  "Hide routine AUTH_REFRESH": "Ẩn AUTH_REFRESH hệ thống",
+  "Only routine AUTH_REFRESH token renewals were recorded on this page.":
+    "Trang này chỉ ghi nhận các phiên gia hạn token AUTH_REFRESH hệ thống.",
+  "Show routine AUTH_REFRESH": "Hiện AUTH_REFRESH hệ thống",
+  "Audit log pagination": "Phân trang nhật ký kiểm toán",
+  "Discard changes": "Hủy thay đổi",
+  "Activate": "Kích hoạt",
+  "License class activated": "Đã kích hoạt hạng giấy phép",
 };

@@ -165,8 +165,65 @@ describe('dashboard', () => {
     expect(screen.getByRole('link', { name: 'View inspector applications' }).getAttribute('href')).toBe('/admin/onboarding-reviews');
     expect(document.querySelector('a[href="/admin/audit-logs"]')).toBeTruthy();
     expect(document.querySelector('a[href="/client/assets"]')).toBeNull();
-    expect(mocks.useAssets).toHaveBeenCalledWith({ page: 1, pageSize: 50 }, false);
+    expect(mocks.useAssets).not.toHaveBeenCalled();
     expect(mocks.useDashboardAnalytics).toHaveBeenCalledWith('ADMIN');
+    expect(screen.getByText('Last 8 weeks')).toBeTruthy();
+    expect(screen.queryByText('Monthly')).toBeNull();
+  });
+
+  it('routes Admin MF1 monitoring CTA to drone registrations when only drone applications are pending and omits AUTH_REFRESH noise', () => {
+    mocks.useDashboardAnalytics.mockReturnValue({
+      data: {
+        summaryCards: [
+          {
+            id: 'active_users',
+            label: 'Active users',
+            value: '15',
+            change: '1 Cust · 2 Insp',
+            positive: true,
+            subtext: 'platform accounts',
+            iconType: 'users',
+          },
+          {
+            id: 'mf1_pending',
+            label: 'Applications awaiting review',
+            value: '1',
+            change: '1 pending',
+            positive: false,
+            subtext: '',
+            iconType: 'shield',
+          },
+        ],
+        actionItems: [
+          {
+            category: 'MF1',
+            title: 'DJI M350',
+            code: 'SN-1',
+            subtitle: 'Drone registration application',
+            status: 'PENDING',
+            badgeTone: 'warning',
+            link: '/admin/drone-registrations',
+          },
+          {
+            category: 'AUDIT',
+            title: 'System',
+            code: 'USER',
+            subtitle: 'AUTH_REFRESH · Dec 14',
+            status: 'SUCCESS',
+            badgeTone: 'neutral',
+            link: '/admin/audit-logs',
+          },
+        ],
+      },
+    });
+
+    renderDashboard(['ADMIN'], '/admin/dashboard');
+
+    expect(screen.getByRole('link', { name: 'View drone registrations' }).getAttribute('href')).toBe(
+      '/admin/drone-registrations',
+    );
+    expect(screen.queryByText(/AUTH_REFRESH/)).toBeNull();
+    expect(screen.getByText(/All active roles/i)).toBeTruthy();
   });
 
   it.each([

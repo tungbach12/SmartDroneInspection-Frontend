@@ -13,11 +13,13 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  Divider,
   FormControl,
   FormControlLabel,
   IconButton,
   InputLabel,
   MenuItem,
+  Paper,
   Select,
   Stack,
   Table,
@@ -28,6 +30,8 @@ import {
   TableRow,
   TextField,
   Typography,
+  useMediaQuery,
+  useTheme,
 } from '@mui/material';
 import AddCircleOutlineRounded from '@mui/icons-material/AddCircleOutlineRounded';
 import CloseRounded from '@mui/icons-material/CloseRounded';
@@ -74,6 +78,7 @@ const initialForm: FormState = {
 export function RatingCriteriaConfigTab() {
   const { locale, t } = useLocale();
   const tr = (vi: string, en: string) => (locale === 'vi' ? vi : en);
+  const isMobile = useMediaQuery(useTheme().breakpoints.down('sm'));
   const queryClient = useQueryClient();
   const showToast = useToastStore((state) => state.showToast);
 
@@ -310,6 +315,79 @@ export function RatingCriteriaConfigTab() {
             <Box sx={{ py: 5, display: 'grid', placeItems: 'center' }}>
               <CircularProgress size={26} />
             </Box>
+          ) : isMobile ? (
+            <Paper variant="outlined" sx={{ borderRadius: '8px', overflow: 'hidden' }}>
+              {rows.length === 0 ? (
+                <Typography variant="body2" color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>
+                  {tr('Không tìm thấy tiêu chí phù hợp.', 'No matching rating criteria found.')}
+                </Typography>
+              ) : (
+                <Stack divider={<Divider />}>
+                  {rows.map((item) => (
+                    <Box key={item.id} sx={{ p: 1.75 }}>
+                      <Stack spacing={1}>
+                        <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 1 }}>
+                          <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                            <Chip
+                              size="small"
+                              color={item.raterRole === 'MANAGER' ? 'secondary' : 'primary'}
+                              variant="outlined"
+                              label={t(item.raterRole === 'MANAGER' ? 'Manager' : 'Customer')}
+                              sx={{ fontWeight: 600 }}
+                            />
+                            <Chip
+                              size="small"
+                              label={item.active ? t('Active') : tr('Tạm tắt', 'Inactive')}
+                              color={item.active ? 'success' : 'default'}
+                              variant="outlined"
+                            />
+                          </Stack>
+                          <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                            #{item.displayOrder}
+                          </Typography>
+                        </Stack>
+                        <Box>
+                          <Typography variant="body2" sx={{ fontWeight: 650 }}>
+                            {locale === 'vi' ? item.labelVi : item.labelEn}
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'monospace', display: 'block' }}>
+                            {item.code}
+                          </Typography>
+                        </Box>
+                        <Stack direction="row" spacing={0.5} sx={{ justifyContent: 'flex-end' }}>
+                          <IconButton
+                            size="small"
+                            aria-label={item.active ? tr('Tạm tắt', 'Deactivate') : tr('Kích hoạt', 'Activate')}
+                            onClick={() => toggleMutation.mutate(item.id)}
+                          >
+                            {item.active ? (
+                              <ToggleOnRounded color="success" fontSize="small" />
+                            ) : (
+                              <ToggleOffOutlined fontSize="small" />
+                            )}
+                          </IconButton>
+                          <IconButton
+                            size="small"
+                            aria-label={tr('Chỉnh sửa', 'Edit')}
+                            onClick={() => openEdit(item)}
+                          >
+                            <EditOutlined fontSize="small" />
+                          </IconButton>
+                          <IconButton
+                            size="small"
+                            color="error"
+                            aria-label={t('Delete')}
+                            onClick={() => setDeletingId(item.id)}
+                          >
+                            <DeleteOutlineRounded fontSize="small" />
+                          </IconButton>
+                        </Stack>
+                      </Stack>
+                    </Box>
+                  ))}
+                </Stack>
+              )}
+            </Paper>
           ) : (
             <TableContainer sx={{ border: 1, borderColor: 'divider', borderRadius: '8px' }}>
               <Table size="small" aria-label={tr('Tiêu chí đánh giá Inspector', 'Inspector rating criteria')}>
