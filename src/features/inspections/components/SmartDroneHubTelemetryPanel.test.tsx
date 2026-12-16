@@ -498,6 +498,11 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
       expect(mocks.start).toHaveBeenCalledWith('inspection-1', 'session-1', 'AUTO'),
     );
     expect(await screen.findByRole('button', { name: 'Complete flight' })).toBeTruthy();
+    for (const label of ['Altitude', 'Speed', 'Battery', 'Distance']) {
+      expect(screen.getByText(label)).toBeTruthy();
+    }
+    expect(screen.queryByText('Heading')).toBeNull();
+    expect(screen.queryByText('Waypoint')).toBeNull();
     expect(screen.queryByText(/BQP/)).toBeNull();
     expect(screen.queryByText(/°N|°E/)).toBeNull();
     expect(screen.queryByText(/50m|Clear|Safety halo/)).toBeNull();

@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useAuthStore } from '@/features/auth/store/authStore';
 import { FlightOperationsReportView } from './FlightOperationsReportView';
 
 const mocks = vi.hoisted(() => ({ report: vi.fn(), violations: vi.fn().mockResolvedValue([]) }));
@@ -49,8 +50,10 @@ function renderReport() {
 }
 
 describe('FlightOperationsReportView', () => {
+  const originalRoles = useAuthStore.getState().roles;
   afterEach(() => {
     cleanup();
+    useAuthStore.setState({ roles: originalRoles });
     mocks.report.mockReset();
     mocks.violations.mockReset();
     mocks.violations.mockResolvedValue([]);
@@ -398,7 +401,24 @@ describe('FlightOperationsReportView', () => {
     expect(screen.queryByText('We could not load this information. Please try again.')).toBeNull();
   });
 
-  it('keeps technical MAVLink debug log collapsed by default and reveals diagnostics on click', async () => {
+  it.each(['INSPECTOR', 'MANAGER', 'CUSTOMER'] as const)(
+    'shows the flight report without MAVLink diagnostics for %s',
+    async (role) => {
+      useAuthStore.setState({ roles: [role] });
+      mocks.report.mockResolvedValueOnce({
+        ...manualReport,
+        telemetrySource: 'MAVLINK',
+        debugLog: { bridgeSource: 'TCP:5762', events: [], samples: [] },
+      });
+      renderReport();
+      expect(await screen.findByText('Flight time')).toBeTruthy();
+      expect(screen.queryByText(/Technical MAVLink debug log/i)).toBeNull();
+      expect(screen.queryByText('TCP:5762')).toBeNull();
+    },
+  );
+
+  it('keeps technical MAVLink debug log collapsed by default and reveals diagnostics on click for Admin', async () => {
+    useAuthStore.setState({ roles: ['ADMIN'] });
     mocks.report.mockResolvedValueOnce({
       inspectionId: 'insp-1',
       fieldSessionId: 'fs-1',
