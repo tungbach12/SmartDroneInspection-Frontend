@@ -17,6 +17,8 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
+import CheckRounded from '@mui/icons-material/CheckRounded';
+import ContentCopyRounded from '@mui/icons-material/ContentCopyRounded';
 import DownloadRounded from '@mui/icons-material/DownloadRounded';
 import ExpandLessRounded from '@mui/icons-material/ExpandLessRounded';
 import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded';
@@ -139,10 +141,13 @@ export function SmartDroneHubTelemetryPanel({
   const [completedByKey, setCompletedByKey] = useState<Record<string, boolean>>({});
   const [connectingByKey, setConnectingByKey] = useState<Record<string, boolean>>({});
   const [hadLiveSignalByKey, setHadLiveSignalByKey] = useState<Record<string, boolean>>({});
+  const [manualBridgeLinkByKey, setManualBridgeLinkByKey] = useState<Record<string, string | null>>({});
+  const [copiedBridgeAction, setCopiedBridgeAction] = useState<'cmd' | 'link' | null>(null);
   const started = Boolean(startedByKey[activeFlightKey]);
   const flightCompleted = Boolean(completedByKey[activeFlightKey]);
   const handshakePending = Boolean(connectingByKey[activeFlightKey]);
   const hadLiveSignal = Boolean(hadLiveSignalByKey[activeFlightKey]);
+  const manualBridgeLink = manualBridgeLinkByKey[activeFlightKey] ?? null;
   const setStarted = (value: boolean) =>
     setStartedByKey((prev) => ({ ...prev, [activeFlightKey]: value }));
   const setFlightCompleted = (value: boolean) =>
@@ -207,12 +212,47 @@ export function SmartDroneHubTelemetryPanel({
     queryKey: ['smartdronehub', 'local-bridge'],
     queryFn: () => smartDroneHubApi.probeLocalBridge(),
     enabled: sessionActive && isInspector && !isLiveTelemetryCompleted && hasFlightTarget,
-    refetchInterval:
-      sessionActive && isInspector && !isLiveTelemetryCompleted && hasFlightTarget ? 5000 : false,
+    refetchInterval: (query) =>
+      sessionActive && isInspector && !isLiveTelemetryCompleted && hasFlightTarget && Boolean(query.state.data)
+        ? 5000
+        : false,
     refetchIntervalInBackground: false,
     retry: false,
   });
   const localBridge = localBridgeQuery.data ?? null;
+
+  const copyBridgeText = useCallback(async (text: string, kind: 'cmd' | 'link') => {
+    let copied = false;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+    if (!copied && typeof document !== 'undefined') {
+      const el = document.createElement('textarea');
+      el.value = text;
+      el.setAttribute('readonly', '');
+      el.style.position = 'fixed';
+      el.style.opacity = '0';
+      document.body.appendChild(el);
+      el.select();
+      try {
+        copied = document.execCommand('copy');
+      } catch {
+        copied = false;
+      }
+      document.body.removeChild(el);
+    }
+    if (copied) {
+      setCopiedBridgeAction(kind);
+      window.setTimeout(() => {
+        setCopiedBridgeAction((cur) => (cur === kind ? null : cur));
+      }, 2000);
+    }
+  }, []);
 
   const connectViaLocalBridge = useCallback(async (): Promise<SmartDroneHubTelemetry> => {
     const ticketRes = await smartDroneHubApi.issueBridgeTicket(
@@ -222,11 +262,16 @@ export function SmartDroneHubTelemetryPanel({
     );
     const wsUrl = buildTelemetryWsUrl(ticketRes.wsPath);
     const pairedOverHttp = await smartDroneHubApi.pairLocalBridge(wsUrl, ticketRes.ticket);
+    const deepLink = buildLocalBridgeDeepLink(wsUrl, ticketRes.ticket);
     if (!pairedOverHttp) {
-      smartDroneHubApi.launchBridgeDeepLink(buildLocalBridgeDeepLink(wsUrl, ticketRes.ticket));
+      setManualBridgeLinkByKey((prev) => ({ ...prev, [activeFlightKey]: deepLink }));
+      setCopiedBridgeAction(null);
+      smartDroneHubApi.launchBridgeDeepLink(deepLink);
+    } else {
+      setManualBridgeLinkByKey((prev) => ({ ...prev, [activeFlightKey]: null }));
     }
     return smartDroneHubApi.telemetry(inspectionId, fieldSessionId, flightId ?? undefined);
-  }, [fieldSessionId, flightId, inspectionId]);
+  }, [activeFlightKey, fieldSessionId, flightId, inspectionId]);
 
   const applyConnectedMissionState = useCallback(
     (res: SmartDroneHubTelemetry) => {
@@ -282,6 +327,7 @@ export function SmartDroneHubTelemetryPanel({
       pairLocalBridgeMutation.reset();
       setConnectingByKey((prev) => ({ ...prev, [activeFlightKey]: false }));
       setHadLiveSignalByKey((prev) => ({ ...prev, [activeFlightKey]: false }));
+      setManualBridgeLinkByKey((prev) => ({ ...prev, [activeFlightKey]: null }));
       queryClient.removeQueries({
         queryKey: ['smartdronehub', 'telemetry', inspectionId, fieldSessionId, activeFlightKey],
         exact: true,
@@ -883,6 +929,82 @@ export function SmartDroneHubTelemetryPanel({
                   isError={pairLocalBridgeMutation.isError}
                   fallbackMessage={t('Could not connect to SmartDroneHub.')}
                 />
+                {!localBridge?.installed && manualBridgeLink && (
+                  <Stack
+                    spacing={1}
+                    sx={{
+                      px: 1.5,
+                      py: 1.25,
+                      borderRadius: '8px',
+                      border: '1px dashed',
+                      borderColor: 'divider',
+                      bgcolor: 'background.paper',
+                    }}
+                  >
+                    <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.8125rem' }}>
+                      {t(
+                        'If the bridge did not connect automatically (for example inside Orca or a tunneled browser), open this page in Windows Chrome/Edge for 1-click pairing or run in PowerShell (expires in 120s):',
+                      )}
+                    </Typography>
+                    <Box
+                      component="code"
+                      sx={{
+                        display: 'block',
+                        px: 1.25,
+                        py: 0.75,
+                        borderRadius: '6px',
+                        bgcolor: 'action.hover',
+                        color: 'text.primary',
+                        fontSize: '0.75rem',
+                        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+                        overflowX: 'auto',
+                        whiteSpace: 'nowrap',
+                        userSelect: 'all',
+                      }}
+                    >
+                      {`Start-Process '${manualBridgeLink.replace(/'/g, "''")}'`}
+                    </Box>
+                    <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap' }}>
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        startIcon={
+                          copiedBridgeAction === 'cmd' ? (
+                            <CheckRounded fontSize="small" />
+                          ) : (
+                            <ContentCopyRounded fontSize="small" />
+                          )
+                        }
+                        onClick={() =>
+                          void copyBridgeText(
+                            `Start-Process '${manualBridgeLink.replace(/'/g, "''")}'`,
+                            'cmd',
+                          )
+                        }
+                        sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}
+                      >
+                        {copiedBridgeAction === 'cmd'
+                          ? t('Copied!')
+                          : t('Copy PowerShell command')}
+                      </Button>
+                      <Button
+                        size="small"
+                        variant="text"
+                        startIcon={
+                          copiedBridgeAction === 'link' ? (
+                            <CheckRounded fontSize="small" />
+                          ) : (
+                            <ContentCopyRounded fontSize="small" />
+                          )
+                        }
+                        onClick={() => void copyBridgeText(manualBridgeLink, 'link')}
+                        sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}
+                      >
+                        {copiedBridgeAction === 'link' ? t('Copied!') : t('Copy link')}
+                      </Button>
+                    </Stack>
+                  </Stack>
+                )}
               </Stack>
             )}
             <Stack
