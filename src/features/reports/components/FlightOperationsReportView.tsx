@@ -38,6 +38,7 @@ import TerrainRounded from '@mui/icons-material/TerrainRounded';
 import ViewInArRounded from '@mui/icons-material/ViewInArRounded';
 import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAuthStore } from '@/features/auth/store/authStore';
 import {
   smartDroneHubApi,
   type FlightAirspaceViolation,
@@ -202,6 +203,7 @@ export function FlightOperationsReportView({
   collapsible = false,
   defaultExpanded = false,
 }: FlightOperationsReportViewProps) {
+  const isAdmin = useAuthStore((state) => state.roles.includes('ADMIN'));
   const { locale, t, formatDateTime } = useLocale();
   const queryClient = useQueryClient();
   const theme = useTheme();
@@ -960,7 +962,7 @@ export function FlightOperationsReportView({
             )}
           </Box>
 
-          {report.debugLog && (
+          {isAdmin && report.debugLog && (
             <FlightDebugLogSection
               debugLog={report.debugLog}
               fieldSessionId={report.fieldSessionId}

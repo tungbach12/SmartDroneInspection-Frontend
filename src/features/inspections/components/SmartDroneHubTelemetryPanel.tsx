@@ -944,7 +944,7 @@ export function SmartDroneHubTelemetryPanel({
               <Box
                 sx={{
                   display: 'grid',
-                  gridTemplateColumns: { xs: 'repeat(3, minmax(0, 1fr))', sm: 'repeat(6, minmax(0, 1fr))' },
+                  gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(4, minmax(0, 1fr))' },
                   gap: '1px',
                   bgcolor: 'divider',
                   border: '1px solid',
@@ -956,16 +956,11 @@ export function SmartDroneHubTelemetryPanel({
                 {[
                   { label: t('Altitude'), value: `${format(data?.altitudeMeters)} m` },
                   { label: t('Speed'), value: `${format(data?.groundSpeedMps)} m/s` },
-                  { label: t('Heading'), value: `${format(data?.headingDeg, 0)}°` },
                   {
                     label: t('Battery'),
                     value: data?.batteryPercent != null ? `${data.batteryPercent}%` : '—',
                   },
                   { label: t('Distance'), value: `${format(data?.distanceFlownMeters)} m` },
-                  {
-                    label: t('Waypoint'),
-                    value: data?.currentWaypoint != null ? String(data.currentWaypoint) : '—',
-                  },
                 ].map((metric) => (
                   <Box
                     key={metric.label}
