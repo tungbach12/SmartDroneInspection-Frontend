@@ -117,18 +117,58 @@ describe('MF1 review queues', () => {
     expect(await screen.findByText(/Drone photos|Hình ảnh thiết bị bay/i)).toBeTruthy();
   });
 
-  it('requires a rejection note before refusing a drone application', async () => {
+  it('opens a separate drone rejection dialog and submits only a confirmed reason', async () => {
     renderPage();
-    fireEvent.click(await screen.findByRole('button', { name: /Review application|Thẩm định hồ sơ/i }));
-    await screen.findByText(/Review Compliance Application|Thẩm định hồ sơ Phương tiện Drone/i);
-    const rejectBtn = await screen.findByRole('button', { name: /^Reject$|^Từ chối$/i });
-    fireEvent.click(rejectBtn);
-    expect(
-      await screen.findByText(
-        /Please provide a clear rejection reason so the applicant can resubmit\.|Vui lòng nêu rõ lý do từ chối để Inspector bổ sung lại\./i,
-      ),
-    ).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Review application' }));
+    const review = within(await screen.findByRole('dialog', { name: 'Review Compliance Application' }));
+    expect(review.queryByRole('textbox', { name: /rejection reason/i })).toBeNull();
+
+    fireEvent.click(review.getByRole('button', { name: 'Reject' }));
+    const rejection = within(await screen.findByRole('dialog', { name: 'Reject drone registration' }));
+    const reason = rejection.getByRole<HTMLTextAreaElement>('textbox', { name: /rejection reason/i });
+    const confirm = rejection.getByRole<HTMLButtonElement>('button', { name: 'Confirm rejection' });
+    expect(confirm.disabled).toBe(true);
+    fireEvent.change(reason, { target: { value: '   ' } });
+    expect(confirm.disabled).toBe(true);
+    fireEvent.click(confirm);
     expect(mf1ReviewApi.rejectDrone).not.toHaveBeenCalled();
+
+    fireEvent.change(reason, { target: { value: 'Discard this draft' } });
+    fireEvent.click(rejection.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Reject drone registration' })).toBeNull());
+    expect(mf1ReviewApi.rejectDrone).not.toHaveBeenCalled();
+
+    fireEvent.click(await review.findByRole('button', { name: 'Reject' }));
+    const reopened = within(await screen.findByRole('dialog', { name: 'Reject drone registration' }));
+    const reopenedReason = reopened.getByRole<HTMLTextAreaElement>('textbox', { name: /rejection reason/i });
+    expect(reopenedReason.value).toBe('');
+    fireEvent.change(reopenedReason, { target: { value: '  Replace the ownership document.  ' } });
+    fireEvent.click(reopened.getByRole('button', { name: 'Confirm rejection' }));
+    await waitFor(() => expect(mf1ReviewApi.rejectDrone).toHaveBeenCalledExactlyOnceWith(
+      'drone-application-1', 'Replace the ownership document.',
+    ));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('keeps the drone rejection reason available after a failed submission', async () => {
+    vi.mocked(mf1ReviewApi.rejectDrone).mockRejectedValueOnce(new Error('Request failed'));
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Review application' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Reject' }));
+    const rejection = within(await screen.findByRole('dialog', { name: 'Reject drone registration' }));
+    const reason = rejection.getByRole<HTMLTextAreaElement>('textbox', { name: /rejection reason/i });
+    const confirm = rejection.getByRole<HTMLButtonElement>('button', { name: 'Confirm rejection' });
+    fireEvent.change(reason, { target: { value: 'Replace the ownership document.' } });
+    fireEvent.click(confirm);
+
+    expect((await rejection.findByRole('alert')).textContent).toContain('Could not reject the drone registration.');
+    expect(reason.value).toBe('Replace the ownership document.');
+    expect(confirm.disabled).toBe(false);
+    fireEvent.click(confirm);
+    await waitFor(() => expect(mf1ReviewApi.rejectDrone).toHaveBeenNthCalledWith(
+      2, 'drone-application-1', 'Replace the ownership document.',
+    ));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('renders MF1 queues in read-only view mode for ADMIN without approve/reject actions', async () => {
@@ -294,6 +334,7 @@ describe('MF1 review queues', () => {
     expect(screen.getByText(/20 MP/)).toBeTruthy();
     expect(screen.getByText('inspector2@test.com')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Approve$|^Duyệt$/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Reject$|^Từ chối$/i })).toBeNull();
   });
 
   it('filters inspector applications by license class, phone search, and awaiting contract status', async () => {
