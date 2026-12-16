@@ -40,6 +40,17 @@ vi.mock('../api/mf1DroneApi', () => ({
   uploadDroneEvidence: vi.fn(),
 }));
 
+const activeDrone = {
+  id: 'drone-1',
+  serialNumber: 'DJI-M3E-SG-0001',
+  model: 'DJI Mavic 3 Enterprise',
+  manufacturer: 'DJI',
+  serviceability: 'ACTIVE',
+  registrationNumber: 'VN-DRN-2026-0001',
+  registrationExpiresAt: '2029-12-31T00:00:00Z',
+};
+const retiredDrone = { ...activeDrone, serviceability: 'RETIRED' };
+
 function renderPage() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -144,19 +155,8 @@ describe('InspectorDroneRegistrationPage Capabilities & Safety Checklist', () =>
     expect(within(dialog).getAllByRole('button', { name: /^Close$/i }).length).toBeGreaterThanOrEqual(1);
   });
 
-  it('toggles drone serviceability between Retire and Set Active with immediate UI update', async () => {
+  it('moves a drone between Active Fleet and Retired Drones when its status changes', async () => {
     const { mf1DroneApi } = await import('../api/mf1DroneApi');
-    const activeDrone = {
-      id: 'drone-1',
-      serialNumber: 'DJI-M3E-SG-0001',
-      model: 'DJI Mavic 3 Enterprise',
-      manufacturer: 'DJI',
-      serviceability: 'ACTIVE',
-      registrationNumber: 'VN-DRN-2026-0001',
-      registrationExpiresAt: '2029-12-31T00:00:00Z',
-    };
-    const retiredDrone = { ...activeDrone, serviceability: 'RETIRED' };
-
     vi.mocked(mf1DroneApi.drones)
       .mockResolvedValueOnce([activeDrone])
       .mockResolvedValueOnce([retiredDrone])
@@ -176,17 +176,57 @@ describe('InspectorDroneRegistrationPage Capabilities & Safety Checklist', () =>
     await waitFor(() => {
       expect(mf1DroneApi.updateMyDroneServiceability).toHaveBeenCalledWith('drone-1', 'RETIRED');
     });
+    expect(await screen.findByText('Drone moved to Retired Drones.')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Active Fleet 0' })).toBeTruthy();
+    expect(within(screen.getByRole('tabpanel')).queryByText(activeDrone.model)).toBeNull();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Retired Drones 1' }));
     const setActiveBtn = await screen.findByRole('button', { name: /^Set Active$/i });
-    expect(screen.getByText('RETIRED')).toBeTruthy();
+    const retiredPanel = within(screen.getByRole('tabpanel', { name: 'Retired Drones 1' }));
+    expect(retiredPanel.getByText(activeDrone.model)).toBeTruthy();
+    expect(retiredPanel.getByText('RETIRED')).toBeTruthy();
 
     fireEvent.click(setActiveBtn);
     await waitFor(() => {
       expect(mf1DroneApi.updateMyDroneServiceability).toHaveBeenCalledWith('drone-1', 'ACTIVE');
     });
-    await screen.findByRole('button', { name: /^Retire$/i });
+    expect(await retiredPanel.findByText('No Retired Drones')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Active Fleet 1' }));
+    expect(await screen.findByRole('button', { name: /^Retire$/i })).toBeTruthy();
   });
 
-  it('shows fleet and applications pagination by default and paginates beyond 6 items', async () => {
+  it('keeps the drone in Retired Drones when reactivation fails', async () => {
+    const { mf1DroneApi } = await import('../api/mf1DroneApi');
+    vi.mocked(mf1DroneApi.drones).mockResolvedValueOnce([retiredDrone]);
+    vi.mocked(mf1DroneApi.updateMyDroneServiceability).mockRejectedValueOnce(new Error('Could not reactivate drone.'));
+
+    renderPage();
+
+    expect(await screen.findByText('No Drones in Active Fleet')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Retired Drones 1' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Set Active' }));
+
+    expect(await screen.findByText('Could not reactivate drone.')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Active Fleet 0' })).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Set Active' }).disabled).toBe(false);
+    expect(within(screen.getByRole('tabpanel')).getByText(retiredDrone.model)).toBeTruthy();
+  });
+
+  it('can refresh Retired Drones after the owned drone list fails to load', async () => {
+    const { mf1DroneApi } = await import('../api/mf1DroneApi');
+    vi.mocked(mf1DroneApi.drones)
+      .mockRejectedValueOnce(new Error('Request failed'))
+      .mockResolvedValueOnce([retiredDrone]);
+
+    renderPage();
+    fireEvent.click(screen.getByRole('tab', { name: 'Retired Drones 0' }));
+
+    expect(await screen.findByText('Could not load drones. Select Refresh to try again.')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Refresh' }));
+    expect(await within(screen.getByRole('tabpanel')).findByText(retiredDrone.model)).toBeTruthy();
+  });
+
+  it('paginates the active fleet and retired drones independently', async () => {
     const fleet = Array.from({ length: 8 }, (_, idx) => ({
       id: `drone-${idx + 1}`,
       serialNumber: `SER-${idx + 1}`,
@@ -196,19 +236,36 @@ describe('InspectorDroneRegistrationPage Capabilities & Safety Checklist', () =>
       registrationNumber: `VN-DRN-${idx + 1}`,
       registrationExpiresAt: '2029-12-31T00:00:00Z',
     }));
+    const retired = fleet.slice(0, 7).map((drone, index) => ({
+      ...drone,
+      id: `retired-${index + 1}`,
+      model: `Retired Model ${index + 1}`,
+      serviceability: 'RETIRED',
+    }));
     const { mf1DroneApi } = await import('../api/mf1DroneApi');
-    vi.mocked(mf1DroneApi.drones).mockResolvedValue(fleet);
-    vi.mocked(mf1DroneApi.mine).mockResolvedValue([]);
+    vi.mocked(mf1DroneApi.drones).mockResolvedValueOnce([...fleet, ...retired]);
 
     renderPage();
 
     expect(await screen.findByText('Showing 1–6 of 8')).toBeTruthy();
     expect(screen.getByText('Drone Model 1')).toBeTruthy();
     expect(screen.queryByText('Drone Model 7')).toBeNull();
+    expect(screen.queryByText('Retired Model 1')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Go to page 2' }));
     expect(screen.getByText('Showing 7–8 of 8')).toBeTruthy();
     expect(screen.getByText('Drone Model 7')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Retired Drones 7' }));
+    expect(screen.getByText('Showing 1–6 of 7')).toBeTruthy();
+    expect(screen.getByText('Retired Model 1')).toBeTruthy();
+    expect(screen.queryByText('Drone Model 7')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Go to page 2' }));
+    expect(screen.getByText('Showing 7–7 of 7')).toBeTruthy();
+    expect(screen.getByText('Retired Model 7')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Active Fleet 8' }));
+    expect(screen.getByText('Showing 7–8 of 8')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('tab', { name: /Submitted Applications/i }));
     expect(await screen.findByText('Showing 0 of 0')).toBeTruthy();
