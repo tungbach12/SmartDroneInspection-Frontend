@@ -924,25 +924,14 @@ export function SmartDroneHubTelemetryPanel({
                   </Typography>
                 )}
               </Stack>
-              <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-                {isDegradedSignal && (
-                  <Chip
-                    size="small"
-                    color="warning"
-                    variant="filled"
-                    label={t('Weak telemetry signal — holding last position')}
-                  />
-                )}
-                {isConnected && data?.gpsFixType != null && (
-                  <Chip
-                    size="small"
-                    color={data.gpsFixType >= 3 ? 'success' : 'warning'}
-                    variant="outlined"
-                    label={`GPS: ${data.gpsFixType >= 3 ? `${data.gpsFixType}D` : t('No 3D')}${data.satellitesVisible != null ? ` · ${data.satellitesVisible} sat` : ''}`}
-                    sx={{ fontWeight: 600 }}
-                  />
-                )}
-              </Stack>
+              {isDegradedSignal && (
+                <Chip
+                  size="small"
+                  color="warning"
+                  variant="filled"
+                  label={t('Weak telemetry signal — holding last position')}
+                />
+              )}
             </Stack>
             {telemetry.isError && !isConnected && (
               <Alert severity="warning">

@@ -521,6 +521,13 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
     expect(parseFloat(markerAfter.style.left)).toBeCloseTo(leftBefore + 80, 0);
     expect(parseFloat(markerAfter.style.top)).toBeCloseTo(topBefore + 40, 0);
     expect(markerAfter.style.transition).toBe('');
+
+    // Toggle 2D -> 3D -> 2D seamlessly
+    fireEvent.click(screen.getByRole('button', { name: '3D View' }));
+    expect(await screen.findByTestId('live-drone-telemetry-map-3d')).toBeTruthy();
+    expect(screen.getByTestId('live-drone-marker-3d')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '2D View' }));
+    expect(await screen.findByTestId('live-drone-marker')).toBeTruthy();
   });
 
   it('shows safe animated connecting progress while waiting for initial MAVLink packets', async () => {
@@ -562,7 +569,7 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
     expect(mocks.telemetry).not.toHaveBeenCalled();
   });
 
-  it('shows weak telemetry signal warning and GPS fix satellites badge during DEGRADED state', async () => {
+  it('shows weak telemetry signal warning during DEGRADED state without raw GPS fix badge', async () => {
     mocks.start.mockResolvedValue({
       inspectionId: 'inspection-1',
       fieldSessionId: 'session-1',
@@ -589,7 +596,7 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Connect Flight Operations' }));
 
     expect(await screen.findByText('Weak telemetry signal — holding last position')).toBeTruthy();
-    expect(screen.getByText('GPS: 3D · 12 sat')).toBeTruthy();
+    expect(screen.queryByText(/GPS:/)).toBeNull();
   });
 
   it('shows visual geofence warning banner and mute toggle within 50m of a No-Fly Zone', async () => {
