@@ -46,7 +46,6 @@ function recurringRequest(): ServiceRequest {
 function laterQuote(): ServiceRequestQuote {
   return {
     id: 'quote-1',
-    scopeSnapshot: 'Bridge scope',
     firstOccurrenceStartAt: '2027-03-01T08:00:00Z',
     firstOccurrenceEndAt: '2027-03-01T10:00:00Z',
     pricePerOccurrenceVnd: 11000000,
@@ -62,6 +61,7 @@ describe('QuoteTermsSummary', () => {
     render(<QuoteTermsSummary request={recurringRequest()} quote={laterQuote()} />);
 
     expect(screen.getByText(/2 occurrences/)).toBeTruthy();
+    expect(screen.queryByText('Quoted scope')).toBeNull();
   });
 
   it('renders itemized checkpoint line items and multi-building contract multiplier', () => {

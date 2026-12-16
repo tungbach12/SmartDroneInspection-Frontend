@@ -58,7 +58,6 @@ function baseRequest(overrides: Partial<ServiceRequest> = {}): ServiceRequest {
     createdAt: '2026-11-28T00:00:00Z',
     currentQuote: {
       id: 'quote-1',
-      scopeSnapshot: 'Visual roof survey',
       firstOccurrenceStartAt: '2026-12-01T01:00:00Z',
       firstOccurrenceEndAt: '2026-12-01T03:00:00Z',
       inspectorId: '',
@@ -184,12 +183,14 @@ describe('ContractDepositCard', () => {
 
     expect(screen.getByText(/You can pay the deposit here once the Manager uploads the signed scan/)).toBeTruthy();
     expect(screen.queryByText('Quoted scope')).toBeNull();
+    expect(screen.queryByText('Legal basis & terms')).toBeNull();
     expect(screen.queryByRole('button', { name: /Pay 30% deposit/ })).toBeNull();
 
     rerender(<CustomerSignedContractStep request={signed} onError={onError} />);
 
     expect(screen.queryByText('Current terms')).toBeNull();
     expect(screen.queryByText('Quoted scope')).toBeNull();
+    expect(screen.queryByText('Legal basis & terms')).toBeNull();
     expect(screen.getByRole('button', { name: 'View' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Download signed contract' })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Pay 30% deposit · Sepay VietQR/ })).toBeTruthy();

@@ -460,16 +460,6 @@ export function QuoteTermsSummary({ request, quote, partnerSummary }: QuoteTerms
             </>
           )}
           <TableRow>
-            <TableCell
-              sx={{ fontWeight: 600, color: 'text.secondary', verticalAlign: 'top', pr: 1 }}
-            >
-              {t('Quoted scope')}
-            </TableCell>
-            <TableCell sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-              {quote.scopeSnapshot}
-            </TableCell>
-          </TableRow>
-          <TableRow>
             <TableCell sx={{ fontWeight: 600, color: 'text.secondary', verticalAlign: 'top', pr: 1 }}>
               {t('First occurrence')}
             </TableCell>

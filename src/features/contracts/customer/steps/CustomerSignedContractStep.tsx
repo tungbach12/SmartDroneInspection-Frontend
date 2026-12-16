@@ -1,11 +1,8 @@
-import { useState } from 'react';
-import { Alert, Box, Button, Divider, Stack, Typography } from '@mui/material';
-import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
+import { Alert, Box, Divider, Stack, Typography } from '@mui/material';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import type { ServiceRequest } from '../../api/contractApi';
 import { ContractDepositCard } from '../../shared/ContractDepositCard';
 import { ContractFileBanner } from '../../shared/ContractFileBanner';
-import { LegalBasisDialog } from '../../shared/LegalBasisDialog';
 
 interface CustomerSignedContractStepProps {
   request: ServiceRequest;
@@ -21,7 +18,6 @@ export function CustomerSignedContractStep({
   onOpenInbox,
 }: CustomerSignedContractStepProps) {
   const { t } = useLocale();
-  const [legalOpen, setLegalOpen] = useState(false);
 
   if (request.contractFileName) {
     return (
@@ -62,23 +58,6 @@ export function CustomerSignedContractStep({
         <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700 }}>
           {t('Paper contract')}
         </Typography>
-        <Button
-          size="small"
-          variant="outlined"
-          color="inherit"
-          startIcon={<InfoOutlinedIcon fontSize="small" />}
-          onClick={() => setLegalOpen(true)}
-          sx={{
-            textTransform: 'none',
-            fontSize: '0.75rem',
-            fontWeight: 600,
-            borderRadius: '8px',
-            borderColor: 'divider',
-            color: 'text.secondary',
-          }}
-        >
-          {t('Legal basis & terms')}
-        </Button>
       </Stack>
 
       <Divider />
@@ -94,8 +73,6 @@ export function CustomerSignedContractStep({
           </Typography>
         )}
       </Box>
-
-      <LegalBasisDialog open={legalOpen} onClose={() => setLegalOpen(false)} />
     </Box>
   );
 }

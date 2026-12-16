@@ -72,7 +72,6 @@ export interface ServiceRequestAssetSummary {
 
 export interface ServiceRequestQuote {
   id: string;
-  scopeSnapshot: string;
   firstOccurrenceStartAt: string;
   firstOccurrenceEndAt: string;
   inspectorId: string;
@@ -556,7 +555,6 @@ export interface PartnerDronePage {
 }
 
 export interface IssueServiceQuoteInput {
-  scopeSnapshot: string;
   firstOccurrenceStartAt: string;
   firstOccurrenceEndAt: string;
   pricePerOccurrenceVnd: number;

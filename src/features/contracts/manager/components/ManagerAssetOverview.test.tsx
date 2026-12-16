@@ -574,7 +574,6 @@ describe('ManagerAssetOverview', () => {
     ];
     req.currentQuote = {
       id: 'q-multi',
-      scopeSnapshot: '3 buildings · Inspection',
       firstOccurrenceStartAt: '2026-12-01T08:00:00Z',
       firstOccurrenceEndAt: '2026-12-01T10:00:00Z',
       inspectorId: '',

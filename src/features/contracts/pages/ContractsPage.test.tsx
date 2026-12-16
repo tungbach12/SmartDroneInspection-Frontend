@@ -687,7 +687,8 @@ describe('ContractsPage', () => {
     expect(screen.queryByText('Customer creates inspection request')).toBeNull();
     expect(screen.queryByText('Request review')).toBeNull();
     // The commercial terms form is available immediately; dispatch owns the partner pair.
-    expect(screen.getByLabelText('Quoted scope')).toBeTruthy();
+    expect(screen.queryByLabelText('Quoted scope')).toBeNull();
+    expect(screen.getByLabelText('First occurrence start')).toBeTruthy();
     expect(screen.queryByLabelText('Partner Inspector')).toBeNull();
     expect(screen.queryByLabelText('Partner drone')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Select Inspector and drone' })).toBeNull();
@@ -703,7 +704,6 @@ describe('ContractsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save quote' }));
 
     expect(mutateAsync).toHaveBeenCalledWith({
-      scopeSnapshot: 'Crack check',
       firstOccurrenceStartAt: '2026-11-01T01:00:00.000Z',
       firstOccurrenceEndAt: '2026-11-01T03:00:00.000Z',
       pricePerOccurrenceVnd: 11000000,
@@ -791,7 +791,6 @@ describe('ContractsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save quote' }));
 
     expect(mutateAsync).toHaveBeenCalledWith({
-      scopeSnapshot: 'Bridge survey',
       firstOccurrenceStartAt: '2027-02-05T01:00:00.000Z',
       firstOccurrenceEndAt: '2027-02-05T03:00:00.000Z',
       pricePerOccurrenceVnd: 11000000,
@@ -885,7 +884,6 @@ describe('ContractsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save quote' }));
     expect(mutateAsync).toHaveBeenCalledWith(
       expect.objectContaining({
-        scopeSnapshot: 'Recurring bridge survey',
         pricePerOccurrenceVnd: 11000000,
       }),
     );
@@ -944,7 +942,6 @@ describe('ContractsPage', () => {
           createdAt: '2026-10-29T00:00:00Z',
           currentQuote: {
             id: 'quote-2',
-            scopeSnapshot: 'Revised scope',
             firstOccurrenceStartAt: '2026-11-02T01:00:00Z',
             firstOccurrenceEndAt: '2026-11-02T03:00:00Z',
             inspectorId: 'insp-1',
@@ -983,7 +980,7 @@ describe('ContractsPage', () => {
     expect(screen.getByText('Preparing schedule')).toBeTruthy();
     expect(screen.queryByText('Customer creates inspection request')).toBeNull();
     expect(screen.getByText('Current quote')).toBeTruthy();
-    expect(screen.getByText('Revised scope')).toBeTruthy();
+    expect(screen.queryByText('Quoted scope')).toBeNull();
     expect(screen.getByText(description)).toBeTruthy();
     expect(screen.queryByText(/a 30% non-refundable upfront online deposit/)).toBeNull();
     const acceptBtn = screen.getByRole('button', { name: 'Accept quote' });
@@ -1205,7 +1202,8 @@ describe('ContractsPage', () => {
 
     // A restored step URL with no in-memory evaluation must fall back to the quote form;
     // candidate evaluation is backend-authoritative and is never read from the URL.
-    expect(await screen.findByLabelText('Quoted scope')).toBeTruthy();
+    expect(await screen.findByLabelText('First occurrence start')).toBeTruthy();
+    expect(screen.queryByLabelText('Quoted scope')).toBeNull();
     expect(screen.queryByText('Request review')).toBeNull();
     expect(container.textContent).not.toContain('Select partner Inspector and drone');
     expect(evaluateMutate).not.toHaveBeenCalled();
@@ -1311,7 +1309,6 @@ describe('ContractsPage', () => {
           createdAt: '2026-11-20T00:00:00Z',
           currentQuote: {
             id: 'q-1',
-            scopeSnapshot: 'Bridge inspection',
             firstOccurrenceStartAt: '2026-12-20T01:00:00Z',
             firstOccurrenceEndAt: '2026-12-20T03:00:00Z',
             inspectorId: '',
@@ -2338,7 +2335,8 @@ describe('ContractsPage', () => {
     const secondDialog = await screen.findByRole('dialog');
     fireEvent.click(within(secondDialog).getByRole('button', { name: 'Claim request' }));
     await waitFor(() => expect(claimMutate).toHaveBeenCalledWith('req-open-deep'));
-    expect(await screen.findByLabelText('Quoted scope')).toBeTruthy();
+    expect(await screen.findByLabelText('First occurrence start')).toBeTruthy();
+    expect(screen.queryByLabelText('Quoted scope')).toBeNull();
     expect(screen.queryByText('Request review')).toBeNull();
   });
 
@@ -2524,7 +2522,6 @@ describe('ContractsPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Save quote' }));
     await waitFor(() =>
       expect(mutateAsync).toHaveBeenCalledWith({
-        scopeSnapshot: 'Facade glass curtain-wall inspection',
         firstOccurrenceStartAt: '2026-12-31T07:00:00.000Z',
         firstOccurrenceEndAt: '2026-12-31T09:00:00.000Z',
         pricePerOccurrenceVnd: 10000000,
@@ -3301,7 +3298,6 @@ describe('ContractsPage', () => {
       assignedManagerId: 'manager-1',
       currentQuote: {
         id: 'q-multi-1',
-        scopeSnapshot: 'Tower A + Pylon B sweep',
         firstOccurrenceStartAt: '2027-04-01T08:00:00+07:00',
         firstOccurrenceEndAt: '2027-04-01T10:00:00+07:00',
         pricePerOccurrenceVnd: 4000000,

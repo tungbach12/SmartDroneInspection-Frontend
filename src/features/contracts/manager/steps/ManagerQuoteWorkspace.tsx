@@ -126,7 +126,7 @@ function parsePriceInput(raw: string): number | null {
 }
 
 /**
- * Step 2 of the Manager flow: prepare the commercial quote (scope, schedule, price).
+ * Step 2 of the Manager flow: prepare the commercial quote (schedule, price).
  *
  * The Inspector and drone are deliberately not selected here. Dispatch assigns the partner pair in
  * step 4, and the Inspector confirms the schedule before the flight is locked in.
@@ -172,9 +172,6 @@ export function ManagerQuoteWorkspace({
   );
   const categoryTemplates = categoryTemplatesQuery?.data ?? [];
 
-  const [scope, setScope] = useState(
-    currentQuote?.scopeSnapshot ?? resolveRequestDisplayTitle(request, locale),
-  );
   const [start, setStart] = useState(() =>
     currentQuote
       ? instantToDateTimeInput(currentQuote.firstOccurrenceStartAt, request.timezone)
@@ -209,8 +206,7 @@ export function ManagerQuoteWorkspace({
     if (!currentQuote || !Number.isFinite(legacyAmount) || legacyAmount <= 0) {
       return [];
     }
-    const fallbackLabel =
-      currentQuote.scopeSnapshot?.trim() || resolveRequestDisplayTitle(request, locale);
+    const fallbackLabel = resolveRequestDisplayTitle(request, locale);
     if (buildingCount > 1) {
       return requestAssets.map((asset) => ({
         assetId: asset.assetId,
@@ -529,10 +525,6 @@ export function ManagerQuoteWorkspace({
       : null;
 
   const saveQuote = async () => {
-    if (!scope.trim()) {
-      onError(t('Enter the quoted inspection scope.'));
-      return;
-    }
     if (lineItems.length === 0) {
       onError(
         locale === 'vi'
@@ -640,7 +632,6 @@ export function ManagerQuoteWorkspace({
       const hasPerAssetSave =
         buildingCount > 1 && Boolean(parsedLineItems?.some((item) => Boolean(item.assetId)));
       await save.mutateAsync({
-        scopeSnapshot: scope.trim(),
         firstOccurrenceStartAt: startAt,
         firstOccurrenceEndAt: endAt,
         pricePerOccurrenceVnd: amount,
@@ -1027,7 +1018,7 @@ export function ManagerQuoteWorkspace({
               alignItems: 'stretch',
             }}
           >
-            {/* Middle-Left Tile: Scope & Occurrence Schedule */}
+            {/* Middle-Left Tile: Occurrence Schedule */}
             <Box sx={bentoTileSx}>
               <Stack spacing={1.75}>
                 {currentQuote && (
@@ -1035,16 +1026,6 @@ export function ManagerQuoteWorkspace({
                     {t('Edit current quote')}
                   </Typography>
                 )}
-
-                <TextField
-                  fullWidth
-                  label={t('Quoted scope')}
-                  multiline
-                  minRows={2}
-                  size="small"
-                  value={scope}
-                  onChange={(event) => setScope(event.target.value)}
-                />
 
                 <Box>
                   <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.25}>

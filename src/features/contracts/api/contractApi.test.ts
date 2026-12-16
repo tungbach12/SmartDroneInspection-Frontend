@@ -73,7 +73,6 @@ describe('contractApi', () => {
 
   it('saves a quote via PUT /contracts/requests/:requestId/quote', async () => {
     const input = {
-      scopeSnapshot: 'Scope',
       firstOccurrenceStartAt: '2027-02-01T09:00:00Z',
       firstOccurrenceEndAt: '2027-02-01T10:00:00Z',
       inspectorId: 'insp-1',
