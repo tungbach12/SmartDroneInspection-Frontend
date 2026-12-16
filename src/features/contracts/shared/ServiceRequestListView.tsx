@@ -202,8 +202,7 @@ export function ServiceRequestListView({
       effectiveStatus.toLowerCase().includes(needle) ||
       (req.requestType ?? '').toLowerCase().includes(needle);
 
-    const matchesStatus =
-      statusFilter === 'ALL' || effectiveStatus === statusFilter || req.status === statusFilter;
+    const matchesStatus = statusFilter === 'ALL' || effectiveStatus === statusFilter;
     return matchesSearch && matchesStatus;
   });
 
@@ -377,11 +376,13 @@ export function ServiceRequestListView({
               }}
             >
               <MenuItem value="ALL">{t('All statuses')}</MenuItem>
-              <MenuItem value="OPEN">{t('Open')}</MenuItem>
-              <MenuItem value="QUOTED">{t('Quoted')}</MenuItem>
-              <MenuItem value="ACCEPTED">{t('Accepted')}</MenuItem>
-              <MenuItem value="CONTRACT_SIGNED">{t('Contract Signed')}</MenuItem>
-              <MenuItem value="ASSIGNED">{t('Assigned')}</MenuItem>
+              {(['OPEN', 'QUOTED', 'CONTRACT_SIGNED', 'ASSIGNED', 'CANCELLED'] as const).map(
+                (status) => (
+                  <MenuItem key={status} value={status}>
+                    {getStatusLabel(status, t)}
+                  </MenuItem>
+                ),
+              )}
             </TextField>
             {toolbarAction}
           </Box>
