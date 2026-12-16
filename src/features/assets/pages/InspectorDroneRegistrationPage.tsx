@@ -62,6 +62,13 @@ import { firstFutureDateInputValue, isFutureDateInputValue } from '@/shared/vali
 
 const FLEET_PAGE_SIZE = 6;
 const APPLICATIONS_PAGE_SIZE = 6;
+const narrowDronePage = '@container my-drones (max-width: 480px)';
+const droneDialogPaper = {
+  m: { xs: 1, sm: 4 },
+  width: { xs: 'calc(100% - 16px)', sm: 'calc(100% - 64px)' },
+  maxHeight: { xs: 'calc(100% - 16px)', sm: 'calc(100% - 64px)' },
+  overflowWrap: 'anywhere',
+};
 
 interface DroneFormState {
   droneName: string;
@@ -841,14 +848,27 @@ export default function InspectorDroneRegistrationPage() {
   };
 
   return (
-    <Box className="workspace-page">
+    <Box className="workspace-page" sx={{ minWidth: 0, container: 'my-drones / inline-size' }}>
       <PageHeader
         title={tr('Drone của tôi', 'My Drones')}
         breadcrumbs={[{ label: tr('Vận hành', 'Operations'), to: '/operations/dashboard' }, { label: tr('Drone của tôi', 'My drones') }]}
       />
 
       {/* KPI METRICS OVERVIEW */}
-      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr 1fr' }, gap: 2, mt: 2 }}>
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+          gap: 2,
+          mt: 2,
+          [narrowDronePage]: {
+            gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+            gap: 1,
+            '& > [role="group"]': { p: 1.5, '& > p': { mt: 1 } },
+            '& > :last-child': { gridColumn: '1 / -1' },
+          },
+        }}
+      >
         <MetricCard
           label={tr('Drone sẵn sàng bay', 'Flight-ready Drones')}
           value={activeDronesCount.toString()}
@@ -884,33 +904,69 @@ export default function InspectorDroneRegistrationPage() {
       <Box sx={{ mt: 3 }}>
         <Box
           sx={{
-            display: 'flex',
+            display: 'grid',
+            gridTemplateColumns: 'minmax(0, 1fr) auto',
             alignItems: 'center',
-            justifyContent: 'space-between',
             borderBottom: 1,
             borderColor: 'divider',
-            flexWrap: 'wrap',
             gap: 1.5,
             pb: 0.5,
+            '@container my-drones (max-width: 800px)': {
+              gridTemplateColumns: 'minmax(0, 1fr)',
+              gap: 1,
+              pb: 1,
+            },
           }}
         >
           <Tabs
             value={tabIndex}
             onChange={(_, val: typeof tabIndex) => setTabIndex(val)}
             aria-label={tr('Drone và hồ sơ đăng ký', 'Drones and registrations')}
-            variant="scrollable"
+            variant="fullWidth"
             textColor="primary"
             indicatorColor="primary"
-            sx={{ maxWidth: '100%', '& .MuiTab-root': { textTransform: 'none', fontWeight: 600, fontSize: '0.875rem', py: 1.5 } }}
+            sx={{
+              minWidth: 0,
+              width: '100%',
+              maxWidth: 630,
+              '& .MuiTab-root': {
+                minWidth: 0,
+                maxWidth: 'none',
+                px: 1,
+                py: 1.25,
+                fontSize: '0.875rem',
+                lineHeight: 1.25,
+                overflowWrap: 'anywhere',
+                '& > .MuiBox-root': {
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 0.75,
+                },
+                '& .MuiChip-root': { flexShrink: 0, height: 20, fontSize: '0.75rem', fontWeight: 700 },
+              },
+              '@container my-drones (max-width: 800px)': { maxWidth: 'none' },
+              [narrowDronePage]: {
+                '& .MuiTab-root': {
+                  px: 0.5,
+                  fontSize: '0.75rem',
+                  '& > .MuiBox-root': {
+                    height: '100%',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                  },
+                },
+              },
+            }}
           >
             <Tab
               value="APPROVED"
               id="active-fleet-tab"
               aria-controls="inspector-drone-fleet-panel"
               label={
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Box>
                   <span>{tr('Đội bay hoạt động', 'Active Fleet')}</span>
-                  <Chip size="small" label={fleetDrones.length} color="success" sx={{ height: 20, fontSize: '0.75rem', fontWeight: 700 }} />
+                  <Chip size="small" label={fleetDrones.length} color="success" />
                 </Box>
               }
             />
@@ -919,9 +975,9 @@ export default function InspectorDroneRegistrationPage() {
               id="retired-drones-tab"
               aria-controls="inspector-drone-fleet-panel"
               label={
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Box>
                   <span>{tr('Drone ngừng hoạt động', 'Retired Drones')}</span>
-                  <Chip size="small" label={retiredDrones.length} sx={{ height: 20, fontSize: '0.75rem', fontWeight: 700 }} />
+                  <Chip size="small" label={retiredDrones.length} />
                 </Box>
               }
             />
@@ -930,20 +986,32 @@ export default function InspectorDroneRegistrationPage() {
               id="drone-applications-tab"
               aria-controls="inspector-drone-applications-panel"
               label={
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Box>
                   <span>{tr('Hồ sơ đăng ký đã nộp', 'Submitted Applications')}</span>
                   <Chip
                     size="small"
                     label={applicationList.length}
                     color={pendingCount > 0 ? 'warning' : 'default'}
-                    sx={{ height: 20, fontSize: '0.75rem', fontWeight: 700 }}
                   />
                 </Box>
               }
             />
           </Tabs>
 
-          <Stack direction="row" spacing={1.25} sx={{ pb: { xs: 1, sm: 0 } }}>
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: 'auto auto',
+              gap: 1,
+              justifySelf: 'end',
+              '& .MuiButton-root': { minHeight: 40, lineHeight: 1.2 },
+              [narrowDronePage]: {
+                gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.45fr)',
+                justifySelf: 'stretch',
+                '& .MuiButton-root': { minHeight: 44, minWidth: 0, px: 1 },
+              },
+            }}
+          >
             <Button
               variant="outlined"
               size="small"
@@ -957,7 +1025,6 @@ export default function InspectorDroneRegistrationPage() {
                 textTransform: 'none',
                 fontWeight: 600,
                 borderRadius: '8px',
-                height: 38,
                 borderColor: 'divider',
                 color: 'text.secondary',
               }}
@@ -974,7 +1041,6 @@ export default function InspectorDroneRegistrationPage() {
               sx={{
                 borderRadius: '8px',
                 px: 2,
-                height: 38,
                 bgcolor: 'primary.main',
                 fontWeight: 600,
                 fontSize: '0.875rem',
@@ -985,7 +1051,7 @@ export default function InspectorDroneRegistrationPage() {
             >
               {tr('Đăng ký Drone mới', 'Register New Drone')}
             </Button>
-          </Stack>
+          </Box>
         </Box>
 
         <Box sx={{ pt: 2.5 }}>
@@ -1046,7 +1112,17 @@ export default function InspectorDroneRegistrationPage() {
                   )}
                 </Paper>
               ) : (
-                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr' }, gap: 2.5 }}>
+                <Box
+                  sx={{
+                    display: 'grid',
+                    gridTemplateColumns: 'minmax(0, 1fr)',
+                    gap: 2,
+                    '@container my-drones (min-width: 760px)': {
+                      gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                      gap: 2.5,
+                    },
+                  }}
+                >
                   {paginatedFleet.items.map((drone) => (
                     <Card
                       key={drone.id}
@@ -1054,6 +1130,8 @@ export default function InspectorDroneRegistrationPage() {
                       onClick={() => openDroneDetail(drone)}
                       sx={{
                         p: 2.5,
+                        minWidth: 0,
+                        [narrowDronePage]: { p: 1.75 },
                         borderRadius: '10px',
                         borderColor: 'divider',
                         boxShadow: '0 1px 3px rgba(0,0,0,0.03)',
@@ -1070,13 +1148,14 @@ export default function InspectorDroneRegistrationPage() {
                       }}
                     >
                       <Box>
-                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 1.5 }}>
-                          <Box sx={{ display: 'flex', gap: 1.75, alignItems: 'flex-start', minWidth: 0 }}>
+                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 1 }}>
+                          <Box sx={{ display: 'flex', flex: '1 1 11rem', gap: 1.5, alignItems: 'flex-start', minWidth: 0 }}>
                             {(drone.primaryImageKey || (drone.imageFileKeys && drone.imageFileKeys.length > 0)) && (
                               <Box
                                 sx={{
                                   width: 68,
                                   height: 68,
+                                  [narrowDronePage]: { width: 52, height: 52 },
                                   flexShrink: 0,
                                   borderRadius: '8px',
                                   overflow: 'hidden',
@@ -1093,7 +1172,7 @@ export default function InspectorDroneRegistrationPage() {
                                 />
                               </Box>
                             )}
-                            <Box sx={{ minWidth: 0 }}>
+                            <Box sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
                               {(() => {
                                 const parsed = parseDroneModelDisplay(drone.model);
                                 return (
@@ -1138,7 +1217,16 @@ export default function InspectorDroneRegistrationPage() {
 
                         <Divider sx={{ my: 1.75 }} />
 
-                        <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.5, fontSize: '0.875rem' }}>
+                        <Box
+                          sx={{
+                            display: 'grid',
+                            gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                            gap: 1.5,
+                            fontSize: '0.875rem',
+                            overflowWrap: 'anywhere',
+                            '@container my-drones (max-width: 360px)': { gridTemplateColumns: 'minmax(0, 1fr)' },
+                          }}
+                        >
                           <Box>
                             <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
                               {tr('Số Serial thân máy:', 'Airframe Serial Number:')}
@@ -1161,7 +1249,7 @@ export default function InspectorDroneRegistrationPage() {
                                 <EventAvailableOutlined sx={{ fontSize: 14 }} />{' '}
                                 {tr('Hạn kiểm định / đăng ký:', 'Registration / Airworthiness Expiry:')}
                               </Typography>
-                              <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mt: 0.25, flexWrap: 'wrap' }}>
+                              <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', mt: 0.25, flexWrap: 'wrap' }}>
                                 <Typography sx={{ fontWeight: 600, color: 'text.primary', fontSize: '0.875rem' }}>
                                   {new Date(drone.registrationExpiresAt).toLocaleDateString(locale === 'vi' ? 'vi-VN' : 'en-US')}
                                 </Typography>
@@ -1235,7 +1323,7 @@ export default function InspectorDroneRegistrationPage() {
                         >
                           {tr('Xem chi tiết', 'View details')}
                         </Button>
-                        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                        <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                         {(() => {
                           const isActive = drone.serviceability === 'ACTIVE';
                           const isSuspended = drone.serviceability === 'SUSPENDED';
@@ -1369,6 +1457,9 @@ export default function InspectorDroneRegistrationPage() {
                       onClick={() => openApplicationDetail(app)}
                       sx={{
                         p: 2.5,
+                        minWidth: 0,
+                        overflowWrap: 'anywhere',
+                        [narrowDronePage]: { p: 1.75 },
                         borderRadius: '10px',
                         borderColor:
                           app.status === 'APPROVED'
@@ -1378,9 +1469,13 @@ export default function InspectorDroneRegistrationPage() {
                               : 'divider',
                         bgcolor: 'background.paper',
                         display: 'flex',
-                        flexDirection: { xs: 'column', md: 'row' },
+                        flexDirection: 'column',
                         justifyContent: 'space-between',
-                        alignItems: { xs: 'flex-start', md: 'center' },
+                        alignItems: 'flex-start',
+                        '@container my-drones (min-width: 760px)': {
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                        },
                         gap: 2,
                         cursor: 'pointer',
                         transition: 'border-color 0.15s ease, box-shadow 0.15s ease',
@@ -1544,11 +1639,11 @@ export default function InspectorDroneRegistrationPage() {
         maxWidth="md"
         fullWidth
         scroll="paper"
-        slotProps={{ paper: { sx: { borderRadius: '10px' } } }}
+        slotProps={{ paper: { sx: { ...droneDialogPaper, borderRadius: '10px' } } }}
       >
-        <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', pb: 1 }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
-            <FlightTakeoffRounded color="primary" />
+        <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1, px: { xs: 2, sm: 3 }, pb: 1 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, minWidth: 0 }}>
+            <FlightTakeoffRounded color="primary" sx={{ flexShrink: 0 }} />
             <Typography variant="h6" component="h2" sx={{ fontWeight: 700 }}>
               {tr('Khai báo hồ sơ Drone', 'Drone Registration Application')}
             </Typography>
@@ -1558,7 +1653,7 @@ export default function InspectorDroneRegistrationPage() {
           </IconButton>
         </DialogTitle>
 
-        <DialogContent dividers sx={{ p: { xs: 2.5, sm: 3.5 } }}>
+        <DialogContent dividers sx={{ p: { xs: 2, sm: 3.5 } }}>
           <Stack component="form" id="drone-register-form" noValidate spacing={3} onSubmit={handleSubmit}>
             {/* THÔNG SỐ KỸ THUẬT */}
             <Box>
@@ -1613,7 +1708,7 @@ export default function InspectorDroneRegistrationPage() {
                 </Alert>
               ))}
 
-              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 2 }}>
                 <TextField
                   required
                   label={tr('Tên Drone / Model', 'Drone Model')}
@@ -2325,7 +2420,7 @@ export default function InspectorDroneRegistrationPage() {
           </Stack>
         </DialogContent>
 
-        <DialogActions sx={{ px: 3, py: 2 }}>
+        <DialogActions sx={{ px: { xs: 2, sm: 3 }, py: 2 }}>
           <Button
             type="submit"
             form="drone-register-form"
@@ -2334,6 +2429,8 @@ export default function InspectorDroneRegistrationPage() {
             sx={{
               borderRadius: '8px',
               px: 3,
+              width: { xs: '100%', sm: 'auto' },
+              minHeight: 44,
               bgcolor: 'primary.main',
               fontWeight: 600,
               textTransform: 'none',
@@ -2354,7 +2451,7 @@ export default function InspectorDroneRegistrationPage() {
         onClose={closeDetailModal}
         maxWidth="md"
         fullWidth
-        slotProps={{ paper: { sx: { borderRadius: '12px' } } }}
+        slotProps={{ paper: { sx: { ...droneDialogPaper, borderRadius: '12px' } } }}
       >
         {detailTarget && (() => {
           const drone = detailTarget.drone;
@@ -2396,6 +2493,7 @@ export default function InspectorDroneRegistrationPage() {
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   gap: 1.5,
+                  px: { xs: 2, sm: 3 },
                   fontWeight: 700,
                 }}
               >
@@ -2451,7 +2549,7 @@ export default function InspectorDroneRegistrationPage() {
                 </IconButton>
               </DialogTitle>
 
-              <DialogContent dividers>
+              <DialogContent dividers sx={{ px: { xs: 2, sm: 3 } }}>
                 <Stack spacing={2.5}>
                   {app?.reviewNote && (
                     <Alert severity={app.status === 'REJECTED' ? 'error' : 'info'}>
@@ -2459,7 +2557,7 @@ export default function InspectorDroneRegistrationPage() {
                     </Alert>
                   )}
 
-                  <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr 1fr' }, gap: 2 }}>
+                  <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(3, minmax(0, 1fr))' }, gap: 2 }}>
                     <Box>
                       <Typography variant="caption" color="text.secondary">
                         {tr('Hãng sản xuất', 'Manufacturer')}
@@ -2576,7 +2674,14 @@ export default function InspectorDroneRegistrationPage() {
                             key={item.code}
                             size="small"
                             label={item.label}
-                            sx={{ borderRadius: '6px', fontWeight: 500 }}
+                            sx={{
+                              borderRadius: '6px',
+                              fontWeight: 500,
+                              maxWidth: '100%',
+                              height: 'auto',
+                              minHeight: 24,
+                              '& .MuiChip-label': { whiteSpace: 'normal' },
+                            }}
                           />
                         ))}
                       </Box>
