@@ -24,7 +24,10 @@ function renderInbox(initialEntries = ['/manager/messages'], navigation?: ReactN
 }
 
 describe('ContractInboxPage', () => {
-  afterEach(() => cleanup());
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -421,6 +424,11 @@ describe('ContractInboxPage', () => {
   });
 
   it('groups multiple inspections per counterpart into one chat and lets user switch attached context', async () => {
+    vi.stubGlobal('matchMedia', vi.fn((query: string) => ({
+      matches: query.includes('max-width'),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })));
     useAuthStore.setState({
       status: 'authenticated',
       roles: ['INSPECTOR'],
@@ -437,6 +445,7 @@ describe('ContractInboxPage', () => {
 
     const postInsp1 = vi.fn().mockResolvedValue({});
     const postInsp2 = vi.fn().mockResolvedValue({});
+    const markInspectionRead = vi.fn();
 
     vi.spyOn(contractsHook, 'useServiceRequests').mockReturnValue({
       data: [],
@@ -475,7 +484,7 @@ describe('ContractInboxPage', () => {
               authorName: 'Saigon Customer',
               authorRole: 'CUSTOMER',
               body: 'Bridge gate opens at 07:00.',
-              readAt: '2026-11-23T08:00:00Z',
+              readAt: null,
               createdAt: '2026-11-23T07:00:00Z',
               attachments: [],
             },
@@ -501,7 +510,7 @@ describe('ContractInboxPage', () => {
               authorName: 'Saigon Customer',
               authorRole: 'CUSTOMER',
               body: 'Tower roof access confirmed.',
-              readAt: '2026-11-23T09:00:00Z',
+              readAt: null,
               createdAt: '2026-11-23T08:00:00Z',
               attachments: [],
             },
@@ -518,7 +527,7 @@ describe('ContractInboxPage', () => {
       isPending: false,
     }) as any);
     vi.spyOn(contractsHook, 'useMarkInspectionMessagesRead').mockReturnValue({
-      mutate: vi.fn(),
+      mutate: markInspectionRead,
       isPending: false,
     } as any);
     vi.spyOn(contractsHook, 'usePartnerChatThreads').mockReturnValue({
@@ -540,6 +549,11 @@ describe('ContractInboxPage', () => {
     renderInbox(['/operations/messages']);
 
     expect(screen.getAllByRole('button', { name: /Saigon Customer/ }).length).toBe(1);
+    expect(markInspectionRead).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /Saigon Customer/ }));
+    expect(markInspectionRead).toHaveBeenCalledTimes(2);
+    expect(markInspectionRead).toHaveBeenCalledWith('insp-exec-1');
+    expect(markInspectionRead).toHaveBeenCalledWith('insp-exec-2');
     expect(screen.getByText(/2 inspections/)).toBeTruthy();
     expect(screen.queryByRole('link', { name: /Open inspection/i })).toBeNull();
     expect(screen.getByRole('link', { name: /Can Tho Bridge/ }).getAttribute('href')).toBe(
@@ -554,6 +568,7 @@ describe('ContractInboxPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Select attached context' }));
     const bitexcoMenuItem = await screen.findByRole('menuitem', { name: /Bitexco Tower/ });
     fireEvent.click(bitexcoMenuItem);
+    expect(markInspectionRead).toHaveBeenCalledTimes(2);
 
     fireEvent.change(screen.getByPlaceholderText('Type your message...'), {
       target: { value: 'Arriving at Bitexco at 08:00.' },

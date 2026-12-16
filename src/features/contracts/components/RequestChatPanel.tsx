@@ -407,7 +407,8 @@ interface ChatConversationPanelProps {
   messages: ServiceRequestMessage[];
   isSending: boolean;
   onSend: (input: { body: string; files: File[] }) => Promise<void>;
-  onMarkRead: () => void;
+  readEnabled: boolean;
+  onMarkRead: (contextId: string) => void;
   getAttachmentPath: (messageId: string, attachmentId: string) => string;
   onError: (message: string) => void;
   onBack?: (() => void) | undefined;
@@ -570,6 +571,7 @@ function ChatConversationPanel({
   messages,
   isSending,
   onSend,
+  readEnabled,
   onMarkRead,
   getAttachmentPath,
   onError,
@@ -583,7 +585,7 @@ function ChatConversationPanel({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const onMarkReadRef = useRef(onMarkRead);
-  const lastMarkedKeyRef = useRef<string>('');
+  const lastMarkedByContextRef = useRef(new Map<string, string>());
 
   const hasMultipleContexts = Boolean(contextThreads && contextThreads.length > 1);
   const activeContextItem = useMemo(
@@ -626,10 +628,6 @@ function ChatConversationPanel({
     onMarkReadRef.current = onMarkRead;
   }, [onMarkRead]);
 
-  const latestUnreadId = [...messages]
-    .reverse()
-    .find((m) => m.authorUserId !== currentUser?.id && !m.readAt)?.id;
-
   useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
@@ -637,12 +635,22 @@ function ChatConversationPanel({
   }, [timelineEntries]);
 
   useEffect(() => {
-    if (!latestUnreadId) return;
-    const key = `${threadId}:${latestUnreadId}`;
-    if (lastMarkedKeyRef.current === key) return;
-    lastMarkedKeyRef.current = key;
-    onMarkReadRef.current();
-  }, [threadId, latestUnreadId]);
+    const unreadByContext = new Map<string, string>();
+    if (readEnabled && currentUser?.id) {
+      for (const { contextId, message } of timelineEntries) {
+        if (message.authorUserId !== currentUser.id && !message.readAt) {
+          unreadByContext.set(contextId, message.id);
+        }
+      }
+    }
+    const previouslyMarked = lastMarkedByContextRef.current;
+    lastMarkedByContextRef.current = unreadByContext;
+    for (const [contextId, latestUnreadId] of unreadByContext) {
+      if (previouslyMarked.get(contextId) !== latestUnreadId) {
+        onMarkReadRef.current(contextId);
+      }
+    }
+  }, [currentUser?.id, readEnabled, timelineEntries]);
 
   const totalSelectedBytes = selectedFiles.reduce((total, file) => total + file.size, 0);
 
@@ -1483,6 +1491,7 @@ function ChatConversationPanel({
 
 interface RequestChatPanelProps {
   request: ServiceRequest;
+  readEnabled: boolean;
   partnerNameOverride?: string | undefined;
   contextThreads?: ChatContextThreadItem[] | undefined;
   onSelectContext?: ((contextId: string) => void) | undefined;
@@ -1493,6 +1502,7 @@ interface RequestChatPanelProps {
 
 export function RequestChatPanel({
   request,
+  readEnabled,
   partnerNameOverride,
   contextThreads,
   onSelectContext,
@@ -1595,7 +1605,8 @@ export function RequestChatPanel({
         await post.mutateAsync({ body, files });
         onChanged();
       }}
-      onMarkRead={() => markRead(request.id)}
+      readEnabled={readEnabled}
+      onMarkRead={markRead}
       getAttachmentPath={(messageId, attachmentId) =>
         `/contracts/requests/${request.id}/messages/${messageId}/attachments/${attachmentId}`
       }
@@ -1607,6 +1618,7 @@ export function RequestChatPanel({
 
 interface InspectionChatPanelProps {
   thread: InspectionChatThread;
+  readEnabled: boolean;
   contextThreads?: ChatContextThreadItem[] | undefined;
   onSelectContext?: ((contextId: string) => void) | undefined;
   onChanged: () => void;
@@ -1616,6 +1628,7 @@ interface InspectionChatPanelProps {
 
 export function InspectionChatPanel({
   thread,
+  readEnabled,
   contextThreads,
   onSelectContext,
   onChanged,
@@ -1689,7 +1702,8 @@ export function InspectionChatPanel({
         await post.mutateAsync({ body, files });
         onChanged();
       }}
-      onMarkRead={() => markRead(thread.inspectionId)}
+      readEnabled={readEnabled}
+      onMarkRead={markRead}
       getAttachmentPath={(messageId, attachmentId) =>
         `/inspections/${thread.inspectionId}/messages/${messageId}/attachments/${attachmentId}`
       }
@@ -1701,6 +1715,7 @@ export function InspectionChatPanel({
 
 interface PartnerChatPanelProps {
   thread: PartnerChatThread;
+  readEnabled: boolean;
   contextThreads?: ChatContextThreadItem[] | undefined;
   onSelectContext?: ((contextId: string) => void) | undefined;
   onChanged: () => void;
@@ -1710,6 +1725,7 @@ interface PartnerChatPanelProps {
 
 export function PartnerChatPanel({
   thread,
+  readEnabled,
   contextThreads,
   onSelectContext,
   onChanged,
@@ -1781,7 +1797,11 @@ export function PartnerChatPanel({
         await post.mutateAsync({ body, files });
         onChanged();
       }}
-      onMarkRead={() => markRead({ requestId: thread.requestId, inspectorId: thread.inspectorId })}
+      readEnabled={readEnabled}
+      onMarkRead={(contextId) => {
+        const [requestId, inspectorId] = contextId.split(':');
+        if (requestId && inspectorId) markRead({ requestId, inspectorId });
+      }}
       getAttachmentPath={(messageId, attachmentId) =>
         `/contracts/partner-messages/${thread.requestId}/inspectors/${thread.inspectorId}/attachments/${messageId}/${attachmentId}`
       }

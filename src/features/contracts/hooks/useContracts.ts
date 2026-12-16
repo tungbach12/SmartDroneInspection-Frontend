@@ -158,16 +158,24 @@ export function useMarkMessagesRead() {
     mutationFn: (targetRequestId: string) => contractApi.markMessagesRead(targetRequestId),
     onMutate: () => useAuthStore.getState().userId,
     onSuccess: async (updatedRequest, _targetRequestId, userId) => {
-      if (userId && useAuthStore.getState().userId === userId) {
-        const queryKey = contractQueryKeys.request(updatedRequest.id);
-        queryClient.setQueryData(queryKey, updatedRequest);
-        await queryClient.invalidateQueries({ queryKey });
-      }
-      queryClient.setQueryData<ServiceRequest[]>(contractQueryKeys.requestList(userId ?? null), (old) => {
+      if (!userId || useAuthStore.getState().userId !== userId) return;
+      const detailKey = contractQueryKeys.request(updatedRequest.id);
+      const listKey = contractQueryKeys.requestList(userId);
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: detailKey }),
+        queryClient.cancelQueries({ queryKey: listKey }),
+      ]);
+      if (useAuthStore.getState().userId !== userId) return;
+
+      queryClient.setQueryData(detailKey, updatedRequest);
+      queryClient.setQueryData<ServiceRequest[]>(listKey, (old) => {
         if (!old) return old;
         return old.map((r) => (r.id === updatedRequest.id ? updatedRequest : r));
       });
-      await queryClient.invalidateQueries({ queryKey: contractQueryKeys.requests() });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: detailKey }),
+        queryClient.invalidateQueries({ queryKey: listKey }),
+      ]);
     },
   });
 }
@@ -523,11 +531,13 @@ export function useMarkInspectionMessagesRead(inspectionId: string) {
     mutationFn: (targetId?: string) =>
       inspectionChatApi.markMessagesRead(targetId ?? inspectionId),
     onMutate: () => useAuthStore.getState().userId,
-    onSuccess: (updatedThread: InspectionChatThread, _target, userId) => {
+    onSuccess: async (updatedThread: InspectionChatThread, _target, userId) => {
       if (!userId) return;
+      const listKey = inspectionChatQueryKeys.threads(userId);
+      await queryClient.cancelQueries({ queryKey: listKey });
       queryClient.setQueryData(inspectionChatQueryKeys.thread(userId, updatedThread.inspectionId), updatedThread);
       queryClient.setQueryData<InspectionChatThread[]>(
-        inspectionChatQueryKeys.threads(userId),
+        listKey,
         (prev) =>
           prev?.map((item) =>
             item.inspectionId === updatedThread.inspectionId ? updatedThread : item,
@@ -574,14 +584,16 @@ export function useMarkPartnerMessagesRead(requestId: string, inspectorId: strin
         target?.inspectorId ?? inspectorId,
       ),
     onMutate: () => useAuthStore.getState().userId,
-    onSuccess: (updatedThread: PartnerChatThread, _target, userId) => {
+    onSuccess: async (updatedThread: PartnerChatThread, _target, userId) => {
       if (!userId) return;
+      const listKey = partnerChatQueryKeys.threads(userId);
+      await queryClient.cancelQueries({ queryKey: listKey });
       queryClient.setQueryData(
         partnerChatQueryKeys.thread(userId, updatedThread.requestId, updatedThread.inspectorId),
         updatedThread,
       );
       queryClient.setQueryData<PartnerChatThread[]>(
-        partnerChatQueryKeys.threads(userId),
+        listKey,
         (prev) =>
           prev?.map((item) =>
             item.requestId === updatedThread.requestId &&
