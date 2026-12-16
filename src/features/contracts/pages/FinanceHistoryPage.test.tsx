@@ -62,11 +62,11 @@ vi.mock('@/features/inspections/api/inspectionApi', () => ({
   },
 }));
 
-function renderPage(mode?: 'revenue' | 'payouts') {
+function renderPage(mode?: 'revenue' | 'payouts', initialPath = '/') {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter><FinanceHistoryPage mode={mode} /></MemoryRouter>
+      <MemoryRouter initialEntries={[initialPath]}><FinanceHistoryPage mode={mode} /></MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -109,6 +109,7 @@ describe('finance history page', () => {
 
   it('shows customer payment history without inspector column or internal fields', async () => {
     renderPage();
+    expect(screen.queryByRole('tab', { name: 'Platform commission' })).toBeNull();
     fireEvent.click(await screen.findByRole('tab', { name: 'Transactions' }));
     expect(await screen.findByText('North Bridge')).toBeTruthy();
     expect(screen.queryByText('Inspector One')).toBeNull();
@@ -189,6 +190,64 @@ describe('finance history page', () => {
     expect(within(dialog).getAllByText(/2,250,000/).length).toBeGreaterThan(0);
     expect(mocks.listManager).toHaveBeenCalledWith(0, 20, 'REVENUE');
     expect(mocks.getManagerDetail).toHaveBeenCalledWith('occ-3');
+  });
+
+  it('shows platform commission after refund deductions and groups settled inspections across pages', async () => {
+    mocks.roles = ['MANAGER'];
+    const roof = {
+      requestId: 'req-roof', assetName: 'West Roof', requestDescription: 'Roof inspection',
+      customerName: 'Customer One', currency: 'VND', paymentStatus: 'PAID',
+    };
+    const first = {
+      ...roof, occurrenceId: 'occ-roof-1', commissionAmount: 1500000, netCommissionAmount: 1000000,
+    };
+    const second = {
+      ...roof, occurrenceId: 'occ-roof-2', commissionAmount: 500000, netCommissionAmount: 500000,
+    };
+    const bridge = {
+      ...roof, requestId: 'req-bridge', occurrenceId: 'occ-bridge', assetName: 'North Bridge',
+      requestDescription: 'Bridge inspection', commissionAmount: 800000, netCommissionAmount: 800000,
+    };
+    const summary = {
+      currency: 'VND', transactionCount: 4, totalCustomerPaid: 15000000, totalRefunded: 500000,
+      netPlatformInflow: 14500000, totalCommissionEarned: 2300000, totalInspectorNetPayout: 0,
+      paidInspectorPayout: 0, pendingInspectorPayout: 0,
+    };
+    mocks.listManager.mockImplementation(async (page: number) => ({
+      summary, content: page === 0 ? [first, bridge] : [second], totalElements: 3, page, size: 2,
+    }));
+
+    renderPage(undefined, '/manager/finance-history?tab=orders');
+    fireEvent.click(await screen.findByRole('tab', { name: 'Platform commission' }));
+
+    const panel = within(await screen.findByRole('tabpanel', { name: 'Platform commission' }));
+    expect(panel.getByRole('group', { name: /Total platform commission.*2,300,000/ })).toBeTruthy();
+    const roofRow = within(panel.getByRole('row', { name: /West Roof/ }));
+    expect(roofRow.getByText(/^2,000,000\s*₫$/)).toBeTruthy();
+    expect(roofRow.getByText(/^500,000\s*₫$/)).toBeTruthy();
+    expect(roofRow.getByText(/^1,500,000\s*₫$/)).toBeTruthy();
+    expect(mocks.listManager).toHaveBeenCalledWith(1, 100, 'REVENUE');
+
+    fireEvent.change(panel.getByRole('textbox', { name: 'Search by asset, request, or customer' }), {
+      target: { value: 'North Bridge' },
+    });
+    expect(panel.queryByRole('row', { name: /West Roof/ })).toBeNull();
+    expect(panel.getByRole('row', { name: /North Bridge/ })).toBeTruthy();
+    expect(panel.getByRole('group', { name: /Total platform commission.*2,300,000/ })).toBeTruthy();
+  });
+
+  it('does not present a partial commission total when an earnings page fails', async () => {
+    mocks.roles = ['MANAGER'];
+    mocks.listManager.mockResolvedValueOnce({
+      summary: { currency: 'VND', totalCommissionEarned: 500000 },
+      content: [], totalElements: 2, page: 0, size: 1,
+    }).mockRejectedValueOnce(new Error('Unavailable'));
+
+    renderPage(undefined, '/manager/finance-history?tab=commission');
+
+    expect((await screen.findByRole('alert')).textContent).toContain('Unable to load platform commission.');
+    expect(screen.queryByText('Total platform commission')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
   });
 
   it('lets Manager filter eligible payouts and generate SePay VietQR payout dialog inside Finance drawer', async () => {
