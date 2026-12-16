@@ -1871,14 +1871,18 @@ describe('ContractsPage', () => {
     expect(screen.getByRole('menuitem', { name: /Unassign manager/i })).toBeTruthy();
   });
 
-  it('displays Cancelled status instead of Assigned when all occurrences are cancelled at Step 4', () => {
+  it.each(['CUSTOMER', 'MANAGER', 'ADMIN'] as const)('filters cancelled service requests for %s', async (role) => {
     useAuthStore.setState({
       status: 'authenticated',
-      roles: ['MANAGER'],
+      roles: [role],
       userId: 'manager-1',
       userName: 'Platform Manager',
       email: 'manager@test.local',
     });
+    vi.spyOn(contractsHook, 'useCreateServiceRequest').mockReturnValue({
+      isPending: false,
+      mutateAsync: vi.fn(),
+    } as any);
     vi.spyOn(contractsHook, 'useServiceRequests').mockReturnValue({
       data: [
         {
@@ -1896,7 +1900,7 @@ describe('ContractsPage', () => {
           recurrenceInterval: null,
           occurrenceCount: null,
           recurrenceEndDate: null,
-          status: 'ASSIGNED',
+          status: role === 'ADMIN' ? 'CANCELLED' : 'ASSIGNED',
           acceptedQuoteId: 'quote-1',
           acceptedAt: '2026-11-28T00:00:00Z',
           acceptedByUserId: 'cust-1',
@@ -1912,7 +1916,7 @@ describe('ContractsPage', () => {
           createdAt: '2026-11-27T00:00:00Z',
           currentQuote: null,
           assignedManagerId: 'manager-1',
-          occurrences: [
+          occurrences: role === 'ADMIN' ? [] : [
             {
               id: 'occ-c1',
               occurrenceIndex: 1,
@@ -1949,6 +1953,23 @@ describe('ContractsPage', () => {
     renderPage();
     expect(screen.getByText('Cancelled')).toBeTruthy();
     expect(screen.queryByText('Assigned')).toBeNull();
+
+    fireEvent.mouseDown(screen.getByRole('combobox'));
+    const options = within(await screen.findByRole('listbox'));
+    expect(options.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'All statuses',
+      'Open',
+      'Quoted',
+      'Contract Signed',
+      'Assigned',
+      'Cancelled',
+    ]);
+    fireEvent.click(options.getByRole('option', { name: 'Cancelled' }));
+    expect(screen.getByText('Cancelled after assign')).toBeTruthy();
+
+    fireEvent.mouseDown(screen.getByRole('combobox'));
+    fireEvent.click(await screen.findByRole('option', { name: 'Assigned' }));
+    expect(screen.queryByText('Cancelled after assign')).toBeNull();
   });
 
   it('lets a manager replace the signed contract scan before dispatch and locks replacement once dispatched', async () => {
