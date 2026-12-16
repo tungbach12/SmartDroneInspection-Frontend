@@ -12,6 +12,8 @@ import {
   Stack,
   TextField,
   Typography,
+  useMediaQuery,
+  useTheme,
 } from '@mui/material';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
@@ -20,9 +22,6 @@ import { canAccessMessageChannel, PORTAL_IDS, type MessageChannel, type PortalId
 import { type InspectionChatThread, type PartnerChatThread, type ServiceRequest } from '../api/contractApi';
 import {
   useInspectionChatThreads,
-  useMarkInspectionMessagesRead,
-  useMarkMessagesRead,
-  useMarkPartnerMessagesRead,
   usePartnerChatThreads,
   useServiceRequests,
 } from '../hooks/useContracts';
@@ -186,6 +185,7 @@ function buildPersonGroups<T>(
 
 export default function ContractInboxPage() {
   const { locale, t } = useLocale();
+  const isNarrow = useMediaQuery(useTheme().breakpoints.down('md'));
   const currentUser = useAuthStore((state) => state.user);
   const roles = useAuthStore((state) => state.roles);
   const { pathname } = useLocation();
@@ -207,6 +207,7 @@ export default function ContractInboxPage() {
 
   const [channelOverride, setChannelOverride] = useState<MessageChannel | null>(null);
   const mobileShowChat = Boolean(requestedParam || inspectionParam || partnerRequestParam);
+  const readEnabled = !isNarrow || mobileShowChat;
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<InboxFilter>('ALL');
   const [error, setError] = useState('');
@@ -414,9 +415,9 @@ export default function ContractInboxPage() {
     group?.contextItems[0]?.id ??
     '';
 
-  const activeRequestId = requestedParam || defaultGroupThreadId(requestGroups[0]);
+  const activeRequestId = requestedParam || requestGroups[0]?.contextItems[0]?.id || '';
 
-  const activeInspectionId = inspectionParam || defaultGroupThreadId(inspectionGroups[0]);
+  const activeInspectionId = inspectionParam || inspectionGroups[0]?.contextItems[0]?.id || '';
 
   const matchedPartnerThread = partnerRequestParam
     ? partnerThreadList.find(
@@ -424,16 +425,9 @@ export default function ContractInboxPage() {
           item.requestId === partnerRequestParam &&
           (!partnerInspectorParam || item.inspectorId === partnerInspectorParam),
       )
-    : partnerThreadList.find((item) => partnerThreadKey(item) === defaultGroupThreadId(partnerGroups[0])) ??
+    : partnerThreadList.find((item) => partnerThreadKey(item) === partnerGroups[0]?.contextItems[0]?.id) ??
       partnerThreadList[0];
   const activePartnerKey = matchedPartnerThread ? partnerThreadKey(matchedPartnerThread) : '';
-
-  const markRead = useMarkMessagesRead();
-  const markInspectionRead = useMarkInspectionMessagesRead(activeInspectionId);
-  const markPartnerRead = useMarkPartnerMessagesRead(
-    matchedPartnerThread?.requestId ?? '',
-    matchedPartnerThread?.inspectorId ?? '',
-  );
 
   const activeGroups =
     activeChannel === 'requests'
@@ -512,17 +506,14 @@ export default function ContractInboxPage() {
 
   const handleSelectRequest = (id: string) => {
     setSearchParams({ requestId: id });
-    markRead?.mutate(id);
   };
 
   const handleSelectInspection = (id: string) => {
     setSearchParams({ inspectionId: id });
-    markInspectionRead?.mutate(id);
   };
 
   const handleSelectPartnerThread = (thread: PartnerChatThread) => {
     setSearchParams({ partnerRequestId: thread.requestId, inspectorId: thread.inspectorId });
-    markPartnerRead?.mutate({ requestId: thread.requestId, inspectorId: thread.inspectorId });
   };
 
   const handleSwitchChannel = (next: MessageChannel) => {
@@ -1009,6 +1000,7 @@ export default function ContractInboxPage() {
             {selectedRequest ? (
               <RequestChatPanel
                 request={selectedRequest}
+                readEnabled={readEnabled}
                 partnerNameOverride={selectedGroup?.personName}
                 contextThreads={selectedGroup?.contextItems}
                 onSelectContext={handleSelectRequest}
@@ -1019,6 +1011,7 @@ export default function ContractInboxPage() {
             ) : selectedInspectionThread ? (
               <InspectionChatPanel
                 thread={selectedInspectionThread}
+                readEnabled={readEnabled}
                 contextThreads={selectedGroup?.contextItems}
                 onSelectContext={handleSelectInspection}
                 onChanged={() => void inspectionThreads.refetch()}
@@ -1028,6 +1021,7 @@ export default function ContractInboxPage() {
             ) : selectedPartnerThread ? (
               <PartnerChatPanel
                 thread={selectedPartnerThread}
+                readEnabled={readEnabled}
                 contextThreads={selectedGroup?.contextItems}
                 onSelectContext={(targetKey) => {
                   const matched = partnerThreadList.find(
