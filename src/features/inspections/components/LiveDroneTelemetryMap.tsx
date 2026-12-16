@@ -565,6 +565,7 @@ export function LiveDroneTelemetryMap({
       sx={{
         borderRadius: '10px',
         overflow: 'hidden',
+        bgcolor: tileStyle === 'roadmap' && viewDimension === '2d' ? '#e5e7eb' : '#0f172a',
         ...mapFrameBorder,
       }}
     >
@@ -644,6 +645,7 @@ export function LiveDroneTelemetryMap({
           controlsLight
           height={480}
           fallbackHeight={480}
+          sx={{ borderRadius: 0 }}
           legendItems={legendItems}
           legendBorderTone={legendBorderTone}
           renderSvgLayer={renderSvgLayer}

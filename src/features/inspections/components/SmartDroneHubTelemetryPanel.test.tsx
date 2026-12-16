@@ -628,6 +628,9 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
     expect(screen.getByText(/Approaching No-Fly/)).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
     const mapBox = screen.getByTestId('live-drone-telemetry-map');
+    const innerSlippyMap = mapBox.firstElementChild as HTMLElement | null;
+    expect(innerSlippyMap).toBeTruthy();
+    expect(getComputedStyle(innerSlippyMap!).borderRadius).toBe('0px');
     const muteBtn = screen.getByRole('button', { name: 'Mute' });
     expect(mapBox.contains(muteBtn)).toBe(true);
     expect(mapBox.querySelector('svg circle')).toBeTruthy();
