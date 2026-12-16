@@ -21,7 +21,6 @@ import {
   Typography,
   useTheme,
 } from '@mui/material';
-import { alpha } from '@mui/material/styles';
 import BatteryChargingFullRounded from '@mui/icons-material/BatteryChargingFullRounded';
 import BugReportRounded from '@mui/icons-material/BugReportRounded';
 import CloseRounded from '@mui/icons-material/CloseRounded';
@@ -48,13 +47,16 @@ import type {
 } from '@/features/inspections/api/smartDroneHubApi';
 import { FlightPermitPreviewDialog } from '@/features/inspections/components/FlightPermitPreviewDialog';
 import { MapLibreFlightTrajectoryCanvas } from '@/features/reports/components/MapLibreFlightTrajectoryCanvas';
+import {
+  formatReadableAirspaceZoneName,
+  summarizeAirspaceViolations,
+} from '@/features/reports/components/airspaceAlertSummary';
+import { AirspaceGeofenceAlertBanner } from '@/features/reports/components/AirspaceGeofenceAlertBanner';
 import { getProblemCode } from '@/shared/api/problem';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { QueryState } from '@/shared/ui/QueryState';
 import { StatusChip } from '@/shared/ui/StatusChip';
 import type { AdminFlightLogItem } from '../api/adminFlightLogApi';
-
-type AirspaceAlertKind = 'NO_FLY_BREACH' | 'RESTRICTED_ENTRY' | 'PROXIMITY';
 
 interface AdminFlightLogTelemetryViewProps {
   flightLog: AdminFlightLogItem;
@@ -113,23 +115,6 @@ function fmtOffsetSec(sec: number | null | undefined): string {
   const m = Math.floor(s / 60);
   const rem = s % 60;
   return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
-}
-
-function formatReadableAirspaceZoneName(
-  zoneName: string | null | undefined,
-  zoneCode: string | null | undefined,
-): string | null {
-  const raw = (zoneName ?? '').trim();
-  if (!raw) return null;
-  if (/^(?:Vùng\s+(?:Cấm|Hạn\s*Chế)\s+Bay\s+)?BQP\b/i.test(raw)) return null;
-  if (/^BQP[-_ ]?(?:CB|HCB)?[-_ ]?\d+$/i.test(raw)) return null;
-  if (zoneCode && /^BQP[-_ ]/i.test(zoneCode) && /BQP\s*#?\d+/i.test(raw)) return null;
-  const cleaned = raw
-    .replace(/\s*\(cambay\.mod\.gov\.vn\)\s*/gi, ' ')
-    .replace(/\s*\(?BQP(?:\s*#\d+)?\)?\s*/gi, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return cleaned || null;
 }
 
 interface ParsedFlightNote {
@@ -220,9 +205,11 @@ export function AdminFlightLogTelemetryView({
   const pal = isDark ? VIZ_PALETTE.dark : VIZ_PALETTE.light;
 
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const [lockedIdx, setLockedIdx] = useState<number | null>(null);
   const [permitDialogOpen, setPermitDialogOpen] = useState(false);
   const [debugLogOpen, setDebugLogOpen] = useState(false);
   const [violationsTableOpen, setViolationsTableOpen] = useState(false);
+  const [rawViolationsOpen, setRawViolationsOpen] = useState(false);
 
   const telemetrySource = report?.telemetrySource ?? flightLog.telemetrySource ?? 'NONE';
   const isSimulationSource = telemetrySource === 'SMARTDRONEHUB_SIMULATION';
@@ -292,6 +279,15 @@ export function AdminFlightLogTelemetryView({
       ),
     [enrichedSamples],
   );
+  const airspaceSummary = useMemo(
+    () =>
+      summarizeAirspaceViolations(
+        violations,
+        gpsSamples,
+        report?.startedAt ?? flightLog.startedAt ?? null,
+      ),
+    [violations, gpsSamples, report?.startedAt, flightLog.startedAt],
+  );
   const hasAltitudeSamples = useMemo(
     () => enrichedSamples.some((point) => point.altitude != null && Number.isFinite(point.altitude)),
     [enrichedSamples],
@@ -345,47 +341,6 @@ export function AdminFlightLogTelemetryView({
     };
   }, [report, flightLog, enrichedSamples]);
 
-  const summarizedViolations = useMemo(() => {
-    const byBucket = new Map<
-      string,
-      {
-        key: string;
-        kind: AirspaceAlertKind;
-        zoneLabel: string | null;
-        minDistanceMeters: number;
-        count: number;
-      }
-    >();
-    for (const v of violations) {
-      const kind: AirspaceAlertKind =
-        v.violationSeverity === 'NO_FLY_BREACH'
-          ? 'NO_FLY_BREACH'
-          : v.violationSeverity === 'RESTRICTED_ENTRY'
-            ? 'RESTRICTED_ENTRY'
-            : 'PROXIMITY';
-      const zoneLabel = formatReadableAirspaceZoneName(v.zoneName, v.zoneCode);
-      const key = `${kind}::${(zoneLabel ?? '__generic__').toLowerCase()}`;
-      const dist = Number.isFinite(Number(v.distanceToZoneMeters))
-        ? Math.max(0, Math.round(Number(v.distanceToZoneMeters)))
-        : 0;
-      const prev = byBucket.get(key);
-      if (!prev) {
-        byBucket.set(key, { key, kind, zoneLabel, minDistanceMeters: dist, count: 1 });
-      } else {
-        prev.minDistanceMeters = Math.min(prev.minDistanceMeters, dist);
-        prev.count += 1;
-      }
-    }
-    const rank = (kind: AirspaceAlertKind) =>
-      kind === 'NO_FLY_BREACH' ? 0 : kind === 'RESTRICTED_ENTRY' ? 1 : 2;
-    return Array.from(byBucket.values()).sort(
-      (a, b) =>
-        rank(a.kind) - rank(b.kind) ||
-        a.minDistanceMeters - b.minDistanceMeters ||
-        b.count - a.count,
-    );
-  }, [violations]);
-
   const parsedNote = useMemo(
     () => parseFlightReportNote(report?.note, t),
     [report?.note, t],
@@ -417,102 +372,38 @@ export function AdminFlightLogTelemetryView({
       report?.note,
   );
 
-  const hasBreachViolation = summarizedViolations.some((v) => v.kind === 'NO_FLY_BREACH');
-  const airspaceAlertsBanner =
-    summarizedViolations.length > 0 ? (
-      <Alert
-        severity={hasBreachViolation ? 'error' : 'warning'}
-        sx={{ borderRadius: '10px', py: 0.75 }}
-        action={
-          violations.length > 0 ? (
-            <Button
-              size="small"
-              variant="outlined"
-              color="inherit"
-              onClick={() => setViolationsTableOpen((prev) => !prev)}
-              sx={{ textTransform: 'none', fontWeight: 600, whiteSpace: 'nowrap', borderRadius: '8px', borderColor: 'divider' }}
-            >
-              {violationsTableOpen
-                ? t('Hide details')
-                : `${t('Details')} (${violations.length})`}
-            </Button>
-          ) : undefined
-        }
-      >
-        <Stack
-          direction={{ xs: 'column', sm: 'row' }}
-          useFlexGap
-          spacing={1}
-          sx={{ alignItems: { sm: 'center' }, flexWrap: 'wrap' }}
-        >
-          <Typography variant="subtitle2" sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
-            {locale === 'vi' ? 'Cảnh báo không phận' : 'Airspace Geofence Alerts'}
-          </Typography>
-          <Stack direction="row" useFlexGap spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-            {summarizedViolations.slice(0, 6).map((v) => {
-              const kindLabel =
-                v.kind === 'NO_FLY_BREACH'
-                  ? locale === 'vi'
-                    ? 'Vào vùng cấm bay'
-                    : 'Entered No-Fly Zone'
-                  : v.kind === 'RESTRICTED_ENTRY'
-                    ? locale === 'vi'
-                      ? 'Vào vùng hạn chế bay'
-                      : 'Entered Restricted Zone'
-                    : locale === 'vi'
-                      ? 'Gần vùng cấm bay'
-                      : 'Near No-Fly Zone';
-              const isBreach = v.kind === 'NO_FLY_BREACH';
-              const labelParts = [
-                kindLabel,
-                v.zoneLabel,
-                v.kind === 'PROXIMITY' && v.minDistanceMeters > 0
-                  ? `${v.minDistanceMeters}m`
-                  : null,
-                v.count > 1 ? `${v.count}×` : null,
-              ].filter(Boolean);
-              return (
-                <Chip
-                  key={v.key}
-                  size="small"
-                  label={labelParts.join(' · ')}
-                  sx={(muiTheme) => ({
-                    height: 24,
-                    borderRadius: '6px',
-                    fontWeight: 600,
-                    fontSize: '0.75rem',
-                    bgcolor: alpha(
-                      isBreach ? muiTheme.palette.error.main : muiTheme.palette.warning.main,
-                      0.09,
-                    ),
-                    color: isBreach ? muiTheme.palette.error.dark : muiTheme.palette.warning.dark,
-                  })}
-                />
-              );
-            })}
-            {summarizedViolations.length > 6 && (
-              <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                {`+${summarizedViolations.length - 6}`}
-              </Typography>
-            )}
-          </Stack>
-        </Stack>
-      </Alert>
-    ) : null;
-
-  const violationsBreakdownTable =
+  const hasBreachViolation = airspaceSummary.buckets.some((v) => v.kind === 'NO_FLY_BREACH');
+  const rawViolationsAuditPanel =
     violations.length > 0 ? (
-      <Collapse in={violationsTableOpen} unmountOnExit>
-        <Paper variant="outlined" sx={{ borderRadius: '10px', overflow: 'hidden' }}>
-          <Box sx={{ px: 2, py: 1.25, borderBottom: '1px solid', borderColor: 'divider' }}>
-            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-              <WarningAmberRounded fontSize="small" color={hasBreachViolation ? 'error' : 'warning'} />
-              <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-                {t('Airspace violations')} ({violations.length})
-              </Typography>
-            </Stack>
-          </Box>
-          <TableContainer sx={{ maxHeight: 280, overflowX: 'auto' }}>
+      <Paper variant="outlined" sx={{ borderRadius: '10px', overflow: 'hidden' }}>
+        <Box
+          sx={{
+            px: 2,
+            py: 1,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 1,
+          }}
+        >
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+            <WarningAmberRounded fontSize="small" color={hasBreachViolation ? 'error' : 'warning'} />
+            <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+              {t('Airspace violations')} ({violations.length})
+            </Typography>
+          </Stack>
+          <Button
+            size="small"
+            variant="text"
+            endIcon={rawViolationsOpen ? <ExpandLessRounded fontSize="small" /> : <ExpandMoreRounded fontSize="small" />}
+            onClick={() => setRawViolationsOpen((prev) => !prev)}
+            sx={{ textTransform: 'none', fontWeight: 600 }}
+          >
+            {rawViolationsOpen ? t('Hide details') : `${t('Details')} (${violations.length})`}
+          </Button>
+        </Box>
+        <Collapse in={rawViolationsOpen} unmountOnExit>
+          <TableContainer sx={{ maxHeight: 280, overflowX: 'auto', borderTop: '1px solid', borderColor: 'divider' }}>
             <Table
               size="small"
               stickyHeader
@@ -582,8 +473,20 @@ export function AdminFlightLogTelemetryView({
               </TableBody>
             </Table>
           </TableContainer>
-        </Paper>
-      </Collapse>
+        </Collapse>
+      </Paper>
+    ) : null;
+
+  const airspaceAlertsBanner =
+    airspaceSummary.buckets.length > 0 ? (
+      <AirspaceGeofenceAlertBanner
+        buckets={airspaceSummary.buckets}
+        episodes={airspaceSummary.episodes}
+        totalAlerts={violations.length}
+        detailsOpen={violationsTableOpen}
+        onToggleDetails={() => setViolationsTableOpen((prev) => !prev)}
+        extraDetailsContent={rawViolationsAuditPanel}
+      />
     ) : null;
 
   return (
@@ -813,7 +716,6 @@ export function AdminFlightLogTelemetryView({
       </Box>
 
       {airspaceAlertsBanner}
-      {violationsBreakdownTable}
 
       {isAwaitingSessionCompletion ? (
         <Alert
@@ -907,6 +809,8 @@ export function AdminFlightLogTelemetryView({
                     pal={pal}
                     hoverIdx={hoverIdx}
                     onHoverIdx={setHoverIdx}
+                    lockedIdx={lockedIdx}
+                    onSelectIdx={setLockedIdx}
                   />
                 ) : (
                   <Alert severity="info" sx={{ borderRadius: '10px', alignSelf: 'start' }}>
@@ -1070,12 +974,16 @@ function GpsTrajectoryMapCard({
   pal,
   hoverIdx,
   onHoverIdx,
+  lockedIdx,
+  onSelectIdx,
 }: {
   samples: EnrichedSample[];
   evidenceList: EvidenceItem[];
   pal: typeof VIZ_PALETTE.light;
   hoverIdx: number | null;
   onHoverIdx: (idx: number | null) => void;
+  lockedIdx: number | null;
+  onSelectIdx: (idx: number | null) => void;
 }) {
   const { t } = useLocale();
   const hasAltitudeFor3d = useMemo(
@@ -1085,7 +993,6 @@ function GpsTrajectoryMapCard({
   const [expanded, setExpanded] = useState(false);
   const [viewDimension, setViewDimension] = useState<'2d' | '3d'>(hasAltitudeFor3d ? '3d' : '2d');
   const [mapStyle, setMapStyle] = useState<'street' | 'satellite'>('street');
-  const [lockedIdx, setLockedIdx] = useState<number | null>(null);
   const effectiveDimension = hasAltitudeFor3d ? viewDimension : '2d';
 
   const geoEvidence = useMemo(
@@ -1094,7 +1001,6 @@ function GpsTrajectoryMapCard({
   );
 
   const activeIdx = hoverIdx ?? lockedIdx;
-  const activeSample = activeIdx != null && samples[activeIdx] ? samples[activeIdx] : null;
 
   return (
     <>
@@ -1130,13 +1036,6 @@ function GpsTrajectoryMapCard({
           </Stack>
 
           <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexShrink: 0 }}>
-            {activeSample && (
-              <Chip
-                size="small"
-                label={`${fmtOffsetSec(activeSample.elapsedSec)} · ${activeSample.altitude == null ? '—' : `${activeSample.altitude.toFixed(1)} m`}`}
-                sx={{ height: 22, fontSize: '0.75rem', fontWeight: 600 }}
-              />
-            )}
             <Button
               size="small"
               variant={effectiveDimension === '3d' ? 'contained' : 'outlined'}
@@ -1191,7 +1090,7 @@ function GpsTrajectoryMapCard({
           viewDimension={effectiveDimension}
           mapStyle={mapStyle}
           activeIdx={activeIdx}
-          onSelectIdx={setLockedIdx}
+          onSelectIdx={onSelectIdx}
           onHoverIdx={onHoverIdx}
         />
       </Paper>
@@ -1216,13 +1115,6 @@ function GpsTrajectoryMapCard({
             <LegendSwatch color={pal.series2} label={t('End')} />
           </Stack>
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 0.5 }}>
-            {activeSample && (
-              <Chip
-                size="small"
-                label={`${fmtOffsetSec(activeSample.elapsedSec)} · ${activeSample.altitude == null ? '—' : `${activeSample.altitude.toFixed(1)} m`}`}
-                sx={{ height: 24, fontSize: '0.75rem', fontWeight: 600 }}
-              />
-            )}
             <Button
               size="small"
               variant={effectiveDimension === '3d' ? 'contained' : 'outlined'}
@@ -1256,7 +1148,7 @@ function GpsTrajectoryMapCard({
             viewDimension={effectiveDimension}
             mapStyle={mapStyle}
             activeIdx={activeIdx}
-            onSelectIdx={setLockedIdx}
+            onSelectIdx={onSelectIdx}
             onHoverIdx={onHoverIdx}
           />
         </DialogContent>
