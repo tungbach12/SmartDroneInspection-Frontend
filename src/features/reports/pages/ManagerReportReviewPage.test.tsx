@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ManagerReportReviewPage from './ManagerReportReviewPage';
@@ -18,6 +18,9 @@ const mocks = vi.hoisted(() => ({
   reviewMutate: vi.fn(),
   listRequests: vi.fn(),
   recordOccurrencePayout: vi.fn(),
+  recordOccurrencePayoutAdvance: vi.fn(),
+  requestData: null as Record<string, unknown> | null,
+  advanceFinanceData: null as Record<string, unknown> | null,
   createSepayPayoutLinkMutateAsync: vi.fn(),
   refetchPayment: vi.fn(),
   refetchInspection: vi.fn(),
@@ -51,7 +54,14 @@ vi.mock('@/features/contracts/api/contractApi', () => ({
   contractApi: {
     listRequests: mocks.listRequests,
     recordOccurrencePayout: mocks.recordOccurrencePayout,
+    recordOccurrencePayoutAdvance: mocks.recordOccurrencePayoutAdvance,
   },
+}));
+
+vi.mock('@/features/contracts/hooks/useContracts', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/features/contracts/hooks/useContracts')>(),
+  useServiceRequest: () => ({ data: mocks.requestData }),
+  useOccurrenceFinance: () => ({ data: mocks.advanceFinanceData, isSuccess: Boolean(mocks.advanceFinanceData), refetch: mocks.refetchPayment }),
 }));
 
 vi.mock('@/features/inspections/hooks/useInspections', () => ({
@@ -128,6 +138,9 @@ describe('ManagerReportReviewPage separate review & payout stages', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.verifications = [];
+    mocks.requestData = null;
+    mocks.advanceFinanceData = null;
+    delete mocks.inspectionData.serviceRequestId;
     mocks.listRequests.mockResolvedValue([
       {
         id: 'req-1',
@@ -278,7 +291,7 @@ describe('ManagerReportReviewPage separate review & payout stages', () => {
     );
   });
 
-  it('blocks Step 4 Inspector Payout until Customer Settlement is paid on published reports', () => {
+  it('keeps ordinary VietQR disabled while showing the payout step for accepted unpaid reports', () => {
     mocks.versionsData = [
       { id: 'ver-1', versionNo: 1, status: 'PUBLISHED', authorUserId: 'insp-user-1' },
     ];
@@ -293,10 +306,72 @@ describe('ManagerReportReviewPage separate review & payout stages', () => {
 
     renderStagePage('payout');
 
-    expect(screen.getByText('Customer settlement required before Inspector payout')).toBeTruthy();
-    const backLink = screen.getByRole('link', { name: 'Back to Customer Settlement' });
-    expect(backLink.getAttribute('href')).toBe('/manager/inspections/insp-1/settlement');
-    expect(screen.queryByRole('button', { name: 'Pay Inspector via SePay (VietQR)' })).toBeNull();
+    expect(screen.getByText('Awaiting customer payment')).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Pay Inspector via SePay (VietQR)' }).disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Record advance payout' })).toBeNull();
+  });
+
+  it('allows ordinary payout after Customer payment when advance details are unavailable', () => {
+    mocks.versionsData = [{ id: 'ver-1', versionNo: 1, status: 'PUBLISHED' }];
+    mocks.inspectionData.serviceRequestId = 'req-1';
+    mocks.requestData = { assignedManagerId: 'mgr-1', occurrences: [{ id: 'occ-1', inspectionId: 'insp-1' }] };
+    mocks.paymentStatusData = {
+      reportAccepted: true, paid: true, paymentStatus: 'PAID', payoutStatus: 'ELIGIBLE',
+      amount: 12000000, inspectorNetPayout: 10200000,
+      inspectorBankName: 'VCB', inspectorBankAccountNumber: '00000001', inspectorBankAccountHolder: 'QA',
+    };
+
+    renderStagePage('payout');
+
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Pay Inspector via SePay (VietQR)' }).disabled).toBe(false);
+  });
+
+  it('hides advance and disables ordinary payout while an unpaid invoice is still within its term', () => {
+    mocks.versionsData = [{ id: 'ver-1', versionNo: 1, status: 'PUBLISHED' }];
+    mocks.inspectionData.serviceRequestId = 'req-1';
+    mocks.requestData = { assignedManagerId: 'mgr-1', occurrences: [{ id: 'occ-1', inspectionId: 'insp-1' }] };
+    mocks.advanceFinanceData = { paymentOverdue: false, payout: { heldForRefund: false } };
+    mocks.paymentStatusData = {
+      reportAccepted: true, paid: false, paymentStatus: 'PAYMENT_DUE', amount: 12000000,
+      inspectorNetPayout: 10200000, commissionAmount: 1800000, commissionRate: 15,
+      inspectorBankName: 'VCB', inspectorBankAccountNumber: '00000001', inspectorBankAccountHolder: 'QA',
+    };
+
+    renderStagePage('payout');
+
+    expect(screen.queryByRole('button', { name: 'Record advance payout' })).toBeNull();
+    expect(screen.getByText('Advance payout is available only after the Customer payment deadline has passed.')).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Pay Inspector via SePay (VietQR)' }).disabled).toBe(true);
+  });
+
+  it('records only the full net payout without enabling ordinary payout while Customer payment is overdue', async () => {
+    mocks.versionsData = [{ id: 'ver-1', versionNo: 1, status: 'PUBLISHED' }];
+    mocks.inspectionData.serviceRequestId = 'req-1';
+    mocks.requestData = {
+      assignedManagerId: 'mgr-1',
+      occurrences: [{ id: 'occ-1', inspectionId: 'insp-1', remainingInspectorNetPayout: 10200000 }],
+    };
+    mocks.advanceFinanceData = { paymentOverdue: true, payout: { heldForRefund: false } };
+    mocks.paymentStatusData = {
+      reportAccepted: true, paid: false, paymentStatus: 'PAYMENT_DUE', amount: 12000000,
+      inspectorNetPayout: 10200000, commissionAmount: 1800000, commissionRate: 15,
+      inspectorBankName: 'VCB', inspectorBankAccountNumber: '00000001', inspectorBankAccountHolder: 'QA',
+    };
+    mocks.recordOccurrencePayoutAdvance.mockResolvedValue({});
+    renderStagePage('payout');
+    fireEvent.click(screen.getByRole('button', { name: 'Record advance payout' }));
+    expect(screen.queryByRole('spinbutton', { name: 'Advance amount (VND)' })).toBeNull();
+    const fullAmount = screen.getByRole<HTMLInputElement>('textbox', { name: 'Advance amount (VND)' });
+    expect(fullAmount.readOnly).toBe(true);
+    expect(fullAmount.value).toBe('10,200,000 ₫');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Transfer reference' }), { target: { value: 'BANK-ADV-1' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Reason' }), { target: { value: 'Platform funds' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save advance payout' }));
+    expect(mocks.recordOccurrencePayoutAdvance).toHaveBeenCalledWith('req-1', 'occ-1', {
+      amount: 10200000, payoutReference: 'BANK-ADV-1', reason: 'Platform funds',
+    });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Pay Inspector via SePay (VietQR)' }).disabled).toBe(true);
   });
 
   it('shows Continue to Inspector Payout on Step 3 once Customer has paid and removes obsolete link on Step 4', () => {

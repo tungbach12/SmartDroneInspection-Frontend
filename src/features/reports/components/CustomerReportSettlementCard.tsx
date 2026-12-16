@@ -12,6 +12,7 @@ import {
 import CheckCircleRounded from '@mui/icons-material/CheckCircleRounded';
 import DownloadRounded from '@mui/icons-material/DownloadRounded';
 import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
+import { buildPaymentDocumentFileName } from '@/features/contracts/components/finance/financeFormatters';
 import {
   inspectionApi,
   type ReportPaymentStatusDetails,
@@ -255,7 +256,7 @@ export function CustomerReportSettlementCard({
   const [documentError, setDocumentError] = useState<string | null>(null);
   const [documentBusy, setDocumentBusy] = useState(false);
 
-  const downloadPaymentReceipt = async () => {
+  const downloadPaymentDocument = async () => {
     setDocumentBusy(true);
     setDocumentError(null);
     try {
@@ -263,7 +264,7 @@ export function CustomerReportSettlementCard({
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `SDI-payment-receipt-${inspectionId.slice(0, 8)}.pdf`;
+      link.download = buildPaymentDocumentFileName(inspectionId, isPaid);
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -303,7 +304,7 @@ export function CustomerReportSettlementCard({
         '{date}',
         formatDate(paymentStatus.paymentDueAt, { dateStyle: 'medium' }),
       )
-    : t('Pay within 15 days to complete your service.');
+    : t('Awaiting customer payment');
 
   const paymentMethodLabel = formatPaymentMethodLabel(paymentStatus?.paymentMethod, t);
 
@@ -528,7 +529,7 @@ export function CustomerReportSettlementCard({
                     size="small"
                     disabled={documentBusy}
                     startIcon={<DownloadRounded sx={{ fontSize: 16 }} />}
-                    onClick={() => void downloadPaymentReceipt()}
+                    onClick={() => void downloadPaymentDocument()}
                     sx={{
                       fontWeight: 600,
                       borderRadius: '8px',
@@ -657,7 +658,7 @@ export function CustomerReportSettlementCard({
                     size="small"
                     disabled={documentBusy}
                     startIcon={<DownloadRounded sx={{ fontSize: 16 }} />}
-                    onClick={() => void downloadPaymentReceipt()}
+                    onClick={() => void downloadPaymentDocument()}
                     sx={{
                       fontWeight: 600,
                       borderRadius: '8px',

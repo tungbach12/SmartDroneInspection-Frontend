@@ -151,6 +151,54 @@ describe('CustomerReportSettlementCard & CustomerReportDeliverablePage', () => {
     expect(screen.getByText('8,000,000 ₫')).toBeTruthy();
   });
 
+  it.each([
+    [false, 'notice'],
+    [true, 'receipt'],
+  ] as const)('downloads the correct payment document filename (paid: %s)', async (isPaid, kind) => {
+    const downloads: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      downloads.push(this.download);
+    });
+    vi.stubGlobal('URL', class extends URL {
+      static override createObjectURL = () => 'blob:payment-document';
+      static override revokeObjectURL = () => undefined;
+    });
+    mockedApi.downloadPaymentDocument.mockResolvedValue(new Blob(['%PDF'], { type: 'application/pdf' }));
+    try {
+      render(
+        <LocaleProvider>
+          <CustomerReportSettlementCard
+            inspectionId="aabbccdd-1234"
+            versionId="ver-1"
+            versionNo={1}
+            isPaid={isPaid}
+            isReportAccepted
+            paymentStatus={{
+              reportAccepted: true,
+              paid: isPaid,
+              paymentStatus: isPaid ? 'PAID' : 'PAYMENT_DUE',
+              amount: 5000000,
+              orderCode: null,
+              checkoutUrl: null,
+            }}
+            acceptPending={false}
+            sepayPending={false}
+            disputeSubmitted={false}
+            onAcceptReport={vi.fn()}
+            onProceedToSepay={vi.fn()}
+            onOpenDispute={vi.fn()}
+          />
+        </LocaleProvider>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: `Download payment ${kind} (PDF)` }));
+      await waitFor(() => expect(downloads).toEqual([`SDI-PAY-AABBCCDD-${kind}.pdf`]));
+      expect(mockedApi.downloadPaymentDocument).toHaveBeenCalledWith('aabbccdd-1234');
+    } finally {
+      click.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('offers a payment notice while keeping obsolete helpers and Reset order hidden', () => {
     render(
       <LocaleProvider>
@@ -183,6 +231,7 @@ describe('CustomerReportSettlementCard & CustomerReportDeliverablePage', () => {
     expect(screen.queryByText(/Official report version/)).toBeNull();
     expect(screen.queryByText(/Official PDF ready/)).toBeNull();
     expect(screen.queryByText('Opens VNPay in a new tab.')).toBeNull();
+    expect(screen.queryByText(/Pay within 15 days/)).toBeNull();
     expect(screen.queryByText('Payment Due')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Preview PDF' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'View report' })).toBeNull();

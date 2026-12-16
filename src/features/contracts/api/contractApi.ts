@@ -111,6 +111,16 @@ export interface ServicePaymentSummary {
   depositPaidAt?: string | null;
 }
 
+export interface InspectorPayoutAdvance {
+  amount: number;
+  reference: string;
+  reason: string | null;
+  recordedAt: string;
+  recoveredAmount: number | null;
+  finalTransferAmount: number | null;
+  remainingToPay: number | null;
+}
+
 export interface InspectorPayoutSummary {
   inspectorId: string | null;
   status: 'PENDING' | 'ELIGIBLE' | 'PAID' | null;
@@ -118,6 +128,7 @@ export interface InspectorPayoutSummary {
   recordedAt: string | null;
   heldForRefund?: boolean;
   finalPayoutAmount?: number | null;
+  advance?: InspectorPayoutAdvance | null;
   bankName?: string | null;
   bankAccountNumber?: string | null;
   bankAccountHolder?: string | null;
@@ -177,6 +188,8 @@ export interface ServiceRefundSummary {
 }
 
 export interface OccurrenceFinanceDetails {
+  paymentOverdue: boolean;
+  payout?: InspectorPayoutSummary | null;
   refunds: ServiceRefundSummary[];
   inspectorReceivables: InspectorReceivableSummary[];
 }
@@ -1027,6 +1040,18 @@ export const contractApi = {
   }): Promise<ServiceRequest> {
     const { data } = await api.post<ServiceRequest>(
       `/contracts/requests/${requestId}/occurrences/${occurrenceId}/receivables/${receivableId}/recover`, input);
+    return data;
+  },
+
+  async recordOccurrencePayoutAdvance(
+    requestId: string,
+    occurrenceId: string,
+    input: { amount: number; payoutReference: string; reason: string },
+  ): Promise<OccurrenceFinanceDetails> {
+    const { data } = await api.post<OccurrenceFinanceDetails>(
+      `/contracts/requests/${requestId}/occurrences/${occurrenceId}/payout-advance`,
+      input,
+    );
     return data;
   },
 

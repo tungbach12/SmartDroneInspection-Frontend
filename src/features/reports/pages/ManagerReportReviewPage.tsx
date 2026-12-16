@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link as RouterLink, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
+import { useServiceRequest, useOccurrenceFinance } from '@/features/contracts/hooks/useContracts';
+import { InspectorPayoutAdvanceDialog } from '@/features/contracts/manager/components/InspectorPayoutAdvanceDialog';
 import { contractApi, contractQueryKeys, type ServiceRequestOccurrence } from '@/features/contracts/api/contractApi';
 import { OccurrenceFinanceDrawer } from '@/features/contracts/manager/components/OccurrenceFinanceDrawer';
 import type { SepayCheckoutDetails } from '@/features/inspections/api/inspectionApi';
@@ -96,6 +98,7 @@ export default function ManagerReportReviewPage({
   );
   const [prePublishPayoutError, setPrePublishPayoutError] = useState<string | null>(null);
   const [copiedAccount, setCopiedAccount] = useState(false);
+  const [advanceOpen, setAdvanceOpen] = useState(false);
   const [financeDrawerTarget, setFinanceDrawerTarget] = useState<{
     requestId: string;
     occurrence: ServiceRequestOccurrence;
@@ -111,6 +114,7 @@ export default function ManagerReportReviewPage({
   const publishReport = usePublishReportVersion(inspectionId);
   const createSepayPayoutLink = useCreateInspectionSepayPayoutLink(inspectionId);
   const paymentStatusQuery = useReportPaymentStatus(inspectionId, {
+    pollWhenUnpaid: showPayoutStage && !payoutQrDetails,
     pollWhenPayoutUnpaid: Boolean(payoutQrDetails),
   });
 
@@ -152,6 +156,24 @@ export default function ManagerReportReviewPage({
   const isAccepted = Boolean(paymentStatusQuery.data?.reportAccepted) || isPaid;
   const payoutStatus = (paymentStatusQuery.data?.payoutStatus ?? '').toUpperCase();
   const isPayoutSettled = payoutStatus === 'PAID' || payoutStatus === 'SETTLED';
+  const linkedRequestId = inspectionQuery.data?.serviceRequestId ?? '';
+  const requestQuery = useServiceRequest(showPayoutStage && canReviewAndPublish && linkedRequestId ? linkedRequestId : undefined, false);
+  const linkedOccurrence = requestQuery.data?.occurrences?.find((item) => item.inspectionId === inspectionId);
+  const fullAdvanceAmount = Math.round(linkedOccurrence?.remainingInspectorNetPayout ?? 0);
+  const advanceFinance = useOccurrenceFinance(linkedRequestId, linkedOccurrence?.id ?? '', showPayoutStage && canReviewAndPublish);
+  const advance = advanceFinance.data?.payout?.advance;
+  const paymentOverdue = advanceFinance.data?.paymentOverdue === true;
+  const canRecordAdvance =
+    canReviewAndPublish &&
+    requestQuery.data?.assignedManagerId === userId &&
+    advanceFinance.isSuccess &&
+    paymentOverdue &&
+    fullAdvanceAmount > 0 &&
+    !advance &&
+    isAccepted &&
+    !isPaid &&
+    !isPayoutSettled &&
+    !advanceFinance.data?.payout?.heldForRefund;
   const financeBreakdown = resolveInspectorFinanceBreakdown(
     inspectionId,
     inspectionQuery.data,
@@ -490,28 +512,6 @@ export default function ManagerReportReviewPage({
                     </Button>
                   </Stack>
                 </Paper>
-              ) : openVersion.status === 'PUBLISHED' && !isPaid && !isPayoutSettled ? (
-                <Paper
-                  variant="outlined"
-                  sx={{ p: 3, borderRadius: '12px', borderColor: 'divider', bgcolor: 'background.paper' }}
-                >
-                  <Stack spacing={2} sx={{ alignItems: 'flex-start' }}>
-                    <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
-                      {t('Customer settlement required before Inspector payout')}
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary">
-                      {t('Complete Customer Settlement in Step 3 before transferring Inspector payout.')}
-                    </Typography>
-                    <Button
-                      component={RouterLink}
-                      to="../settlement"
-                      variant="contained"
-                      sx={{ textTransform: 'none', fontWeight: 650, borderRadius: '8px', boxShadow: 'none' }}
-                    >
-                      {t('Back to Customer Settlement')}
-                    </Button>
-                  </Stack>
-                </Paper>
               ) : (
                 <Paper
                   variant="outlined"
@@ -693,11 +693,38 @@ export default function ManagerReportReviewPage({
                         )}
 
                         {!isPaid && !isPayoutSettled && (
-                          <Alert severity="info" sx={{ borderRadius: '8px' }}>
-                            {t('Awaiting customer payment')}
+                          <Alert severity={paymentOverdue ? 'warning' : 'info'} sx={{ borderRadius: '8px' }}>
+                            {paymentOverdue ? t('Customer payment is overdue') : t('Awaiting customer payment')}
+                            {isAccepted && advanceFinance.data?.paymentOverdue === false && (
+                              <Typography variant="body2">
+                                {t('Advance payout is available only after the Customer payment deadline has passed.')}
+                              </Typography>
+                            )}
                           </Alert>
                         )}
 
+                        {advance && (
+                          <Alert severity="info">
+                            {t('Paid in advance')}: {formatNumber(advance.amount)} ₫ · {advance.reference}
+                            <br />{t('Advance recovered from Customer payment')}: {formatNumber(advance.recoveredAmount ?? 0)} ₫
+                            <br />{t('Remaining to pay Inspector')}: {advance.remainingToPay == null ? '—' : `${formatNumber(advance.remainingToPay)} ₫`}
+                          </Alert>
+                        )}
+                        {canRecordAdvance && hasCompleteBankDetails && linkedOccurrence && !advanceOpen && (
+                          <Box><Button variant="outlined" onClick={() => setAdvanceOpen(true)}>{t('Record advance payout')}</Button></Box>
+                        )}
+                        {advanceOpen && linkedOccurrence && fullAdvanceAmount > 0 && (
+                          <InspectorPayoutAdvanceDialog
+                            requestId={linkedRequestId}
+                            occurrenceId={linkedOccurrence.id}
+                            fullAmount={fullAdvanceAmount}
+                            onClose={() => setAdvanceOpen(false)}
+                            onRecorded={async () => {
+                              setAdvanceOpen(false);
+                              await Promise.all([advanceFinance.refetch(), refreshFinanceContext()]);
+                            }}
+                          />
+                        )}
                         {!isPayoutSettled ? (
                           portal === 'manager' && (
                             <Box sx={{ display: 'flex', justifyContent: 'flex-end', pt: 0.5 }}>
@@ -884,7 +911,7 @@ export default function ManagerReportReviewPage({
       <SepayPayoutQrDialog
         details={payoutQrDetails}
         amountVnd={
-          financeBreakdown ? `${formatNumber(Math.round(financeBreakdown.netPayoutAmount))} ₫` : undefined
+          payoutQrDetails ? `${formatNumber(payoutQrDetails.amount)} ₫` : undefined
         }
         inspectorName={inspectionQuery.data?.inspectorName}
         bankName={inspectorBankName}

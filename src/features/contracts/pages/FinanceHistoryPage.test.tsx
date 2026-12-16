@@ -572,6 +572,23 @@ describe('finance history page', () => {
     expect(await within(dialog).findByText('Occurrence #1')).toBeTruthy();
   });
 
+  it.each(['MANAGER', 'ADMIN'])('shows negative net cash for a full Inspector payout before Customer settlement (%s)', async (role) => {
+    mocks.roles = [role];
+    mocks.listManager.mockResolvedValue({
+      summary: {
+        currency: 'VND', transactionCount: 1, totalCustomerPaid: 3300000,
+        totalRefunded: 0, netPlatformInflow: 3300000, totalCommissionEarned: 0,
+        totalInspectorNetPayout: 9350000, paidInspectorPayout: 9350000,
+        pendingInspectorPayout: 0, totalDepositCollected: 3300000, totalSettlementCollected: 0,
+      },
+      content: [], totalElements: 0, page: 0, size: 20,
+    });
+
+    renderPage('revenue');
+    expect(await screen.findByRole('group', { name: 'Collected (Net cash): 3,300,000 ₫' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Net cash after Inspector payouts: -6,050,000 ₫' })).toBeTruthy();
+  });
+
   it('shows non-zero Manager KPI cash inflow when only 30% upfront deposits are paid and zero settlements have closed yet', async () => {
     mocks.roles = ['MANAGER'];
     mocks.listManager.mockResolvedValue({

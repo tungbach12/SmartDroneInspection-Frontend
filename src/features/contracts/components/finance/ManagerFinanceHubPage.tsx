@@ -538,6 +538,16 @@ export function ManagerFinanceHubPage({
                           iconType="building"
                         />
                         <MetricCard
+                          label={t('Net cash after Inspector payouts')}
+                          value={summaryMoney(
+                            depositCollected + settlementCollected - managerSummary.totalRefunded - managerSummary.paidInspectorPayout,
+                            locale,
+                            managerSummary.currency,
+                          )}
+                          showTrend={false}
+                          iconType="wallet"
+                        />
+                        <MetricCard
                           label={t('Commission earned')}
                           value={summaryMoney(
                             managerSummary.totalCommissionEarned,
@@ -893,8 +903,8 @@ export function ManagerFinanceHubPage({
       <SepayPayoutQrDialog
         details={payoutQrDetails}
         amountVnd={
-          detail && detail.inspectorNetPayout != null
-            ? money(Math.round(detail.inspectorNetPayout), locale, detail.currency)
+          detail && payoutQrDetails
+            ? money(payoutQrDetails.amount, locale, detail.currency)
             : undefined
         }
         inspectorName={selectedManagerItem?.inspectorName}

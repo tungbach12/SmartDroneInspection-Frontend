@@ -3,6 +3,7 @@ import { api } from '@/shared/api/client';
 export interface InspectionFinanceSettings {
   commissionRate: number | null;
   depositRate?: number | null;
+  paymentDueDays?: number;
   configured: boolean;
   updatedByUserId: string | null;
   updatedAt: string | null;
@@ -11,6 +12,7 @@ export interface InspectionFinanceSettings {
 export interface UpdateInspectionFinanceSettingsPayload {
   commissionRate: number;
   depositRate?: number;
+  paymentDueDays?: number;
 }
 
 export interface ServiceInvoiceSummary {

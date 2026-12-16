@@ -292,6 +292,15 @@ export function PlatformFinanceDetailDialog({
               </Box>
             )}
 
+            {detail.payout?.advance && (
+              <Stack spacing={0.9}>
+                <DetailRow label={t('Paid in advance')} value={money(detail.payout.advance.amount, locale, detail.currency)} />
+                <DetailRow label={t('Advance transfer reference')} value={detail.payout.advance.reference} />
+                <DetailRow label={t('Advance recorded')} value={formatTime(detail.payout.advance.recordedAt)} />
+                <DetailRow label={t('Advance recovered from Customer payment')} value={money(detail.payout.advance.recoveredAmount, locale, detail.currency)} />
+                <DetailRow label={t('Remaining to pay Inspector')} value={money(detail.payout.advance.remainingToPay, locale, detail.currency)} />
+              </Stack>
+            )}
             {isPayoutView ? (
               <Stack spacing={0.9}>
                 <DetailRow label={t('Inspector net payout')} value={money(detail.inspectorNetPayout, locale, detail.currency)} />

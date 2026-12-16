@@ -20,6 +20,35 @@ describe('PlatformFinanceSettingsPage', () => {
     vi.clearAllMocks();
   });
 
+  it('shows the saved payment term, rejects fractions, and submits an updated term', async () => {
+    const mutateAsync = vi.fn().mockResolvedValue({});
+    vi.spyOn(financeHooks, 'useInspectionFinanceSettings').mockReturnValue({
+      data: { commissionRate: 25, depositRate: 30, paymentDueDays: 7, configured: true },
+      isLoading: false,
+      error: null,
+    } as unknown as ReturnType<typeof financeHooks.useInspectionFinanceSettings>);
+    vi.spyOn(financeHooks, 'useUpdateInspectionFinanceSettings').mockReturnValue({
+      mutateAsync,
+      isPending: false,
+      isError: false,
+    } as unknown as ReturnType<typeof financeHooks.useUpdateInspectionFinanceSettings>);
+
+    renderWithClient(<PlatformFinanceSettingsPage />);
+    const term = screen.getByRole('spinbutton', { name: /payment term/i });
+    expect((term as HTMLInputElement).value).toBe('7');
+    fireEvent.change(term, { target: { value: '7.5' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save changes/i }));
+    expect(screen.queryByRole('button', { name: /Confirm save/i })).toBeNull();
+    expect(mutateAsync).not.toHaveBeenCalled();
+
+    fireEvent.change(term, { target: { value: '12' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save changes/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Confirm save/i }));
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({
+      commissionRate: 25, depositRate: 30, paymentDueDays: 12,
+    }));
+  });
+
   it('renders commission and deposit fields and allows submitting updated rates', async () => {
     const mutateAsync = vi.fn().mockResolvedValue({});
     vi.spyOn(financeHooks, 'useInspectionFinanceSettings').mockReturnValue({
@@ -44,8 +73,8 @@ describe('PlatformFinanceSettingsPage', () => {
 
     renderWithClient(<PlatformFinanceSettingsPage />);
 
-    const depositInput = screen.getByLabelText(/Contract Deposit Rate/i) as HTMLInputElement;
-    const commInput = screen.getByLabelText(/Commission Rate/i) as HTMLInputElement;
+    const depositInput = screen.getByRole('spinbutton', { name: /Contract Deposit Rate/i }) as HTMLInputElement;
+    const commInput = screen.getByRole('spinbutton', { name: /Commission Rate/i }) as HTMLInputElement;
 
     expect(depositInput.value).toBe('30');
     expect(commInput.value).toBe('25');
@@ -55,7 +84,7 @@ describe('PlatformFinanceSettingsPage', () => {
 
     fireEvent.change(depositInput, { target: { value: '40' } });
     fireEvent.change(commInput, { target: { value: '20' } });
-    fireEvent.click(screen.getByRole('button', { name: /Save Rates/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Save changes/i }));
     fireEvent.click(await screen.findByRole('button', { name: /Confirm save/i }));
 
     await waitFor(() => {
