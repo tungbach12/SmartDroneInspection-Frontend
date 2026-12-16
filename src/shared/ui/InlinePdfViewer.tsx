@@ -326,7 +326,8 @@ export function InlinePdfModal({
   isImage = false,
 }: InlinePdfModalProps) {
   const { locale, t } = useLocale();
-  const resolvedDownloadName = fileName?.trim() || `${title.toLowerCase().replace(/\s+/g, '-')}.pdf`;
+  const resolvedDownloadName =
+    fileName?.trim() || `${title.toLowerCase().replace(/\s+/g, '-')}.${isImage ? 'png' : 'pdf'}`;
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>

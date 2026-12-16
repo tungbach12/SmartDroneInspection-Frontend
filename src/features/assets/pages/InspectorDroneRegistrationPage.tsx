@@ -238,7 +238,7 @@ export default function InspectorDroneRegistrationPage() {
   const [autoFilledFields, setAutoFilledFields] = useState<Partial<Record<keyof DroneFormState, boolean>>>({});
   const [scanResult, setScanResult] = useState<DroneSpecExtractionResult | null>(null);
   const [scanError, setScanError] = useState<string | null>(null);
-  const [pdfModalDoc, setPdfModalDoc] = useState<{ label: string; url: string } | null>(null);
+  const [pdfModalDoc, setPdfModalDoc] = useState<{ label: string; url: string; isImage?: boolean } | null>(null);
 
   const queryClient = useQueryClient();
   const isInspector = useAuthStore((state) => state.roles).includes('INSPECTOR');
@@ -2775,27 +2775,18 @@ export default function InspectorDroneRegistrationPage() {
                               />
                             )}
                             {doc.url && !doc.failed && (
-                              doc.isPdf ? (
-                                <Button
-                                  size="small"
-                                  startIcon={<OpenInNewRounded fontSize="small" />}
-                                  onClick={() => setPdfModalDoc({ label: doc.label, url: doc.url })}
-                                  sx={{ mt: 0.75, textTransform: 'none' }}
-                                >
-                                  {tr('Xem toàn màn hình', 'Open full size')}
-                                </Button>
-                              ) : (
-                                <Button
-                                  size="small"
-                                  href={doc.url}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  startIcon={<OpenInNewRounded fontSize="small" />}
-                                  sx={{ mt: 0.75, textTransform: 'none' }}
-                                >
-                                  {tr('Mở toàn màn hình', 'Open full size')}
-                                </Button>
-                              )
+                              <Button
+                                size="small"
+                                startIcon={<OpenInNewRounded fontSize="small" />}
+                                onClick={() =>
+                                  setPdfModalDoc({ label: doc.label, url: doc.url, isImage: !doc.isPdf })
+                                }
+                                sx={{ mt: 0.75, textTransform: 'none' }}
+                              >
+                                {doc.isPdf
+                                  ? tr('Xem toàn màn hình', 'Open full size')
+                                  : tr('Mở toàn màn hình', 'Open full size')}
+                              </Button>
                             )}
                           </Paper>
                         ))}
@@ -2814,6 +2805,7 @@ export default function InspectorDroneRegistrationPage() {
         onClose={() => setPdfModalDoc(null)}
         title={pdfModalDoc?.label ?? tr('Tài liệu PDF', 'PDF Document')}
         src={pdfModalDoc?.url ?? null}
+        isImage={Boolean(pdfModalDoc?.isImage)}
       />
     </Box>
   );
