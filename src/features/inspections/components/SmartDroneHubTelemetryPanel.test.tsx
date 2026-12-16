@@ -502,7 +502,7 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
     expect(screen.queryByText(/°N|°E/)).toBeNull();
     expect(screen.queryByText(/50m|Clear|Safety halo/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Mute' })).toBeNull();
-    expect(screen.getByText('LIVE')).toBeTruthy();
+    expect(screen.queryByText(/^LIVE/)).toBeNull();
     expect(screen.getByText('No-fly')).toBeTruthy();
     expect(screen.getByText('Restricted')).toBeTruthy();
     expect(screen.getByText('Path')).toBeTruthy();
@@ -618,6 +618,7 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Connect Flight Operations' }));
 
     expect(await screen.findByText(/No-Fly Proximity ≤ 50m/)).toBeTruthy();
+    expect(screen.getByText(/Approaching No-Fly/)).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
     const mapBox = screen.getByTestId('live-drone-telemetry-map');
     const muteBtn = screen.getByRole('button', { name: 'Mute' });
@@ -999,6 +1000,8 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
 
       await waitFor(() => expect(audioInstances).toHaveLength(1));
       expect(createOscillator).toHaveBeenCalled();
+      expect(screen.getByText('No-Fly Zone Breach')).toBeTruthy();
+      expect(screen.queryByText(/Vùng Cấm Bay BQP/)).toBeNull();
 
       const clearIntervalSpy = vi.spyOn(window, 'clearInterval');
       fireEvent.click(await screen.findByRole('button', { name: 'Complete flight' }));

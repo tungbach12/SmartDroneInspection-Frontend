@@ -1,8 +1,10 @@
 import GpsFixedRoundedIcon from '@mui/icons-material/GpsFixedRounded';
+import GppBadRoundedIcon from '@mui/icons-material/GppBadRounded';
 import MyLocationRoundedIcon from '@mui/icons-material/MyLocationRounded';
 import VolumeOffOutlinedIcon from '@mui/icons-material/VolumeOffOutlined';
 import VolumeUpOutlinedIcon from '@mui/icons-material/VolumeUpOutlined';
-import { Box, IconButton, Tooltip, Typography } from '@mui/material';
+import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
+import { Box, IconButton, Stack, Tooltip, Typography } from '@mui/material';
 import { useMemo, useState } from 'react';
 import { computePolygonCentroid, toLatLonPoints, type GeoPointDto } from '@/shared/airspace/airspaceZones';
 import { SlippyAirspaceMap, type SlippyMapRenderContext } from '@/shared/airspace/SlippyAirspaceMap';
@@ -48,8 +50,6 @@ export function LiveDroneTelemetryMap({
   headingDeg,
   altitudeMeters,
   groundSpeedMps,
-  connected,
-  signalState,
   flightTrace = [],
   assetName,
   assetLatitude,
@@ -60,7 +60,6 @@ export function LiveDroneTelemetryMap({
   insideRestrictedZone = false,
   distanceToNoFlyMeters,
   nearestZoneName,
-  realtimeConnected = false,
   geofenceMuted = false,
   onToggleGeofenceMute,
 }: LiveDroneTelemetryMapProps) {
@@ -219,9 +218,9 @@ export function LiveDroneTelemetryMap({
           : 'rgba(16, 185, 129, 0.72)';
     const haloFill =
       geofenceSeverity === 'NO_FLY_BREACH'
-        ? 'rgba(239, 68, 68, 0.10)'
+        ? 'rgba(239, 68, 68, 0.18)'
         : geofenceSeverity === 'PROXIMITY_50M'
-          ? 'rgba(245, 158, 11, 0.10)'
+          ? 'rgba(245, 158, 11, 0.12)'
           : 'rgba(16, 185, 129, 0.05)';
 
     return (
@@ -237,15 +236,40 @@ export function LiveDroneTelemetryMap({
         )}
 
         {dronePoint && geofenceSeverity !== 'NONE' && bufferRadiusPx > 0 && (
-          <circle
-            cx={dronePoint.x}
-            cy={dronePoint.y}
-            r={bufferRadiusPx}
-            fill={haloFill}
-            stroke={haloStroke}
-            strokeWidth={1.75}
-            strokeDasharray={geofenceSeverity === 'NO_FLY_BREACH' ? undefined : '6 4'}
-          />
+          <>
+            <circle
+              cx={dronePoint.x}
+              cy={dronePoint.y}
+              r={bufferRadiusPx}
+              fill={haloFill}
+              stroke={haloStroke}
+              strokeWidth={geofenceSeverity === 'NO_FLY_BREACH' ? 2 : 1.75}
+              strokeDasharray={geofenceSeverity === 'NO_FLY_BREACH' ? undefined : '6 4'}
+            />
+            <circle
+              cx={dronePoint.x}
+              cy={dronePoint.y}
+              r={16}
+              fill="none"
+              stroke={haloStroke}
+              strokeWidth={2}
+            >
+              <animate
+                attributeName="r"
+                from="16"
+                to={String(Math.max(bufferRadiusPx + 8, 38))}
+                dur={geofenceSeverity === 'NO_FLY_BREACH' ? '1.4s' : '2s'}
+                repeatCount="indefinite"
+              />
+              <animate
+                attributeName="stroke-opacity"
+                from="0.85"
+                to="0"
+                dur={geofenceSeverity === 'NO_FLY_BREACH' ? '1.4s' : '2s'}
+                repeatCount="indefinite"
+              />
+            </circle>
+          </>
         )}
 
         {projectedTrace.length >= 2 && (
@@ -464,26 +488,6 @@ export function LiveDroneTelemetryMap({
 
   const alertInkColor =
     geofenceSeverity === 'NO_FLY_BREACH' ? '#dc2626' : '#d97706';
-  const hudStatusLabel = !connected
-    ? isVi
-      ? 'Mất kết nối'
-      : 'Offline'
-    : !hasDronePosition
-      ? isVi
-        ? 'Chờ GPS'
-        : 'Waiting GPS'
-      : signalState === 'DEGRADED'
-        ? isVi
-          ? 'Tín hiệu yếu'
-          : 'Degraded'
-        : realtimeConnected
-          ? 'LIVE WS'
-          : 'LIVE';
-  const hudDotColor = !connected
-    ? '#94a3b8'
-    : !hasDronePosition || signalState === 'DEGRADED'
-      ? '#d97706'
-      : '#16a34a';
   const followLabel = followDrone
     ? isVi
       ? 'Đang bám'
@@ -493,17 +497,139 @@ export function LiveDroneTelemetryMap({
       : 'Recenter';
   const showMuteControl = Boolean(onToggleGeofenceMute && (geofenceSeverity !== 'NONE' || geofenceMuted));
 
+  const geofenceBannerNode = (() => {
+    if (geofenceSeverity === 'NONE' && !insideRestrictedZone) return undefined;
+    const isBreach = geofenceSeverity === 'NO_FLY_BREACH';
+    const isProximity = geofenceSeverity === 'PROXIMITY_50M';
+    const hasDist =
+      distanceToNoFlyMeters != null && Number.isFinite(distanceToNoFlyMeters);
+    const distMetersRounded = hasDist ? Math.max(0, Math.round(distanceToNoFlyMeters!)) : null;
+
+    const label = isBreach
+      ? isVi
+        ? 'Đang bay trong vùng cấm bay'
+        : 'No-Fly Zone Breach'
+      : isProximity
+        ? distMetersRounded != null
+          ? isVi
+            ? `Cận vùng cấm bay · ${distMetersRounded}m`
+            : `Approaching No-Fly · ${distMetersRounded}m`
+          : isVi
+            ? 'Cận vùng cấm bay'
+            : 'Approaching No-Fly'
+        : isVi
+          ? 'Vùng hạn chế bay'
+          : 'Restricted Airspace';
+
+    const accentBorder = isBreach
+      ? 'rgba(220, 38, 38, 0.78)'
+      : 'rgba(217, 119, 6, 0.72)';
+    const cardBg = isBreach
+      ? 'rgba(254, 242, 242, 0.96)'
+      : 'rgba(255, 251, 235, 0.96)';
+    const titleColor = isBreach ? '#991b1b' : '#92400e';
+    const badgeBg = isBreach ? '#dc2626' : '#d97706';
+    const pulseRingColor = isBreach ? 'rgba(220, 38, 38, 0.42)' : 'rgba(217, 119, 6, 0.36)';
+
+    return (
+      <Stack
+        role="status"
+        direction="row"
+        spacing={0.85}
+        sx={{
+          alignItems: 'center',
+          px: 1.1,
+          py: 0.55,
+          borderRadius: '999px',
+          bgcolor: cardBg,
+          border: `1.5px solid ${accentBorder}`,
+          backdropFilter: 'blur(8px)',
+          '@keyframes sdiAlertRing': {
+            '0%': { boxShadow: `0 2px 10px rgba(15, 23, 42, 0.14), 0 0 0 0 ${pulseRingColor}` },
+            '70%': { boxShadow: '0 2px 10px rgba(15, 23, 42, 0.14), 0 0 0 8px rgba(220, 38, 38, 0)' },
+            '100%': { boxShadow: '0 2px 10px rgba(15, 23, 42, 0.14), 0 0 0 0 rgba(220, 38, 38, 0)' },
+          },
+          animation:
+            isBreach || isProximity
+              ? `sdiAlertRing ${isBreach ? '1.35s' : '2s'} ease-out infinite`
+              : undefined,
+        }}
+      >
+        <Box
+          sx={{
+            width: 22,
+            height: 22,
+            borderRadius: '50%',
+            bgcolor: badgeBg,
+            color: '#ffffff',
+            display: 'grid',
+            placeItems: 'center',
+            flexShrink: 0,
+            '@keyframes sdiIconBeat': {
+              '0%, 100%': { transform: 'scale(1)' },
+              '50%': { transform: 'scale(1.12)' },
+            },
+            animation:
+              isBreach || isProximity
+                ? `sdiIconBeat ${isBreach ? '1.35s' : '2s'} ease-in-out infinite`
+                : undefined,
+          }}
+        >
+          {isBreach ? (
+            <GppBadRoundedIcon
+              data-glass-icon="true"
+              sx={{ fontSize: 14, color: '#ffffff', fill: 'currentColor', filter: 'none' }}
+            />
+          ) : (
+            <WarningAmberRoundedIcon
+              data-glass-icon="true"
+              sx={{ fontSize: 14, color: '#ffffff', fill: 'currentColor', filter: 'none' }}
+            />
+          )}
+        </Box>
+        <Typography
+          variant="caption"
+          sx={{
+            pr: 0.4,
+            fontWeight: 700,
+            fontSize: '0.78rem',
+            lineHeight: 1.2,
+            color: titleColor,
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {label}
+        </Typography>
+      </Stack>
+    );
+  })();
+
+  const mapFrameBorder =
+    geofenceSeverity === 'NO_FLY_BREACH'
+      ? {
+          border: '2px solid #dc2626',
+          boxShadow: '0 0 0 3px rgba(220, 38, 38, 0.16)',
+        }
+      : geofenceSeverity === 'PROXIMITY_50M'
+        ? {
+            border: '2px solid #d97706',
+            boxShadow: '0 0 0 3px rgba(217, 119, 6, 0.14)',
+          }
+        : insideRestrictedZone
+          ? { border: '1.5px solid #d97706' }
+          : { border: '1px solid', borderColor: 'divider' };
+
   return (
     <Box
       data-testid="live-drone-telemetry-map"
       sx={{
         borderRadius: '10px',
         overflow: 'hidden',
-        border: '1px solid',
-        borderColor: 'divider',
+        ...mapFrameBorder,
       }}
     >
       <SlippyAirspaceMap
+        topLeftOverlay={geofenceBannerNode}
         center={activeCenter}
         zoom={zoom}
         onCenterChange={(next) => setManualCenter(next)}
@@ -534,46 +660,6 @@ export function LiveDroneTelemetryMap({
             : geofenceSeverity === 'PROXIMITY_50M' || insideRestrictedZone
               ? 'warning'
               : 'none'
-        }
-        legendLeadingNode={
-          <Box
-            title={
-              hasDronePosition && latitude != null && longitude != null
-                ? `${latitude.toFixed(6)}°N, ${longitude.toFixed(6)}°E`
-                : undefined
-            }
-            sx={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 0.6,
-              pr: 0.9,
-              mr: 0.1,
-              borderRight: '1px solid rgba(15, 23, 42, 0.12)',
-            }}
-          >
-            <Box
-              sx={{
-                width: 7,
-                height: 7,
-                borderRadius: '50%',
-                bgcolor: hudDotColor,
-                flexShrink: 0,
-              }}
-            />
-            <Typography
-              variant="caption"
-              sx={{
-                fontWeight: 700,
-                fontSize: '0.72rem',
-                lineHeight: 1.2,
-                color: '#18181b',
-                letterSpacing: '0.01em',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {hudStatusLabel}
-            </Typography>
-          </Box>
         }
         renderSvgLayer={renderSvgLayer}
         renderMarkers={renderMarkers}
