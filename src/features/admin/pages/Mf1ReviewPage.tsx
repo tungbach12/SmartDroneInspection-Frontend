@@ -265,7 +265,9 @@ export default function Mf1ReviewPage({
   // Review dialog state for drone registrations
   const [selected, setSelected] = useState<DroneRegistrationApplication | null>(null);
   const [pendingDecision, setPendingDecision] = useState<'approve' | 'reject' | null>(null);
-  const [reviewNote, setReviewNote] = useState('');
+  const [droneRejectionOpen, setDroneRejectionOpen] = useState(false);
+  const [droneRejectionReason, setDroneRejectionReason] = useState('');
+  const [droneRejectionError, setDroneRejectionError] = useState<string | null>(null);
   const [evidenceDocs, setEvidenceDocs] = useState<EvidenceDoc[]>([]);
   const [droneImages, setDroneImages] = useState<Array<{ label: string; url: string; failed?: boolean }>>([]);
   const [telemetryLoading, setTelemetryLoading] = useState(false);
@@ -554,10 +556,16 @@ export default function Mf1ReviewPage({
           { value: 'REJECTED', label: `${tr('Từ chối', 'Rejected')} (${droneCounts.rejected})` },
         ];
 
+  const closeDroneRejection = () => {
+    setDroneRejectionOpen(false);
+    setDroneRejectionReason('');
+    setDroneRejectionError(null);
+  };
+
   const clearReview = () => {
     setSelected(null);
     setPendingDecision(null);
-    setReviewNote('');
+    closeDroneRejection();
     evidenceDocs.forEach((doc) => {
       if (doc.url) URL.revokeObjectURL(doc.url);
     });
@@ -652,19 +660,18 @@ export default function Mf1ReviewPage({
   };
 
   const submitReview = async (decision: 'approve' | 'reject') => {
-    if (!selected || !canReview) return;
-    if (decision === 'reject' && !reviewNote.trim()) {
-      setError(tr('Vui lòng nêu rõ lý do từ chối để Inspector bổ sung lại.', 'Please provide a clear rejection reason so the applicant can resubmit.'));
-      return;
-    }
+    if (selected?.status !== 'PENDING' || !canReview || pending) return;
+    const reason = droneRejectionReason.trim();
+    if (decision === 'reject' && (!droneRejectionOpen || !reason)) return;
     setPending(true);
     setPendingDecision(decision);
     setError(null);
+    setDroneRejectionError(null);
     try {
       if (decision === 'approve') {
         await mf1ReviewApi.approveDrone(selected.id);
       } else {
-        await mf1ReviewApi.rejectDrone(selected.id, reviewNote.trim());
+        await mf1ReviewApi.rejectDrone(selected.id, reason);
       }
       await queryClient.invalidateQueries({ queryKey: ['mf1-reviews'] });
       showToast(
@@ -675,7 +682,11 @@ export default function Mf1ReviewPage({
       );
       clearReview();
     } catch {
-      setError(tr('Không thể lưu quyết định duyệt. Vui lòng tải lại trang và thử lại.', 'Could not save review decision. Please reload and try again.'));
+      if (decision === 'reject') {
+        setDroneRejectionError(tr('Không thể từ chối hồ sơ Drone. Vui lòng thử lại.', 'Could not reject the drone registration. Please try again.'));
+      } else {
+        setError(tr('Không thể lưu quyết định duyệt. Vui lòng tải lại trang và thử lại.', 'Could not save review decision. Please reload and try again.'));
+      }
     } finally {
       setPending(false);
       setPendingDecision(null);
@@ -1777,8 +1788,6 @@ export default function Mf1ReviewPage({
                     </Box>
                 </>
 
-                <Divider />
-
                 {selected.status !== 'PENDING' ? (
                   <Alert
                     severity={selected.status === 'APPROVED' ? 'success' : 'error'}
@@ -1802,15 +1811,7 @@ export default function Mf1ReviewPage({
                       'Admin has read-only access. Only Manager can approve or reject Drone registrations.',
                     )}
                   </Alert>
-                ) : (
-                  <TextField
-                    multiline
-                    minRows={3}
-                    label={tr('Ghi chú duyệt / Lý do từ chối (bắt buộc nếu từ chối)', 'Review note / Rejection reason (required to reject)')}
-                    value={reviewNote}
-                    onChange={(event) => setReviewNote(event.target.value)}
-                  />
-                )}
+                ) : null}
               </Stack>
             </DialogContent>
             {canReview && selected.status === 'PENDING' && (
@@ -1819,13 +1820,11 @@ export default function Mf1ReviewPage({
                   variant="outlined"
                   color="error"
                   startIcon={<HighlightOffRounded />}
-                  onClick={() => void submitReview('reject')}
+                  onClick={() => setDroneRejectionOpen(true)}
                   disabled={pending}
                   sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600, px: 2.5 }}
                 >
-                  {pending && pendingDecision === 'reject'
-                    ? tr('Đang lưu…', 'Saving…')
-                    : tr('Từ chối', 'Reject')}
+                  {tr('Từ chối', 'Reject')}
                 </Button>
                 <Button
                   variant="contained"
@@ -1843,6 +1842,45 @@ export default function Mf1ReviewPage({
             )}
           </>
         )}
+      </Dialog>
+
+      <Dialog
+        open={droneRejectionOpen && canReview && selected?.status === 'PENDING'}
+        onClose={() => (pending ? undefined : closeDroneRejection())}
+        fullWidth
+        maxWidth="sm"
+      >
+        <DialogTitle>{tr('Từ chối hồ sơ Drone', 'Reject drone registration')}</DialogTitle>
+        <DialogContent dividers>
+          <Stack spacing={2}>
+            {droneRejectionError && <Alert severity="error">{droneRejectionError}</Alert>}
+            <TextField
+              autoFocus
+              required
+              multiline
+              minRows={3}
+              label={tr('Lý do từ chối', 'Rejection reason')}
+              value={droneRejectionReason}
+              onChange={(event) => setDroneRejectionReason(event.target.value)}
+              disabled={pending}
+            />
+          </Stack>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, py: 2, gap: 1 }}>
+          <Button onClick={closeDroneRejection} disabled={pending}>
+            {tr('Hủy', 'Cancel')}
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            onClick={() => void submitReview('reject')}
+            disabled={pending || !droneRejectionReason.trim()}
+          >
+            {pending && pendingDecision === 'reject'
+              ? tr('Đang lưu…', 'Saving…')
+              : tr('Xác nhận từ chối', 'Confirm rejection')}
+          </Button>
+        </DialogActions>
       </Dialog>
 
       {/* Inspector application review dialog */}
