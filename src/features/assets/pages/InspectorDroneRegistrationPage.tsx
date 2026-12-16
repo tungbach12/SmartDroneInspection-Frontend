@@ -224,8 +224,9 @@ export default function InspectorDroneRegistrationPage() {
   const [message, setMessage] = useState<string | null>(null);
   const [openRegisterDialog, setOpenRegisterDialog] = useState(false);
   const [customFeatureInput, setCustomFeatureInput] = useState('');
-  const [tabIndex, setTabIndex] = useState<'APPROVED' | 'APPLICATIONS'>('APPROVED');
+  const [tabIndex, setTabIndex] = useState<'APPROVED' | 'RETIRED' | 'APPLICATIONS'>('APPROVED');
   const [fleetPage, setFleetPage] = useState(1);
+  const [retiredPage, setRetiredPage] = useState(1);
   const [applicationsPage, setApplicationsPage] = useState(1);
   const [autoFilledFields, setAutoFilledFields] = useState<Partial<Record<keyof DroneFormState, boolean>>>({});
   const [scanResult, setScanResult] = useState<DroneSpecExtractionResult | null>(null);
@@ -376,6 +377,7 @@ export default function InspectorDroneRegistrationPage() {
       mf1DroneApi.updateMyDroneServiceability(droneId, serviceability),
     onMutate: async ({ droneId, serviceability }) => {
       setFleetActionError(null);
+      setMessage(null);
       await queryClient.cancelQueries({ queryKey: ['inspector-drones'] });
       const previousDrones = queryClient.getQueryData<InspectorDrone[]>(['inspector-drones']);
       queryClient.setQueryData<InspectorDrone[]>(['inspector-drones'], (current) =>
@@ -385,6 +387,11 @@ export default function InspectorDroneRegistrationPage() {
     },
     onSuccess: (updatedDrone) => {
       setFleetActionError(null);
+      setMessage(
+        updatedDrone.serviceability === 'RETIRED'
+          ? tr('Đã chuyển drone sang tab Drone ngừng hoạt động.', 'Drone moved to Retired Drones.')
+          : tr('Đã đưa drone trở lại đội bay hoạt động.', 'Drone moved back to Active Fleet.'),
+      );
       queryClient.setQueryData<InspectorDrone[]>(['inspector-drones'], (current) =>
         current?.map((item) => (item.id === updatedDrone.id ? updatedDrone : item)),
       );
@@ -409,15 +416,20 @@ export default function InspectorDroneRegistrationPage() {
     queryKey: ['inspector-drones'],
     queryFn: mf1DroneApi.drones,
     enabled: isInspector,
-    refetchInterval: isInspector ? 10000 : false,
+    refetchInterval: isInspector && !serviceabilityMutation.isPending ? 10000 : false,
     retry: false,
   });
 
   const approvedDrones: InspectorDrone[] = drones.data ?? [];
+  const fleetDrones = approvedDrones.filter((drone) => drone.serviceability !== 'RETIRED');
+  const retiredDrones = approvedDrones.filter((drone) => drone.serviceability === 'RETIRED');
   const activeDronesCount = approvedDrones.filter((d) => d.serviceability === 'ACTIVE').length;
   const applicationList: DroneRegistrationApplication[] = applications.data ?? [];
   const pendingCount = applicationList.filter((a) => a.status === 'PENDING').length;
-  const paginatedFleet = paginateItems(approvedDrones, fleetPage, FLEET_PAGE_SIZE);
+  const isRetiredTab = tabIndex === 'RETIRED';
+  const paginatedFleet = isRetiredTab
+    ? paginateItems(retiredDrones, retiredPage, FLEET_PAGE_SIZE)
+    : paginateItems(fleetDrones, fleetPage, FLEET_PAGE_SIZE);
   const paginatedApplications = paginateItems(
     applicationList,
     applicationsPage,
@@ -869,7 +881,6 @@ export default function InspectorDroneRegistrationPage() {
         </Alert>
       )}
 
-      {/* TABS CHUYỂN ĐỔI: DRONE ĐÃ ĐƯỢC DUYỆT VS HỒ SƠ ĐÃ GỬI */}
       <Box sx={{ mt: 3 }}>
         <Box
           sx={{
@@ -885,22 +896,39 @@ export default function InspectorDroneRegistrationPage() {
         >
           <Tabs
             value={tabIndex}
-            onChange={(_, val) => setTabIndex(val)}
+            onChange={(_, val: typeof tabIndex) => setTabIndex(val)}
+            aria-label={tr('Drone và hồ sơ đăng ký', 'Drones and registrations')}
+            variant="scrollable"
             textColor="primary"
             indicatorColor="primary"
-            sx={{ '& .MuiTab-root': { textTransform: 'none', fontWeight: 600, fontSize: '0.875rem', py: 1.5 } }}
+            sx={{ maxWidth: '100%', '& .MuiTab-root': { textTransform: 'none', fontWeight: 600, fontSize: '0.875rem', py: 1.5 } }}
           >
             <Tab
               value="APPROVED"
+              id="active-fleet-tab"
+              aria-controls="inspector-drone-fleet-panel"
               label={
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                   <span>{tr('Đội bay hoạt động', 'Active Fleet')}</span>
-                  <Chip size="small" label={approvedDrones.length} color="success" sx={{ height: 20, fontSize: '0.75rem', fontWeight: 700 }} />
+                  <Chip size="small" label={fleetDrones.length} color="success" sx={{ height: 20, fontSize: '0.75rem', fontWeight: 700 }} />
+                </Box>
+              }
+            />
+            <Tab
+              value="RETIRED"
+              id="retired-drones-tab"
+              aria-controls="inspector-drone-fleet-panel"
+              label={
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <span>{tr('Drone ngừng hoạt động', 'Retired Drones')}</span>
+                  <Chip size="small" label={retiredDrones.length} sx={{ height: 20, fontSize: '0.75rem', fontWeight: 700 }} />
                 </Box>
               }
             />
             <Tab
               value="APPLICATIONS"
+              id="drone-applications-tab"
+              aria-controls="inspector-drone-applications-panel"
               label={
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                   <span>{tr('Hồ sơ đăng ký đã nộp', 'Submitted Applications')}</span>
@@ -924,7 +952,7 @@ export default function InspectorDroneRegistrationPage() {
                 void applications.refetch();
                 void drones.refetch();
               }}
-              disabled={applications.isFetching || drones.isFetching}
+              disabled={applications.isFetching || drones.isFetching || serviceabilityMutation.isPending}
               sx={{
                 textTransform: 'none',
                 fontWeight: 600,
@@ -961,9 +989,12 @@ export default function InspectorDroneRegistrationPage() {
         </Box>
 
         <Box sx={{ pt: 2.5 }}>
-          {/* TAB 1: DANH SÁCH DRONE HOẠT ĐỘNG (APPROVED) */}
-          {tabIndex === 'APPROVED' && (
-            <Box>
+          {tabIndex !== 'APPLICATIONS' && (
+            <Box
+              role="tabpanel"
+              id="inspector-drone-fleet-panel"
+              aria-labelledby={isRetiredTab ? 'retired-drones-tab' : 'active-fleet-tab'}
+            >
               {fleetActionError && (
                 <Alert
                   severity="error"
@@ -977,32 +1008,42 @@ export default function InspectorDroneRegistrationPage() {
                 <Typography color="text.secondary">
                   {tr('Đang tải danh sách Drone…', 'Loading drones…')}
                 </Typography>
-              ) : approvedDrones.length === 0 ? (
+              ) : drones.isError && !drones.data ? (
+                <Alert severity="error">
+                  {tr('Không thể tải danh sách drone. Hãy chọn Làm mới để thử lại.', 'Could not load drones. Select Refresh to try again.')}
+                </Alert>
+              ) : paginatedFleet.totalCount === 0 ? (
                 <Paper variant="outlined" sx={{ textAlign: 'center', py: 6, px: 2, borderRadius: '10px', borderColor: 'divider' }}>
                   <FlightTakeoffRounded sx={{ fontSize: 48, color: 'text.secondary', mb: 1.5 }} />
                   <Typography variant="h6" component="h2" sx={{ fontWeight: 700, color: 'text.primary' }}>
-                    {tr('Chưa có Drone nào được duyệt', 'No Approved Drones Yet')}
+                    {isRetiredTab
+                      ? tr('Chưa có drone nào ngừng hoạt động', 'No Retired Drones')
+                      : tr('Đội bay hoạt động chưa có drone', 'No Drones in Active Fleet')}
                   </Typography>
-                  <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 480, mx: 'auto', mt: 0.5, mb: 2.5 }}>
-                    {tr(
-                      'Hãy gửi hồ sơ đăng ký thiết bị bay kèm đầy đủ giấy tờ kỹ thuật. Manager sẽ kiểm tra và kích hoạt để bạn sử dụng trong các ca kiểm định.',
-                      'Submit a drone registration application with the required technical documents. The Manager will verify and activate your drone for field inspections.',
-                    )}
-                  </Typography>
-                  <Button
-                    variant="contained"
-                    startIcon={<AddCircleOutlineRounded />}
-                    onClick={() => handleOpenRegister()}
-                    sx={{
-                      borderRadius: '8px',
-                      bgcolor: 'primary.main',
-                      textTransform: 'none',
-                      fontWeight: 600,
-                      '&:hover': { bgcolor: 'primary.dark' },
-                    }}
-                  >
-                    {tr('Bổ sung hồ sơ Drone ngay', 'Submit Drone Application')}
-                  </Button>
+                  {!isRetiredTab && retiredDrones.length === 0 && (
+                    <>
+                      <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 480, mx: 'auto', mt: 0.5, mb: 2.5 }}>
+                        {tr(
+                          'Hãy gửi hồ sơ đăng ký thiết bị bay kèm đầy đủ giấy tờ kỹ thuật. Manager sẽ kiểm tra và kích hoạt để bạn sử dụng trong các ca kiểm định.',
+                          'Submit a drone registration application with the required technical documents. The Manager will verify and activate your drone for field inspections.',
+                        )}
+                      </Typography>
+                      <Button
+                        variant="contained"
+                        startIcon={<AddCircleOutlineRounded />}
+                        onClick={() => handleOpenRegister()}
+                        sx={{
+                          borderRadius: '8px',
+                          bgcolor: 'primary.main',
+                          textTransform: 'none',
+                          fontWeight: 600,
+                          '&:hover': { bgcolor: 'primary.dark' },
+                        }}
+                      >
+                        {tr('Bổ sung hồ sơ Drone ngay', 'Submit Drone Application')}
+                      </Button>
+                    </>
+                  )}
                 </Paper>
               ) : (
                 <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr' }, gap: 2.5 }}>
@@ -1206,7 +1247,7 @@ export default function InspectorDroneRegistrationPage() {
                               size="small"
                               variant="outlined"
                               color={isActive ? 'warning' : 'success'}
-                              disabled={isUpdatingThisDrone || isSuspended}
+                              disabled={serviceabilityMutation.isPending || isSuspended}
                               onClick={() =>
                                 serviceabilityMutation.mutate({
                                   droneId: drone.id,
@@ -1281,7 +1322,7 @@ export default function InspectorDroneRegistrationPage() {
                   ))}
                 </Box>
               )}
-              {!drones.isLoading && (
+              {paginatedFleet.totalCount > 0 && (
                 <Paper
                   variant="outlined"
                   sx={{ mt: 2.5, borderRadius: '10px', borderColor: 'divider', overflow: 'hidden' }}
@@ -1290,17 +1331,18 @@ export default function InspectorDroneRegistrationPage() {
                     page={paginatedFleet.page}
                     pageSize={paginatedFleet.pageSize}
                     totalCount={paginatedFleet.totalCount}
-                    onPageChange={setFleetPage}
-                    ariaLabel={tr('Phân trang đội bay', 'Fleet pagination')}
+                    onPageChange={isRetiredTab ? setRetiredPage : setFleetPage}
+                    ariaLabel={isRetiredTab
+                      ? tr('Phân trang drone ngừng hoạt động', 'Retired drones pagination')
+                      : tr('Phân trang đội bay', 'Fleet pagination')}
                   />
                 </Paper>
               )}
             </Box>
           )}
 
-          {/* TAB 2: DANH SÁCH HỒ SƠ ĐÃ GỬI (APPLICATIONS) */}
           {tabIndex === 'APPLICATIONS' && (
-            <Box>
+            <Box role="tabpanel" id="inspector-drone-applications-panel" aria-labelledby="drone-applications-tab">
               {applications.isLoading ? (
                 <Typography color="text.secondary">
                   {tr('Đang tải danh sách hồ sơ…', 'Loading applications…')}
