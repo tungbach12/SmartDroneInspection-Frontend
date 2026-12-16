@@ -4001,9 +4001,4 @@
   "Discard changes": "Hủy thay đổi",
   "Activate": "Kích hoạt",
   "License class activated": "Đã kích hoạt hạng giấy phép",
-  "If the bridge did not connect automatically (for example inside Orca or a tunneled browser), open this page in Windows Chrome/Edge for 1-click pairing or run in PowerShell (expires in 120s):":
-    "Nếu cầu nối không tự kết nối (ví dụ khi dùng trình duyệt qua tunnel như Orca), hãy mở trang này bằng Chrome/Edge trên Windows để ghép nối 1 chạm hoặc chạy lệnh sau trong PowerShell (hết hạn sau 120 giây):",
-  "Copy PowerShell command": "Sao chép lệnh PowerShell",
-  "Copy link": "Sao chép liên kết",
-  "Copied!": "Đã sao chép!",
 };

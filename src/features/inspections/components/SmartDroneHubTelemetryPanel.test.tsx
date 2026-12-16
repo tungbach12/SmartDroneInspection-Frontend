@@ -759,9 +759,6 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
         expect.stringMatching(/^smartdronehub:\/\/connect\?ticket=tk-https-1&wsUrl=/),
       ),
     );
-    expect(screen.getByRole('button', { name: 'Copy PowerShell command' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Copy link' })).toBeTruthy();
-    expect(screen.getByText(/Start-Process 'smartdronehub:\/\/connect\?ticket=tk-https-1&wsUrl=/)).toBeTruthy();
   });
 
   it('auto-pairs local bridge once MAVLink signal becomes ready while waiting disconnected', async () => {
