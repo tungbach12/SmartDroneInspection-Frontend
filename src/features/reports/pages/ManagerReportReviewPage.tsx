@@ -733,7 +733,6 @@ export default function ManagerReportReviewPage({
                                 loading={createSepayPayoutLink.isPending}
                                 disabled={
                                   !hasCompleteBankDetails ||
-                                  (linkedOccurrence != null && !advanceFinance.isSuccess) ||
                                   Boolean(paymentStatusQuery.data?.payoutHeldForRefund) ||
                                   !isPaid
                                 }
