@@ -142,6 +142,27 @@ afterEach(() => {
 });
 
 describe('ReportDerivedSections source context', () => {
+  it('counts and previews only active captures in the evidence register', () => {
+    const retired = { ...evidence, id: 'retired', fileName: 'retired.jpg', isDeleted: true };
+    const { container } = render(
+      <ReportDerivedSections
+        version={version}
+        findings={[]}
+        evidenceList={[
+          evidence,
+          retired,
+          { ...retired, id: 'video', fileName: 'retired.mp4', contentType: 'video/mp4' },
+        ]}
+        inspectionId="inspection-1"
+      />,
+    );
+    expect(screen.getByText(evidence.fileName)).toBeTruthy();
+    expect(screen.queryByText(retired.fileName)).toBeNull();
+    expect(screen.queryByText('retired.mp4')).toBeNull();
+    expect(container.querySelector('[data-src*="/retired/"]')).toBeNull();
+    expect(screen.getByRole('button', { name: 'All (1)' })).toBeTruthy();
+  });
+
   it('shows source-backed asset and findings overview cleanly while tucking report ref, equipment, and checklists inside the collapsed audit drawer', () => {
     const { container } = render(
       <ReportDerivedSections

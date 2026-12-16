@@ -651,7 +651,7 @@ function getSoftSeverityChipSx(severity: Finding['severity']) {
 export function ReportDerivedSections({
   version,
   findings,
-  evidenceList,
+  evidenceList: captures,
   fieldSessions: _fieldSessions,
   reinspectionVerifications,
   inspectionId,
@@ -674,6 +674,7 @@ export function ReportDerivedSections({
     seekRequest: MediaSeekRequest;
   } | null>(null);
 
+  const evidenceList = captures.filter((item) => !item.isDeleted);
   const reportableFindings = findings.filter((finding) => finding.status === 'CONFIRMED');
   const context = version.reportContext;
   const sessionDrone = context?.fieldSessions?.at(-1);
@@ -815,7 +816,7 @@ export function ReportDerivedSections({
       return count > 0 ? `${count} ${t(label)}` : null;
     })
     .filter(Boolean);
-  const activeEvidenceCount = evidenceList.filter((item) => !item.isDeleted).length;
+  const activeEvidenceCount = evidenceList.length;
   const findingsOverviewSecondary = [
     ...severityCounts,
     activeEvidenceCount > 0
