@@ -41,6 +41,7 @@ import {
 import { extractContractErrorText } from '../../shared/contractStage';
 import { ContractDepositDetailDialog } from '../ContractDepositDetailDialog';
 import { OrderReconciliationPanel } from './OrderReconciliationPanel';
+import { PlatformCommissionPanel } from './PlatformCommissionPanel';
 import { PlatformFinanceDetailDialog } from './PlatformFinanceDetailDialog';
 import { PlatformRevenueLedgerSection } from './PlatformRevenueLedgerSection';
 import {
@@ -56,7 +57,7 @@ import {
 
 type PayoutFilter = 'ALL' | 'ELIGIBLE' | 'PENDING' | 'PAID';
 type FinanceSort = 'DATE_DESC' | 'DATE_ASC' | 'AMOUNT_DESC' | 'SECONDARY_DESC';
-type ManagerFinanceTab = 'LEDGER' | 'ORDERS' | 'PAYOUTS';
+type ManagerFinanceTab = 'LEDGER' | 'ORDERS' | 'COMMISSION' | 'PAYOUTS';
 
 function getItemSortTimestamp(item: ManagerFinanceHistoryItem, isPayoutView: boolean): number {
   const raw = isPayoutView
@@ -83,7 +84,9 @@ export function ManagerFinanceHubPage({
       ? 'PAYOUTS'
       : tabParam === 'orders'
         ? 'ORDERS'
-        : 'LEDGER';
+        : tabParam === 'commission'
+          ? 'COMMISSION'
+          : 'LEDGER';
   const [activeTab, setActiveTab] = useState<ManagerFinanceTab>(resolvedTab);
 
   useEffect(() => {
@@ -91,6 +94,7 @@ export function ManagerFinanceHubPage({
   }, [resolvedTab]);
 
   const isPayoutView = activeTab === 'PAYOUTS';
+  const isCommissionView = activeTab === 'COMMISSION';
   const [hasLedgerFilter, setHasLedgerFilter] = useState(false);
   const [payoutFilter, setPayoutFilter] = useState<PayoutFilter>('ALL');
   const [payoutInspectorFilter, setPayoutInspectorFilter] = useState<string>('ALL');
@@ -122,8 +126,7 @@ export function ManagerFinanceHubPage({
       const next = new URLSearchParams(current);
       next.delete('page');
       if (nextTab === 'LEDGER') next.delete('tab');
-      else if (nextTab === 'ORDERS') next.set('tab', 'orders');
-      else next.set('tab', 'payouts');
+      else next.set('tab', nextTab.toLowerCase());
       return next;
     });
   };
@@ -141,6 +144,7 @@ export function ManagerFinanceHubPage({
     queryKey: ['finance-history', 'manager', isPayoutView ? 'payouts' : 'revenue', page, managerPageSize],
     placeholderData: (previousData) => previousData,
     queryFn: () => contractApi.listManagerFinanceHistory(page, managerPageSize, managerScope),
+    enabled: !isCommissionView,
   });
 
   const requestsQuery = useQuery({
@@ -417,10 +421,11 @@ export function ManagerFinanceHubPage({
             label={locale === 'vi' ? 'Đối soát theo đơn' : 'Order reconciliation'}
             sx={{ textTransform: 'none', fontWeight: 600 }}
           />
+          <Tab value="COMMISSION" label={t('Platform commission')} sx={{ textTransform: 'none', fontWeight: 600 }} />
           <Tab value="PAYOUTS" label={t('Inspector payouts')} sx={{ textTransform: 'none', fontWeight: 600 }} />
         </Tabs>
 
-        {managerSummary && (
+        {!isCommissionView && managerSummary && (
               <Box
                 sx={{
                   display: 'grid',
@@ -581,7 +586,7 @@ export function ManagerFinanceHubPage({
               </Box>
             )}
 
-            {error && (
+            {!isCommissionView && error && (
               <Alert severity="error" onClose={() => setRequestError(null)}>
                 {error}
               </Alert>
@@ -604,7 +609,9 @@ export function ManagerFinanceHubPage({
               />
             )}
 
-            {activeTab !== 'ORDERS' && (
+            {isCommissionView && <PlatformCommissionPanel />}
+
+            {(activeTab === 'LEDGER' || isPayoutView) && (
               <>
                 {loading && (
                   <Box sx={{ display: 'grid', placeItems: 'center', py: 6 }}>
