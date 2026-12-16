@@ -1176,28 +1176,14 @@ export function InspectorProfileDialog({ open, onClose, inspectorId }: Inspector
                             />
                           )}
                           <Box sx={{ mt: 1 }}>
-                            {contractContentType.includes('pdf') ? (
-                              <Button
-                                size="small"
-                                variant="outlined"
-                                onClick={() => setZoomContractOpen(true)}
-                                sx={{ textTransform: 'none', bgcolor: 'background.paper' }}
-                              >
-                                {tr('Xem toàn màn hình / Tải về', 'Open full view / Download')}
-                              </Button>
-                            ) : (
-                              <Button
-                                size="small"
-                                variant="outlined"
-                                component="a"
-                                href={contractBlobUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                sx={{ textTransform: 'none', bgcolor: 'background.paper' }}
-                              >
-                                Mở xem toàn màn hình / Tải về
-                              </Button>
-                            )}
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              onClick={() => setZoomContractOpen(true)}
+                              sx={{ textTransform: 'none', bgcolor: 'background.paper' }}
+                            >
+                              {tr('Xem toàn màn hình / Tải về', 'Open full view / Download')}
+                            </Button>
                           </Box>
                         </Box>
                       ) : (
@@ -1817,8 +1803,9 @@ export function InspectorProfileDialog({ open, onClose, inspectorId }: Inspector
         open={zoomContractOpen}
         onClose={() => setZoomContractOpen(false)}
         title={tr('Hợp đồng đối tác đã ký', 'Signed Partner Contract')}
-        fileName={`partner-contract-${inspectorId ?? 'file'}.pdf`}
+        fileName={`partner-contract-${inspectorId ?? 'file'}.${contractContentType.includes('pdf') ? 'pdf' : 'png'}`}
         src={contractBlobUrl}
+        isImage={!contractContentType.includes('pdf')}
       />
     </>
   );

@@ -93,7 +93,6 @@ it('generates and revises a Word draft while keeping template download and signe
     occurrences: [],
     currentQuote: {
       id: 'q-1',
-      scopeSnapshot: 'Visual survey',
       firstOccurrenceStartAt: '2026-12-30T01:00:00Z',
       firstOccurrenceEndAt: '2026-12-30T03:00:00Z',
       currency: 'VND',
@@ -114,6 +113,7 @@ it('generates and revises a Word draft while keeping template download and signe
   expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Download draft' })).toBeTruthy();
   expect(screen.queryByText('Quoted scope')).toBeNull();
+  expect(screen.queryByText('Legal basis & terms')).toBeNull();
   expect(screen.getByRole('button', { name: 'Upload signed scan' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Confirm upload' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'More template actions' }));

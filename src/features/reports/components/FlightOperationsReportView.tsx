@@ -21,7 +21,6 @@ import {
   Typography,
   useTheme,
 } from '@mui/material';
-import { alpha } from '@mui/material/styles';
 import BatteryChargingFullRounded from '@mui/icons-material/BatteryChargingFullRounded';
 import BugReportRounded from '@mui/icons-material/BugReportRounded';
 import CloseRounded from '@mui/icons-material/CloseRounded';
@@ -60,26 +59,10 @@ import { getProblemCode } from '@/shared/api/problem';
 import { QueryState } from '@/shared/ui/QueryState';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { MapLibreFlightTrajectoryCanvas } from './MapLibreFlightTrajectoryCanvas';
+import { filterViolationsForFlight, summarizeAirspaceViolations } from './airspaceAlertSummary';
+import { AirspaceGeofenceAlertBanner } from './AirspaceGeofenceAlertBanner';
 
-export type AirspaceAlertKind = 'NO_FLY_BREACH' | 'RESTRICTED_ENTRY' | 'PROXIMITY';
-
-/** Strips internal BQP authority catalog identifiers (e.g. `Vùng Cấm Bay BQP #44238`) while keeping real named places. */
-function formatReadableAirspaceZoneName(
-  zoneName: string | null | undefined,
-  zoneCode: string | null | undefined,
-): string | null {
-  const raw = (zoneName ?? '').trim();
-  if (!raw) return null;
-  if (/^(?:Vùng\s+(?:Cấm|Hạn\s*Chế)\s+Bay\s+)?BQP\b/i.test(raw)) return null;
-  if (/^BQP[-_ ]?(?:CB|HCB)?[-_ ]?\d+$/i.test(raw)) return null;
-  if (zoneCode && /^BQP[-_ ]/i.test(zoneCode) && /BQP\s*#?\d+/i.test(raw)) return null;
-  const cleaned = raw
-    .replace(/\s*\(cambay\.mod\.gov\.vn\)\s*/gi, ' ')
-    .replace(/\s*\(?BQP(?:\s*#\d+)?\)?\s*/gi, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return cleaned || null;
-}
+export type { AirspaceAlertKind } from './airspaceAlertSummary';
 
 interface FlightOperationsReportViewProps {
   inspectionId: string;
@@ -227,6 +210,7 @@ export function FlightOperationsReportView({
 
   // Synchronized crosshair index across telemetry timeline charts
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const [lockedIdx, setLockedIdx] = useState<number | null>(null);
   const [permitDialogOpen, setPermitDialogOpen] = useState(false);
   const [expanded, setExpanded] = useState(!collapsible || defaultExpanded);
   const [selectedFlightId, setSelectedFlightId] = useState<string | null>(null);
@@ -330,51 +314,23 @@ export function FlightOperationsReportView({
     ),
     retry: false,
   });
-  const violations: FlightAirspaceViolation[] = useMemo(() => {
-    const raw = violationsQuery.data ?? [];
-    if (!effectiveFlightId) return raw;
-    return raw.filter((v) => !v.flightId || v.flightId === effectiveFlightId);
-  }, [violationsQuery.data, effectiveFlightId]);
-  const summarizedViolations = useMemo(() => {
-    const byBucket = new Map<
-      string,
-      {
-        key: string;
-        kind: AirspaceAlertKind;
-        zoneLabel: string | null;
-        minDistanceMeters: number;
-        count: number;
-      }
-    >();
-    for (const v of violations) {
-      const kind: AirspaceAlertKind =
-        v.violationSeverity === 'NO_FLY_BREACH'
-          ? 'NO_FLY_BREACH'
-          : v.violationSeverity === 'RESTRICTED_ENTRY'
-            ? 'RESTRICTED_ENTRY'
-            : 'PROXIMITY';
-      const zoneLabel = formatReadableAirspaceZoneName(v.zoneName, v.zoneCode);
-      const key = `${kind}::${(zoneLabel ?? '__generic__').toLowerCase()}`;
-      const dist = Number.isFinite(Number(v.distanceToZoneMeters))
-        ? Math.max(0, Math.round(Number(v.distanceToZoneMeters)))
-        : 0;
-      const prev = byBucket.get(key);
-      if (!prev) {
-        byBucket.set(key, { key, kind, zoneLabel, minDistanceMeters: dist, count: 1 });
-      } else {
-        prev.minDistanceMeters = Math.min(prev.minDistanceMeters, dist);
-        prev.count += 1;
-      }
-    }
-    const rank = (kind: AirspaceAlertKind) =>
-      kind === 'NO_FLY_BREACH' ? 0 : kind === 'RESTRICTED_ENTRY' ? 1 : 2;
-    return Array.from(byBucket.values()).sort(
-      (a, b) =>
-        rank(a.kind) - rank(b.kind) ||
-        a.minDistanceMeters - b.minDistanceMeters ||
-        b.count - a.count,
-    );
-  }, [violations]);
+  const violations: FlightAirspaceViolation[] = useMemo(
+    () =>
+      filterViolationsForFlight(
+        violationsQuery.data ?? [],
+        effectiveFlightId,
+        activeFlight?.startedAt ?? report?.startedAt ?? null,
+        activeFlight?.endedAt ?? report?.endedAt ?? null,
+      ),
+    [
+      violationsQuery.data,
+      effectiveFlightId,
+      activeFlight?.startedAt,
+      activeFlight?.endedAt,
+      report?.startedAt,
+      report?.endedAt,
+    ],
+  );
   const trace: SmartDroneHubFlightTracePoint[] = useMemo(
     () => report?.flightTrace ?? [],
     [report?.flightTrace],
@@ -415,6 +371,15 @@ export function FlightOperationsReportView({
           !(Math.abs(point.latitude) < 1e-6 && Math.abs(point.longitude) < 1e-6),
       ),
     [enrichedSamples],
+  );
+  const airspaceSummary = useMemo(
+    () =>
+      summarizeAirspaceViolations(
+        violations,
+        gpsSamples,
+        activeFlight?.startedAt ?? report?.startedAt ?? null,
+      ),
+    [violations, gpsSamples, activeFlight?.startedAt, report?.startedAt],
   );
   const hasAltitudeSamples = useMemo(
     () => enrichedSamples.some((point) => point.altitude != null && Number.isFinite(point.altitude)),
@@ -616,69 +581,13 @@ export function FlightOperationsReportView({
     </Paper>
   ) : null;
 
-  const hasBreachViolation = summarizedViolations.some((v) => v.kind === 'NO_FLY_BREACH');
   const airspaceAlertsBanner =
-    summarizedViolations.length > 0 ? (
-      <Alert severity={hasBreachViolation ? 'error' : 'warning'} sx={{ borderRadius: '10px', py: 0.75 }}>
-        <Stack
-          direction={{ xs: 'column', sm: 'row' }}
-          useFlexGap
-          spacing={1}
-          sx={{ alignItems: { sm: 'center' }, flexWrap: 'wrap' }}
-        >
-          <Typography variant="subtitle2" sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
-            {locale === 'vi' ? 'Cảnh báo không phận' : 'Airspace Geofence Alerts'}
-          </Typography>
-          <Stack direction="row" useFlexGap spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-            {summarizedViolations.slice(0, 6).map((v) => {
-              const kindLabel =
-                v.kind === 'NO_FLY_BREACH'
-                  ? locale === 'vi'
-                    ? 'Vào vùng cấm bay'
-                    : 'Entered No-Fly Zone'
-                  : v.kind === 'RESTRICTED_ENTRY'
-                    ? locale === 'vi'
-                      ? 'Vào vùng hạn chế bay'
-                      : 'Entered Restricted Zone'
-                    : locale === 'vi'
-                      ? 'Gần vùng cấm bay'
-                      : 'Near No-Fly Zone';
-              const isBreach = v.kind === 'NO_FLY_BREACH';
-              const labelParts = [
-                kindLabel,
-                v.zoneLabel,
-                v.kind === 'PROXIMITY' && v.minDistanceMeters > 0
-                  ? `${v.minDistanceMeters}m`
-                  : null,
-                v.count > 1 ? `${v.count}×` : null,
-              ].filter(Boolean);
-              return (
-                <Chip
-                  key={v.key}
-                  size="small"
-                  label={labelParts.join(' · ')}
-                  sx={(theme) => ({
-                    height: 24,
-                    borderRadius: '6px',
-                    fontWeight: 600,
-                    fontSize: '0.75rem',
-                    bgcolor: alpha(
-                      isBreach ? theme.palette.error.main : theme.palette.warning.main,
-                      0.09,
-                    ),
-                    color: isBreach ? theme.palette.error.dark : theme.palette.warning.dark,
-                  })}
-                />
-              );
-            })}
-            {summarizedViolations.length > 6 && (
-              <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                {`+${summarizedViolations.length - 6}`}
-              </Typography>
-            )}
-          </Stack>
-        </Stack>
-      </Alert>
+    airspaceSummary.buckets.length > 0 ? (
+      <AirspaceGeofenceAlertBanner
+        buckets={airspaceSummary.buckets}
+        episodes={airspaceSummary.episodes}
+        totalAlerts={violations.length}
+      />
     ) : null;
 
   const handleRefreshPendingReport = () => {
@@ -990,6 +899,8 @@ export function FlightOperationsReportView({
                 pal={pal}
                 hoverIdx={hoverIdx}
                 onHoverIdx={setHoverIdx}
+                lockedIdx={lockedIdx}
+                onSelectIdx={setLockedIdx}
               />
             ) : (
               <Alert severity="info" sx={{ borderRadius: '10px', alignSelf: 'start' }}>
@@ -1236,12 +1147,16 @@ function GpsTrajectoryMapCard({
   pal,
   hoverIdx,
   onHoverIdx,
+  lockedIdx,
+  onSelectIdx,
 }: {
   samples: EnrichedSample[];
   evidenceList: EvidenceItem[];
   pal: typeof VIZ_PALETTE.light;
   hoverIdx: number | null;
   onHoverIdx: (idx: number | null) => void;
+  lockedIdx: number | null;
+  onSelectIdx: (idx: number | null) => void;
 }) {
   const { t } = useLocale();
   const hasAltitudeFor3d = useMemo(
@@ -1251,7 +1166,6 @@ function GpsTrajectoryMapCard({
   const [expanded, setExpanded] = useState(false);
   const [viewDimension, setViewDimension] = useState<'2d' | '3d'>(hasAltitudeFor3d ? '3d' : '2d');
   const [mapStyle, setMapStyle] = useState<'street' | 'satellite'>('street');
-  const [lockedIdx, setLockedIdx] = useState<number | null>(null);
   const effectiveDimension = hasAltitudeFor3d ? viewDimension : '2d';
 
   const geoEvidence = useMemo(
@@ -1263,8 +1177,6 @@ function GpsTrajectoryMapCard({
   );
 
   const activeIdx = hoverIdx ?? lockedIdx;
-  const activeSample =
-    activeIdx != null && samples[activeIdx] ? samples[activeIdx] : null;
 
   return (
     <>
@@ -1304,13 +1216,6 @@ function GpsTrajectoryMapCard({
             spacing={0.75}
             sx={{ alignItems: 'center', flexShrink: 0 }}
           >
-            {activeSample && (
-              <Chip
-                size="small"
-                label={`${fmtOffsetSec(activeSample.elapsedSec)} · ${activeSample.altitude == null ? '—' : `${activeSample.altitude.toFixed(1)} m`}`}
-                sx={{ height: 22, fontSize: '0.75rem', fontWeight: 600 }}
-              />
-            )}
             <Button
               size="small"
               variant={effectiveDimension === '3d' ? 'contained' : 'outlined'}
@@ -1369,7 +1274,7 @@ function GpsTrajectoryMapCard({
           viewDimension={effectiveDimension}
           mapStyle={mapStyle}
           activeIdx={activeIdx}
-          onSelectIdx={setLockedIdx}
+          onSelectIdx={onSelectIdx}
           onHoverIdx={onHoverIdx}
         />
       </Paper>
@@ -1399,13 +1304,6 @@ function GpsTrajectoryMapCard({
             <LegendSwatch color={pal.series2} label={t('End')} />
           </Stack>
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 0.5 }}>
-            {activeSample && (
-              <Chip
-                size="small"
-                label={`${fmtOffsetSec(activeSample.elapsedSec)} · ${activeSample.altitude == null ? '—' : `${activeSample.altitude.toFixed(1)} m`}`}
-                sx={{ height: 24, fontSize: '0.75rem', fontWeight: 600 }}
-              />
-            )}
             <Button
               size="small"
               variant={effectiveDimension === '3d' ? 'contained' : 'outlined'}
@@ -1443,7 +1341,7 @@ function GpsTrajectoryMapCard({
             viewDimension={effectiveDimension}
             mapStyle={mapStyle}
             activeIdx={activeIdx}
-            onSelectIdx={setLockedIdx}
+            onSelectIdx={onSelectIdx}
             onHoverIdx={onHoverIdx}
           />
         </DialogContent>

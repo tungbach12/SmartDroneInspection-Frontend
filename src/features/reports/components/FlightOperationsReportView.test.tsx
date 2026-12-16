@@ -622,7 +622,7 @@ describe('FlightOperationsReportView', () => {
     renderReport();
 
     expect(await screen.findByText('Airspace Geofence Alerts')).toBeTruthy();
-    expect(screen.getAllByText('Entered No-Fly Zone · 42×')).toHaveLength(1);
+    expect(screen.getAllByText('Entered No-Fly Zone · 1 entry (42 alerts)')).toHaveLength(1);
     expect(screen.getAllByText('Near No-Fly Zone · 18m')).toHaveLength(1);
     expect(screen.getAllByText('Near No-Fly Zone · Sector B Buffer · 24m')).toHaveLength(1);
     expect(screen.queryByText(/BQP|44238|⛔|⚠️/)).toBeNull();
@@ -740,13 +740,13 @@ describe('FlightOperationsReportView', () => {
       </QueryClientProvider>,
     );
 
-    expect(await screen.findByText('Entered Restricted Zone · Bravo Restricted')).toBeTruthy();
-    expect(screen.queryByText('Entered No-Fly Zone · Alpha Zone')).toBeNull();
+    expect(await screen.findByText('Entered Restricted Zone · Bravo Restricted · 00:00')).toBeTruthy();
+    expect(screen.queryByText(/Entered No-Fly Zone · Alpha Zone/)).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: /Flight 1/i }));
 
-    expect(await screen.findByText('Entered No-Fly Zone · Alpha Zone')).toBeTruthy();
-    expect(screen.queryByText('Entered Restricted Zone · Bravo Restricted')).toBeNull();
+    expect(await screen.findByText('Entered No-Fly Zone · Alpha Zone · 00:00')).toBeTruthy();
+    expect(screen.queryByText(/Entered Restricted Zone · Bravo Restricted/)).toBeNull();
   });
 });
 

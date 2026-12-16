@@ -12,7 +12,6 @@ import {
   DialogTitle,
   Divider,
   IconButton,
-  Link,
   Pagination,
   Paper,
   Stack,
@@ -273,7 +272,7 @@ export default function Mf1ReviewPage({
   const [telemetryLoading, setTelemetryLoading] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [pdfModalDoc, setPdfModalDoc] = useState<{ label: string; url: string } | null>(null);
+  const [pdfModalDoc, setPdfModalDoc] = useState<{ label: string; url: string; isImage?: boolean } | null>(null);
 
   // Inspector application review dialog state
   const [selectedApplication, setSelectedApplication] = useState<InspectorApplication | null>(null);
@@ -1682,16 +1681,14 @@ export default function Mf1ReviewPage({
                                   />
                                 )}
                                 {img.url && (
-                                  <Link
-                                    href={img.url}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    underline="hover"
-                                    sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, mt: 0.75, fontSize: '0.75rem' }}
+                                  <Button
+                                    size="small"
+                                    startIcon={<OpenInNewRounded sx={{ fontSize: 14 }} />}
+                                    onClick={() => setPdfModalDoc({ label: img.label, url: img.url, isImage: true })}
+                                    sx={{ mt: 0.75, px: 0.5, fontSize: '0.75rem', textTransform: 'none' }}
                                   >
-                                    <OpenInNewRounded sx={{ fontSize: 14 }} />
                                     {tr('Mở toàn màn hình', 'Open full size')}
-                                  </Link>
+                                  </Button>
                                 )}
                               </Box>
                             ))}
@@ -1759,27 +1756,18 @@ export default function Mf1ReviewPage({
                                 />
                               )}
                               {doc.url && (
-                                doc.isPdf ? (
-                                  <Button
-                                    size="small"
-                                    startIcon={<OpenInNewRounded sx={{ fontSize: 14 }} />}
-                                    onClick={() => setPdfModalDoc({ label: doc.label, url: doc.url })}
-                                    sx={{ mt: 0.75, px: 0.5, fontSize: '0.75rem', textTransform: 'none' }}
-                                  >
-                                    {tr('Xem toàn màn hình', 'Open full size')}
-                                  </Button>
-                                ) : (
-                                  <Link
-                                    href={doc.url}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    underline="hover"
-                                    sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, mt: 0.75, fontSize: '0.75rem' }}
-                                  >
-                                    <OpenInNewRounded sx={{ fontSize: 14 }} />
-                                    {tr('Mở toàn màn hình', 'Open full size')}
-                                  </Link>
-                                )
+                                <Button
+                                  size="small"
+                                  startIcon={<OpenInNewRounded sx={{ fontSize: 14 }} />}
+                                  onClick={() =>
+                                    setPdfModalDoc({ label: doc.label, url: doc.url, isImage: !doc.isPdf })
+                                  }
+                                  sx={{ mt: 0.75, px: 0.5, fontSize: '0.75rem', textTransform: 'none' }}
+                                >
+                                  {doc.isPdf
+                                    ? tr('Xem toàn màn hình', 'Open full size')
+                                    : tr('Mở toàn màn hình', 'Open full size')}
+                                </Button>
                               )}
                             </Box>
                           ))}
@@ -2162,6 +2150,7 @@ export default function Mf1ReviewPage({
         onClose={() => setPdfModalDoc(null)}
         title={pdfModalDoc?.label ?? tr('Tài liệu PDF', 'PDF Document')}
         src={pdfModalDoc?.url ?? null}
+        isImage={Boolean(pdfModalDoc?.isImage)}
       />
     </Box>
   );

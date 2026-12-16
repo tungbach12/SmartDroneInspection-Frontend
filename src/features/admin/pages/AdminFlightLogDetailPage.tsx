@@ -11,6 +11,7 @@ import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { QueryState } from '@/shared/ui/QueryState';
+import { filterViolationsForFlight } from '@/features/reports/components/airspaceAlertSummary';
 import { adminFlightLogApi, type AdminFlightLogItem } from '../api/adminFlightLogApi';
 import { AdminFlightLogTelemetryView } from '../components/AdminFlightLogTelemetryView';
 
@@ -93,8 +94,13 @@ export default function AdminFlightLogDetailPage() {
   const scopedViolations = useMemo(() => {
     const raw = violationsQuery.data ?? [];
     if (!flightLog) return raw;
-    return raw.filter((v) => !v.flightId || v.flightId === flightLog.flightId);
-  }, [violationsQuery.data, flightLog]);
+    return filterViolationsForFlight(
+      raw,
+      flightLog.flightId,
+      reportQuery.data?.startedAt ?? flightLog.startedAt,
+      reportQuery.data?.endedAt ?? flightLog.endedAt,
+    );
+  }, [violationsQuery.data, flightLog, reportQuery.data?.startedAt, reportQuery.data?.endedAt]);
 
   const flightTitle = flightLog
     ? flightLog.flightLabel || `${tr('Chuyến bay', 'Flight')} #${flightLog.flightNumber}`

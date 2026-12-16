@@ -28,6 +28,14 @@ const WEBGL_SUPPORTED =
   typeof window.WebGLRenderingContext !== 'undefined' &&
   !import.meta.env.VITEST;
 
+function formatElapsedSec(sec: number | null | undefined): string {
+  if (sec == null || !Number.isFinite(sec)) return '—';
+  const s = Math.max(0, Math.round(sec));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+}
+
 export interface TrajectoryEnrichedSample extends SmartDroneHubFlightTracePoint {
   idx: number;
   elapsedSec: number | null;
@@ -65,6 +73,8 @@ export function MapLibreFlightTrajectoryCanvas({
   const mapRef = useRef<maplibregl.Map | null>(null);
   const styleReadyRef = useRef(false);
   const threeControllerRef = useRef<TrajectoryThreeController | null>(null);
+  const activeSample =
+    activeIdx != null && samples[activeIdx] ? samples[activeIdx] : null;
 
   const trajectory = useMemo(() => {
     const extraCoords = geoEvidence
@@ -409,6 +419,35 @@ export function MapLibreFlightTrajectoryCanvas({
           },
         }}
       />
+
+      {/* Minimal top-left active-sample HUD pill so hovering never wraps the card header */}
+      {activeSample && (
+        <Box
+          data-testid="trajectory-active-sample-hud"
+          sx={(theme) => ({
+            position: 'absolute',
+            top: 8,
+            left: 8,
+            zIndex: 2,
+            pointerEvents: 'none',
+            px: 1,
+            py: 0.35,
+            borderRadius: '8px',
+            bgcolor: alpha(theme.palette.background.paper, 0.92),
+            backdropFilter: 'blur(6px)',
+            border: '1px solid',
+            borderColor: 'divider',
+            boxShadow: '0 2px 6px rgba(0,0,0,0.16)',
+            fontSize: '0.75rem',
+            fontWeight: 600,
+            lineHeight: 1.4,
+            color: 'text.primary',
+            fontVariantNumeric: 'tabular-nums',
+          })}
+        >
+          {`${formatElapsedSec(activeSample.elapsedSec)} · ${activeSample.altitude == null ? '—' : `${activeSample.altitude.toFixed(1)} m`}`}
+        </Box>
+      )}
 
       {/* Minimal bottom-right map controls */}
       <Stack

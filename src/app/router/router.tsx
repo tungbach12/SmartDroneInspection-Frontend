@@ -9,7 +9,6 @@ import {
 import { lazyWithRetry } from './lazyWithRetry';
 import { AppErrorBoundary, RouteErrorFallback } from './RouteErrorFallback';
 import { BrandLoadingScreen } from '@/shared/components/BrandLoadingScreen';
-import { AppShell } from '@/app/layouts/AppShell';
 import {
   getLegacySectionRedirectPath,
   getPortalEntryPath,
@@ -32,12 +31,19 @@ import AccessDeniedPage from '@/features/auth/pages/AccessDeniedPage';
 import { LOGIN_AUDIENCES, LOGIN_PAGES } from '@/features/auth/utils/loginAudience';
 import LandingPage from '@/features/landing/pages/LandingPage';
 import { getDedicatedLandingAudience, LANDING_PATHS, type LandingAudience } from '@/features/landing/landingAudience';
-import { MotionLabPage } from '@/features/landing/pages/MotionLabPage';
 import PortalSelectionPage from '@/app/pages/PortalSelectionPage';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { ToastHost } from '@/shared/ui/Toast';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 
+const AppShell = lazyWithRetry(() =>
+  import('@/app/layouts/AppShell').then(({ AppShell }) => ({ default: AppShell })),
+);
+const MotionLabPage = lazyWithRetry(() =>
+  import('@/features/landing/pages/MotionLabPage').then(({ MotionLabPage }) => ({
+    default: MotionLabPage,
+  })),
+);
 const LoginPage = lazyWithRetry(() => import('@/features/auth/pages/LoginPage'));
 const OAuthCallbackPage = lazyWithRetry(() => import('@/features/auth/pages/OAuthCallbackPage'));
 const RegisterPage = lazyWithRetry(() => import('@/features/auth/pages/RegisterPage'));

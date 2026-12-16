@@ -2,14 +2,12 @@ import { useState, type ReactNode } from 'react';
 import { Box, Button, Divider, Stack, Typography } from '@mui/material';
 import CheckCircleOutlineRoundedIcon from '@mui/icons-material/CheckCircleOutlineRounded';
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
-import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import { LoadingButton } from '@/shared/ui/LoadingButton';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import type { ServiceRequest } from '../api/contractApi';
 import { useDownloadSignedContract } from '../hooks/useContracts';
 import { extractContractErrorText } from './contractStage';
-import { LegalBasisDialog } from './LegalBasisDialog';
 import { ReceiptPreviewDialog } from './ReceiptPreviewDialog';
 
 interface ContractFileBannerProps {
@@ -29,7 +27,6 @@ export function ContractFileBanner({
   const download = useDownloadSignedContract();
   const [downloading, setDownloading] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
-  const [legalOpen, setLegalOpen] = useState(false);
 
   const fileName = request.contractFileName;
   if (!fileName) return null;
@@ -159,30 +156,12 @@ export function ContractFileBanner({
         <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700 }}>
           {t('Paper contract')}
         </Typography>
-        <Button
-          size="small"
-          variant="outlined"
-          color="inherit"
-          startIcon={<InfoOutlinedIcon fontSize="small" />}
-          onClick={() => setLegalOpen(true)}
-          sx={{
-            textTransform: 'none',
-            fontSize: '0.75rem',
-            fontWeight: 600,
-            borderRadius: '8px',
-            borderColor: 'divider',
-            color: 'text.secondary',
-          }}
-        >
-          {t('Legal basis & terms')}
-        </Button>
       </Stack>
 
       <Divider />
 
       <Box sx={{ px: { xs: 2, sm: 2.5 }, py: 2 }}>{scanRow}</Box>
 
-      <LegalBasisDialog open={legalOpen} onClose={() => setLegalOpen(false)} />
       {previewDialog}
     </Box>
   );

@@ -16,7 +16,6 @@ import {
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import CloudUploadOutlinedIcon from '@mui/icons-material/CloudUploadOutlined';
 import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined';
-import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import InsertDriveFileOutlinedIcon from '@mui/icons-material/InsertDriveFileOutlined';
 import MoreVertOutlinedIcon from '@mui/icons-material/MoreVertOutlined';
 import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined';
@@ -28,7 +27,6 @@ import { useUploadSignedContract } from '../../hooks/useContracts';
 import { extractContractErrorText } from '../../shared/contractStage';
 import { ContractDepositCard } from '../../shared/ContractDepositCard';
 import { ContractFileBanner } from '../../shared/ContractFileBanner';
-import { LegalBasisDialog } from '../../shared/LegalBasisDialog';
 import { ReceiptPreviewDialog } from '../../shared/ReceiptPreviewDialog';
 import { ManagerContractDraft } from './ManagerContractDraft';
 
@@ -155,7 +153,6 @@ export function ManagerContractUploadStep({
   const [replacing, setReplacing] = useState(false);
   const [scanMenuAnchor, setScanMenuAnchor] = useState<HTMLElement | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
-  const [legalOpen, setLegalOpen] = useState(false);
   const hasSignedScan = Boolean(request.contractFileName);
   const hasDispatchedOccurrence = (request.occurrences ?? []).some(
     (occ) => Boolean(occ.inspectionId) || occ.status === 'ASSIGNED',
@@ -215,23 +212,6 @@ export function ManagerContractUploadStep({
           <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700 }}>
             {t('Paper contract')}
           </Typography>
-          <Button
-            size="small"
-            variant="outlined"
-            color="inherit"
-            startIcon={<InfoOutlinedIcon fontSize="small" />}
-            onClick={() => setLegalOpen(true)}
-            sx={{
-              textTransform: 'none',
-              fontSize: '0.75rem',
-              fontWeight: 600,
-              borderRadius: '8px',
-              borderColor: 'divider',
-              color: 'text.secondary',
-            }}
-          >
-            {t('Legal basis & terms')}
-          </Button>
         </Stack>
 
         <Divider />
@@ -499,7 +479,6 @@ export function ManagerContractUploadStep({
         />
       )}
 
-      <LegalBasisDialog open={legalOpen} onClose={() => setLegalOpen(false)} />
       <ReceiptPreviewDialog
         open={previewOpen && Boolean(file)}
         title={t('Signed contract scan')}

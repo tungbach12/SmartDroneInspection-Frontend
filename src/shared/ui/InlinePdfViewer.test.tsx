@@ -79,4 +79,22 @@ describe('InlinePdfViewer', () => {
     });
     expect(document.querySelector('iframe')).toBeNull();
   });
+
+  it('renders image preview inside modal with image download filename when isImage is true', () => {
+    render(
+      <InlinePdfModal
+        open
+        onClose={vi.fn()}
+        title="Drone photo #1"
+        src="blob:mock-drone-photo"
+        isImage
+      />,
+    );
+
+    const img = screen.getByRole('img', { name: 'Drone photo #1' }) as HTMLImageElement;
+    expect(img.src).toBe('blob:mock-drone-photo');
+    const downloadLink = screen.getByRole('link', { name: /download/i });
+    expect(downloadLink.getAttribute('download')).toBe('drone-photo-#1.png');
+    expect(document.querySelector('iframe')).toBeNull();
+  });
 });

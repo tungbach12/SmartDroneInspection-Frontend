@@ -2170,13 +2170,6 @@
   "No GPS trajectory points were supplied in this source.": "Nguồn này không cung cấp điểm quỹ đạo GPS.",
   "Altitude data not included in this log": "Nhật ký này không có dữ liệu độ cao",
   "Paper contract evidence": "Hồ sơ hợp đồng bản giấy",
-  "Legal basis & terms": "Cơ sở pháp lý & điều kiện",
-  "Legal basis & mandatory conditions": "Cơ sở pháp lý & điều kiện bắt buộc",
-  "Commercial service contract": "Hợp đồng dịch vụ thương mại",
-  "(Articles 513–521 Civil Code 91/2015/QH13 & Articles 74–87 Commercial Law 36/2005/QH11): records survey asset scope, occurrence count (One-time / Recurring), VND/occurrence unit price, and report acceptance milestone prior to payment.": "(Điều 513–521 Bộ luật Dân sự 91/2015/QH13 & Điều 74–87 Luật Thương mại 36/2005/QH11): ghi nhận phạm vi tài sản khảo sát, số đợt bay (One-time / Recurring), đơn giá VND/đợt và mốc nghiệm thu báo cáo trước khi thanh toán.",
-  "Flight permit & UAV category compliance": "Chế độ cấp phép bay & phân hạng phương tiện bay",
-  "(Articles 4, 21, 22 & 27 Decree 288/2025/ND-CP; Air Defense Law 49/2024/QH15): flight permit dossier must be submitted at least 07 working days in advance; each independent flight mission (including post-maintenance re-inspections) requires a valid Flight Permit and pilot with appropriate MTOW license rating (Class A for UAV < 2 kg; Class B for UAV ≥ 2 kg).": "(Điều 4, 21, 22 & 27 Nghị định 288/2025/NĐ-CP; Luật PKND 49/2024/QH15): hồ sơ xin phép bay nộp trước tối thiểu 07 ngày làm việc; mỗi đợt bay độc lập (bao gồm cả bay kiểm tra lại sau bảo trì) phải có Giấy phép bay còn hiệu lực và phi công có hạng bằng lái phù hợp MTOW (Hạng A cho UAV < 2 kg; Hạng B cho UAV ≥ 2 kg).",
-  "Understood": "Đã hiểu",
   "Customer acceptance is required before the Manager can upload contract evidence.": "Cần có sự chấp thuận của Khách hàng trước khi Quản lý dịch vụ có thể tải lên hồ sơ hợp đồng.",
   "Upload the scan after both parties sign the paper contract offline. No online signature or payment is collected here.": "Tải lên bản scan sau khi hai bên đã ký hợp đồng giấy ngoại tuyến. Hệ thống không thu phí hoặc ký điện tử trực tuyến tại đây.",
   "Choose signed contract scan": "Chọn bản scan hợp đồng đã ký",
@@ -2236,7 +2229,6 @@
   "Waiting for the Inspector to confirm the flight.": "Đang chờ Inspector xác nhận lịch bay.",
   "Service requests are available to Customer and Manager accounts.":
     "Yêu cầu dịch vụ dành cho tài khoản Khách hàng và Quản lý.",
-  "Enter the quoted inspection scope.": "Nhập phạm vi kiểm định được báo giá.",
   "Enter a positive price with no more than two decimal places.":
     "Nhập đơn giá dương, tối đa hai chữ số thập phân.",
   "The proposed occurrence end must be after its start.":
@@ -2296,7 +2288,6 @@
   "Message manager to negotiate": "Nhắn tin thương lượng với Quản lý",
   "Edit current quote": "Chỉnh sửa báo giá hiện tại",
   "Create quote": "Tạo báo giá",
-  "Quoted scope": "Phạm vi báo giá",
   "First occurrence start": "Bắt đầu đợt bay đầu tiên",
   "First occurrence end": "Kết thúc đợt bay đầu tiên",
   "Partner Inspector": "Thanh tra viên đối tác",
@@ -3471,8 +3462,6 @@
   "Confirmed at": "Thời gian xác nhận",
   "Cancel pending order": "Hủy giao dịch đang chờ",
   "Contract deposit has not been settled yet. Complete the deposit in Step 3 before assigning an Inspector and drone.": "Hợp đồng chưa hoàn tất đặt cọc. Vui lòng hoàn tất đặt cọc ở Bước 3 trước khi phân công Inspector và drone.",
-  "Non-refundable contract deposit": "Đặt cọc hợp đồng không hoàn lại",
-  "Once the paper contract is signed, the configured contract deposit is collected upfront online (via Sepay VietQR or VNPay) to lock crew and drone scheduling. This deposit is non-refundable if any contracted flight or contract is cancelled after signing.": "Sau khi ký hợp đồng giấy, khoản đặt cọc theo tỷ lệ cấu hình được thu trước trực tuyến (qua Sepay VietQR hoặc VNPay) để khóa lịch phi công và thiết bị. Khoản cọc này không hoàn lại nếu hủy hợp đồng hoặc hủy đợt bay sau khi ký kết.",
   "Contract deposit rate": "Tỷ lệ đặt cọc hợp đồng",
   "Upfront non-refundable deposit required after contract signing before crew dispatch (default 30%).": "Khoản cọc không hoàn lại thu sau khi ký hợp đồng để mở khóa điều phối đội bay (mặc định 30%).",
   "Contract Deposit Rate (%)": "Tỷ lệ đặt cọc (%)",
@@ -4012,4 +4001,9 @@
   "Discard changes": "Hủy thay đổi",
   "Activate": "Kích hoạt",
   "License class activated": "Đã kích hoạt hạng giấy phép",
+  "If the bridge did not connect automatically (for example inside Orca or a tunneled browser), open this page in Windows Chrome/Edge for 1-click pairing or run in PowerShell (expires in 120s):":
+    "Nếu cầu nối không tự kết nối (ví dụ khi dùng trình duyệt qua tunnel như Orca), hãy mở trang này bằng Chrome/Edge trên Windows để ghép nối 1 chạm hoặc chạy lệnh sau trong PowerShell (hết hạn sau 120 giây):",
+  "Copy PowerShell command": "Sao chép lệnh PowerShell",
+  "Copy link": "Sao chép liên kết",
+  "Copied!": "Đã sao chép!",
 };
