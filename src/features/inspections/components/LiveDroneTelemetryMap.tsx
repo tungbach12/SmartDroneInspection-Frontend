@@ -1,15 +1,20 @@
 import GpsFixedRoundedIcon from '@mui/icons-material/GpsFixedRounded';
+import GppBadRoundedIcon from '@mui/icons-material/GppBadRounded';
 import MyLocationRoundedIcon from '@mui/icons-material/MyLocationRounded';
 import VolumeOffOutlinedIcon from '@mui/icons-material/VolumeOffOutlined';
 import VolumeUpOutlinedIcon from '@mui/icons-material/VolumeUpOutlined';
-import { Box, IconButton, Tooltip, Typography } from '@mui/material';
-import { useMemo, useState } from 'react';
+import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
+import { Box, IconButton, Stack, Tooltip, Typography } from '@mui/material';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { computePolygonCentroid, toLatLonPoints, type GeoPointDto } from '@/shared/airspace/airspaceZones';
 import { SlippyAirspaceMap, type SlippyMapRenderContext } from '@/shared/airspace/SlippyAirspaceMap';
 import type { AirspaceLegendItem } from '@/shared/airspace/BqpAirspaceLegend';
 import { metersToPixels, type SlippyMapTileStyle } from '@/shared/airspace/webMercator';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import type { SmartDroneHubFlightTracePoint } from '../api/smartDroneHubApi';
+import { DroneTelemetryMarker } from './DroneTelemetryMarker';
+
+const LiveDroneTelemetryMap3D = lazy(() => import('./LiveDroneTelemetryMap3D'));
 
 export interface LiveDroneTelemetryMapProps {
   latitude: number | null;
@@ -37,19 +42,12 @@ export interface LiveDroneTelemetryMapProps {
 
 const DEFAULT_FALLBACK_CENTER = { lat: 10.7769, lon: 106.7009 };
 
-function formatMapMetric(value: number): string {
-  const normalized = Math.abs(value) < 0.05 ? 0 : value;
-  return normalized.toFixed(1);
-}
-
 export function LiveDroneTelemetryMap({
   latitude,
   longitude,
   headingDeg,
   altitudeMeters,
   groundSpeedMps,
-  connected,
-  signalState,
   flightTrace = [],
   assetName,
   assetLatitude,
@@ -60,7 +58,6 @@ export function LiveDroneTelemetryMap({
   insideRestrictedZone = false,
   distanceToNoFlyMeters,
   nearestZoneName,
-  realtimeConnected = false,
   geofenceMuted = false,
   onToggleGeofenceMute,
 }: LiveDroneTelemetryMapProps) {
@@ -91,8 +88,14 @@ export function LiveDroneTelemetryMap({
 
   const [zoom, setZoom] = useState(17);
   const [tileStyle, setTileStyle] = useState<SlippyMapTileStyle>('satellite_hybrid');
+  const [viewDimension, setViewDimension] = useState<'2d' | '3d'>('2d');
   const [followDrone, setFollowDrone] = useState(true);
   const [manualCenter, setManualCenter] = useState(initialCenter);
+
+  const assetCoord =
+    assetLatitude != null && assetLongitude != null
+      ? { lat: assetLatitude, lon: assetLongitude }
+      : boundaryCentroid ?? null;
 
   const hasDronePosition =
     latitude != null &&
@@ -219,9 +222,9 @@ export function LiveDroneTelemetryMap({
           : 'rgba(16, 185, 129, 0.72)';
     const haloFill =
       geofenceSeverity === 'NO_FLY_BREACH'
-        ? 'rgba(239, 68, 68, 0.10)'
+        ? 'rgba(239, 68, 68, 0.18)'
         : geofenceSeverity === 'PROXIMITY_50M'
-          ? 'rgba(245, 158, 11, 0.10)'
+          ? 'rgba(245, 158, 11, 0.12)'
           : 'rgba(16, 185, 129, 0.05)';
 
     return (
@@ -237,15 +240,40 @@ export function LiveDroneTelemetryMap({
         )}
 
         {dronePoint && geofenceSeverity !== 'NONE' && bufferRadiusPx > 0 && (
-          <circle
-            cx={dronePoint.x}
-            cy={dronePoint.y}
-            r={bufferRadiusPx}
-            fill={haloFill}
-            stroke={haloStroke}
-            strokeWidth={1.75}
-            strokeDasharray={geofenceSeverity === 'NO_FLY_BREACH' ? undefined : '6 4'}
-          />
+          <>
+            <circle
+              cx={dronePoint.x}
+              cy={dronePoint.y}
+              r={bufferRadiusPx}
+              fill={haloFill}
+              stroke={haloStroke}
+              strokeWidth={geofenceSeverity === 'NO_FLY_BREACH' ? 2 : 1.75}
+              strokeDasharray={geofenceSeverity === 'NO_FLY_BREACH' ? undefined : '6 4'}
+            />
+            <circle
+              cx={dronePoint.x}
+              cy={dronePoint.y}
+              r={16}
+              fill="none"
+              stroke={haloStroke}
+              strokeWidth={2}
+            >
+              <animate
+                attributeName="r"
+                from="16"
+                to={String(Math.max(bufferRadiusPx + 8, 38))}
+                dur={geofenceSeverity === 'NO_FLY_BREACH' ? '1.4s' : '2s'}
+                repeatCount="indefinite"
+              />
+              <animate
+                attributeName="stroke-opacity"
+                from="0.85"
+                to="0"
+                dur={geofenceSeverity === 'NO_FLY_BREACH' ? '1.4s' : '2s'}
+                repeatCount="indefinite"
+              />
+            </circle>
+          </>
         )}
 
         {projectedTrace.length >= 2 && (
@@ -296,7 +324,6 @@ export function LiveDroneTelemetryMap({
         ? ctx.projectLatLon(latitude, longitude)
         : null;
 
-    const heading = typeof headingDeg === 'number' && Number.isFinite(headingDeg) ? headingDeg : 0;
     const droneAccent =
       geofenceSeverity === 'NO_FLY_BREACH'
         ? '#dc2626'
@@ -378,84 +405,14 @@ export function LiveDroneTelemetryMap({
               alignItems: 'center',
             }}
           >
-            <Box
-              sx={{
-                width: 38,
-                height: 38,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                transform: `rotate(${heading}deg)`,
-                transition: 'transform 0.25s ease',
-                filter: `drop-shadow(0 2px 5px rgba(15, 23, 42, 0.42)) drop-shadow(0 0 6px ${droneGlow})`,
-              }}
-            >
-              {/* Top-down quadcopter UAV SVG pointing North at 0 deg */}
-              <svg width="38" height="38" viewBox="0 0 40 40" fill="none" aria-hidden="true">
-                {/* Diagonal quadcopter arms */}
-                <path
-                  d="M9.5 9.5L30.5 30.5M30.5 9.5L9.5 30.5"
-                  stroke="#1e293b"
-                  strokeWidth="3.2"
-                  strokeLinecap="round"
-                />
-                <path
-                  d="M9.5 9.5L30.5 30.5M30.5 9.5L9.5 30.5"
-                  stroke="#f8fafc"
-                  strokeWidth="1.4"
-                  strokeLinecap="round"
-                />
-                {/* Four propeller discs */}
-                <circle cx="9" cy="9" r="5.6" fill="rgba(255,255,255,0.38)" stroke="#1e293b" strokeWidth="1.25" />
-                <circle cx="31" cy="9" r="5.6" fill="rgba(255,255,255,0.38)" stroke="#1e293b" strokeWidth="1.25" />
-                <circle cx="9" cy="31" r="5.6" fill="rgba(255,255,255,0.38)" stroke="#1e293b" strokeWidth="1.25" />
-                <circle cx="31" cy="31" r="5.6" fill="rgba(255,255,255,0.38)" stroke="#1e293b" strokeWidth="1.25" />
-                <circle cx="9" cy="9" r="1.7" fill={droneAccent} stroke="#ffffff" strokeWidth="0.9" />
-                <circle cx="31" cy="9" r="1.7" fill={droneAccent} stroke="#ffffff" strokeWidth="0.9" />
-                <circle cx="9" cy="31" r="1.7" fill="#334155" stroke="#ffffff" strokeWidth="0.9" />
-                <circle cx="31" cy="31" r="1.7" fill="#334155" stroke="#ffffff" strokeWidth="0.9" />
-                {/* Central aerodynamic chassis */}
-                <path
-                  d="M20 9.5C22.4 9.5 24 12.2 24 16.5V25.5C24 28.1 22.2 29.8 20 29.8C17.8 29.8 16 28.1 16 25.5V16.5C16 12.2 17.6 9.5 20 9.5Z"
-                  fill="#ffffff"
-                  stroke="#1e293b"
-                  strokeWidth="1.4"
-                />
-                {/* Forward nose gimbal & direction chevron */}
-                <path
-                  d="M20 7.2L22.9 13.8H17.1L20 7.2Z"
-                  fill={droneAccent}
-                  stroke="#ffffff"
-                  strokeWidth="1"
-                  strokeLinejoin="round"
-                />
-                <rect x="18.2" y="18.2" width="3.6" height="6.2" rx="1.6" fill="#334155" />
-              </svg>
-            </Box>
-            <Typography
-              variant="caption"
-              sx={{
-                mt: 0.2,
-                px: 0.65,
-                py: 0.1,
-                borderRadius: 1,
-                bgcolor: 'rgba(255, 255, 255, 0.92)',
-                color: '#18181b',
-                fontSize: '0.67rem',
-                fontWeight: 700,
-                fontVariantNumeric: 'tabular-nums',
-                border: `1px solid ${geofenceSeverity === 'NONE' ? 'rgba(15, 23, 42, 0.14)' : droneAccent}`,
-                boxShadow: '0 1px 4px rgba(15, 23, 42, 0.16)',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {altitudeMeters != null && Number.isFinite(altitudeMeters)
-                ? `${formatMapMetric(altitudeMeters)}m`
-                : 'UAV'}
-              {typeof groundSpeedMps === 'number' && Number.isFinite(groundSpeedMps)
-                ? ` · ${formatMapMetric(groundSpeedMps)} m/s`
-                : ''}
-            </Typography>
+            <DroneTelemetryMarker
+              altitudeMeters={altitudeMeters}
+              groundSpeedMps={groundSpeedMps}
+              headingDeg={headingDeg}
+              droneAccent={droneAccent}
+              droneGlow={droneGlow}
+              hasGeofenceAlert={geofenceSeverity !== 'NONE'}
+            />
           </Box>
         )}
       </>
@@ -464,26 +421,6 @@ export function LiveDroneTelemetryMap({
 
   const alertInkColor =
     geofenceSeverity === 'NO_FLY_BREACH' ? '#dc2626' : '#d97706';
-  const hudStatusLabel = !connected
-    ? isVi
-      ? 'Mất kết nối'
-      : 'Offline'
-    : !hasDronePosition
-      ? isVi
-        ? 'Chờ GPS'
-        : 'Waiting GPS'
-      : signalState === 'DEGRADED'
-        ? isVi
-          ? 'Tín hiệu yếu'
-          : 'Degraded'
-        : realtimeConnected
-          ? 'LIVE WS'
-          : 'LIVE';
-  const hudDotColor = !connected
-    ? '#94a3b8'
-    : !hasDronePosition || signalState === 'DEGRADED'
-      ? '#d97706'
-      : '#16a34a';
   const followLabel = followDrone
     ? isVi
       ? 'Đang bám'
@@ -493,173 +430,328 @@ export function LiveDroneTelemetryMap({
       : 'Recenter';
   const showMuteControl = Boolean(onToggleGeofenceMute && (geofenceSeverity !== 'NONE' || geofenceMuted));
 
+  const geofenceBannerNode = (() => {
+    if (geofenceSeverity === 'NONE' && !insideRestrictedZone) return undefined;
+    const isBreach = geofenceSeverity === 'NO_FLY_BREACH';
+    const isProximity = geofenceSeverity === 'PROXIMITY_50M';
+    const hasDist =
+      distanceToNoFlyMeters != null && Number.isFinite(distanceToNoFlyMeters);
+    const distMetersRounded = hasDist ? Math.max(0, Math.round(distanceToNoFlyMeters!)) : null;
+
+    const label = isBreach
+      ? isVi
+        ? 'Đang bay trong vùng cấm bay'
+        : 'No-Fly Zone Breach'
+      : isProximity
+        ? distMetersRounded != null
+          ? isVi
+            ? `Cận vùng cấm bay · ${distMetersRounded}m`
+            : `Approaching No-Fly · ${distMetersRounded}m`
+          : isVi
+            ? 'Cận vùng cấm bay'
+            : 'Approaching No-Fly'
+        : isVi
+          ? 'Vùng hạn chế bay'
+          : 'Restricted Airspace';
+
+    const accentBorder = isBreach
+      ? 'rgba(220, 38, 38, 0.78)'
+      : 'rgba(217, 119, 6, 0.72)';
+    const cardBg = isBreach
+      ? 'rgba(254, 242, 242, 0.96)'
+      : 'rgba(255, 251, 235, 0.96)';
+    const titleColor = isBreach ? '#991b1b' : '#92400e';
+    const badgeBg = isBreach ? '#dc2626' : '#d97706';
+    const pulseRingColor = isBreach ? 'rgba(220, 38, 38, 0.42)' : 'rgba(217, 119, 6, 0.36)';
+
+    return (
+      <Stack
+        role="status"
+        direction="row"
+        spacing={0.85}
+        sx={{
+          alignItems: 'center',
+          px: 1.1,
+          py: 0.55,
+          borderRadius: '999px',
+          bgcolor: cardBg,
+          border: `1.5px solid ${accentBorder}`,
+          backdropFilter: 'blur(8px)',
+          '@keyframes sdiAlertRing': {
+            '0%': { boxShadow: `0 2px 10px rgba(15, 23, 42, 0.14), 0 0 0 0 ${pulseRingColor}` },
+            '70%': { boxShadow: '0 2px 10px rgba(15, 23, 42, 0.14), 0 0 0 8px rgba(220, 38, 38, 0)' },
+            '100%': { boxShadow: '0 2px 10px rgba(15, 23, 42, 0.14), 0 0 0 0 rgba(220, 38, 38, 0)' },
+          },
+          animation:
+            isBreach || isProximity
+              ? `sdiAlertRing ${isBreach ? '1.35s' : '2s'} ease-out infinite`
+              : undefined,
+        }}
+      >
+        <Box
+          sx={{
+            width: 22,
+            height: 22,
+            borderRadius: '50%',
+            bgcolor: badgeBg,
+            color: '#ffffff',
+            display: 'grid',
+            placeItems: 'center',
+            flexShrink: 0,
+            '@keyframes sdiIconBeat': {
+              '0%, 100%': { transform: 'scale(1)' },
+              '50%': { transform: 'scale(1.12)' },
+            },
+            animation:
+              isBreach || isProximity
+                ? `sdiIconBeat ${isBreach ? '1.35s' : '2s'} ease-in-out infinite`
+                : undefined,
+          }}
+        >
+          {isBreach ? (
+            <GppBadRoundedIcon
+              data-glass-icon="true"
+              sx={{ fontSize: 14, color: '#ffffff', fill: 'currentColor', filter: 'none' }}
+            />
+          ) : (
+            <WarningAmberRoundedIcon
+              data-glass-icon="true"
+              sx={{ fontSize: 14, color: '#ffffff', fill: 'currentColor', filter: 'none' }}
+            />
+          )}
+        </Box>
+        <Typography
+          variant="caption"
+          sx={{
+            pr: 0.4,
+            fontWeight: 700,
+            fontSize: '0.78rem',
+            lineHeight: 1.2,
+            color: titleColor,
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {label}
+        </Typography>
+      </Stack>
+    );
+  })();
+
+  const mapFrameBorder =
+    geofenceSeverity === 'NO_FLY_BREACH'
+      ? {
+          border: '2px solid #dc2626',
+          boxShadow: '0 0 0 3px rgba(220, 38, 38, 0.16)',
+        }
+      : geofenceSeverity === 'PROXIMITY_50M'
+        ? {
+            border: '2px solid #d97706',
+            boxShadow: '0 0 0 3px rgba(217, 119, 6, 0.14)',
+          }
+        : insideRestrictedZone
+          ? { border: '1.5px solid #d97706' }
+          : { border: '1px solid', borderColor: 'divider' };
+
+  const legendBorderTone =
+    geofenceSeverity === 'NO_FLY_BREACH'
+      ? ('error' as const)
+      : geofenceSeverity === 'PROXIMITY_50M' || insideRestrictedZone
+        ? ('warning' as const)
+        : ('none' as const);
+
   return (
     <Box
       data-testid="live-drone-telemetry-map"
       sx={{
         borderRadius: '10px',
         overflow: 'hidden',
-        border: '1px solid',
-        borderColor: 'divider',
+        ...mapFrameBorder,
       }}
     >
-      <SlippyAirspaceMap
-        center={activeCenter}
-        zoom={zoom}
-        onCenterChange={(next) => setManualCenter(next)}
-        onZoomChange={setZoom}
-        onUserPan={() => {
-          if (followDrone && hasDronePosition && latitude != null && longitude != null) {
-            setManualCenter({ lat: latitude, lon: longitude });
-          }
-          setFollowDrone(false);
-        }}
-        tileStyle={tileStyle}
-        onTileStyleChange={setTileStyle}
-        language={locale}
-        styleOptions={[
-          { value: 'satellite_hybrid', label: isVi ? 'Vệ tinh' : 'Satellite' },
-          { value: 'roadmap', label: isVi ? 'Bản đồ' : 'Map' },
-        ]}
-        showBqpOverlay
-        showBqpDefaultLegendItems={false}
-        legendDarkSurface={false}
-        controlsLight
-        height={480}
-        fallbackHeight={480}
-        legendItems={legendItems}
-        legendBorderTone={
-          geofenceSeverity === 'NO_FLY_BREACH'
-            ? 'error'
-            : geofenceSeverity === 'PROXIMITY_50M' || insideRestrictedZone
-              ? 'warning'
-              : 'none'
-        }
-        legendLeadingNode={
-          <Box
-            title={
-              hasDronePosition && latitude != null && longitude != null
-                ? `${latitude.toFixed(6)}°N, ${longitude.toFixed(6)}°E`
-                : undefined
-            }
-            sx={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 0.6,
-              pr: 0.9,
-              mr: 0.1,
-              borderRight: '1px solid rgba(15, 23, 42, 0.12)',
-            }}
-          >
+      {viewDimension === '3d' ? (
+        <Suspense
+          fallback={
             <Box
               sx={{
-                width: 7,
-                height: 7,
-                borderRadius: '50%',
-                bgcolor: hudDotColor,
-                flexShrink: 0,
-              }}
-            />
-            <Typography
-              variant="caption"
-              sx={{
-                fontWeight: 700,
-                fontSize: '0.72rem',
-                lineHeight: 1.2,
-                color: '#18181b',
-                letterSpacing: '0.01em',
-                whiteSpace: 'nowrap',
+                height: 480,
+                display: 'grid',
+                placeItems: 'center',
+                bgcolor: '#0f172a',
+                color: 'rgba(248, 250, 252, 0.72)',
               }}
             >
-              {hudStatusLabel}
-            </Typography>
-          </Box>
-        }
-        renderSvgLayer={renderSvgLayer}
-        renderMarkers={renderMarkers}
-        topRightExtraControls={
-          <Box
-            sx={{
-              display: 'flex',
-              flexDirection: 'column',
-              width: 34,
-              overflow: 'hidden',
-              borderRadius: '8px',
-              bgcolor: 'rgba(255, 255, 255, 0.92)',
-              border: '1px solid rgba(15, 23, 42, 0.12)',
-              backdropFilter: 'blur(8px)',
-              boxShadow: '0 2px 8px rgba(15, 23, 42, 0.12)',
+              <Typography variant="caption" sx={{ fontWeight: 600 }}>
+                {isVi ? 'Đang tải bản đồ 3D…' : 'Loading 3D map…'}
+              </Typography>
+            </Box>
+          }
+        >
+          <LiveDroneTelemetryMap3D
+            latitude={latitude}
+            longitude={longitude}
+            headingDeg={headingDeg}
+            altitudeMeters={altitudeMeters}
+            groundSpeedMps={groundSpeedMps}
+            validTracePoints={validTracePoints}
+            boundaryLatLon={boundaryLatLon}
+            assetPoint={assetCoord}
+            activeCenter={activeCenter}
+            zoom={zoom}
+            onZoomChange={setZoom}
+            tileStyle={tileStyle}
+            onTileStyleChange={setTileStyle}
+            followDrone={followDrone}
+            onFollowChange={(next) => {
+              if (!next && hasDronePosition && latitude != null && longitude != null) {
+                setManualCenter({ lat: latitude, lon: longitude });
+              }
+              setFollowDrone(next);
             }}
-          >
-            <Tooltip title={followLabel} placement="left">
-              <IconButton
-                size="small"
-                aria-label={followLabel}
-                aria-pressed={followDrone}
-                onClick={() => {
-                  if (hasDronePosition && latitude != null && longitude != null) {
-                    setManualCenter({ lat: latitude, lon: longitude });
-                  }
-                  setFollowDrone((prev) => !prev);
-                }}
-                sx={{
-                  width: 34,
-                  height: 32,
-                  borderRadius: 0,
-                  bgcolor: followDrone ? '#EFF3FF' : 'transparent',
-                  color: followDrone ? '#3758F9' : '#18181b',
-                  '&:hover': {
-                    bgcolor: followDrone ? '#E0E8FF' : 'rgba(15, 23, 42, 0.06)',
-                  },
-                }}
-              >
-                {followDrone ? (
-                  <GpsFixedRoundedIcon sx={{ fontSize: 17 }} />
-                ) : (
-                  <MyLocationRoundedIcon sx={{ fontSize: 17 }} />
-                )}
-              </IconButton>
-            </Tooltip>
-            {showMuteControl && (
-              <>
-                <Box sx={{ height: '1px', bgcolor: 'rgba(15, 23, 42, 0.10)' }} />
-                <Tooltip title={geofenceMuted ? t('Unmute') : t('Mute')} placement="left">
-                  <IconButton
-                    size="small"
-                    aria-label={geofenceMuted ? t('Unmute') : t('Mute')}
-                    aria-pressed={geofenceMuted}
-                    onClick={onToggleGeofenceMute}
-                    sx={{
-                      width: 34,
-                      height: 32,
-                      borderRadius: 0,
-                      bgcolor: geofenceMuted
-                        ? 'transparent'
-                        : geofenceSeverity === 'NO_FLY_BREACH'
-                          ? 'rgba(254, 242, 242, 0.85)'
-                          : 'rgba(255, 251, 235, 0.85)',
-                      color: geofenceMuted ? '#64748b' : alertInkColor,
-                      '&:hover': {
+            proximityBufferMeters={proximityBufferMeters}
+            geofenceSeverity={geofenceSeverity}
+            geofenceMuted={geofenceMuted}
+            showMuteControl={showMuteControl}
+            onToggleGeofenceMute={onToggleGeofenceMute}
+            onExit3D={() => setViewDimension('2d')}
+            geofenceBannerNode={geofenceBannerNode}
+            legendItems={legendItems}
+            legendBorderTone={legendBorderTone}
+          />
+        </Suspense>
+      ) : (
+        <SlippyAirspaceMap
+          topLeftOverlay={geofenceBannerNode}
+          center={activeCenter}
+          zoom={zoom}
+          onCenterChange={(next) => setManualCenter(next)}
+          onZoomChange={setZoom}
+          onUserPan={() => {
+            if (followDrone && hasDronePosition && latitude != null && longitude != null) {
+              setManualCenter({ lat: latitude, lon: longitude });
+            }
+            setFollowDrone(false);
+          }}
+          tileStyle={tileStyle}
+          onTileStyleChange={setTileStyle}
+          language={locale}
+          styleOptions={[
+            { value: 'satellite_hybrid', label: isVi ? 'Vệ tinh' : 'Satellite' },
+            { value: 'roadmap', label: isVi ? 'Bản đồ' : 'Map' },
+          ]}
+          showBqpOverlay
+          showBqpDefaultLegendItems={false}
+          legendDarkSurface={false}
+          controlsLight
+          height={480}
+          fallbackHeight={480}
+          legendItems={legendItems}
+          legendBorderTone={legendBorderTone}
+          renderSvgLayer={renderSvgLayer}
+          renderMarkers={renderMarkers}
+          topRightExtraControls={
+            <Box
+              sx={{
+                display: 'flex',
+                flexDirection: 'column',
+                width: 34,
+                overflow: 'hidden',
+                borderRadius: '8px',
+                bgcolor: 'rgba(255, 255, 255, 0.92)',
+                border: '1px solid rgba(15, 23, 42, 0.12)',
+                backdropFilter: 'blur(8px)',
+                boxShadow: '0 2px 8px rgba(15, 23, 42, 0.12)',
+              }}
+            >
+              <Tooltip title={isVi ? 'Chuyển bản đồ 3D' : 'Switch to 3D map'} placement="left">
+                <IconButton
+                  size="small"
+                  aria-label={isVi ? 'Chế độ 3D' : '3D View'}
+                  aria-pressed={false}
+                  onClick={() => setViewDimension('3d')}
+                  sx={{
+                    width: 34,
+                    height: 32,
+                    borderRadius: 0,
+                    color: '#18181b',
+                    fontSize: '0.72rem',
+                    fontWeight: 800,
+                    '&:hover': { bgcolor: 'rgba(15, 23, 42, 0.06)' },
+                  }}
+                >
+                  3D
+                </IconButton>
+              </Tooltip>
+              <Box sx={{ height: '1px', bgcolor: 'rgba(15, 23, 42, 0.10)' }} />
+              <Tooltip title={followLabel} placement="left">
+                <IconButton
+                  size="small"
+                  aria-label={followLabel}
+                  aria-pressed={followDrone}
+                  onClick={() => {
+                    if (hasDronePosition && latitude != null && longitude != null) {
+                      setManualCenter({ lat: latitude, lon: longitude });
+                    }
+                    setFollowDrone((prev) => !prev);
+                  }}
+                  sx={{
+                    width: 34,
+                    height: 32,
+                    borderRadius: 0,
+                    bgcolor: followDrone ? '#EFF3FF' : 'transparent',
+                    color: followDrone ? '#3758F9' : '#18181b',
+                    '&:hover': {
+                      bgcolor: followDrone ? '#E0E8FF' : 'rgba(15, 23, 42, 0.06)',
+                    },
+                  }}
+                >
+                  {followDrone ? (
+                    <GpsFixedRoundedIcon sx={{ fontSize: 17 }} />
+                  ) : (
+                    <MyLocationRoundedIcon sx={{ fontSize: 17 }} />
+                  )}
+                </IconButton>
+              </Tooltip>
+              {showMuteControl && (
+                <>
+                  <Box sx={{ height: '1px', bgcolor: 'rgba(15, 23, 42, 0.10)' }} />
+                  <Tooltip title={geofenceMuted ? t('Unmute') : t('Mute')} placement="left">
+                    <IconButton
+                      size="small"
+                      aria-label={geofenceMuted ? t('Unmute') : t('Mute')}
+                      aria-pressed={geofenceMuted}
+                      onClick={onToggleGeofenceMute}
+                      sx={{
+                        width: 34,
+                        height: 32,
+                        borderRadius: 0,
                         bgcolor: geofenceMuted
-                          ? 'rgba(15, 23, 42, 0.06)'
+                          ? 'transparent'
                           : geofenceSeverity === 'NO_FLY_BREACH'
-                            ? 'rgba(254, 226, 226, 0.95)'
-                            : 'rgba(254, 243, 199, 0.95)',
-                      },
-                    }}
-                  >
-                    {geofenceMuted ? (
-                      <VolumeOffOutlinedIcon sx={{ fontSize: 17 }} />
-                    ) : (
-                      <VolumeUpOutlinedIcon sx={{ fontSize: 17 }} />
-                    )}
-                  </IconButton>
-                </Tooltip>
-              </>
-            )}
-          </Box>
-        }
-      />
+                            ? 'rgba(254, 242, 242, 0.85)'
+                            : 'rgba(255, 251, 235, 0.85)',
+                        color: geofenceMuted ? '#64748b' : alertInkColor,
+                        '&:hover': {
+                          bgcolor: geofenceMuted
+                            ? 'rgba(15, 23, 42, 0.06)'
+                            : geofenceSeverity === 'NO_FLY_BREACH'
+                              ? 'rgba(254, 226, 226, 0.95)'
+                              : 'rgba(254, 243, 199, 0.95)',
+                        },
+                      }}
+                    >
+                      {geofenceMuted ? (
+                        <VolumeOffOutlinedIcon sx={{ fontSize: 17 }} />
+                      ) : (
+                        <VolumeUpOutlinedIcon sx={{ fontSize: 17 }} />
+                      )}
+                    </IconButton>
+                  </Tooltip>
+                </>
+              )}
+            </Box>
+          }
+        />
+      )}
     </Box>
   );
 }

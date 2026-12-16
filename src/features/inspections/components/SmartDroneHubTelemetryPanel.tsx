@@ -278,6 +278,14 @@ export function SmartDroneHubTelemetryPanel({
       saveReport(report);
       setStarted(false);
       setFlightCompleted(true);
+      startMission.reset();
+      pairLocalBridgeMutation.reset();
+      setConnectingByKey((prev) => ({ ...prev, [activeFlightKey]: false }));
+      setHadLiveSignalByKey((prev) => ({ ...prev, [activeFlightKey]: false }));
+      queryClient.removeQueries({
+        queryKey: ['smartdronehub', 'telemetry', inspectionId, fieldSessionId, activeFlightKey],
+        exact: true,
+      });
       onFlightCompleted?.(report);
       window.dispatchEvent(new Event('sdi-flight-session-updated'));
     },
@@ -351,9 +359,7 @@ export function SmartDroneHubTelemetryPanel({
     enabled: Boolean(sessionActive && isInspector && !hasSavedFlightRecord && hasFlightTarget),
     onEvent: (event) => {
       if (event.event !== 'TELEMETRY_UPDATED') return;
-      if (flightId) {
-        if (event.flightId && event.flightId !== flightId) return;
-      } else if (event.flightId) {
+      if (flightId ? event.flightId !== flightId : Boolean(event.flightId)) {
         return;
       }
       if (event.fieldSessionId && event.fieldSessionId !== fieldSessionId) return;
@@ -462,7 +468,9 @@ export function SmartDroneHubTelemetryPanel({
     : undefined;
   const isMissionStarted =
     hasFlightTarget && !isLiveTelemetryCompleted && (started || Boolean(data));
-  const isConnected = Boolean(data?.connected);
+  const isConnected = Boolean(
+    sessionActive && isMissionStarted && data?.connected && data?.missionState !== 'ABORTED',
+  );
   const isDegradedSignal = isConnected && data?.signalState === 'DEGRADED';
 
   const proximityBufferMeters =
@@ -536,37 +544,44 @@ export function SmartDroneHubTelemetryPanel({
     return snapshotTrace.length > accumulated.length ? snapshotTrace : accumulated;
   }, [activeFlightKey, data?.flightTrace, liveTraceByKey]);
 
+  const hasLiveProximityWarning = Boolean(
+    isConnected && (proximityAlert?.insideNoFlyZone || proximityAlert?.withinBuffer),
+  );
+
+  // Isolate live telemetry violation polling from FlightOperationsReportView's historical session cache.
   const violationsQuery = useQuery({
-    queryKey: ['smartdronehub', 'violations', inspectionId, fieldSessionId],
+    queryKey: ['smartdronehub', 'violations', inspectionId, fieldSessionId, 'live', activeFlightKey],
     queryFn: () => smartDroneHubApi.listAirspaceViolations(inspectionId, fieldSessionId),
     enabled: Boolean(
-      sessionActive &&
-        hasFlightTarget &&
-        isConnected &&
-        typeof smartDroneHubApi.listAirspaceViolations === 'function' &&
-        (proximityAlert?.insideNoFlyZone || proximityAlert?.withinBuffer),
+      hasFlightTarget &&
+        hasLiveProximityWarning &&
+        typeof smartDroneHubApi.listAirspaceViolations === 'function',
     ),
     refetchInterval: 4000,
     retry: false,
   });
 
-  const latestUnackedViolation: FlightAirspaceViolation | undefined = (
-    violationsQuery.data ?? []
-  ).find((v) => !v.acknowledgedAt);
+  const latestUnackedViolation: FlightAirspaceViolation | undefined = hasLiveProximityWarning
+    ? (violationsQuery.data ?? []).find(
+        (v) => !v.acknowledgedAt && (!flightId || v.flightId === flightId),
+      )
+    : undefined;
 
-  const geofenceSeverity = proximityAlert?.insideNoFlyZone
-    ? 'NO_FLY_BREACH'
-    : proximityAlert?.withinBuffer
-      ? 'PROXIMITY_50M'
-      : latestUnackedViolation?.violationSeverity === 'NO_FLY_BREACH'
-        ? 'NO_FLY_BREACH'
-        : latestUnackedViolation?.violationSeverity === 'PROXIMITY_50M'
-          ? 'PROXIMITY_50M'
-          : 'NONE';
+  const geofenceSeverity = !isConnected
+    ? 'NONE'
+    : proximityAlert?.insideNoFlyZone
+      ? 'NO_FLY_BREACH'
+      : proximityAlert?.withinBuffer
+        ? 'PROXIMITY_50M'
+        : latestUnackedViolation?.violationSeverity === 'NO_FLY_BREACH'
+          ? 'NO_FLY_BREACH'
+          : latestUnackedViolation?.violationSeverity === 'PROXIMITY_50M'
+            ? 'PROXIMITY_50M'
+            : 'NONE';
 
   useGeofenceAudioAlert({
     severity: geofenceSeverity,
-    muted: geofenceMuted,
+    muted: geofenceMuted || !isConnected,
   });
   const showConnectingFeedback =
     isMissionStarted && sessionActive && !isConnected && handshakePending && !hadLiveSignal;
@@ -909,25 +924,14 @@ export function SmartDroneHubTelemetryPanel({
                   </Typography>
                 )}
               </Stack>
-              <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-                {isDegradedSignal && (
-                  <Chip
-                    size="small"
-                    color="warning"
-                    variant="filled"
-                    label={t('Weak telemetry signal — holding last position')}
-                  />
-                )}
-                {isConnected && data?.gpsFixType != null && (
-                  <Chip
-                    size="small"
-                    color={data.gpsFixType >= 3 ? 'success' : 'warning'}
-                    variant="outlined"
-                    label={`GPS: ${data.gpsFixType >= 3 ? `${data.gpsFixType}D` : t('No 3D')}${data.satellitesVisible != null ? ` · ${data.satellitesVisible} sat` : ''}`}
-                    sx={{ fontWeight: 600 }}
-                  />
-                )}
-              </Stack>
+              {isDegradedSignal && (
+                <Chip
+                  size="small"
+                  color="warning"
+                  variant="filled"
+                  label={t('Weak telemetry signal — holding last position')}
+                />
+              )}
             </Stack>
             {telemetry.isError && !isConnected && (
               <Alert severity="warning">

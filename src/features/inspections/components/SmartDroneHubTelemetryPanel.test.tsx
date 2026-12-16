@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   flightReport: vi.fn(),
   start: vi.fn(),
   complete: vi.fn(),
+  listAirspaceViolations: vi.fn(),
   issueBridgeTicket: vi.fn(),
   probeLocalBridge: vi.fn(),
   pairLocalBridge: vi.fn(),
@@ -31,6 +32,7 @@ vi.mock('../api/smartDroneHubApi', async (importOriginal) => {
       flightReport: mocks.flightReport,
       start: mocks.start,
       complete: mocks.complete,
+      listAirspaceViolations: mocks.listAirspaceViolations,
       issueBridgeTicket: mocks.issueBridgeTicket,
       probeLocalBridge: mocks.probeLocalBridge,
       pairLocalBridge: mocks.pairLocalBridge,
@@ -136,6 +138,7 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
     useAuthStore.setState({ roles: ['INSPECTOR'] });
     vi.clearAllMocks();
     mocks.telemetry.mockReturnValue(new Promise(() => undefined));
+    mocks.listAirspaceViolations.mockResolvedValue([]);
     mocks.probeLocalBridge.mockResolvedValue(null);
     mocks.pairLocalBridge.mockResolvedValue(false);
   });
@@ -499,7 +502,7 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
     expect(screen.queryByText(/°N|°E/)).toBeNull();
     expect(screen.queryByText(/50m|Clear|Safety halo/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Mute' })).toBeNull();
-    expect(screen.getByText('LIVE')).toBeTruthy();
+    expect(screen.queryByText(/^LIVE/)).toBeNull();
     expect(screen.getByText('No-fly')).toBeTruthy();
     expect(screen.getByText('Restricted')).toBeTruthy();
     expect(screen.getByText('Path')).toBeTruthy();
@@ -518,6 +521,13 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
     expect(parseFloat(markerAfter.style.left)).toBeCloseTo(leftBefore + 80, 0);
     expect(parseFloat(markerAfter.style.top)).toBeCloseTo(topBefore + 40, 0);
     expect(markerAfter.style.transition).toBe('');
+
+    // Toggle 2D -> 3D -> 2D seamlessly
+    fireEvent.click(screen.getByRole('button', { name: '3D View' }));
+    expect(await screen.findByTestId('live-drone-telemetry-map-3d')).toBeTruthy();
+    expect(screen.getByTestId('live-drone-marker-3d')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '2D View' }));
+    expect(await screen.findByTestId('live-drone-marker')).toBeTruthy();
   });
 
   it('shows safe animated connecting progress while waiting for initial MAVLink packets', async () => {
@@ -559,7 +569,7 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
     expect(mocks.telemetry).not.toHaveBeenCalled();
   });
 
-  it('shows weak telemetry signal warning and GPS fix satellites badge during DEGRADED state', async () => {
+  it('shows weak telemetry signal warning during DEGRADED state without raw GPS fix badge', async () => {
     mocks.start.mockResolvedValue({
       inspectionId: 'inspection-1',
       fieldSessionId: 'session-1',
@@ -586,7 +596,7 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Connect Flight Operations' }));
 
     expect(await screen.findByText('Weak telemetry signal — holding last position')).toBeTruthy();
-    expect(screen.getByText('GPS: 3D · 12 sat')).toBeTruthy();
+    expect(screen.queryByText(/GPS:/)).toBeNull();
   });
 
   it('shows visual geofence warning banner and mute toggle within 50m of a No-Fly Zone', async () => {
@@ -615,6 +625,7 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Connect Flight Operations' }));
 
     expect(await screen.findByText(/No-Fly Proximity ≤ 50m/)).toBeTruthy();
+    expect(screen.getByText(/Approaching No-Fly/)).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
     const mapBox = screen.getByTestId('live-drone-telemetry-map');
     const muteBtn = screen.getByRole('button', { name: 'Mute' });
@@ -841,5 +852,177 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
         'tk-retry-1',
       ),
     );
+  });
+
+  function stubAudioContextMock() {
+    const createOscillator = vi.fn(() => ({
+      type: 'triangle',
+      frequency: { setValueAtTime: vi.fn() },
+      connect: vi.fn(),
+      start: vi.fn(),
+      stop: vi.fn(),
+    }));
+    const createGain = vi.fn(() => ({
+      gain: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
+      connect: vi.fn(),
+    }));
+    const audioInstances: unknown[] = [];
+    class MockAudioContext {
+      state = 'running';
+      currentTime = 0;
+      destination = {};
+      createOscillator = createOscillator;
+      createGain = createGain;
+      resume = vi.fn().mockResolvedValue(undefined);
+      close = vi.fn().mockResolvedValue(undefined);
+      constructor() {
+        audioInstances.push(this);
+      }
+    }
+    vi.stubGlobal('AudioContext', MockAudioContext);
+    return { audioInstances, createOscillator };
+  }
+
+  it('does not play geofence alert sound before starting flight or in closed/completed flights when session violations are cached', async () => {
+    const { audioInstances, createOscillator } = stubAudioContextMock();
+
+    try {
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+      });
+      queryClient.setQueryData(['smartdronehub', 'violations', 'inspection-1', 'session-1'], [
+        {
+          id: 'v-1',
+          inspectionId: 'inspection-1',
+          fieldSessionId: 'session-1',
+          flightId: 'flight-1',
+          zoneCode: 'BQP-CB-45125',
+          zoneName: 'Vùng Cấm Bay BQP #45125',
+          zoneType: 'NO_FLY_ZONE',
+          violationSeverity: 'NO_FLY_BREACH',
+          distanceToZoneMeters: 0,
+          latitude: 11.3,
+          longitude: 106.3,
+          altitudeMeters: 25,
+          detectionSource: 'LIVE_TELEMETRY',
+          detectedAt: '2026-12-12T05:14:18Z',
+          acknowledgedAt: null,
+          acknowledgedByUserId: null,
+        },
+      ]);
+
+      const { rerender } = render(
+        <QueryClientProvider client={queryClient}>
+          <SmartDroneHubTelemetryPanel
+            inspectionId="inspection-1"
+            fieldSessionId="session-1"
+            flightId="flight-4"
+            hasFlightTarget
+            sessionActive
+          />
+        </QueryClientProvider>,
+      );
+
+      expect(screen.getByRole('button', { name: 'Connect Flight Operations' })).toBeTruthy();
+
+      // Completed flight on active session (before clicking Reconnect) and closed session
+      rerender(
+        <QueryClientProvider client={queryClient}>
+          <SmartDroneHubTelemetryPanel
+            inspectionId="inspection-1"
+            fieldSessionId="session-1"
+            flightId="flight-1"
+            hasFlightTarget
+            sessionActive
+            hasFlightReport
+            telemetrySource="SMARTDRONEHUB_SIMULATION"
+          />
+        </QueryClientProvider>,
+      );
+      expect(screen.getByRole('button', { name: 'Reconnect flight telemetry' })).toBeTruthy();
+
+      rerender(
+        <QueryClientProvider client={queryClient}>
+          <SmartDroneHubTelemetryPanel
+            inspectionId="inspection-1"
+            fieldSessionId="session-1"
+            hasFlightTarget
+            sessionActive={false}
+            hasFlightReport
+            telemetrySource="SMARTDRONEHUB_SIMULATION"
+          />
+        </QueryClientProvider>,
+      );
+      expect(screen.getByText('Field session closed.')).toBeTruthy();
+
+      expect(audioInstances).toHaveLength(0);
+      expect(createOscillator).not.toHaveBeenCalled();
+      expect(mocks.listAirspaceViolations).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('stops geofence alert sound once an active breaching flight is completed', async () => {
+    const { audioInstances, createOscillator } = stubAudioContextMock();
+
+    try {
+      mocks.start.mockResolvedValue({
+        inspectionId: 'inspection-1',
+        fieldSessionId: 'session-1',
+        missionState: 'IN_FLIGHT',
+        telemetrySource: 'SMARTDRONEHUB_SIMULATION',
+        connected: true,
+        signalState: 'CONNECTED',
+        lastUpdateAt: '2026-12-16T05:00:00Z',
+        latitude: 10.850546,
+        longitude: 106.6519,
+        altitudeMeters: 30,
+        groundSpeedMps: 4.0,
+        headingDeg: 0,
+        batteryPercent: 85,
+        flightMode: 'GUIDED',
+        armed: true,
+        currentWaypoint: 1,
+        distanceFlownMeters: 15,
+        airspaceProximity: {
+          insideNoFlyZone: true,
+          withinBuffer: false,
+          insideRestrictedZone: false,
+          distanceToNearestNoFlyMeters: 0,
+          zoneCode: 'BQP-CB-45125',
+          zoneName: 'Vùng Cấm Bay BQP #45125',
+          zoneType: 'NO_FLY_ZONE',
+          authority: 'BQP',
+        },
+      });
+      mocks.complete.mockResolvedValue({
+        ...importedReport,
+        telemetrySource: 'SMARTDRONEHUB_SIMULATION',
+        finalState: 'LANDED',
+      });
+
+      const { queryClient } = renderPanel();
+      fireEvent.click(screen.getByRole('button', { name: 'Connect Flight Operations' }));
+
+      await waitFor(() => expect(audioInstances).toHaveLength(1));
+      expect(createOscillator).toHaveBeenCalled();
+      expect(screen.getByText('No-Fly Zone Breach')).toBeTruthy();
+      expect(screen.queryByText(/Vùng Cấm Bay BQP/)).toBeNull();
+
+      const clearIntervalSpy = vi.spyOn(window, 'clearInterval');
+      fireEvent.click(await screen.findByRole('button', { name: 'Complete flight' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Confirm complete flight' }));
+
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Reconnect flight telemetry' })).toBeTruthy(),
+      );
+      expect(clearIntervalSpy).toHaveBeenCalled();
+      expect(
+        queryClient.getQueryData(['smartdronehub', 'telemetry', 'inspection-1', 'session-1', 'session']),
+      ).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
