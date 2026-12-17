@@ -21,12 +21,12 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import CloseRounded from '@mui/icons-material/CloseRounded';
 import MyLocationRounded from '@mui/icons-material/MyLocationRounded';
 import AddRounded from '@mui/icons-material/AddRounded';
 import RemoveRounded from '@mui/icons-material/RemoveRounded';
 import PlaceRounded from '@mui/icons-material/PlaceRounded';
-import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded';
 import SearchRounded from '@mui/icons-material/SearchRounded';
 import CheckRounded from '@mui/icons-material/CheckRounded';
 import SatelliteAltOutlined from '@mui/icons-material/SatelliteAltOutlined';
@@ -57,7 +57,9 @@ import {
   computePolygonCentroid,
   evaluateAirspace,
   evaluateAirspacePolygon,
+  formatReadableAirspaceZoneName,
   haversineDistanceMeters,
+  isPointInPolygon,
   toGeoPointDtos,
   toLatLonPoints,
   type AirspaceZone,
@@ -332,10 +334,11 @@ function renderAssetBoundaryShapes(
   projectLatLon: (lat: number, lon: number) => { x: number; y: number },
   classification?: string,
   showVertices = true,
+  isInvalid = false,
 ) {
   if (vertices.length === 0) return null;
-  const isNoFly = classification === 'NO_FLY_ZONE';
-  const isRestricted = classification === 'RESTRICTED_ZONE';
+  const isNoFly = isInvalid || classification === 'NO_FLY_ZONE';
+  const isRestricted = !isInvalid && classification === 'RESTRICTED_ZONE';
   const fillColor = isNoFly
     ? 'rgba(239, 68, 68, 0.24)'
     : isRestricted
@@ -1044,12 +1047,56 @@ export function AssetLocationPickerModal({
   );
   const pinAirspace = remotePinAirspace ?? localPinAirspace;
   const isPinNoFlyZone = pinAirspace.classification === 'NO_FLY_ZONE';
+  const isPinRestrictedZone = pinAirspace.classification === 'RESTRICTED_ZONE';
+  const isPinOutsidePolygon =
+    hasValidPolygon && !isPointInPolygon(polygonVertices, effectivePinLat, effectivePinLon);
   const polygonIncomplete =
     (pickMode === 'polygon' && polygonVertices.length < 3) ||
     (polygonVertices.length > 0 && polygonVertices.length < 3);
+  const matchingZone = pinAirspace.matchingZones[0];
+  const readableZoneName = formatReadableAirspaceZoneName(
+    matchingZone?.name,
+    matchingZone?.code,
+  );
+  const locationBanner = useMemo(() => {
+    const isVi = locale === 'vi';
+    if (isPinNoFlyZone) {
+      return {
+        severity: 'error' as const,
+        message: readableZoneName
+          ? isVi
+            ? `Vùng cấm bay (${readableZoneName}) — di chuyển ra ngoài vùng đỏ.`
+            : `No-Fly Zone (${readableZoneName}) — move outside the red area.`
+          : isVi
+            ? 'Vùng cấm bay — di chuyển ra ngoài vùng đỏ.'
+            : 'No-Fly Zone — move outside the red area.',
+      };
+    }
+    if (isPinOutsidePolygon) {
+      return {
+        severity: 'error' as const,
+        message: isVi
+          ? 'Điểm GPS phải nằm bên trong vùng khoanh.'
+          : 'GPS point must be inside the polygon boundary.',
+      };
+    }
+    if (isPinRestrictedZone) {
+      return {
+        severity: 'warning' as const,
+        message: readableZoneName
+          ? isVi
+            ? `Vùng hạn chế bay (${readableZoneName}) — áp dụng quy định hạn chế riêng.`
+            : `Restricted Zone (${readableZoneName}) — special airspace restrictions apply.`
+          : isVi
+            ? 'Vùng hạn chế bay — áp dụng quy định hạn chế riêng.'
+            : 'Restricted Zone — special airspace restrictions apply.',
+      };
+    }
+    return null;
+  }, [isPinNoFlyZone, isPinOutsidePolygon, isPinRestrictedZone, locale, readableZoneName]);
 
   const handleConfirm = () => {
-    if (isPinNoFlyZone || polygonIncomplete) return;
+    if (isPinNoFlyZone || isPinOutsidePolygon || polygonIncomplete) return;
     if (hasValidPolygon) {
       onApplyCoordinates(effectivePinLat, effectivePinLon, placeLabel || undefined, {
         boundaryPolygon: toGeoPointDtos(polygonVertices),
@@ -1364,7 +1411,7 @@ export function AssetLocationPickerModal({
             onWheel={handleWheel}
             sx={{
               position: 'relative',
-              height: 420,
+              height: 390,
               width: '100%',
               bgcolor: '#e5e7eb',
               overflow: 'hidden',
@@ -1429,46 +1476,13 @@ export function AssetLocationPickerModal({
                 polygonVertices,
                 tileGrid.projectLatLon,
                 pinAirspace.classification,
+                true,
+                isPinOutsidePolygon,
               )}
             </svg>
 
             {/* THE MOVABLE PIN (KIM ĐỊNH VỊ CÔNG TRÌNH) */}
             <LocationPinMarker left={pinPixelX} top={pinPixelY} />
-
-            {/* OPEN IN GOOGLE MAPS */}
-            <Button
-              component="a"
-              size="small"
-              variant="contained"
-              href={buildGoogleMapsExternalUrl(effectivePinLat, effectivePinLon)}
-              target="_blank"
-              rel="noopener noreferrer"
-              onMouseDown={(e) => e.stopPropagation()}
-              onMouseUp={(e) => e.stopPropagation()}
-              onClick={(e) => e.stopPropagation()}
-              endIcon={<OpenInNewRounded sx={{ fontSize: 13 }} />}
-              sx={{
-                position: 'absolute',
-                left: 10,
-                top: 10,
-                zIndex: 30,
-                bgcolor: 'rgba(255, 255, 255, 0.92)',
-                color: '#1d4ed8',
-                backdropFilter: 'blur(8px)',
-                border: '1px solid rgba(15, 23, 42, 0.12)',
-                borderRadius: '8px',
-                textTransform: 'none',
-                fontSize: '0.72rem',
-                fontWeight: 600,
-                px: 1.1,
-                py: 0.4,
-                minHeight: 'auto',
-                boxShadow: '0 2px 8px rgba(15, 23, 42, 0.12)',
-                '&:hover': { bgcolor: '#ffffff' },
-              }}
-            >
-              {t('Open Google Maps')}
-            </Button>
 
             {/* MAP CONTROLS (+ / - ZOOM, SATELLITE TOGGLE, RE-CENTER) */}
             <Stack
@@ -1552,6 +1566,37 @@ export function AssetLocationPickerModal({
               />
             </Box>
           </Box>
+
+          {locationBanner && (
+            <Alert
+              severity={locationBanner.severity}
+              sx={(theme) => {
+                const tone =
+                  locationBanner.severity === 'error'
+                    ? theme.palette.error.main
+                    : theme.palette.warning.main;
+                return {
+                  borderRadius: '10px',
+                  py: 0.75,
+                  '&&': {
+                    bgcolor: alpha(tone, 0.08),
+                    borderColor: alpha(tone, 0.35),
+                  },
+                };
+              }}
+            >
+              <Typography
+                variant="body2"
+                sx={{
+                  fontWeight: 600,
+                  color: locationBanner.severity === 'error' ? 'error.dark' : 'warning.dark',
+                  lineHeight: 1.35,
+                }}
+              >
+                {locationBanner.message}
+              </Typography>
+            </Alert>
+          )}
         </Stack>
       </DialogContent>
 
@@ -1566,21 +1611,16 @@ export function AssetLocationPickerModal({
         }}
       >
         <Box sx={{ minWidth: 0, flex: 1 }}>
-          {isPinNoFlyZone ? (
-            <Typography variant="caption" color="error.main" sx={{ fontWeight: 700 }}>
-              {t('Invalid (Inside no-fly zone)')}
-              {pinAirspace.matchingZones[0]?.name ? ` · ${pinAirspace.matchingZones[0].name}` : ''}
-            </Typography>
-          ) : pinAirspace.classification === 'RESTRICTED_ZONE' ? (
-            <Typography variant="caption" color="warning.main" noWrap sx={{ fontWeight: 600, display: 'block' }}>
-              {pinAirspace.matchingZones[0]?.name ?? t('Restricted Zone')}
-            </Typography>
-          ) : pickMode === 'polygon' && polygonVertices.length < 3 ? (
-            <Typography variant="caption" color="text.secondary">
+          {polygonIncomplete ? (
+            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
               {locale === 'vi' ? 'Chọn ít nhất 3 điểm trên bản đồ' : 'Click at least 3 points on map'}
             </Typography>
-          ) : placeLabel ? (
-            <Typography variant="caption" color="text.secondary" noWrap sx={{ fontWeight: 600, display: 'block' }}>
+          ) : !locationBanner && placeLabel ? (
+            <Typography
+              variant="caption"
+              noWrap
+              sx={{ fontWeight: 600, display: 'block', color: 'text.secondary' }}
+            >
               {placeLabel}
             </Typography>
           ) : null}
@@ -1593,7 +1633,7 @@ export function AssetLocationPickerModal({
             variant="contained"
             size="medium"
             startIcon={<CheckRounded />}
-            disabled={isPinNoFlyZone || polygonIncomplete}
+            disabled={isPinNoFlyZone || isPinOutsidePolygon || polygonIncomplete}
             onClick={handleConfirm}
             sx={{
               borderRadius: '8px',
