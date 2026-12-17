@@ -82,6 +82,7 @@ import {
   resolveFlightPermitVerificationStatus,
 } from '../utils/workflowStepResolver';
 import { RestrictedAirspaceChip } from '@/shared/airspace/RestrictedAirspaceNotice';
+import { hasFlightTelemetry } from '@/features/reports/utils/flightSessionSelection';
 
 interface WorkflowStep {
   step: number;
@@ -727,10 +728,20 @@ export default function InspectionDetailPage() {
       sessionStorage.getItem(`sdi_has_flown_${openSession.id}`) === 'true',
   );
   const activeSessionFlights = openSession?.flights ?? [];
+  const hasFlightRecordInPastSessions = Boolean(
+    sessionsQuery.data?.some(
+      (session) =>
+        session.id !== openSession?.id &&
+        (Boolean(session.flights?.some(hasFlightTelemetry)) ||
+          Boolean(session.hasFlightReport) ||
+          Boolean(session.telemetrySource && session.telemetrySource !== 'NONE')),
+    ),
+  );
   const hasFlightRecordInActiveSession = Boolean(
-    activeSessionFlights.length > 0
-      ? activeSessionFlights.some((flight) => flight.hasFlightReport)
-      : openSession?.hasFlightReport || openSession?.telemetrySource,
+    hasFlightRecordInPastSessions ||
+      (activeSessionFlights.length > 0
+        ? activeSessionFlights.some((flight) => flight.hasFlightReport)
+        : openSession?.hasFlightReport || openSession?.telemetrySource),
   );
 
   const visibleSteps = isCustomer

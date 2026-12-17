@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   flightReport: vi.fn(),
   start: vi.fn(),
   complete: vi.fn(),
+  abortFlight: vi.fn(),
   listAirspaceViolations: vi.fn(),
   issueBridgeTicket: vi.fn(),
   probeLocalBridge: vi.fn(),
@@ -32,6 +33,7 @@ vi.mock('../api/smartDroneHubApi', async (importOriginal) => {
       flightReport: mocks.flightReport,
       start: mocks.start,
       complete: mocks.complete,
+      abortFlight: mocks.abortFlight,
       listAirspaceViolations: mocks.listAirspaceViolations,
       issueBridgeTicket: mocks.issueBridgeTicket,
       probeLocalBridge: mocks.probeLocalBridge,
@@ -91,6 +93,7 @@ function renderPanel({
   allowFlightLogImport = false,
   hasFlightReport = false,
   hasFlightTarget = true,
+  flightId = null,
   telemetrySource = null,
   onFlightCompleted,
   queryClient = new QueryClient({
@@ -101,6 +104,7 @@ function renderPanel({
   allowFlightLogImport?: boolean;
   hasFlightReport?: boolean;
   hasFlightTarget?: boolean;
+  flightId?: string | null;
   telemetrySource?: string | null;
   onFlightCompleted?: (report: SmartDroneHubFlightReport) => void;
   queryClient?: QueryClient;
@@ -110,6 +114,7 @@ function renderPanel({
       <SmartDroneHubTelemetryPanel
         inspectionId="inspection-1"
         fieldSessionId="session-1"
+        flightId={flightId}
         hasFlightTarget={hasFlightTarget}
         sessionActive={sessionActive}
         allowFlightLogImport={allowFlightLogImport}
@@ -384,6 +389,60 @@ describe('SmartDroneHubTelemetryPanel fallback records', () => {
 
     await waitFor(() => expect(mocks.start).toHaveBeenCalledTimes(2));
     expect(await screen.findByRole('button', { name: 'Complete flight' })).toBeTruthy();
+  });
+
+  it('aborts only the active flight with a reason and records Flight aborted without closing telemetry workflow', async () => {
+    mocks.start.mockResolvedValue({
+      inspectionId: 'inspection-1',
+      fieldSessionId: 'session-1',
+      missionState: 'IN_FLIGHT',
+      telemetrySource: 'MISSION_PLANNER_MAVLINK',
+      connected: true,
+      signalState: 'CONNECTED',
+      lastUpdateAt: '2026-12-17T09:00:00Z',
+      latitude: 10.7717,
+      longitude: 106.7044,
+      altitudeMeters: 20,
+      groundSpeedMps: 4.5,
+      headingDeg: 180,
+      batteryPercent: 88,
+      flightMode: 'AUTO',
+      armed: true,
+      currentWaypoint: 2,
+      distanceFlownMeters: 95,
+    });
+    mocks.abortFlight.mockResolvedValue({
+      ...importedReport,
+      fieldSessionId: 'flight-4',
+      telemetrySource: 'MISSION_PLANNER_MAVLINK',
+      finalState: 'ABORTED',
+      note: 'Aborted in flight: High wind gust',
+    });
+
+    renderPanel({ flightId: 'flight-4' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Connect Flight Operations' }));
+    const abortBtn = await screen.findByRole('button', { name: 'Abort flight' });
+    fireEvent.click(abortBtn);
+
+    const confirmBtn = await screen.findByRole('button', { name: 'Confirm abort flight' });
+    expect(confirmBtn.hasAttribute('disabled')).toBe(true);
+
+    const reasonInput = await screen.findByLabelText(/Flight abort reason/);
+    fireEvent.change(reasonInput, { target: { value: 'High wind gust' } });
+    expect(confirmBtn.hasAttribute('disabled')).toBe(false);
+
+    fireEvent.click(confirmBtn);
+    await waitFor(() =>
+      expect(mocks.abortFlight).toHaveBeenCalledWith(
+        'inspection-1',
+        'session-1',
+        'flight-4',
+        'High wind gust',
+      ),
+    );
+    expect(await screen.findByText('Flight aborted.')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Reconnect flight telemetry' })).toBeTruthy();
   });
 
   it('does not auto-poll live telemetry after refresh when MAVLink report is already completed, until inspector reconnects', () => {
