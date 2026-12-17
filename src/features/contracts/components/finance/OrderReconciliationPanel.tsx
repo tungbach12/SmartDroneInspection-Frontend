@@ -553,8 +553,36 @@ export function OrderReconciliationPanel({
           variant="outlined"
           sx={{ borderRadius: '12px', overflow: 'hidden', bgcolor: 'background.paper', boxShadow: 'none' }}
         >
-          <TableContainer sx={{ overflowX: 'auto' }}>
-            <Table size="small">
+          <TableContainer sx={{ containerType: 'inline-size' }}>
+            <Table
+              size="small"
+              sx={{
+                '@container (max-width: 1240px)': {
+                  '& .MuiTableRow-root > th.MuiTableCell-head': { px: 1, whiteSpace: 'normal' },
+                  '& .MuiTableRow-root > td.MuiTableCell-body': { px: 1 },
+                  '& td:first-of-type': { maxWidth: '18cqi' },
+                  '& td[data-customer]': { maxWidth: '13cqi' },
+                },
+                '@container (max-width: 980px)': {
+                  '&, & tbody': { display: 'block' },
+                  '& thead': { display: 'none' },
+                  '& tbody tr': {
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 145px), 1fr))',
+                    p: 1,
+                    borderBottom: 1,
+                    borderColor: 'divider',
+                  },
+                  '& .MuiTableRow-root > td.MuiTableCell-body': { border: 0, py: 0.5, textAlign: 'left' },
+                  '& td:first-of-type, & td[data-customer], & td:last-of-type': {
+                    gridColumn: '1 / -1', maxWidth: 'none',
+                  },
+                  '& td[data-label]::before': {
+                    content: 'attr(data-label)', display: 'block', color: 'text.secondary', typography: 'caption',
+                  },
+                },
+              }}
+            >
               <TableHead>
                 <TableRow sx={{ bgcolor: 'background.default' }}>
                   <TableCell>{t('Asset / Contract')}</TableCell>
@@ -595,8 +623,8 @@ export function OrderReconciliationPanel({
                         </Typography>
                       </TableCell>
                       {showCustomerColumn && (
-                        <TableCell sx={{ maxWidth: 160, overflow: 'hidden' }}>
-                          <Typography variant="body2" noWrap>
+                        <TableCell data-customer="" sx={{ maxWidth: 160, overflow: 'hidden' }}>
+                          <Typography variant="body2" noWrap title={order.customerName ?? undefined}>
                             {order.customerName ?? '—'}
                           </Typography>
                         </TableCell>
@@ -608,10 +636,10 @@ export function OrderReconciliationPanel({
                           label={chipMeta.label}
                         />
                       </TableCell>
-                      <TableCell align="right" sx={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                      <TableCell data-label={t('Contract value')} align="right" sx={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
                         {money(order.contractTotal, locale, order.currency)}
                       </TableCell>
-                      <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                      <TableCell data-label={t('Deposit')} align="right" sx={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
                         <Typography variant="body2" sx={{ fontWeight: 600 }}>
                           {order.depositStatus === 'PAID'
                             ? money(order.depositAmount, locale, order.currency)
@@ -623,10 +651,10 @@ export function OrderReconciliationPanel({
                           </Typography>
                         )}
                       </TableCell>
-                      <TableCell align="right" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: 'success.main' }}>
+                      <TableCell data-label={t('Total paid')} align="right" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: 'success.main' }}>
                         {money(order.totalPaidToDate, locale, order.currency)}
                       </TableCell>
-                      <TableCell align="right" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: order.remainingDue > 0 ? 'warning.main' : 'text.secondary' }}>
+                      <TableCell data-label={t('Remaining')} align="right" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: order.remainingDue > 0 ? 'warning.main' : 'text.secondary' }}>
                         {money(order.remainingDue, locale, order.currency)}
                       </TableCell>
                       <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>

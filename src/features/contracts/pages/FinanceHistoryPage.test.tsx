@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import FinanceHistoryPage from './FinanceHistoryPage';
@@ -199,10 +199,10 @@ describe('finance history page', () => {
       customerName: 'Customer One', currency: 'VND', paymentStatus: 'PAID',
     };
     const first = {
-      ...roof, occurrenceId: 'occ-roof-1', commissionAmount: 1500000, netCommissionAmount: 1000000,
+      ...roof, occurrenceId: 'occ-roof-1', occurrenceIndex: 1, commissionAmount: 1500000, netCommissionAmount: 1000000,
     };
     const second = {
-      ...roof, occurrenceId: 'occ-roof-2', commissionAmount: 500000, netCommissionAmount: 500000,
+      ...roof, occurrenceId: 'occ-roof-2', occurrenceIndex: 2, commissionAmount: 500000, netCommissionAmount: 500000,
     };
     const bridge = {
       ...roof, requestId: 'req-bridge', occurrenceId: 'occ-bridge', assetName: 'North Bridge',
@@ -227,6 +227,16 @@ describe('finance history page', () => {
     expect(roofRow.getByText(/^500,000\s*₫$/)).toBeTruthy();
     expect(roofRow.getByText(/^1,500,000\s*₫$/)).toBeTruthy();
     expect(mocks.listManager).toHaveBeenCalledWith(1, 100, 'REVENUE');
+
+    fireEvent.click(roofRow.getByRole('button', { name: 'Commission details: West Roof' }));
+    const breakdown = within(await screen.findByRole('dialog', { name: 'Commission details' }));
+    expect(breakdown.getByText(/Inspection #1/)).toBeTruthy();
+    expect(breakdown.getByText(/Inspection #2/)).toBeTruthy();
+    expect(breakdown.getByText(/^1,000,000\s*₫$/)).toBeTruthy();
+    expect(breakdown.queryByText('North Bridge')).toBeNull();
+    expect(breakdown.getByRole('link', { name: 'Open contract' }).getAttribute('href')).toBe('/manager/contracts?requestId=req-roof');
+    fireEvent.click(breakdown.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
     fireEvent.change(panel.getByRole('textbox', { name: 'Search by asset, request, or customer' }), {
       target: { value: 'North Bridge' },
