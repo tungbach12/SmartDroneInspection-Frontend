@@ -1,10 +1,17 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import { useQuery } from '@tanstack/react-query';
 import {
   Alert,
   Box,
   Button,
   CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  IconButton,
   Paper,
   Stack,
   Table,
@@ -22,7 +29,7 @@ import { EmptyState } from '@/shared/ui/EmptyState';
 import { MetricCard } from '@/shared/ui/MetricCard';
 import { PaginationFooter } from '@/shared/ui/PaginationFooter';
 import { paginateItems } from '@/shared/ui/pagination';
-import { contractApi } from '../../api/contractApi';
+import { contractApi, type ManagerFinanceHistoryItem } from '../../api/contractApi';
 import { formatConciseSubtitle, money } from './financeFormatters';
 
 interface CommissionOrder {
@@ -33,9 +40,11 @@ interface CommissionOrder {
   currency: string;
   grossCommission: number;
   netCommission: number;
+  inspections: ManagerFinanceHistoryItem[];
 }
 
-const expandedColumn = { display: { xs: 'none', md: 'table-cell' } } as const;
+const expandedColumn = { '@container (max-width: 780px)': { display: 'none' } } as const;
+const compactDetail = { display: 'none', '@container (max-width: 780px)': { display: 'block' } } as const;
 
 async function loadPlatformCommission(signal: AbortSignal) {
   const batchSize = 100;
@@ -54,7 +63,7 @@ async function loadPlatformCommission(signal: AbortSignal) {
   for (const item of items) {
     if (item.paymentStatus !== 'PAID' || seen.has(item.occurrenceId)) continue;
     seen.add(item.occurrenceId);
-    const order = orders.get(item.requestId) ?? {
+    const order: CommissionOrder = orders.get(item.requestId) ?? {
       requestId: item.requestId,
       assetName: item.assetName,
       requestDescription: item.requestDescription,
@@ -62,7 +71,9 @@ async function loadPlatformCommission(signal: AbortSignal) {
       currency: item.currency,
       grossCommission: 0,
       netCommission: 0,
+      inspections: [],
     };
+    order.inspections.push(item);
     order.grossCommission += item.commissionAmount;
     order.netCommission += item.netCommissionAmount;
     netTotal += item.netCommissionAmount;
@@ -89,6 +100,7 @@ export function PlatformCommissionPanel() {
   const userId = useAuthStore((state) => state.userId);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const query = useQuery({
     queryKey: ['finance-history', 'manager', 'commission', userId],
     queryFn: ({ signal }) => loadPlatformCommission(signal),
@@ -119,6 +131,9 @@ export function PlatformCommissionPanel() {
   }
 
   const { totalCommissionEarned, currency, orders } = query.data;
+  const selected = orders.find((order) => order.requestId === selectedId);
+  const grossTotal = orders.reduce((sum, order) => sum + order.grossCommission, 0);
+  const detailsLabel = locale === 'vi' ? 'Chi tiết hoa hồng' : 'Commission details';
   const term = search.trim().toLocaleLowerCase(locale);
   const matches = orders.filter((order) =>
     [order.assetName, order.requestDescription, order.customerName, order.requestId].some(
@@ -129,7 +144,21 @@ export function PlatformCommissionPanel() {
 
   return (
     <Stack spacing={2} role="tabpanel" aria-label={t('Platform commission')}>
-      <Box sx={{ width: { xs: '100%', sm: 360 } }}>
+      <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 250px), 1fr))', gap: 2 }}>
+        <MetricCard
+          label={t('Gross commission')}
+          value={money(grossTotal, locale, currency)}
+          subtext={`${orders.length} ${locale === 'vi' ? 'đơn dịch vụ' : 'service requests'}`}
+          showTrend={false}
+          iconType="building"
+        />
+        <MetricCard
+          label={t('Refund deductions')}
+          value={money(grossTotal - totalCommissionEarned, locale, currency)}
+          subtext={locale === 'vi' ? 'Hoa hồng trừ do hoàn tiền' : 'Commission reversed on completed refunds'}
+          showTrend={false}
+          iconType="alert"
+        />
         <MetricCard
           label={t('Total platform commission')}
           value={money(totalCommissionEarned, locale, currency)}
@@ -140,7 +169,7 @@ export function PlatformCommissionPanel() {
       </Box>
 
       <Paper variant="outlined" sx={{ borderRadius: '10px', overflow: 'hidden' }}>
-        <Stack spacing={1.5} sx={{ p: 2 }}>
+        <Stack direction="row" sx={{ p: 2, gap: 1.5, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
           <Typography component="h2" variant="subtitle1" sx={{ fontWeight: 700 }}>
             {t('Commission by service request')}
           </Typography>
@@ -163,8 +192,11 @@ export function PlatformCommissionPanel() {
           </Box>
         ) : (
           <>
-            <TableContainer>
-              <Table size="small" aria-label={t('Commission by service request')}>
+            <TableContainer sx={{ containerType: 'inline-size' }}>
+              <Table size="small" aria-label={t('Commission by service request')} sx={{
+                '& .MuiTableRow-root > .MuiTableCell-root.MuiTableCell-sizeSmall': { px: 1.5, fontVariantNumeric: 'tabular-nums' },
+                '& .MuiTableRow-root > th.MuiTableCell-head': { whiteSpace: 'normal' },
+              }}>
                 <TableHead>
                   <TableRow>
                     <TableCell>{t('Asset / Contract')}</TableCell>
@@ -172,6 +204,7 @@ export function PlatformCommissionPanel() {
                     <TableCell align="right" sx={expandedColumn}>{t('Gross commission')}</TableCell>
                     <TableCell align="right" sx={expandedColumn}>{t('Refund deductions')}</TableCell>
                     <TableCell align="right">{t('Net commission')}</TableCell>
+                    <TableCell aria-label={t('Actions')} sx={{ width: 48 }} />
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -179,7 +212,7 @@ export function PlatformCommissionPanel() {
                     const gross = money(order.grossCommission, locale, order.currency);
                     const deductions = money(order.grossCommission - order.netCommission, locale, order.currency);
                     return (
-                      <TableRow key={order.requestId} hover>
+                      <TableRow key={order.requestId} hover sx={{ cursor: 'pointer' }} onClick={() => setSelectedId(order.requestId)}>
                         <TableCell sx={{ overflowWrap: 'anywhere', verticalAlign: 'top' }}>
                           <Typography variant="body2" sx={{ fontWeight: 650 }}>
                             {order.assetName ?? order.requestDescription ?? order.requestId}
@@ -190,7 +223,7 @@ export function PlatformCommissionPanel() {
                             </Typography>
                           )}
                           {order.customerName && (
-                            <Typography variant="caption" color="text.secondary" sx={{ display: { xs: 'block', md: 'none' } }}>
+                            <Typography variant="caption" color="text.secondary" sx={compactDetail}>
                               {order.customerName}
                             </Typography>
                           )}
@@ -203,10 +236,10 @@ export function PlatformCommissionPanel() {
                           {deductions}
                         </TableCell>
                         <TableCell align="right" sx={{ verticalAlign: 'top' }}>
-                          <Typography variant="body2" sx={{ whiteSpace: 'nowrap', fontWeight: 700 }}>
+                          <Typography variant="body2" color="success.main" sx={{ whiteSpace: 'nowrap', fontWeight: 700 }}>
                             {money(order.netCommission, locale, order.currency)}
                           </Typography>
-                          <Box sx={{ display: { xs: 'block', md: 'none' }, color: 'text.secondary' }}>
+                          <Box sx={{ ...compactDetail, color: 'text.secondary' }}>
                             <Typography variant="caption" sx={{ display: 'block' }}>
                               {t('Gross commission')} {gross}
                             </Typography>
@@ -214,6 +247,11 @@ export function PlatformCommissionPanel() {
                               {t('Refund deductions')} {deductions}
                             </Typography>
                           </Box>
+                        </TableCell>
+                        <TableCell>
+                          <IconButton color="primary" aria-label={`${detailsLabel}: ${order.assetName ?? order.requestId}`}>
+                            <VisibilityOutlinedIcon fontSize="small" />
+                          </IconButton>
                         </TableCell>
                       </TableRow>
                     );
@@ -232,6 +270,41 @@ export function PlatformCommissionPanel() {
           </>
         )}
       </Paper>
+      <Dialog open={!!selected} onClose={() => setSelectedId(null)} fullWidth maxWidth="sm" aria-labelledby="commission-title">
+        {selected && (
+          <>
+            <DialogTitle id="commission-title">{detailsLabel}</DialogTitle>
+            <DialogContent dividers sx={{ overflowWrap: 'anywhere' }}>
+              <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>{selected.assetName ?? selected.requestId}</Typography>
+              <Typography variant="body2" color="text.secondary">{selected.customerName}</Typography>
+              <Typography variant="body2" sx={{ mt: 1 }}>{selected.requestDescription}</Typography>
+              {selected.inspections.map((item) => (
+                <Box key={item.occurrenceId} sx={{ borderTop: 1, borderColor: 'divider', mt: 2, pt: 2 }}>
+                  <Typography variant="subtitle2">
+                    {locale === 'vi' ? 'Đợt kiểm định' : 'Inspection'} #{item.occurrenceIndex} · {item.inspectorName ?? '—'}
+                  </Typography>
+                  <Box component="dl" sx={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 1, mb: 0, typography: 'body2', '& dd': { m: 0, textAlign: 'right', fontVariantNumeric: 'tabular-nums' } }}>
+                    <dt>{t('Gross commission')}</dt>
+                    <dd>{money(item.commissionAmount, locale, item.currency)}</dd>
+                    <dt>{t('Refund deductions')}</dt>
+                    <dd>{money(item.commissionAmount - item.netCommissionAmount, locale, item.currency)}</dd>
+                    <dt>{t('Net commission')}</dt>
+                    <dd><strong>{money(item.netCommissionAmount, locale, item.currency)}</strong></dd>
+                  </Box>
+                </Box>
+              ))}
+              <Stack direction="row" sx={{ mt: 2, pt: 2, borderTop: 1, borderColor: 'divider', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+                <Typography sx={{ fontWeight: 700 }}>{t('Total platform commission')}</Typography>
+                <Typography sx={{ fontWeight: 700 }} color="success.main">{money(selected.netCommission, locale, selected.currency)}</Typography>
+              </Stack>
+            </DialogContent>
+            <DialogActions>
+              <Button onClick={() => setSelectedId(null)}>{t('Close')}</Button>
+              <Button component={Link} to={`/manager/contracts?requestId=${selected.requestId}`} variant="contained">{t('Open contract')}</Button>
+            </DialogActions>
+          </>
+        )}
+      </Dialog>
     </Stack>
   );
 }
