@@ -21,6 +21,29 @@ export function hasFlightTelemetry(
   );
 }
 
+export interface FlightDisplayNumberCandidate {
+  id: string;
+  flightNumber: number;
+}
+
+/**
+ * Assigns monotonically increasing inspection-wide display numbers in chronological order,
+ * preserving recorded flight numbers while keeping legacy restarted sessions continuous.
+ */
+export function resolveDisplayFlightNumbers(
+  flights: readonly FlightDisplayNumberCandidate[],
+): Map<string, number> {
+  const map = new Map<string, number>();
+  let maxAssigned = 0;
+  for (const flight of flights) {
+    const nextNumber =
+      flight.flightNumber > maxAssigned ? flight.flightNumber : maxAssigned + 1;
+    maxAssigned = nextNumber;
+    map.set(flight.id, nextNumber);
+  }
+  return map;
+}
+
 /** Selects the best field session for viewing flight reports, preferring sessions with recorded data. */
 export function resolvePreferredFlightSessionId(
   sessions: readonly FlightSessionSummaryCandidate[] | null | undefined,

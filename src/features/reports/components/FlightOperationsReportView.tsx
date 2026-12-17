@@ -53,6 +53,7 @@ import type { FieldSessionFlight } from '@/features/inspections/api/fieldSession
 import { FlightPermitPreviewDialog } from '@/features/inspections/components/FlightPermitPreviewDialog';
 import {
   hasFlightTelemetry,
+  resolveDisplayFlightNumbers,
   type FlightSessionSummaryCandidate,
 } from '@/features/reports/utils/flightSessionSelection';
 import { formatDroneLabel } from '@/features/reports/utils/formatDroneLabel';
@@ -225,6 +226,11 @@ export function FlightOperationsReportView({
         : version?.reportContext?.flights ?? [];
     return source.filter(hasFlightTelemetry);
   }, [propFlights, version?.reportContext?.flights]);
+
+  const displayNumberByFlightId = useMemo(
+    () => resolveDisplayFlightNumbers(allFlights),
+    [allFlights],
+  );
 
   const activeFlight = useMemo(() => {
     if (propFlightId) return allFlights.find((item) => item.id === propFlightId) ?? null;
@@ -555,8 +561,12 @@ export function FlightOperationsReportView({
           {allFlights.map((flight) => {
             const selected = flight.id === effectiveFlightId;
             const rawLabel = flight.flightLabel?.trim();
-            const cleanedLabel = rawLabel ? rawLabel.replace(/^#\s*/, '').replace(/\b(Flight|Chuyến)\s*#\s*/gi, '$1 ') : '';
-            const primaryLabel = cleanedLabel || `${t('Flight')} ${flight.flightNumber}`;
+            const isDefaultLabel = !rawLabel || /^#?\s*(?:Flight|Chuyến)\s*#?\s*\d+$/i.test(rawLabel);
+            const cleanedLabel = !isDefaultLabel
+              ? rawLabel.replace(/^#\s*/, '').replace(/\b(Flight|Chuyến)\s*#\s*/gi, '$1 ')
+              : '';
+            const displayNumber = displayNumberByFlightId.get(flight.id) ?? flight.flightNumber;
+            const primaryLabel = cleanedLabel || `${t('Flight')} ${displayNumber}`;
             const labelParts = [
               multiFlightTotals.days > 1 ? flight.flightDate : null,
               primaryLabel,
@@ -735,6 +745,7 @@ export function FlightOperationsReportView({
                 {reportedFinalState && (
                   <Chip
                     size="small"
+                    color={reportedFinalState === 'ABORTED' ? 'warning' : 'default'}
                     variant="outlined"
                     label={`${t('Reported state')}: ${t(reportedFinalState)}`}
                     sx={{ fontWeight: 700 }}

@@ -224,7 +224,7 @@ describe('FieldSessionPage', () => {
   it('keeps the field-session screen focused on permit and session actions', async () => {
     renderWithClient();
 
-    expect(await screen.findByText('Session in progress')).toBeTruthy();
+    expect(await screen.findByText('Flight operations in progress')).toBeTruthy();
     expect(screen.getByText('Red River Bridge')).toBeTruthy();
     expect(screen.getByText(/permit-license\.pdf/)).toBeTruthy();
     expect(screen.getByText(/Checked assigned drone M350/)).toBeTruthy();
@@ -341,6 +341,100 @@ describe('FieldSessionPage', () => {
     expect(flight).toBeTruthy();
     expect(mocks.createFlight).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('opens previous flight reports by session without changing the active flight', async () => {
+    useAuthStore.setState({ roles: ['INSPECTOR'] });
+    mocks.getById.mockResolvedValue({
+      ...INSPECTION,
+      droneModel: 'Autel EVO Max 4T',
+      droneSerialNumber: 'EVO-001',
+    });
+    const flight = {
+      id: 'active', fieldSessionId: SESSION.id, flightNumber: 1,
+      flightDate: '2026-10-20', hasFlightReport: false, telemetrySource: null,
+    };
+    const recorded = {
+      ...flight, id: 'recorded', fieldSessionId: 'old', hasFlightReport: true,
+      telemetrySource: 'IMPORTED_LOG_CSV', flightFinalState: 'LANDED',
+    };
+    const abortedRecorded = {
+      ...flight, id: 'aborted-flight', fieldSessionId: 'old', flightNumber: 2,
+      hasFlightReport: true, telemetrySource: 'MISSION_PLANNER_MAVLINK', flightFinalState: 'ABORTED',
+    };
+    mocks.list.mockResolvedValue([
+      { ...SESSION, id: 'done', status: 'FIELD_COMPLETED', flights: [
+        { ...recorded, id: 'other', fieldSessionId: 'done', flightNumber: 3 },
+      ] },
+      { ...SESSION, id: 'old', status: 'ABORTED', flights: [
+        recorded,
+        abortedRecorded,
+        { ...flight, id: 'empty', fieldSessionId: 'old', flightNumber: 3 },
+      ] },
+      { ...SESSION, flights: [flight] },
+    ]);
+    mocks.flightReport.mockResolvedValue({
+      inspectionId: 'inspection-1', fieldSessionId: 'old', telemetrySource: 'IMPORTED_LOG_CSV',
+      durationSeconds: 180, flightTrace: [],
+    });
+
+    renderWithClient('flight');
+
+    const first = await screen.findByRole('button', { name: /^Flight 3/ });
+    const previous = screen.getByRole('button', { name: /^Flight 4/ });
+    const abortedPrev = screen.getByRole('button', { name: /^Flight 5.*Aborted/ });
+    const active = screen.getByRole('button', { name: /^Flight 6/, pressed: true });
+    expect(previous.closest('ul')).toBe(active.closest('ul'));
+    expect(first).toBeTruthy();
+    expect(abortedPrev).toBeTruthy();
+    expect(screen.queryByText(/Session \d/)).toBeNull();
+    expect(screen.queryByText(/No report/)).toBeNull();
+    expect(screen.getAllByRole('button', { name: /^Delete Flight/ })).toHaveLength(1);
+    expect(mocks.flightReport).not.toHaveBeenCalled();
+    fireEvent.click(previous);
+    const reportDialog = await screen.findByRole('dialog');
+    expect(await within(reportDialog).findByText('Imported flight log summary')).toBeTruthy();
+    expect(mocks.flightReport).toHaveBeenCalledWith('inspection-1', 'old', 'recorded');
+    expect(within(reportDialog).getByText('Status: Completed')).toBeTruthy();
+    expect(within(reportDialog).getByText('Autel EVO Max 4T · EVO-001')).toBeTruthy();
+    expect(within(reportDialog).getByText(/permit-license\.pdf/)).toBeTruthy();
+    fireEvent.click(within(reportDialog).getByRole('button', { name: 'Close' }));
+    expect(await screen.findByRole('button', { name: /^Flight 6/, pressed: true })).toBe(active);
+
+    fireEvent.click(abortedPrev);
+    const abortedDialog = await screen.findByRole('dialog');
+    expect(within(abortedDialog).getByText('Status: Aborted')).toBeTruthy();
+    fireEvent.click(within(abortedDialog).getByRole('button', { name: 'Close' }));
+    expect(await screen.findByRole('button', { name: /^Flight 6/, pressed: true })).toBe(active);
+  });
+
+  it('hides "No flights yet" empty state when past recorded flights exist and keeps Add flight in header', async () => {
+    useAuthStore.setState({ roles: ['INSPECTOR'] });
+    const pastRecorded = {
+      id: 'past-1',
+      fieldSessionId: 'done',
+      flightNumber: 1,
+      flightDate: '2026-12-11',
+      hasFlightReport: true,
+      telemetrySource: 'MISSION_PLANNER_MAVLINK',
+    };
+    mocks.list.mockResolvedValue([
+      { ...SESSION, id: 'done', status: 'FIELD_COMPLETED', flights: [pastRecorded] },
+      { ...SESSION, flights: [] },
+    ]);
+
+    renderWithClient('flight');
+
+    expect(await screen.findByRole('button', { name: /^Flight 1/ })).toBeTruthy();
+    expect(screen.queryByText('No flights yet')).toBeNull();
+    expect(screen.getByText('Flight operations in progress')).toBeTruthy();
+    expect(screen.getByText('1 recorded flight')).toBeTruthy();
+    expect(screen.queryByText(/Active since|Started/)).toBeNull();
+    expect(screen.queryByTestId('step3-hidden-3d-demo-trigger')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Add flight' })).toBeTruthy();
+    expect(
+      (screen.getByRole('button', { name: /Continue to Post-flight/ }) as HTMLButtonElement).disabled,
+    ).toBe(false);
   });
 
   it('shows the recorded report only while its flight is selected', async () => {
@@ -758,7 +852,7 @@ describe('FieldSessionPage', () => {
 
     renderWithClient();
 
-    expect(await screen.findByText('Field session complete')).toBeTruthy();
+    expect(await screen.findByText('Flight operations complete')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Continue to evidence' }).getAttribute('href')).toContain('/evidence');
     expect(screen.queryByRole('button', { name: 'Start session' })).toBeNull();
   });
@@ -943,18 +1037,6 @@ describe('FieldSessionPage', () => {
     expect(completeButton.disabled).toBe(false);
   });
 
-  it('opens the hidden 3D flight simulation demo dialog from Step 3 flight panel', async () => {
-    renderWithClient('flight');
-
-    const hiddenBtn = await screen.findByTestId('step3-hidden-3d-demo-trigger');
-    expect(hiddenBtn).toBeTruthy();
-
-    fireEvent.click(hiddenBtn);
-
-    expect(await screen.findByText('3D WAYPOINT SIMULATION')).toBeTruthy();
-    expect(screen.getByText('Gazebo Gimbal Feed (Synced)')).toBeTruthy();
-  });
-
   it('starts immediately with startNow=true via the hidden pre-flight Start now trigger', async () => {
     mocks.getById.mockResolvedValue({
       ...INSPECTION,
@@ -1014,7 +1096,7 @@ describe('FieldSessionPage', () => {
 
     renderWithClient('flight');
 
-    expect(await screen.findByText('Field session complete')).toBeTruthy();
+    expect(await screen.findByText('Flight operations complete')).toBeTruthy();
     expect(screen.queryByText('The latest field session is complete.')).toBeNull();
     expect(await screen.findByText('SRT subtitle log')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Unable to connect? Import a flight log' }));
@@ -1218,7 +1300,7 @@ describe('FieldSessionPage', () => {
       </QueryClientProvider>,
     );
 
-    expect(await screen.findByText('Session in progress')).toBeTruthy();
+    expect(await screen.findByText('Flight operations in progress')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Abort session' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add flight' })).toBeNull();
 
@@ -1353,7 +1435,7 @@ describe('FieldSessionPage', () => {
       </QueryClientProvider>,
     );
 
-    expect(await screen.findByText('Field session complete')).toBeTruthy();
+    expect(await screen.findByText('Flight operations complete')).toBeTruthy();
     expect(screen.getByText('Day 1 bridge span captured.')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Continue to evidence' })).toBeTruthy();
 

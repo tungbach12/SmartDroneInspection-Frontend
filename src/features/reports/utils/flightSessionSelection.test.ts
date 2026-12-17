@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  resolveDisplayFlightNumbers,
   resolvePreferredFlightSessionId,
   type FlightReportSummaryCandidate,
 } from './flightSessionSelection';
@@ -62,5 +63,23 @@ describe('resolvePreferredFlightSessionId', () => {
     expect(
       resolvePreferredFlightSessionId([{ id: 'fs-only-open', status: 'IN_PROGRESS' }]),
     ).toBe('fs-only-open');
+  });
+});
+
+describe('resolveDisplayFlightNumbers', () => {
+  it('preserves monotonically increasing flight numbers and removes cross-session resets', () => {
+    const numbers = resolveDisplayFlightNumbers([
+      { id: 'f1', flightNumber: 1 },
+      { id: 'f3', flightNumber: 3 },
+      { id: 'legacy-next-session', flightNumber: 1 },
+      { id: 'f4', flightNumber: 4 },
+      { id: 'f6', flightNumber: 6 },
+    ]);
+
+    expect(numbers.get('f1')).toBe(1);
+    expect(numbers.get('f3')).toBe(3);
+    expect(numbers.get('legacy-next-session')).toBe(4);
+    expect(numbers.get('f4')).toBe(5);
+    expect(numbers.get('f6')).toBe(6);
   });
 });

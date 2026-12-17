@@ -89,19 +89,29 @@ function flightLogSourceLabel(source: string | null | undefined, t: (value: stri
 function FlightReportSummary({
   sourceLabel,
   isManual,
+  isAborted = false,
   selectedFile,
 }: {
   sourceLabel: string;
   isManual: boolean;
+  isAborted?: boolean;
   selectedFile?: File | null;
 }) {
   const { t } = useLocale();
-  const detail = isManual ? t('Inspector estimates') : selectedFile?.name ?? sourceLabel;
+  const detail = isAborted
+    ? t('Flight stopped before completion and kept in the inspection record.')
+    : isManual
+      ? t('Inspector estimates')
+      : selectedFile?.name ?? sourceLabel;
 
   return (
-    <Alert severity="success" role="status">
+    <Alert severity={isAborted ? 'warning' : 'success'} role="status">
       <Typography variant="body2" sx={{ fontWeight: 600 }}>
-        {isManual ? t('Manual declaration saved') : t('Flight log saved')}
+        {isAborted
+          ? t('Flight aborted')
+          : isManual
+            ? t('Manual declaration saved')
+            : t('Flight log saved')}
       </Typography>
       <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
         {detail}
@@ -148,6 +158,8 @@ export function SmartDroneHubTelemetryPanel({
   const setFlightCompleted = (value: boolean) =>
     setCompletedByKey((prev) => ({ ...prev, [activeFlightKey]: value }));
   const [confirmCompleteOpen, setConfirmCompleteOpen] = useState(false);
+  const [confirmAbortOpen, setConfirmAbortOpen] = useState(false);
+  const [abortReason, setAbortReason] = useState('');
   const [confirmRestartOpen, setConfirmRestartOpen] = useState(false);
   const [moreOptionsOpen, setMoreOptionsOpen] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
@@ -197,10 +209,12 @@ export function SmartDroneHubTelemetryPanel({
 
   const effectiveReport = savedReport ?? persistedReport.data ?? null;
   const reportSource = effectiveReport?.telemetrySource ?? (effectiveHasReport ? effectiveSource : null);
+  const isAbortedRecord =
+    effectiveReport?.finalState === 'ABORTED' || flightMeta?.flightFinalState === 'ABORTED';
   const hasFallbackReport = isFallbackSource(reportSource);
   const isManualReport = reportSource === 'MANUAL_DECLARATION';
   const isLiveTelemetryCompleted =
-    (flightCompleted || (effectiveHasReport && !hasFallbackReport)) && !started;
+    (flightCompleted || (effectiveHasReport && (!hasFallbackReport || isAbortedRecord))) && !started;
   const hasSavedFlightRecord = (flightCompleted || effectiveHasReport) && !started;
 
   const localBridgeQuery = useQuery({
@@ -271,27 +285,45 @@ export function SmartDroneHubTelemetryPanel({
     onSettled: () => setConfirmRestartOpen(false),
   });
 
+  const resetLiveMissionState = (report: SmartDroneHubFlightReport) => {
+    saveReport(report);
+    setStarted(false);
+    setFlightCompleted(true);
+    startMission.reset();
+    pairLocalBridgeMutation.reset();
+    setConnectingByKey((prev) => ({ ...prev, [activeFlightKey]: false }));
+    setHadLiveSignalByKey((prev) => ({ ...prev, [activeFlightKey]: false }));
+    queryClient.removeQueries({
+      queryKey: ['smartdronehub', 'telemetry', inspectionId, fieldSessionId, activeFlightKey],
+      exact: true,
+    });
+    window.dispatchEvent(new Event('sdi-flight-session-updated'));
+  };
+
   const completeFlight = useMutation({
     mutationFn: () =>
       flightId
         ? smartDroneHubApi.complete(inspectionId, fieldSessionId, flightId)
         : smartDroneHubApi.complete(inspectionId, fieldSessionId),
     onSuccess: (report) => {
-      saveReport(report);
-      setStarted(false);
-      setFlightCompleted(true);
-      startMission.reset();
-      pairLocalBridgeMutation.reset();
-      setConnectingByKey((prev) => ({ ...prev, [activeFlightKey]: false }));
-      setHadLiveSignalByKey((prev) => ({ ...prev, [activeFlightKey]: false }));
-      queryClient.removeQueries({
-        queryKey: ['smartdronehub', 'telemetry', inspectionId, fieldSessionId, activeFlightKey],
-        exact: true,
-      });
+      resetLiveMissionState(report);
       onFlightCompleted?.(report);
-      window.dispatchEvent(new Event('sdi-flight-session-updated'));
     },
     onSettled: () => setConfirmCompleteOpen(false),
+  });
+
+  const abortFlight = useMutation({
+    mutationFn: () => {
+      if (!flightId) {
+        return Promise.reject(new Error('No active flight selected.'));
+      }
+      return smartDroneHubApi.abortFlight(inspectionId, fieldSessionId, flightId, abortReason.trim());
+    },
+    onSuccess: (report) => {
+      resetLiveMissionState(report);
+      setAbortReason('');
+      setConfirmAbortOpen(false);
+    },
   });
 
   const importFlightLog = useMutation({
@@ -695,26 +727,53 @@ export function SmartDroneHubTelemetryPanel({
             {t('SmartDroneHub telemetry')}
           </Typography>
           {sessionActive && isInspector && isMissionStarted && (
-            <Button
-              variant="contained"
-              color="primary"
-              size="small"
-              onClick={() => setConfirmCompleteOpen(true)}
-              disabled={completeFlight.isPending}
-              sx={{
-                borderRadius: '8px',
-                textTransform: 'none',
-                fontWeight: 600,
-                px: 1.75,
-              }}
-            >
-              {completeFlight.isPending ? t('Completing flight…') : t('Complete flight')}
-            </Button>
+            <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+              {flightId && (
+                <Button
+                  variant="outlined"
+                  color="error"
+                  size="small"
+                  onClick={() => {
+                    abortFlight.reset();
+                    setAbortReason('');
+                    setConfirmAbortOpen(true);
+                  }}
+                  disabled={completeFlight.isPending || abortFlight.isPending}
+                  sx={{
+                    borderRadius: '8px',
+                    textTransform: 'none',
+                    fontWeight: 600,
+                    px: 1.75,
+                  }}
+                >
+                  {abortFlight.isPending ? t('Aborting flight…') : t('Abort flight')}
+                </Button>
+              )}
+              <Button
+                variant="contained"
+                color="primary"
+                size="small"
+                onClick={() => setConfirmCompleteOpen(true)}
+                disabled={completeFlight.isPending || abortFlight.isPending}
+                sx={{
+                  borderRadius: '8px',
+                  textTransform: 'none',
+                  fontWeight: 600,
+                  px: 1.75,
+                }}
+              >
+                {completeFlight.isPending ? t('Completing flight…') : t('Complete flight')}
+              </Button>
+            </Stack>
           )}
         </Stack>
 
         {!sessionActive && !canImportFallbackLog && hasFallbackReport ? (
-          <FlightReportSummary sourceLabel={sourceLabel} isManual={isManualReport} />
+          <FlightReportSummary
+            sourceLabel={sourceLabel}
+            isManual={isManualReport}
+            isAborted={isAbortedRecord}
+          />
         ) : null}
 
         {!sessionActive ? (
@@ -748,8 +807,12 @@ export function SmartDroneHubTelemetryPanel({
               {(isLiveTelemetryCompleted || localBridge?.installed) && (
                 <Stack spacing={0.75}>
                   {isLiveTelemetryCompleted && (
-                    <Typography variant="body2" color="text.secondary">
-                      {t('Flight recorded.')}
+                    <Typography
+                      variant="body2"
+                      color={isAbortedRecord ? 'error.main' : 'text.secondary'}
+                      sx={isAbortedRecord ? { fontWeight: 500 } : undefined}
+                    >
+                      {isAbortedRecord ? t('Flight aborted.') : t('Flight recorded.')}
                     </Typography>
                   )}
                   {localBridge?.installed && (
@@ -1035,6 +1098,7 @@ export function SmartDroneHubTelemetryPanel({
               <FlightReportSummary
                 sourceLabel={sourceLabel}
                 isManual={isManualReport}
+                isAborted={isAbortedRecord}
                 selectedFile={selectedFile}
               />
             )}
@@ -1140,7 +1204,57 @@ export function SmartDroneHubTelemetryPanel({
 
         <MutationProblemAlert error={startMission.error} isError={startMission.isError} fallbackMessage={t('Could not connect to SmartDroneHub.')} />
         <MutationProblemAlert error={completeFlight.error} isError={completeFlight.isError} fallbackMessage={t('Could not complete flight telemetry.')} />
+        <MutationProblemAlert error={abortFlight.error} isError={abortFlight.isError} fallbackMessage={t('Could not abort flight.')} />
       </Stack>
+
+      <Dialog
+        open={confirmAbortOpen}
+        onClose={() => !abortFlight.isPending && setConfirmAbortOpen(false)}
+        fullWidth
+        maxWidth="xs"
+      >
+        <DialogTitle>{t('Abort this flight?')}</DialogTitle>
+        <DialogContent>
+          <DialogContentText sx={{ mb: 2 }}>
+            {t('Record this flight as aborted and keep earlier flights and the active session open.')}
+          </DialogContentText>
+          <TextField
+            autoFocus
+            fullWidth
+            required
+            multiline
+            minRows={2}
+            label={t('Flight abort reason')}
+            placeholder={t('e.g. Strong crosswind, low battery, signal loss')}
+            value={abortReason}
+            onChange={(event) => setAbortReason(event.target.value)}
+            disabled={abortFlight.isPending}
+          />
+          <MutationProblemAlert
+            error={abortFlight.error}
+            isError={abortFlight.isError}
+            fallbackMessage={t('Could not abort flight.')}
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button
+            onClick={() => setConfirmAbortOpen(false)}
+            disabled={abortFlight.isPending}
+            sx={{ textTransform: 'none' }}
+          >
+            {t('Cancel')}
+          </Button>
+          <Button
+            variant="contained"
+            color="error"
+            onClick={() => abortFlight.mutate()}
+            disabled={abortFlight.isPending || !abortReason.trim()}
+            sx={{ textTransform: 'none', fontWeight: 600 }}
+          >
+            {abortFlight.isPending ? t('Aborting flight…') : t('Confirm abort flight')}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Dialog open={confirmCompleteOpen} onClose={() => !completeFlight.isPending && setConfirmCompleteOpen(false)}>
         <DialogTitle>{t('Complete flight telemetry?')}</DialogTitle>

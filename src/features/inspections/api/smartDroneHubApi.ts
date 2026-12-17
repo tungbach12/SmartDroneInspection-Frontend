@@ -294,6 +294,18 @@ export const smartDroneHubApi = {
         flightId ? { params: { flightId } } : undefined,
       )
       .then((response) => response.data),
+  abortFlight: (
+    inspectionId: string,
+    sessionId: string,
+    flightId: string,
+    reason: string,
+  ) =>
+    api
+      .post<SmartDroneHubFlightReport>(
+        `/inspections/${inspectionId}/field-sessions/${sessionId}/flights/${flightId}/abort`,
+        { reason },
+      )
+      .then((response) => response.data),
   telemetry: (inspectionId: string, sessionId: string, flightId?: string) =>
     api
       .get<SmartDroneHubTelemetry>(
