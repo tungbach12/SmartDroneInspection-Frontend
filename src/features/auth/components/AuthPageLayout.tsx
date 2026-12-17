@@ -2,6 +2,7 @@ import type { PropsWithChildren, ReactNode } from 'react';
 import { Box, Link, Typography } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';
 import { NextAdminLogoMark } from '@/shared/ui/NextAdminIcons';
+import { AUTH_PRIMARY_COLOR, AUTH_PRIMARY_HOVER } from '../utils/authTheme';
 import { DroneScene3D } from './DroneScene3D';
 
 function BrandLogo() {
@@ -17,7 +18,7 @@ function BrandLogo() {
           fontFamily: 'inherit',
         }}
       >
-        SDI<Box component="span" sx={{ color: '#2B84EB' }}>.</Box>
+        SDI<Box component="span" sx={{ color: AUTH_PRIMARY_COLOR }}>.</Box>
       </Typography>
     </Box>
   );
@@ -116,7 +117,7 @@ export function AuthPageLayout({
                   fontWeight: 700,
                   textTransform: 'uppercase',
                   letterSpacing: '0.09em',
-                  color: '#2B84EB',
+                  color: AUTH_PRIMARY_COLOR,
                   mb: 0.75,
                 }}
               >
@@ -164,10 +165,10 @@ export function AuthPageLayout({
                   to={subtitleLinkTo}
                   underline="hover"
                   sx={{
-                    color: '#2B84EB',
+                    color: AUTH_PRIMARY_COLOR,
                     fontWeight: 600,
                     transition: 'color 0.2s ease',
-                    '&:hover': { color: '#1F71D4' },
+                    '&:hover': { color: AUTH_PRIMARY_HOVER },
                   }}
                 >
                   {subtitleLinkText}

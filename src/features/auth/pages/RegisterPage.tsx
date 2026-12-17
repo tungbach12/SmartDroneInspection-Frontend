@@ -23,6 +23,12 @@ import {
 import { Link as RouterLink, Navigate, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { AuthPageLayout } from '../components/AuthPageLayout';
+import {
+  AUTH_PRIMARY_COLOR,
+  AUTH_PRIMARY_HOVER,
+  authInputSx,
+  authPrimaryButtonSx,
+} from '../utils/authTheme';
 import { AuthLoadingScreen } from '../components/AuthSessionBootstrapper';
 import * as authApi from '../api/authApi';
 import {
@@ -36,51 +42,6 @@ import {
 import { getAuthRedirectTarget } from '../utils/authRedirect';
 import { useAuthStore } from '../store/authStore';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
-
-const authInputSx = {
-  '& .MuiOutlinedInput-root': {
-    bgcolor: '#F3F5F8',
-    borderRadius: '10px',
-    color: '#0F172A',
-    fontSize: '14px',
-    '& fieldset': {
-      borderColor: '#E2E8F0',
-      transition: 'border-color 0.2s ease, box-shadow 0.2s ease',
-    },
-    '&:hover fieldset': {
-      borderColor: '#CBD5E1',
-    },
-    '&.Mui-focused': {
-      bgcolor: '#FFFFFF',
-    },
-    '&.Mui-focused fieldset': {
-      borderColor: '#2B84EB',
-      borderWidth: '1.5px',
-      boxShadow: '0 0 0 3px rgba(43, 132, 235, 0.12)',
-    },
-  },
-  '& .MuiInputLabel-root': {
-    color: '#52525B',
-    fontSize: '14px',
-    '&.Mui-focused': {
-      color: '#2B84EB',
-    },
-  },
-  '& .MuiInputBase-input': {
-    py: '13.5px',
-    fontSize: '14px',
-    '&::placeholder': {
-      color: '#94A3B8',
-      opacity: 1,
-    },
-  },
-  '& .MuiFormHelperText-root': {
-    color: '#DC2626',
-    fontSize: '12px',
-    mx: 0.5,
-    mt: 0.5,
-  },
-};
 
 function deriveOrganizationFields(values: OrganizationRegistrationFormValues): {
   organizationName: string;
@@ -256,7 +217,7 @@ export default function RegisterPage() {
       formMaxWidth="420px"
       heroTagline={{
         line1: 'Protect Your Critical Infrastructure',
-        line2: 'Schedule drone inspections, review high-resolution evidence, and manage maintenance workflows effortlessly.',
+        line2: 'Schedule drone inspections, review high-resolution evidence, and track inspection reports effortlessly.',
       }}
     >
       <Stack
@@ -338,7 +299,7 @@ export default function RegisterPage() {
             onChange={(e) => setAgreed(e.target.checked)}
             sx={{
               color: '#758984',
-              '&.Mui-checked': { color: '#087E8B' },
+              '&.Mui-checked': { color: AUTH_PRIMARY_COLOR },
               p: 0.5,
             }}
           />
@@ -348,7 +309,7 @@ export default function RegisterPage() {
               component={RouterLink}
               to="#"
               underline="hover"
-              sx={{ color: '#087E8B', fontWeight: 600 }}
+              sx={{ color: AUTH_PRIMARY_COLOR, fontWeight: 600 }}
             >
               Terms &amp; Conditions
             </Link>
@@ -371,21 +332,7 @@ export default function RegisterPage() {
           variant="contained"
           size="large"
           disabled={form.formState.isSubmitting || sendingOtp}
-          sx={{
-            minHeight: 48,
-            borderRadius: '10px',
-            bgcolor: '#2B84EB',
-            fontSize: '15px',
-            fontWeight: 600,
-            textTransform: 'none',
-            color: '#FFFFFF',
-            boxShadow: '0 2px 10px rgba(43, 132, 235, 0.20)',
-            transition: 'all 0.2s ease',
-            '&:hover': {
-              bgcolor: '#1F71D4',
-              boxShadow: '0 4px 14px rgba(43, 132, 235, 0.26)',
-            },
-          }}
+          sx={authPrimaryButtonSx}
         >
           {sendingOtp ? 'Đang gửi mã OTP…' : form.formState.isSubmitting ? 'Creating account…' : 'Create account'}
         </Button>
@@ -454,7 +401,7 @@ export default function RegisterPage() {
             variant="contained"
             disabled={otpCode.length !== 6 || verifyingOtp}
             onClick={() => void handleConfirmOtp()}
-            sx={{ bgcolor: '#087E8B', '&:hover': { bgcolor: '#066B70' } }}
+            sx={{ bgcolor: AUTH_PRIMARY_COLOR, '&:hover': { bgcolor: AUTH_PRIMARY_HOVER } }}
           >
             {verifyingOtp ? 'Đang xác thực…' : 'Xác nhận & Tạo tài khoản'}
           </Button>

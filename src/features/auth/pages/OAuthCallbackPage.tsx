@@ -7,6 +7,7 @@ import { getAuthRedirectTarget } from '../utils/authRedirect';
 import { getPortalForHost } from '../utils/domainPortal';
 import { hasAnyRole, PORTAL_ROLE_ACCESS, type PortalId } from '@/app/permissions/accessPolicy';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
+import { AUTH_PRIMARY_COLOR, AUTH_PRIMARY_HOVER } from '../utils/authTheme';
 
 export default function OAuthCallbackPage() {
   const { t } = useLocale();
@@ -87,10 +88,10 @@ export default function OAuthCallbackPage() {
             onClick={() => navigate('/login', { replace: true })}
             sx={{
               borderRadius: '8px',
-              bgcolor: '#087E8B',
+              bgcolor: AUTH_PRIMARY_COLOR,
               textTransform: 'none',
               fontWeight: 600,
-              '&:hover': { bgcolor: '#066B70' },
+              '&:hover': { bgcolor: AUTH_PRIMARY_HOVER },
             }}
           >
             {t('Back to sign in')}
@@ -112,7 +113,7 @@ export default function OAuthCallbackPage() {
         bgcolor: '#F8FBFA',
       }}
     >
-      <CircularProgress sx={{ color: '#087E8B' }} />
+      <CircularProgress sx={{ color: AUTH_PRIMARY_COLOR }} />
       <Typography variant="body2" sx={{ color: '#5F7872' }}>
         {t('Completing Google Sign-In…')}
       </Typography>

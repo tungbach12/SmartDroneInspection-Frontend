@@ -113,4 +113,11 @@ describe('customer organization registration', () => {
     await waitFor(() => expect(screen.getByText('Registration failed.')).toBeTruthy());
     expect(mocks.registerOrganization).not.toHaveBeenCalled();
   });
+
+  it('omits maintenance copy and uses unified primary button color', () => {
+    renderRegister();
+    expect(screen.queryByText(/maintenance/i)).toBeNull();
+    const submitButton = screen.getByRole('button', { name: 'Create account' });
+    expect(getComputedStyle(submitButton).backgroundColor).toBe('rgb(43, 132, 235)');
+  });
 });

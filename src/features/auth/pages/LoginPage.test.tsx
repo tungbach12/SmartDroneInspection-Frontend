@@ -262,4 +262,24 @@ describe('role-aware sign-in flow', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('Check your email and password.');
     await waitFor(() => expect(useAuthStore.getState().status).toBe('anonymous'));
   });
+
+  it.each(['/login', '/customer/login', '/inspector/login', '/staff/login'])(
+    'omits maintenance copy and uses unified primary button color on %s',
+    (entry) => {
+      renderLogin(entry);
+      expect(screen.queryByText(/maintenance/i)).toBeNull();
+      const signInButton = screen.getByRole('button', { name: 'Sign in' });
+      expect(getComputedStyle(signInButton).backgroundColor).toBe('rgb(43, 132, 235)');
+    },
+  );
+
+  it('uses unified primary button color on the forgot-password step', () => {
+    renderLogin();
+    fireEvent.click(screen.getByRole('button', { name: 'Forgot password?' }));
+    fireEvent.change(screen.getByRole('textbox', { name: /email address/i }), {
+      target: { value: 'person@example.test' },
+    });
+    const sendOtpButton = screen.getByRole('button', { name: 'Send OTP code' });
+    expect(getComputedStyle(sendOtpButton).backgroundColor).toBe('rgb(43, 132, 235)');
+  });
 });
