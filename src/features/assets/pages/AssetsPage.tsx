@@ -78,6 +78,7 @@ import {
   evaluateAirspace,
   evaluateAirspacePolygon,
   estimateFootprintRadiusMeters,
+  isPointInPolygon,
   toLatLonPoints,
   type GeoPointDto,
 } from '@/shared/airspace/airspaceZones';
@@ -849,10 +850,15 @@ function CreateAssetDialogForm({
   );
   const isNoFlyZone =
     (remoteCreateAirspace ?? localCreateAirspace)?.classification === 'NO_FLY_ZONE';
+  const isCreatePinOutsidePolygon =
+    createPolyPoints.length >= 3 &&
+    latitude != null &&
+    longitude != null &&
+    !isPointInPolygon(createPolyPoints, latitude, longitude);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (dimensionsInvalid || isNoFlyZone || locationMissing) return;
+    if (dimensionsInvalid || isNoFlyZone || isCreatePinOutsidePolygon || locationMissing) return;
     onSubmit(
       {
         code,
@@ -961,6 +967,11 @@ function CreateAssetDialogForm({
               setLocationText('');
             }}
           />
+          {isCreatePinOutsidePolygon && (
+            <Alert severity="error">
+              {t('GPS point must be inside the polygon boundary')}
+            </Alert>
+          )}
 
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
             <TextField
@@ -1158,7 +1169,9 @@ function CreateAssetDialogForm({
         <Button
           type="submit"
           variant="contained"
-          disabled={pending || dimensionsInvalid || isNoFlyZone || locationMissing}
+          disabled={
+            pending || dimensionsInvalid || isNoFlyZone || isCreatePinOutsidePolygon || locationMissing
+          }
         >
           {pending ? t('Creating…') : t('Create Asset')}
         </Button>
@@ -1489,12 +1502,18 @@ function AssetDetailDrawer({
   );
   const isEditNoFlyZone =
     (remoteEditAirspace ?? localEditAirspace)?.classification === 'NO_FLY_ZONE';
+  const isEditPinOutsidePolygon =
+    editPolyPoints.length >= 3 &&
+    editLatitude != null &&
+    editLongitude != null &&
+    !isPointInPolygon(editPolyPoints, editLatitude, editLongitude);
   const editInvalid =
     !editName.trim() ||
     !editLocation.trim() ||
     parsedEditHeight === undefined ||
     parsedEditArea === undefined ||
-    isEditNoFlyZone;
+    isEditNoFlyZone ||
+    isEditPinOutsidePolygon;
   const saveAssetEdit = () => {
     if (!asset || editInvalid) return;
     updateMutation.mutate(
@@ -1716,6 +1735,11 @@ function AssetDetailDrawer({
                   setEditLocation('');
                 }}
               />
+              {isEditPinOutsidePolygon && (
+                <Alert severity="error">
+                  {t('GPS point must be inside the polygon boundary')}
+                </Alert>
+              )}
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
                 <TextField
                   label={t('Structure height (m)')}

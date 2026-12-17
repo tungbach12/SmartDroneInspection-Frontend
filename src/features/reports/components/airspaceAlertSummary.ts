@@ -1,5 +1,7 @@
 import type { FlightAirspaceViolation } from '@/features/inspections/api/smartDroneHubApi';
+import { formatReadableAirspaceZoneName } from '@/shared/airspace/airspaceZones';
 import type { TrajectoryEnrichedSample } from './MapLibreFlightTrajectoryCanvas';
+export { formatReadableAirspaceZoneName };
 
 export type AirspaceAlertKind = 'NO_FLY_BREACH' | 'RESTRICTED_ENTRY' | 'PROXIMITY';
 
@@ -32,24 +34,6 @@ export interface AirspaceAlertSummaryBucket {
 
 const EPISODE_GAP_MS = 45_000;
 const MAX_FLIGHT_OFFSET_MS = 24 * 60 * 60 * 1000;
-
-/** Strips internal BQP authority catalog identifiers (e.g. `Vùng Cấm Bay BQP #44238`) while keeping real named places. */
-export function formatReadableAirspaceZoneName(
-  zoneName: string | null | undefined,
-  zoneCode: string | null | undefined,
-): string | null {
-  const raw = (zoneName ?? '').trim();
-  if (!raw) return null;
-  if (/^(?:Vùng\s+(?:Cấm|Hạn\s*Chế)\s+Bay\s+)?BQP\b/i.test(raw)) return null;
-  if (/^BQP[-_ ]?(?:CB|HCB)?[-_ ]?\d+$/i.test(raw)) return null;
-  if (zoneCode && /^BQP[-_ ]/i.test(zoneCode) && /BQP\s*#?\d+/i.test(raw)) return null;
-  const cleaned = raw
-    .replace(/\s*\(cambay\.mod\.gov\.vn\)\s*/gi, ' ')
-    .replace(/\s*\(?BQP(?:\s*#\d+)?\)?\s*/gi, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return cleaned || null;
-}
 
 export function formatAlertOffsetSec(sec: number | null | undefined): string {
   if (sec == null || !Number.isFinite(sec)) return '—';

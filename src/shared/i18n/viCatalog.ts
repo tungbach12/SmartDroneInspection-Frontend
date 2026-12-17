@@ -3701,7 +3701,7 @@
   "Zoom out": "Thu nhỏ",
   "Center map on pin": "Đưa kim ghim về tâm bản đồ",
   "Pinned location on Google Maps:": "Vị trí đã ghim trên Google Maps:",
-  "Invalid (Inside no-fly zone)": "Không hợp lệ (Trong vùng cấm bay)",
+  "GPS point must be inside the polygon boundary": "Điểm GPS phải nằm bên trong vùng khoanh",
   "Point selected on map": "Đã chọn điểm trên bản đồ",
   "Confirm this location": "Xác nhận vị trí này",
   // Partner Inspector registration
