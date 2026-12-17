@@ -14,6 +14,12 @@ import { Visibility, VisibilityOff } from '@mui/icons-material';
 import { Link as RouterLink, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { AuthPageLayout } from '../components/AuthPageLayout';
+import {
+  AUTH_PRIMARY_COLOR,
+  DEFAULT_AUTH_HERO_TAGLINE,
+  authInputSx,
+  authPrimaryButtonSx,
+} from '../utils/authTheme';
 import { AuthLoadingScreen } from '../components/AuthSessionBootstrapper';
 import {
   completeInitialPasswordSetup,
@@ -316,51 +322,6 @@ export default function LoginPage({ audience = 'default' }: LoginPageProps) {
     return <Navigate to={destination} replace />;
   }
 
-  const authInputSx = {
-    '& .MuiOutlinedInput-root': {
-      bgcolor: '#F3F5F8',
-      borderRadius: '10px',
-      color: '#0F172A',
-      fontSize: '14px',
-      '& fieldset': {
-        borderColor: '#E2E8F0',
-        transition: 'border-color 0.2s ease, box-shadow 0.2s ease',
-      },
-      '&:hover fieldset': {
-        borderColor: '#CBD5E1',
-      },
-      '&.Mui-focused': {
-        bgcolor: '#FFFFFF',
-      },
-      '&.Mui-focused fieldset': {
-        borderColor: '#2B84EB',
-        borderWidth: '1.5px',
-        boxShadow: '0 0 0 3px rgba(43, 132, 235, 0.12)',
-      },
-    },
-    '& .MuiInputLabel-root': {
-      color: '#52525B',
-      fontSize: '14px',
-      '&.Mui-focused': {
-        color: '#2B84EB',
-      },
-    },
-    '& .MuiInputBase-input': {
-      py: '13.5px',
-      fontSize: '14px',
-      '&::placeholder': {
-        color: '#94A3B8',
-        opacity: 1,
-      },
-    },
-    '& .MuiFormHelperText-root': {
-      color: '#DC2626',
-      fontSize: '12px',
-      mx: 0.5,
-      mt: 0.5,
-    },
-  };
-
   const signInNotice = switchAudience ? (
     <Alert severity="info" sx={{ borderRadius: '8px', '& .MuiAlert-message': { py: 0.5 } }}>
       <Stack spacing={0.5} sx={{ alignItems: 'flex-start' }}>
@@ -432,18 +393,7 @@ export default function LoginPage({ audience = 'default' }: LoginPageProps) {
                 variant="contained"
                 size="large"
                 disabled={resetPending || !resetEmail.trim()}
-                sx={{
-                  minHeight: 50,
-                  borderRadius: '8px',
-                  bgcolor: '#087E8B',
-                  color: '#FFFFFF',
-                  fontWeight: 600,
-                  boxShadow: '0 5px 16px rgba(8, 126, 139, 0.2)',
-                  '&:hover': {
-                    bgcolor: '#066B70',
-                    boxShadow: '0 7px 20px rgba(8, 126, 139, 0.24)',
-                  },
-                }}
+                sx={authPrimaryButtonSx}
               >
                 {resetPending ? t('Sending OTP…') : t('Send OTP code')}
               </Button>
@@ -509,18 +459,7 @@ export default function LoginPage({ audience = 'default' }: LoginPageProps) {
                 variant="contained"
                 size="large"
                 disabled={resetPending || resetOtpCode.length !== 6 || !resetNewPassword || resetNewPassword.length < 8}
-                sx={{
-                  minHeight: 50,
-                  borderRadius: '8px',
-                  bgcolor: '#087E8B',
-                  color: '#FFFFFF',
-                  fontWeight: 600,
-                  boxShadow: '0 5px 16px rgba(8, 126, 139, 0.2)',
-                  '&:hover': {
-                    bgcolor: '#066B70',
-                    boxShadow: '0 7px 20px rgba(8, 126, 139, 0.24)',
-                  },
-                }}
+                sx={authPrimaryButtonSx}
               >
                 {resetPending ? t('Resetting…') : t('Reset password')}
               </Button>
@@ -569,7 +508,13 @@ export default function LoginPage({ audience = 'default' }: LoginPageProps) {
             ))}
           </TextField>
           {!otpSent ? (
-            <Button type="button" variant="contained" onClick={onSendOtp} disabled={!otpChannel}>
+            <Button
+              type="button"
+              variant="contained"
+              onClick={onSendOtp}
+              disabled={!otpChannel}
+              sx={authPrimaryButtonSx}
+            >
               {t('Send verification code')}
             </Button>
           ) : (
@@ -582,7 +527,13 @@ export default function LoginPage({ audience = 'default' }: LoginPageProps) {
                 slotProps={{ htmlInput: { inputMode: 'numeric', autoComplete: 'one-time-code', maxLength: 6 } }}
                 fullWidth
               />
-              <Button type="button" variant="contained" onClick={onVerifyOtp} disabled={otpCode.length !== 6}>
+              <Button
+                type="button"
+                variant="contained"
+                onClick={onVerifyOtp}
+                disabled={otpCode.length !== 6}
+                sx={authPrimaryButtonSx}
+              >
                 {t('Verify and sign in')}
               </Button>
             </>
@@ -696,17 +647,7 @@ export default function LoginPage({ audience = 'default' }: LoginPageProps) {
             variant="contained"
             size="large"
             disabled={setupForm.formState.isSubmitting}
-            sx={{
-              minHeight: 50,
-              borderRadius: '8px',
-              bgcolor: 'primary.main',
-              color: '#FFFFFF',
-              boxShadow: 'none',
-              '&:hover': {
-                bgcolor: 'primary.dark',
-                boxShadow: 'none',
-              },
-            }}
+            sx={authPrimaryButtonSx}
           >
             {setupForm.formState.isSubmitting
               ? 'Saving password…'
@@ -744,10 +685,7 @@ export default function LoginPage({ audience = 'default' }: LoginPageProps) {
               line1: 'Partner UAV Operations',
               line2: 'Verify flight permits, capture inspection telemetry, and deliver certified field evidence.',
             }
-          : {
-              line1: 'Smart Drone Infrastructure Inspection',
-              line2: 'AI-assisted defect detection, inspection reports, and maintenance tracking in one unified platform.',
-            }
+          : DEFAULT_AUTH_HERO_TAGLINE
       }
     >
       <Stack
@@ -828,7 +766,7 @@ export default function LoginPage({ audience = 'default' }: LoginPageProps) {
               setIsForgotPassword(true);
             }}
             sx={{
-              color: isInspectorPortal ? '#087E8B' : '#2B84EB',
+              color: AUTH_PRIMARY_COLOR,
               textTransform: 'none',
               fontWeight: 600,
               fontSize: '13px',
@@ -846,25 +784,7 @@ export default function LoginPage({ audience = 'default' }: LoginPageProps) {
           variant="contained"
           size="large"
           disabled={loginForm.formState.isSubmitting}
-          sx={{
-            minHeight: 48,
-            borderRadius: '10px',
-            bgcolor: isInspectorPortal ? '#087E8B' : '#2B84EB',
-            fontSize: '15px',
-            fontWeight: 600,
-            textTransform: 'none',
-            color: '#FFFFFF',
-            boxShadow: isInspectorPortal
-              ? '0 2px 10px rgba(8, 126, 139, 0.20)'
-              : '0 2px 10px rgba(43, 132, 235, 0.20)',
-            transition: 'all 0.2s ease',
-            '&:hover': {
-              bgcolor: isInspectorPortal ? '#066B70' : '#1F71D4',
-              boxShadow: isInspectorPortal
-                ? '0 4px 14px rgba(8, 126, 139, 0.26)'
-                : '0 4px 14px rgba(43, 132, 235, 0.26)',
-            },
-          }}
+          sx={authPrimaryButtonSx}
         >
           {t(loginForm.formState.isSubmitting ? 'Signing in…' : 'Sign in')}
         </Button>

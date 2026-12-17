@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Box, Link, Typography } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';
+import { DEFAULT_AUTH_HERO_TAGLINE } from '../utils/authTheme';
 
 interface DroneScene3DProps {
   backLabel?: string;
@@ -98,10 +99,7 @@ function createHelipadTexture(): THREE.CanvasTexture {
 export function DroneScene3D({
   backLabel = 'Back to website',
   backTo = '/',
-  heroTagline = {
-    line1: 'Smart Drone Infrastructure Inspection',
-    line2: 'AI-assisted defect detection, inspection reports, and maintenance tracking in one unified platform.',
-  },
+  heroTagline = DEFAULT_AUTH_HERO_TAGLINE,
 }: DroneScene3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
 

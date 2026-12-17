@@ -37,6 +37,7 @@ import {
 } from '@mui/icons-material';
 import { Link as RouterLink, Navigate } from 'react-router-dom';
 import { AuthPageLayout } from '../components/AuthPageLayout';
+import { AUTH_PRIMARY_COLOR, AUTH_PRIMARY_HOVER } from '../utils/authTheme';
 import { AuthLoadingScreen } from '../components/AuthSessionBootstrapper';
 import {
   getAuthErrorMessage,
@@ -65,16 +66,16 @@ const authInputSx = {
       borderColor: '#96BDB5',
     },
     '&.Mui-focused fieldset': {
-      borderColor: '#087E8B',
+      borderColor: AUTH_PRIMARY_COLOR,
       borderWidth: '1.5px',
-      boxShadow: '0 0 0 3px rgba(8, 126, 139, 0.13)',
+      boxShadow: '0 0 0 3px rgba(43, 132, 235, 0.13)',
     },
   },
   '& .MuiInputLabel-root': {
     color: '#5F7872',
     fontSize: '14px',
     '&.Mui-focused': {
-      color: '#087E8B',
+      color: AUTH_PRIMARY_COLOR,
     },
   },
   '& .MuiInputBase-input': {
@@ -489,10 +490,10 @@ export default function InspectorRegisterPage() {
                 width: 72,
                 height: 72,
                 borderRadius: '50%',
-                bgcolor: '#E6F4F1',
+                bgcolor: '#EFF6FF',
                 display: 'grid',
                 placeItems: 'center',
-                color: '#087E8B',
+                color: AUTH_PRIMARY_COLOR,
               }}
             >
               <CheckCircleRounded sx={{ fontSize: 44 }} />
@@ -581,10 +582,10 @@ export default function InspectorRegisterPage() {
               sx={{
                 minHeight: 42,
                 borderRadius: '8px',
-                bgcolor: '#087E8B',
+                bgcolor: AUTH_PRIMARY_COLOR,
                 textTransform: 'none',
                 fontWeight: 600,
-                '&:hover': { bgcolor: '#066B70' },
+                '&:hover': { bgcolor: AUTH_PRIMARY_HOVER },
               }}
             >
               {t('Go to Sign in')}
@@ -698,11 +699,11 @@ export default function InspectorRegisterPage() {
               sx={{
                 minHeight: 46,
                 borderRadius: '8px',
-                bgcolor: '#087E8B',
+                bgcolor: AUTH_PRIMARY_COLOR,
                 fontSize: '14.5px',
                 fontWeight: 600,
                 textTransform: 'none',
-                '&:hover': { bgcolor: '#066B70' },
+                '&:hover': { bgcolor: AUTH_PRIMARY_HOVER },
               }}
             >
               {t('Continue')}
@@ -726,15 +727,15 @@ export default function InspectorRegisterPage() {
               <Stack spacing={1.25}>
                 <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
                   <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
-                    <DocumentScannerOutlined sx={{ color: '#087E8B', fontSize: 19 }} />
+                    <DocumentScannerOutlined sx={{ color: AUTH_PRIMARY_COLOR, fontSize: 19 }} />
                     <Typography sx={{ fontWeight: 700, fontSize: '13.5px', color: '#173B36' }}>
                       {t('Citizen ID front & back photos *')}
                     </Typography>
                   </Stack>
                   {scanningCccd && (
                     <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
-                      <CircularProgress size={14} sx={{ color: '#087E8B' }} />
-                      <Typography sx={{ fontSize: '11.5px', color: '#087E8B', fontWeight: 600 }}>
+                      <CircularProgress size={14} sx={{ color: AUTH_PRIMARY_COLOR }} />
+                      <Typography sx={{ fontSize: '11.5px', color: AUTH_PRIMARY_COLOR, fontWeight: 600 }}>
                         {scanningCccd === 'front' ? t('Uploading & scanning front…') : t('Uploading & scanning back…')}
                       </Typography>
                     </Stack>
@@ -774,7 +775,7 @@ export default function InspectorRegisterPage() {
                         minWidth: 0,
                         overflow: 'hidden',
                         border: '1px dashed',
-                        borderColor: fileKey ? '#087E8B' : '#CBD5E1',
+                        borderColor: fileKey ? AUTH_PRIMARY_COLOR : '#CBD5E1',
                         borderRadius: '8px',
                         bgcolor: '#FFFFFF',
                         p: 1,
@@ -833,7 +834,7 @@ export default function InspectorRegisterPage() {
                             lineHeight: 1.3,
                             whiteSpace: 'normal',
                             textAlign: 'center',
-                            color: '#087E8B',
+                            color: AUTH_PRIMARY_COLOR,
                             justifyContent: 'center',
                           }}
                         >
@@ -948,9 +949,9 @@ export default function InspectorRegisterPage() {
                         size="small"
                         onClick={() => setHelpGuideOpen(true)}
                         sx={{
-                          color: '#087E8B',
+                          color: AUTH_PRIMARY_COLOR,
                           p: 0.5,
-                          '&:hover': { bgcolor: 'rgba(8, 126, 139, 0.08)' },
+                          '&:hover': { bgcolor: 'rgba(43, 132, 235, 0.08)' },
                         }}
                         aria-label={t('Document preparation guide')}
                       >
@@ -970,7 +971,7 @@ export default function InspectorRegisterPage() {
                         justifyContent: 'center',
                         px: 2.5,
                         py: 1,
-                        bgcolor: '#087E8B',
+                        bgcolor: AUTH_PRIMARY_COLOR,
                         color: '#FFFFFF',
                         borderRadius: '6px',
                         fontSize: '13.5px',
@@ -979,7 +980,7 @@ export default function InspectorRegisterPage() {
                         transition: 'background-color 0.2s ease',
                         boxShadow: '0 1px 2px rgba(0,0,0,0.06)',
                         '&:hover': {
-                          bgcolor: '#066B70',
+                          bgcolor: AUTH_PRIMARY_HOVER,
                         },
                       }}
                     >
@@ -995,7 +996,7 @@ export default function InspectorRegisterPage() {
                     </Box>
 
                     {uploadingScan ? (
-                      <CircularProgress size={20} sx={{ color: '#087E8B' }} />
+                      <CircularProgress size={20} sx={{ color: AUTH_PRIMARY_COLOR }} />
                     ) : (
                       <Typography sx={{ fontSize: '12.5px', color: '#64748B' }}>
                         {t('No file selected')}
@@ -1088,11 +1089,11 @@ export default function InspectorRegisterPage() {
                   flex: 1,
                   minHeight: 44,
                   borderRadius: '8px',
-                  bgcolor: '#087E8B',
+                  bgcolor: AUTH_PRIMARY_COLOR,
                   fontSize: '14.5px',
                   fontWeight: 600,
                   textTransform: 'none',
-                  '&:hover': { bgcolor: '#066B70' },
+                  '&:hover': { bgcolor: AUTH_PRIMARY_HOVER },
                 }}
               >
                 {sendingOtp ? t('Sending OTP…') : t('Continue')}
@@ -1114,7 +1115,7 @@ export default function InspectorRegisterPage() {
               }}
             >
               <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1 }}>
-                <EmailOutlined sx={{ color: '#087E8B', fontSize: 20 }} />
+                <EmailOutlined sx={{ color: AUTH_PRIMARY_COLOR, fontSize: 20 }} />
                 <Typography sx={{ fontWeight: 700, fontSize: '14px', color: '#173B36' }}>
                   {t('Verify identity & submit application for Manager review')}
                 </Typography>
@@ -1165,7 +1166,7 @@ export default function InspectorRegisterPage() {
                 size="small"
                 disabled={countdown > 0 || sendingOtp}
                 onClick={() => void handleResendOtp()}
-                sx={{ textTransform: 'none', fontWeight: 600, color: '#087E8B' }}
+                sx={{ textTransform: 'none', fontWeight: 600, color: AUTH_PRIMARY_COLOR }}
               >
                 {t('Resend OTP code')}
               </Button>
@@ -1208,11 +1209,11 @@ export default function InspectorRegisterPage() {
                   flex: 1,
                   minHeight: 44,
                   borderRadius: '8px',
-                  bgcolor: '#087E8B',
+                  bgcolor: AUTH_PRIMARY_COLOR,
                   fontSize: '14.5px',
                   fontWeight: 600,
                   textTransform: 'none',
-                  '&:hover': { bgcolor: '#066B70' },
+                  '&:hover': { bgcolor: AUTH_PRIMARY_HOVER },
                 }}
               >
                 {submittingApplication ? t('Submitting application…') : t('Verify & submit for review')}
@@ -1327,11 +1328,11 @@ export default function InspectorRegisterPage() {
             variant="contained"
             sx={{
               borderRadius: '6px',
-              bgcolor: '#087E8B',
+              bgcolor: AUTH_PRIMARY_COLOR,
               textTransform: 'none',
               fontWeight: 600,
               px: 3,
-              '&:hover': { bgcolor: '#066B70' },
+              '&:hover': { bgcolor: AUTH_PRIMARY_HOVER },
             }}
           >
             {t('Got it')}
