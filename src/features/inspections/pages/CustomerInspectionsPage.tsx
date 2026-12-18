@@ -40,6 +40,7 @@ import { StatusChip } from '@/shared/ui/StatusChip';
 import type { InspectionListItem } from '../api/inspectionApi';
 import { InspectionWorkDetailDialog } from '../components/InspectionWorkDetailDialog';
 import { useInspections } from '../hooks/useInspections';
+import { normalizeSearchText } from '../utils/normalizeSearchText';
 import {
   resolveInitialStepForRow,
   resolveRowStageSubtitle,
@@ -105,7 +106,7 @@ export function CustomerInspectionsPage() {
   } | null>(null);
 
   const listFilters = useMemo(() => ({ page: 1, pageSize: 100 }), []);
-  const inspections = useInspections(listFilters, true);
+  const inspections = useInspections(listFilters, true, true);
   const assetsQuery = useAssets({ page: 1, pageSize: 100 }, true);
   const accessToken = useAuthStore((state) => state.accessToken);
   const [serviceRequests, setServiceRequests] = useState<ServiceRequest[]>([]);
@@ -224,6 +225,7 @@ export function CustomerInspectionsPage() {
   );
 
   const displayedItems = useMemo(() => {
+    const query = normalizeSearchText(searchQuery);
     const filtered = enrichedItems.filter((item) => {
       if (quickFilter === 'IN_PROGRESS' && item.reportStatus === 'PUBLISHED') return false;
       if (quickFilter === 'REPORT_READY' && item.reportStatus !== 'PUBLISHED') return false;
@@ -234,22 +236,14 @@ export function CustomerInspectionsPage() {
         if (!needsAction) return false;
       }
 
-      if (searchQuery.trim()) {
-        const q = searchQuery.trim().toLowerCase();
-        const haystack = [
-          item.resolvedAssetName,
-          item.resolvedAssetCode ?? '',
-          item.resolvedObjective,
-          item.assetLocation ?? '',
-          item.inspectorName ?? '',
-          item.id,
-        ]
-          .join(' ')
-          .toLowerCase();
-        if (!haystack.includes(q)) return false;
-      }
-
-      return true;
+      return !query || [
+        item.resolvedAssetName,
+        item.resolvedAssetCode,
+        item.resolvedObjective,
+        parseLocationLabel(item.assetLocation),
+        item.inspectorName,
+        item.id,
+      ].some((value) => value && normalizeSearchText(value).includes(query));
     });
 
     if (sortOrder === 'DEFAULT') return filtered;
@@ -316,221 +310,219 @@ export function CustomerInspectionsPage() {
         breadcrumbs={[{ label: t('Dashboard'), to: '/client/dashboard' }, { label: t('Inspections') }]}
       />
 
-      <Stack spacing={2}>
-        {/* Inspections Content: Responsive Desktop Table (`md+`) & Mobile Cards (`< md`) */}
-        <QueryState
-          isLoading={inspections.isLoading}
-          error={inspections.error}
-          isEmpty={displayedItems.length === 0}
-          onRetry={() => void inspections.refetch()}
-          loadingLabel={t('Loading inspections…')}
-          empty={
-            <EmptyState
-              title={t('No inspections available')}
-              description={
-                quickFilter !== 'ALL' || searchQuery.trim()
-                  ? t('No inspection missions match your current filter criteria.')
-                  : t('Inspections scheduled for your organization will appear here.')
-              }
-              action={
-                quickFilter !== 'ALL' || searchQuery.trim() || sortOrder !== 'DEFAULT' ? (
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    onClick={() => {
-                      setQuickFilter('ALL');
-                      setSearchQuery('');
-                      setSortOrder('DEFAULT');
-                      setPage(1);
-                    }}
-                    sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}
-                  >
-                    {t('Clear filters')}
-                  </Button>
-                ) : undefined
-              }
-            />
-          }
+      <Paper
+        variant="outlined"
+        sx={{
+          overflow: 'hidden',
+          bgcolor: 'background.paper',
+          border: '1px solid',
+          borderColor: 'divider',
+          borderRadius: '12px',
+          boxShadow: 'none',
+        }}
+      >
+        {/* Card Header / NextAdmin Toolbar */}
+        <Box
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            px: { xs: 2, sm: 2.5 },
+            py: 2,
+            borderBottom: '1px solid',
+            borderColor: 'divider',
+            flexWrap: 'wrap',
+            gap: 1.5,
+          }}
         >
-          <Paper
-            variant="outlined"
-            sx={{
-              overflow: 'hidden',
-              bgcolor: 'background.paper',
-              border: '1px solid',
-              borderColor: 'divider',
-              borderRadius: '12px',
-              boxShadow: 'none',
+          <TextField
+            size="small"
+            placeholder={t('Search asset, code, scope, inspector…')}
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setPage(1);
             }}
-          >
-            {/* Card Header / NextAdmin Toolbar */}
-            <Box
+            slotProps={{
+              htmlInput: { 'aria-label': t('Search inspections') },
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchRounded fontSize="small" sx={{ color: 'text.secondary' }} />
+                  </InputAdornment>
+                ),
+                endAdornment: searchQuery.trim() ? (
+                  <InputAdornment position="end">
+                    <Button
+                      size="small"
+                      color="inherit"
+                      aria-label={t('Clear search')}
+                      onClick={() => {
+                        setSearchQuery('');
+                        setPage(1);
+                      }}
+                      sx={{ minWidth: 0, p: 0.25, fontSize: '1rem', lineHeight: 1, color: 'text.secondary' }}
+                    >
+                      ×
+                    </Button>
+                  </InputAdornment>
+                ) : undefined,
+              },
+            }}
+            sx={{
+              flex: { xs: '1 1 auto', md: '0 1 300px' },
+              minWidth: { xs: 0, sm: 210 },
+              '& .MuiOutlinedInput-root': {
+                height: 40,
+                borderRadius: '8px',
+                bgcolor: 'background.paper',
+                fontSize: '0.875rem',
+              },
+            }}
+          />
+
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, flexWrap: 'wrap' }}>
+            <TextField
+              select
+              size="small"
+              value={quickFilter}
+              onChange={(e) => {
+                setQuickFilter(e.target.value as 'ALL' | 'IN_PROGRESS' | 'REPORT_READY' | 'ACTION_NEEDED');
+                setPage(1);
+              }}
+              slotProps={{
+                htmlInput: { 'aria-label': t('Filter inspections') },
+                input: {
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <FilterListRounded fontSize="small" sx={{ color: 'text.secondary' }} />
+                    </InputAdornment>
+                  ),
+                },
+              }}
               sx={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                px: { xs: 2, sm: 2.5 },
-                py: 2,
-                borderBottom: '1px solid',
-                borderColor: 'divider',
-                flexWrap: 'wrap',
-                gap: 1.5,
+                minWidth: 165,
+                '& .MuiOutlinedInput-root': {
+                  height: 40,
+                  borderRadius: '8px',
+                  bgcolor: 'background.paper',
+                  fontSize: '0.875rem',
+                },
               }}
             >
-              <TextField
-                size="small"
-                placeholder={t('Search asset, code, scope, inspector…')}
-                value={searchQuery}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  setPage(1);
-                }}
-                slotProps={{
-                  htmlInput: { 'aria-label': t('Search inspections') },
-                  input: {
-                    startAdornment: (
-                      <InputAdornment position="start">
-                        <SearchRounded fontSize="small" sx={{ color: 'text.secondary' }} />
-                      </InputAdornment>
-                    ),
-                    endAdornment: searchQuery.trim() ? (
-                      <InputAdornment position="end">
-                        <Button
-                          size="small"
-                          color="inherit"
-                          aria-label={t('Clear search')}
-                          onClick={() => {
-                            setSearchQuery('');
-                            setPage(1);
-                          }}
-                          sx={{ minWidth: 0, p: 0.25, fontSize: '1rem', lineHeight: 1, color: 'text.secondary' }}
-                        >
-                          ×
-                        </Button>
-                      </InputAdornment>
-                    ) : undefined,
-                  },
-                }}
-                sx={{
-                  flex: { xs: '1 1 auto', md: '0 1 300px' },
-                  minWidth: { xs: 0, sm: 210 },
-                  '& .MuiOutlinedInput-root': {
-                    height: 40,
-                    borderRadius: '8px',
-                    bgcolor: 'background.paper',
-                    fontSize: '0.875rem',
-                  },
-                }}
+              <MenuItem value="ALL">{t('All')} ({enrichedItems.length})</MenuItem>
+              <MenuItem value="IN_PROGRESS">{t('In progress')} ({inProgressCount})</MenuItem>
+              <MenuItem value="REPORT_READY">{t('Report available')} ({publishedReportsCount})</MenuItem>
+              <MenuItem value="ACTION_NEEDED">{t('Action needed')} ({actionNeededItems.length})</MenuItem>
+            </TextField>
+
+            <TextField
+              select
+              size="small"
+              value={sortOrder}
+              onChange={(e) => {
+                setSortOrder(e.target.value as 'DEFAULT' | 'SCHEDULE_DESC' | 'SCHEDULE_ASC' | 'AMOUNT_DESC');
+                setPage(1);
+              }}
+              slotProps={{
+                htmlInput: { 'aria-label': t('Sort inspections') },
+                input: {
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <SwapVertRounded fontSize="small" sx={{ color: 'text.secondary' }} />
+                    </InputAdornment>
+                  ),
+                },
+              }}
+              sx={{
+                minWidth: 155,
+                '& .MuiOutlinedInput-root': {
+                  height: 40,
+                  borderRadius: '8px',
+                  bgcolor: 'background.paper',
+                  fontSize: '0.875rem',
+                },
+              }}
+            >
+              <MenuItem value="DEFAULT">{t('Default order')}</MenuItem>
+              <MenuItem value="SCHEDULE_DESC">{t('Latest schedule')}</MenuItem>
+              <MenuItem value="SCHEDULE_ASC">{t('Upcoming first')}</MenuItem>
+              <MenuItem value="AMOUNT_DESC">{t('Highest fee')}</MenuItem>
+            </TextField>
+
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<RefreshRounded />}
+              onClick={() => void inspections.refetch()}
+              disabled={inspections.isFetching}
+              sx={{
+                height: 40,
+                borderRadius: '8px',
+                textTransform: 'none',
+                fontWeight: 600,
+                px: 1.75,
+                borderColor: 'divider',
+                color: 'text.secondary',
+                '&:hover': { borderColor: 'text.secondary', bgcolor: 'transparent' },
+              }}
+            >
+              {inspections.isFetching ? t('Loading…') : t('Refresh')}
+            </Button>
+
+            <Button
+              variant="contained"
+              size="small"
+              startIcon={<Add />}
+              onClick={() => navigate('/client/contracts')}
+              sx={{
+                height: 40,
+                borderRadius: '8px',
+                px: 2,
+                fontWeight: 600,
+                fontSize: '0.875rem',
+                textTransform: 'none',
+                boxShadow: 'none',
+              }}
+            >
+              {t('New inspection request')}
+            </Button>
+          </Box>
+        </Box>
+          <QueryState
+            isLoading={inspections.isLoading}
+            error={inspections.error}
+            isEmpty={displayedItems.length === 0}
+            onRetry={() => void inspections.refetch()}
+            loadingLabel={t('Loading inspections…')}
+            empty={
+              <EmptyState
+                title={t('No inspections available')}
+                description={
+                  quickFilter !== 'ALL' || searchQuery.trim()
+                    ? t('No inspection missions match your current filter criteria.')
+                    : t('Inspections scheduled for your organization will appear here.')
+                }
+                action={
+                  quickFilter !== 'ALL' || searchQuery.trim() || sortOrder !== 'DEFAULT' ? (
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      onClick={() => {
+                        setQuickFilter('ALL');
+                        setSearchQuery('');
+                        setSortOrder('DEFAULT');
+                        setPage(1);
+                      }}
+                      sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}
+                    >
+                      {t('Clear filters')}
+                    </Button>
+                  ) : undefined
+                }
               />
-
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, flexWrap: 'wrap' }}>
-                <TextField
-                  select
-                  size="small"
-                  value={quickFilter}
-                  onChange={(e) => {
-                    setQuickFilter(e.target.value as 'ALL' | 'IN_PROGRESS' | 'REPORT_READY' | 'ACTION_NEEDED');
-                    setPage(1);
-                  }}
-                  slotProps={{
-                    htmlInput: { 'aria-label': t('Filter inspections') },
-                    input: {
-                      startAdornment: (
-                        <InputAdornment position="start">
-                          <FilterListRounded fontSize="small" sx={{ color: 'text.secondary' }} />
-                        </InputAdornment>
-                      ),
-                    },
-                  }}
-                  sx={{
-                    minWidth: 165,
-                    '& .MuiOutlinedInput-root': {
-                      height: 40,
-                      borderRadius: '8px',
-                      bgcolor: 'background.paper',
-                      fontSize: '0.875rem',
-                    },
-                  }}
-                >
-                  <MenuItem value="ALL">{t('All')} ({enrichedItems.length})</MenuItem>
-                  <MenuItem value="IN_PROGRESS">{t('In progress')} ({inProgressCount})</MenuItem>
-                  <MenuItem value="REPORT_READY">{t('Report available')} ({publishedReportsCount})</MenuItem>
-                  <MenuItem value="ACTION_NEEDED">{t('Action needed')} ({actionNeededItems.length})</MenuItem>
-                </TextField>
-
-                <TextField
-                  select
-                  size="small"
-                  value={sortOrder}
-                  onChange={(e) => {
-                    setSortOrder(e.target.value as 'DEFAULT' | 'SCHEDULE_DESC' | 'SCHEDULE_ASC' | 'AMOUNT_DESC');
-                    setPage(1);
-                  }}
-                  slotProps={{
-                    htmlInput: { 'aria-label': t('Sort inspections') },
-                    input: {
-                      startAdornment: (
-                        <InputAdornment position="start">
-                          <SwapVertRounded fontSize="small" sx={{ color: 'text.secondary' }} />
-                        </InputAdornment>
-                      ),
-                    },
-                  }}
-                  sx={{
-                    minWidth: 155,
-                    '& .MuiOutlinedInput-root': {
-                      height: 40,
-                      borderRadius: '8px',
-                      bgcolor: 'background.paper',
-                      fontSize: '0.875rem',
-                    },
-                  }}
-                >
-                  <MenuItem value="DEFAULT">{t('Default order')}</MenuItem>
-                  <MenuItem value="SCHEDULE_DESC">{t('Latest schedule')}</MenuItem>
-                  <MenuItem value="SCHEDULE_ASC">{t('Upcoming first')}</MenuItem>
-                  <MenuItem value="AMOUNT_DESC">{t('Highest fee')}</MenuItem>
-                </TextField>
-
-                <Button
-                  variant="outlined"
-                  size="small"
-                  startIcon={<RefreshRounded />}
-                  onClick={() => void inspections.refetch()}
-                  disabled={inspections.isFetching}
-                  sx={{
-                    height: 40,
-                    borderRadius: '8px',
-                    textTransform: 'none',
-                    fontWeight: 600,
-                    px: 1.75,
-                    borderColor: 'divider',
-                    color: 'text.secondary',
-                    '&:hover': { borderColor: 'text.secondary', bgcolor: 'transparent' },
-                  }}
-                >
-                  {inspections.isFetching ? t('Loading…') : t('Refresh')}
-                </Button>
-
-                <Button
-                  variant="contained"
-                  size="small"
-                  startIcon={<Add />}
-                  onClick={() => navigate('/client/contracts')}
-                  sx={{
-                    height: 40,
-                    borderRadius: '8px',
-                    px: 2,
-                    fontWeight: 600,
-                    fontSize: '0.875rem',
-                    textTransform: 'none',
-                    boxShadow: 'none',
-                  }}
-                >
-                  {t('New inspection request')}
-                </Button>
-              </Box>
-            </Box>
+            }
+          >
             {/* Desktop Table (`md+`) */}
             <TableContainer sx={{ display: { xs: 'none', md: 'block' }, overflowX: 'auto' }}>
               <Table aria-label={t('Inspections table')}>
@@ -911,9 +903,8 @@ export function CustomerInspectionsPage() {
                 boundaryCount={1}
               />
             </Box>
-          </Paper>
-        </QueryState>
-      </Stack>
+          </QueryState>
+      </Paper>
 
       <Menu
         anchorEl={actionMenu?.element ?? null}

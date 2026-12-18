@@ -18,6 +18,7 @@ import {
   type CreateInspectionInput,
   type FlightPermitVerificationStatus,
   type InspectionListFilters,
+  type InspectionPage,
   type ManualDraftInput,
   type ManualFindingInput,
   type PlatformAiAnalytics,
@@ -233,18 +234,36 @@ export function useInspectionKnowledgeRecommendations(
   });
 }
 
-export function useInspections(filters: InspectionListFilters, enabled = true) {
+async function listAllInspectionPages(
+  list: (filters: InspectionListFilters, signal?: AbortSignal) => Promise<InspectionPage>,
+  filters: InspectionListFilters,
+  signal: AbortSignal,
+): Promise<InspectionPage> {
+  const firstPage = await list({ ...filters, page: 1 }, signal);
+  const items = new Map(firstPage.items.map((item) => [item.id, item]));
+  for (let page = 2; page <= firstPage.totalPages; page += 1) {
+    const result = await list({ ...filters, page }, signal);
+    for (const item of result.items) items.set(item.id, item);
+  }
+  return { ...firstPage, items: [...items.values()] };
+}
+
+export function useInspections(filters: InspectionListFilters, enabled = true, allPages = false) {
   return useQuery({
-    queryKey: inspectionKeys.list(filters),
-    queryFn: () => inspectionApi.list(filters),
+    queryKey: allPages ? [...inspectionKeys.list(filters), 'all-pages'] : inspectionKeys.list(filters),
+    queryFn: ({ signal }) => allPages
+      ? listAllInspectionPages(inspectionApi.list, filters, signal)
+      : inspectionApi.list(filters),
     enabled,
   });
 }
 
-export function useInspectionsWithReports(filters: InspectionListFilters, enabled = true) {
+export function useInspectionsWithReports(filters: InspectionListFilters, enabled = true, allPages = false) {
   return useQuery({
-    queryKey: inspectionKeys.listWithReports(filters),
-    queryFn: () => inspectionApi.listWithReports(filters),
+    queryKey: allPages ? [...inspectionKeys.listWithReports(filters), 'all-pages'] : inspectionKeys.listWithReports(filters),
+    queryFn: ({ signal }) => allPages
+      ? listAllInspectionPages(inspectionApi.listWithReports, filters, signal)
+      : inspectionApi.listWithReports(filters),
     enabled,
   });
 }

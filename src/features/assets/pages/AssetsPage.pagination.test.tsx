@@ -42,7 +42,7 @@ vi.mock('../hooks/useAssets', () => ({
       if (filters.status && asset.status !== filters.status) return false;
       if (!search) return true;
       return (
-        asset.name.toLowerCase().includes(search) || asset.code.toLowerCase().includes(search)
+        [asset.id, asset.name, asset.code].some((value) => value.toLowerCase().includes(search))
       );
     });
     const start = (page - 1) * pageSize;
@@ -167,5 +167,31 @@ describe('AssetsPage server-backed pagination for Customer and Manager', () => {
     });
     expect(screen.getByText('No matching assets found.')).toBeTruthy();
     expect(screen.getByText('Showing 0 of 0')).toBeTruthy();
+  });
+
+  it('shows server search matches by asset ID and keeps the search field in place', () => {
+    render(<AssetsPage />);
+    const search = screen.getByPlaceholderText(/Search by id, name, or code/i);
+    search.focus();
+
+    fireEvent.change(search, { target: { value: 'unknown-id' } });
+    expect(screen.getByText('No matching assets found.')).toBeTruthy();
+    expect(document.activeElement).toBe(search);
+
+    fireEvent.change(search, { target: { value: ' asset-9 ' } });
+    expect(screen.getByText('Tower Asset 9')).toBeTruthy();
+    expect(screen.getByText('Showing 1–1 of 1')).toBeTruthy();
+  });
+
+  it('offers only asset statuses supported by the backend', () => {
+    render(<AssetsPage />);
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Status' }));
+
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'ACTIVE', 'INACTIVE', 'RETIRED',
+    ]);
+    fireEvent.click(screen.getByRole('option', { name: 'RETIRED' }));
+    expect(useAssetsSpy).toHaveBeenLastCalledWith({ page: 1, pageSize: 8, status: 'RETIRED' });
+    expect(screen.queryByText('Pending Review')).toBeNull();
   });
 });

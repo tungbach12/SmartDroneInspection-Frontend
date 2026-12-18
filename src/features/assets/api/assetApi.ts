@@ -9,7 +9,7 @@ export interface Asset {
   locationText: string;
   latitude: number | null;
   longitude: number | null;
-  status: 'PENDING_REVIEW' | 'ACTIVE' | 'INACTIVE' | 'REJECTED' | 'RETIRED';
+  status: 'ACTIVE' | 'INACTIVE' | 'RETIRED';
   categoryId: string;
   createdAt: string;
   inspectionItems: string[];

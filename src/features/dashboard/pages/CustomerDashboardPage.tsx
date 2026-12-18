@@ -866,14 +866,7 @@ export function CustomerDashboardPage() {
                     .slice(0, 4)
                     .map((asset) => {
                     const counts = inspectionCountByAssetId.get(asset.id);
-                    const assetStatusLabel =
-                      asset.status === 'ACTIVE'
-                        ? t('Active')
-                        : asset.status === 'INACTIVE'
-                          ? t('Inactive')
-                          : asset.status === 'PENDING_REVIEW'
-                            ? t('Pending Review')
-                            : null;
+                    const assetStatusLabel = t(asset.status === 'ACTIVE' ? 'Active' : 'Inactive');
                     return (
                       <TableRow
                         key={asset.id}

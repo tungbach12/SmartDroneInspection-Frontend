@@ -24,6 +24,7 @@ import { useAuthStore } from '@/features/auth/store/authStore';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { QueryState } from '@/shared/ui/QueryState';
+import { normalizeSearchText } from '../utils/normalizeSearchText';
 import { InspectionListTable } from '../components/InspectionListTable';
 import { CreateInspectionDialog } from '../components/CreateInspectionDialog';
 import type { InspectionListItem } from '../api/inspectionApi';
@@ -147,13 +148,17 @@ export default function InspectionsPage() {
     }),
     [page, pageSize, view, statusFilter],
   );
-  // The report queue is server-paged from /with-reports so its rows, total and pages stay
-  // consistent; the all-view reads the scoped collection instead.
   const allInspections = useInspections(
     view === 'assignments' ? { page: 1, pageSize: 100 } : listFilters,
     view === 'all' || view === 'assignments',
   );
-  const reportInspections = useInspectionsWithReports(listFilters, view === 'reports');
+  const normalizedSearch = normalizeSearchText(searchQuery);
+  const searchingReports = view === 'reports' && Boolean(normalizedSearch);
+  const reportInspections = useInspectionsWithReports(
+    searchingReports ? { page: 1, pageSize: 100 } : listFilters,
+    view === 'reports',
+    searchingReports,
+  );
   useInspectionRealtime?.({
     managerFeed: isPlatformManager,
     enabled: canBrowse && !isOrganizationAdmin,
@@ -220,19 +225,17 @@ export default function InspectionsPage() {
         result = result.filter((item) => item.status === statusFilter);
       }
     }
-    const q = searchQuery.trim().toLowerCase();
-    if (q) {
-      result = result.filter(
-        (item) =>
-          (item.assetName && item.assetName.toLowerCase().includes(q)) ||
-          (item.assetCode && item.assetCode.toLowerCase().includes(q)) ||
-          (item.assetLocation && item.assetLocation.toLowerCase().includes(q)) ||
-          (item.objective && item.objective.toLowerCase().includes(q)) ||
-          (item.ownerCustomerName && item.ownerCustomerName.toLowerCase().includes(q)) ||
-          (item.inspectorName && item.inspectorName.toLowerCase().includes(q)) ||
-          (item.droneModel && item.droneModel.toLowerCase().includes(q)) ||
-          (item.droneSerialNumber && item.droneSerialNumber.toLowerCase().includes(q)),
-      );
+    if (normalizedSearch) {
+      result = result.filter((item) => [
+        item.assetName,
+        item.assetCode,
+        item.assetLocation,
+        item.objective,
+        item.ownerCustomerName,
+        item.inspectorName,
+        item.droneModel,
+        item.droneSerialNumber,
+      ].some((value) => value && normalizeSearchText(value).includes(normalizedSearch)));
     }
     if (sortOrder !== 'DEFAULT') {
       result = [...result].sort((left, right) => {
@@ -245,7 +248,13 @@ export default function InspectionsPage() {
       });
     }
     return result;
-  }, [visibleItems, statusFilter, searchQuery, sortOrder]);
+  }, [visibleItems, statusFilter, normalizedSearch, sortOrder]);
+  const resultCount = searchingReports ? displayedItems.length : (inspections.data?.totalCount ?? 0);
+  const resultPages = searchingReports ? Math.ceil(resultCount / pageSize) : (inspections.data?.totalPages ?? 0);
+  const resultPage = searchingReports ? Math.min(page, Math.max(1, resultPages)) : page;
+  const pageRows = searchingReports
+    ? displayedItems.slice((resultPage - 1) * pageSize, resultPage * pageSize)
+    : displayedItems;
 
   // The administrator's queue is the decisions, not the records. The server names the phase on
   // each row, so the counts below are read rather than inferred from a status.
@@ -467,102 +476,84 @@ export default function InspectionsPage() {
               />
             </QueryState>
           ) : (
-            <QueryState
-              isLoading={inspections.isLoading}
-              error={inspections.error}
-              isEmpty={displayedItems.length === 0}
-              onRetry={() => void inspections.refetch()}
-              loadingLabel={t('Loading inspections…')}
-              empty={
-                <EmptyState
-                  title={t('No inspections available')}
-                  description={
-                    statusFilter !== 'ALL' || searchQuery.trim()
-                      ? t('No inspection missions match your current filter criteria.')
-                      : t('Inspections you can see will appear here.')
-                  }
-                  action={
-                    statusFilter !== 'ALL' || searchQuery.trim() || sortOrder !== 'DEFAULT' ? (
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        onClick={() => {
-                          setStatusFilter('ALL');
-                          setSearchQuery('');
-                          setSortOrder('DEFAULT');
-                          setPage(1);
-                        }}
-                        sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}
-                      >
-                        {t('Clear filters')}
-                      </Button>
-                    ) : undefined
-                  }
-                />
+            <InspectionListTable
+              title={
+                isOrganizationAdmin
+                  ? view === 'reports'
+                    ? 'Reports requiring organization action'
+                    : 'Organization inspections'
+                  : 'Inspection records'
               }
-            >
-              <InspectionListTable
-                title={
-                  isOrganizationAdmin
-                    ? view === 'reports'
-                      ? 'Reports requiring organization action'
-                      : 'Organization inspections'
-                    : 'Inspection records'
-                }
-                rows={displayedItems}
-                page={page}
-                pageSize={pageSize}
-                totalCount={inspections.data?.totalCount ?? 0}
-                totalPages={inspections.data?.totalPages ?? 0}
-                onPageChange={setPage}
-                onPageSizeChange={(next) => {
-                  setPageSize(next);
-                  setPage(1);
-                }}
-                onOpen={openInspection}
-                onOverview={(id) => setSelectedWorkDetailId(id)}
-                onAccept={(id) => acceptInspection.mutate(id)}
-                onDecline={(id) => {
-                  setDeclineReason('');
-                  setDeclineTargetId(id);
-                }}
-                canDispatch={portal === 'manager' && roles.includes('MANAGER')}
-                onReschedule={(id) => openInspection(id, 'reschedule')}
-                onCancelInspection={(id) => openInspection(id, 'cancel')}
-                onForceAbort={(id) => openInspection(id, 'forceAbort')}
-                acceptingId={acceptInspection.isPending ? (acceptInspection.variables ?? null) : null}
-                getActionLabel={getActionLabel}
-                showReportColumn={view === 'reports'}
-                reviewerMode={view === 'reports'}
-                roleView={roleView}
-                searchQuery={searchQuery}
-                onSearchChange={(next) => {
-                  setSearchQuery(next);
-                  setPage(1);
-                }}
-                searchPlaceholder={t('Search asset, customer, inspector, drone…')}
-                statusFilter={statusFilter}
-                onStatusFilterChange={(next) => {
-                  setStatusFilter(next);
-                  setPage(1);
-                }}
-                sortOrder={sortOrder}
-                onSortOrderChange={(next) =>
-                  setSortOrder(next as 'DEFAULT' | 'SCHEDULE_ASC' | 'SCHEDULE_DESC' | 'AMOUNT_DESC')
-                }
-                sortOptions={[
-                  { value: 'DEFAULT', label: t('Default order') },
-                  { value: 'SCHEDULE_DESC', label: t('Latest schedule') },
-                  { value: 'SCHEDULE_ASC', label: t('Upcoming first') },
-                  { value: 'AMOUNT_DESC', label: t('Highest value') },
-                ]}
-                {...(isPlatformManager && view === 'all'
+              rows={pageRows}
+              page={resultPage}
+              pageSize={pageSize}
+              totalCount={resultCount}
+              totalPages={resultPages}
+              onPageChange={setPage}
+              onPageSizeChange={(next) => {
+                setPageSize(next);
+                setPage(1);
+              }}
+              onOpen={openInspection}
+              onOverview={(id) => setSelectedWorkDetailId(id)}
+              onAccept={(id) => acceptInspection.mutate(id)}
+              onDecline={(id) => {
+                setDeclineReason('');
+                setDeclineTargetId(id);
+              }}
+              canDispatch={portal === 'manager' && roles.includes('MANAGER')}
+              onReschedule={(id) => openInspection(id, 'reschedule')}
+              onCancelInspection={(id) => openInspection(id, 'cancel')}
+              onForceAbort={(id) => openInspection(id, 'forceAbort')}
+              acceptingId={acceptInspection.isPending ? (acceptInspection.variables ?? null) : null}
+              getActionLabel={getActionLabel}
+              showReportColumn={view === 'reports'}
+              reviewerMode={view === 'reports'}
+              roleView={roleView}
+              searchQuery={searchQuery}
+              onSearchChange={(next) => {
+                setSearchQuery(next);
+                setPage(1);
+              }}
+              searchPlaceholder={t('Search asset, customer, inspector, drone…')}
+              statusFilter={statusFilter}
+              onStatusFilterChange={(next) => {
+                setStatusFilter(next);
+                setPage(1);
+              }}
+              sortOrder={sortOrder}
+              onSortOrderChange={(next) =>
+                setSortOrder(next as 'DEFAULT' | 'SCHEDULE_ASC' | 'SCHEDULE_DESC' | 'AMOUNT_DESC')
+              }
+              sortOptions={[
+                { value: 'DEFAULT', label: t('Default order') },
+                { value: 'SCHEDULE_DESC', label: t('Latest schedule') },
+                { value: 'SCHEDULE_ASC', label: t('Upcoming first') },
+                { value: 'AMOUNT_DESC', label: t('Highest value') },
+              ]}
+              {...(isPlatformManager && view === 'all'
+                ? {
+                    statusOptions: [
+                      { value: 'ALL', label: t('All statuses') },
+                      { value: 'OVERDUE', label: t('Overdue') },
+                      { value: 'REASSIGNMENT_REQUIRED', label: t('Reassignment required') },
+                      { value: 'PENDING_ACCEPTANCE', label: t('Pending acceptance') },
+                      { value: 'SESSION_ABORTED', label: t('Session aborted') },
+                      { value: 'SCHEDULED', label: t('Scheduled') },
+                      { value: 'IN_PROGRESS', label: t('In Progress') },
+                      { value: 'FIELD_COMPLETED', label: t('Field Completed') },
+                      { value: 'UNDER_REVIEW', label: t('Under Review') },
+                      { value: 'COMPLETED', label: t('Completed') },
+                      { value: 'CANCELLED', label: t('Cancelled') },
+                    ],
+                  }
+                : portal === 'operations' && view === 'all'
                   ? {
                       statusOptions: [
                         { value: 'ALL', label: t('All statuses') },
                         { value: 'OVERDUE', label: t('Overdue') },
-                        { value: 'REASSIGNMENT_REQUIRED', label: t('Reassignment required') },
                         { value: 'PENDING_ACCEPTANCE', label: t('Pending acceptance') },
+                        { value: 'REASSIGNMENT_REQUIRED', label: t('Declined') },
                         { value: 'SESSION_ABORTED', label: t('Session aborted') },
                         { value: 'SCHEDULED', label: t('Scheduled') },
                         { value: 'IN_PROGRESS', label: t('In Progress') },
@@ -572,26 +563,49 @@ export default function InspectionsPage() {
                         { value: 'CANCELLED', label: t('Cancelled') },
                       ],
                     }
-                  : portal === 'operations' && view === 'all'
-                    ? {
-                        statusOptions: [
-                          { value: 'ALL', label: t('All statuses') },
-                          { value: 'OVERDUE', label: t('Overdue') },
-                          { value: 'PENDING_ACCEPTANCE', label: t('Pending acceptance') },
-                          { value: 'REASSIGNMENT_REQUIRED', label: t('Declined') },
-                          { value: 'SESSION_ABORTED', label: t('Session aborted') },
-                          { value: 'SCHEDULED', label: t('Scheduled') },
-                          { value: 'IN_PROGRESS', label: t('In Progress') },
-                          { value: 'FIELD_COMPLETED', label: t('Field Completed') },
-                          { value: 'UNDER_REVIEW', label: t('Under Review') },
-                          { value: 'COMPLETED', label: t('Completed') },
-                          { value: 'CANCELLED', label: t('Cancelled') },
-                        ],
-                      }
-                    : {})}
-                actions={newInspectionButton}
-              />
-            </QueryState>
+                  : {})}
+              resultsFallback={
+                (inspections.isLoading || inspections.error || displayedItems.length === 0) && (
+                  <QueryState
+                    isLoading={inspections.isLoading}
+                    error={inspections.error}
+                    isEmpty={displayedItems.length === 0}
+                    onRetry={() => void inspections.refetch()}
+                    loadingLabel={t('Loading inspections…')}
+                    empty={
+                      <EmptyState
+                        title={t(view === 'reports' ? 'No reports available' : 'No inspections available')}
+                        description={
+                          statusFilter !== 'ALL' || searchQuery.trim()
+                            ? t(view === 'reports' ? 'No reports match your current filter criteria.' : 'No inspection missions match your current filter criteria.')
+                            : t(view === 'reports' ? 'Inspection reports will appear here.' : 'Inspections you can see will appear here.')
+                        }
+                        action={
+                          statusFilter !== 'ALL' || searchQuery.trim() || sortOrder !== 'DEFAULT' ? (
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              onClick={() => {
+                                setStatusFilter('ALL');
+                                setSearchQuery('');
+                                setSortOrder('DEFAULT');
+                                setPage(1);
+                              }}
+                              sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}
+                            >
+                              {t('Clear filters')}
+                            </Button>
+                          ) : undefined
+                        }
+                      />
+                    }
+                  >
+                    {null}
+                  </QueryState>
+                )
+              }
+              actions={newInspectionButton}
+            />
           )}
         </Stack>
       )}
