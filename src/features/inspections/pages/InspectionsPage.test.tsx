@@ -471,6 +471,30 @@ describe('InspectionsPage', () => {
     );
   });
 
+  it('keeps Customer search editable after a miss and finds Vietnamese names without accents', () => {
+    signInAs(['CUSTOMER']);
+    mocks.listQuery.data = {
+      items: [{ ...listedInspection(), assetName: 'Cầu Cần Thơ', assetCode: 'CT-BRIDGE-03' }],
+      page: 1,
+      pageSize: 100,
+      totalCount: 1,
+      totalPages: 1,
+    };
+    renderPage('/client/inspections');
+
+    const search = screen.getByRole('textbox', { name: 'Search inspections' });
+    search.focus();
+    fireEvent.change(search, { target: { value: 'unmatched search' } });
+    expect(screen.getByText('No inspection missions match your current filter criteria.')).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: 'Search inspections' })).toBe(search);
+    expect(document.activeElement).toBe(search);
+
+    fireEvent.change(search, { target: { value: 'CAU CAN THO' } });
+    expect(screen.getAllByText('Cầu Cần Thơ').length).toBeGreaterThan(0);
+    fireEvent.change(search, { target: { value: 'ct-bridge-03' } });
+    expect(screen.getAllByText('Cầu Cần Thơ').length).toBeGreaterThan(0);
+  });
+
   it('renders all assignments including accepted and declined history on ?view=assignments with filter tabs', async () => {
     mocks.listQuery = {
       data: {
@@ -689,6 +713,35 @@ describe('InspectionsPage', () => {
       pageSize: 10,
       status: 'SESSION_ABORTED',
     });
+  });
+
+  it('keeps the Admin Reports search editable after a miss and paginates matching reports', async () => {
+    signInAs(['ADMIN']);
+    const items = Array.from({ length: 11 }, (_, index) => ({
+      ...listedInspection(),
+      id: `report-inspection-${index}`,
+      assetName: index === 10 ? 'Cầu Cần Thơ' : `Bridge ${index + 1}`,
+      reportId: `report-${index}`,
+      reportStatus: 'PUBLISHED',
+    }));
+    mocks.reportsQuery.data = { items, page: 1, pageSize: 100, totalCount: 11, totalPages: 1 };
+    renderPage('/admin/inspections?view=reports');
+
+    const search = screen.getByRole('textbox', { name: 'Search asset, customer, inspector, drone…' });
+    search.focus();
+    fireEvent.change(search, { target: { value: 'unmatched report' } });
+    expect(await screen.findByText('No reports match your current filter criteria.')).toBeTruthy();
+    expect(document.activeElement).toBe(search);
+    expect(mocks.useReportsArgs).toEqual([{ page: 1, pageSize: 100 }, true, true]);
+
+    fireEvent.change(search, { target: { value: 'CAU CAN THO' } });
+    expect(await screen.findByText('Cầu Cần Thơ')).toBeTruthy();
+    expect(screen.getByText('Showing 1–1 of 1')).toBeTruthy();
+    expect(screen.queryByText('Bridge 1')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(mocks.useReportsArgs).toEqual([{ page: 1, pageSize: 10 }, true, false]);
+    expect(await screen.findByText('Bridge 1')).toBeTruthy();
   });
 
   it('routes Admin rows to review or audit and never to settlement or payout', async () => {

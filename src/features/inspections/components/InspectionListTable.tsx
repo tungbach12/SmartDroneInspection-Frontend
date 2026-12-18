@@ -81,6 +81,7 @@ interface InspectionListTableProps {
   sortOrder?: string;
   onSortOrderChange?: (sort: string) => void;
   sortOptions?: Array<{ value: string; label: string }>;
+  resultsFallback?: ReactNode;
   actions?: ReactNode;
 }
 
@@ -206,6 +207,7 @@ export function InspectionListTable({
   sortOrder,
   onSortOrderChange,
   sortOptions,
+  resultsFallback,
   actions,
 }: InspectionListTableProps) {
   const { t, formatDate: formatDateValue, formatNumber } = useLocale();
@@ -520,7 +522,7 @@ export function InspectionListTable({
         </Box>
       </Box>
 
-      {isCompactViewport ? (
+      {resultsFallback || (isCompactViewport ? (
         rows.length === 0 ? (
           <Box sx={{ p: 3 }}>
             <Typography color="text.secondary" sx={{ py: 3, textAlign: 'center', fontSize: '0.875rem' }}>
@@ -1214,52 +1216,54 @@ export function InspectionListTable({
           </TableBody>
         </Table>
       </TableContainer>
-      )}
+      ))}
 
-      <Box
-        sx={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          px: { xs: 2, sm: 3 },
-          py: 1.5,
-          borderTop: '1px solid',
-          borderColor: 'divider',
-          flexWrap: 'wrap',
-          gap: 1.5,
-        }}
-      >
-        <Typography variant="body2" sx={{ color: 'text.secondary', fontSize: '0.875rem' }}>
-          {totalCount > 0
-            ? `Showing ${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, totalCount)} of ${totalCount}`
-            : 'Showing 0 of 0'}
-        </Typography>
-
-        <Pagination
-          count={Math.max(1, totalPages)}
-          page={page}
-          onChange={(_, nextPage) => onPageChange(nextPage)}
-          shape="rounded"
-          size="small"
+      {!resultsFallback && (
+        <Box
           sx={{
-            '& .MuiPaginationItem-root': {
-              borderRadius: '8px',
-              fontWeight: 600,
-              fontSize: '0.8125rem',
-              color: 'text.primary',
-            },
-            '& .MuiPaginationItem-page.Mui-selected': {
-              bgcolor: 'primary.main',
-              color: '#FFFFFF',
-              '&:hover': { bgcolor: 'primary.dark' },
-            },
-            '& .MuiPaginationItem-previousNext': {
-              border: '1px solid',
-              borderColor: 'divider',
-            },
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            px: { xs: 2, sm: 3 },
+            py: 1.5,
+            borderTop: '1px solid',
+            borderColor: 'divider',
+            flexWrap: 'wrap',
+            gap: 1.5,
           }}
-        />
-      </Box>
+        >
+          <Typography variant="body2" sx={{ color: 'text.secondary', fontSize: '0.875rem' }}>
+            {totalCount > 0
+              ? `Showing ${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, totalCount)} of ${totalCount}`
+              : 'Showing 0 of 0'}
+          </Typography>
+
+          <Pagination
+            count={Math.max(1, totalPages)}
+            page={page}
+            onChange={(_, nextPage) => onPageChange(nextPage)}
+            shape="rounded"
+            size="small"
+            sx={{
+              '& .MuiPaginationItem-root': {
+                borderRadius: '8px',
+                fontWeight: 600,
+                fontSize: '0.8125rem',
+                color: 'text.primary',
+              },
+              '& .MuiPaginationItem-page.Mui-selected': {
+                bgcolor: 'primary.main',
+                color: '#FFFFFF',
+                '&:hover': { bgcolor: 'primary.dark' },
+              },
+              '& .MuiPaginationItem-previousNext': {
+                border: '1px solid',
+                borderColor: 'divider',
+              },
+            }}
+          />
+        </Box>
+      )}
     </Paper>
   );
 }

@@ -737,12 +737,14 @@ export const inspectionApi = {
   getById: (inspectionId: string) =>
     api.get<InspectionDetail>(`/inspections/${inspectionId}`).then((response) => response.data),
 
-  list: (filters: InspectionListFilters) =>
-    api.get<InspectionPage>('/inspections', { params: filters }).then((response) => response.data),
-
-  listWithReports: (filters: InspectionListFilters) =>
+  list: (filters: InspectionListFilters, signal?: AbortSignal) =>
     api
-      .get<InspectionPage>('/inspections/with-reports', { params: filters })
+      .get<InspectionPage>('/inspections', { params: filters, ...(signal ? { signal } : {}) })
+      .then((response) => response.data),
+
+  listWithReports: (filters: InspectionListFilters, signal?: AbortSignal) =>
+    api
+      .get<InspectionPage>('/inspections/with-reports', { params: filters, ...(signal ? { signal } : {}) })
       .then((response) => response.data),
 
   uploadFlightPermit: (inspectionId: string, input: UploadFlightPermitInput) => {

@@ -371,9 +371,7 @@ export function AssetsPage() {
   const [selected, setSelected] = useState<Asset | null>(null);
   const [selectedInspectionId, setSelectedInspectionId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<
-    'ACTIVE' | 'PENDING_REVIEW' | 'INACTIVE' | 'RETIRED'
-  >('ACTIVE');
+  const [statusFilter, setStatusFilter] = useState<Asset['status']>('ACTIVE');
   const [page, setPage] = useState(1);
 
   const trimmedQuery = searchQuery.trim();
@@ -381,23 +379,13 @@ export function AssetsPage() {
     page,
     pageSize: ASSETS_PER_PAGE,
     ...(trimmedQuery ? { search: trimmedQuery } : {}),
-    ...(statusFilter !== 'PENDING_REVIEW' ? { status: statusFilter } : {}),
+    status: statusFilter,
   });
 
   const items = data?.items ?? [];
   const totalCount = data?.allCount ?? data?.totalCount ?? items.length;
   const activeCount = data?.activeCount ?? items.filter((a) => a.status === 'ACTIVE').length;
-  const pendingCount = items.filter((a) => a.status === 'PENDING_REVIEW').length;
-  const normalizedQuery = trimmedQuery.toLowerCase();
-  const filteredItems = items.filter((asset) => {
-    if (asset.status !== statusFilter) return false;
-    if (!normalizedQuery) return true;
-    return (
-      asset.name.toLowerCase().includes(normalizedQuery) ||
-      asset.code.toLowerCase().includes(normalizedQuery) ||
-      formatLocation(asset.locationText).toLowerCase().includes(normalizedQuery)
-    );
-  });
+  const filteredItems = items.filter((asset) => asset.status === statusFilter);
   const totalMatchingCount =
     filteredItems.length > ASSETS_PER_PAGE
       ? filteredItems.length
@@ -458,7 +446,7 @@ export function AssetsPage() {
         <Box
           sx={{
             display: 'grid',
-            gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' },
+            gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)' },
             gap: 2.5,
             mb: 3,
           }}
@@ -479,16 +467,52 @@ export function AssetsPage() {
             subtext="active building assets"
             iconType="check-circle"
           />
-          <MetricCard
-            label={t('Pending Review')}
-            value={isLoading ? '…' : formatNumber(pendingCount)}
-            change={pendingCount > 0 ? 'PENDING_REVIEW' : 'CLEAR'}
-            positive={pendingCount === 0}
-            subtext="awaiting verification"
-            iconType="alert"
-          />
         </Box>
       )}
+
+      <Stack
+        direction={{ xs: 'column', sm: 'row' }}
+        spacing={1.5}
+        sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' }, mb: 2.5 }}
+      >
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ alignItems: { sm: 'center' }, width: { xs: '100%', sm: 'auto' } }}>
+          <TextField
+            size="small"
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setPage(1);
+            }}
+            placeholder={t('Search by id, name, or code…')}
+            sx={{ width: { xs: '100%', sm: 280 }, bgcolor: 'background.paper', borderRadius: '8px' }}
+            slotProps={{
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchRounded sx={{ fontSize: 18, color: 'text.secondary' }} />
+                  </InputAdornment>
+                ),
+              },
+            }}
+          />
+          <TextField
+            select
+            size="small"
+            label={t('Status')}
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value as Asset['status']);
+              setPage(1);
+            }}
+            sx={{ minWidth: { xs: '100%', sm: 180 }, bgcolor: 'background.paper', borderRadius: '8px' }}
+          >
+            <MenuItem value="ACTIVE">{t('ACTIVE')}</MenuItem>
+            <MenuItem value="INACTIVE">{t('INACTIVE')}</MenuItem>
+            <MenuItem value="RETIRED">{t('RETIRED')}</MenuItem>
+          </TextField>
+        </Stack>
+        {newAssetButton}
+      </Stack>
 
       <QueryState
         isLoading={isLoading}
@@ -504,57 +528,9 @@ export function AssetsPage() {
           <EmptyState
             title={t('No assets registered')}
             description={t('Add an infrastructure asset before requesting an inspection.')}
-            action={newAssetButton}
           />
         }
       >
-        <Stack
-          direction={{ xs: 'column', sm: 'row' }}
-          spacing={1.5}
-          sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' }, mb: 2.5 }}
-        >
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ alignItems: { sm: 'center' }, width: { xs: '100%', sm: 'auto' } }}>
-            <TextField
-              size="small"
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                setPage(1);
-              }}
-              placeholder={t('Search by id, name, or code…')}
-              sx={{ width: { xs: '100%', sm: 280 }, bgcolor: 'background.paper', borderRadius: '8px' }}
-              slotProps={{
-                input: {
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <SearchRounded sx={{ fontSize: 18, color: 'text.secondary' }} />
-                    </InputAdornment>
-                  ),
-                },
-              }}
-            />
-            <TextField
-              select
-              size="small"
-              label={t('Status')}
-              value={statusFilter}
-              onChange={(e) => {
-                setStatusFilter(
-                  e.target.value as 'ACTIVE' | 'PENDING_REVIEW' | 'INACTIVE' | 'RETIRED',
-                );
-                setPage(1);
-              }}
-              sx={{ minWidth: { xs: '100%', sm: 180 }, bgcolor: 'background.paper', borderRadius: '8px' }}
-            >
-              <MenuItem value="ACTIVE">{t('ACTIVE')}</MenuItem>
-              <MenuItem value="PENDING_REVIEW">{t('PENDING_REVIEW')}</MenuItem>
-              <MenuItem value="INACTIVE">{t('INACTIVE')}</MenuItem>
-              <MenuItem value="RETIRED">{t('RETIRED')}</MenuItem>
-            </TextField>
-          </Stack>
-          {newAssetButton}
-        </Stack>
-
         <Stack spacing={2.5}>
           {filteredItems.length === 0 ? (
             <Paper
@@ -1769,11 +1745,6 @@ function AssetDetailDrawer({
                   {t(
                     'This asset has been completed and archived. Inspection history and documents remain available for audit and reference.',
                   )}
-                </Alert>
-              )}
-              {isClient && asset?.status === 'PENDING_REVIEW' && (
-                <Alert severity="info" sx={{ borderRadius: '10px', fontSize: '0.875rem' }}>
-                  {t('Asset is pending review. You can attach photos or supporting documents while waiting.')}
                 </Alert>
               )}
               {isClient && asset?.status === 'ACTIVE' && imageDocs.length === 0 && (
