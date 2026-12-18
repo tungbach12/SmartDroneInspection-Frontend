@@ -25,19 +25,25 @@ export const authPrimaryButtonSx = {
 
 export const authInputSx = {
   '& .MuiOutlinedInput-root': {
-    bgcolor: '#F3F5F8',
+    '--sdi-auth-input-bg': 'var(--sdi-auth-field, #F3F5F8)',
+    bgcolor: 'var(--sdi-auth-input-bg)',
     borderRadius: '10px',
-    color: '#0F172A',
+    color: 'var(--sdi-auth-text, #0F172A)',
     fontSize: '14px',
     '& fieldset': {
-      borderColor: '#E2E8F0',
+      borderColor: 'var(--sdi-auth-outline, #E2E8F0)',
       transition: 'border-color 0.2s ease, box-shadow 0.2s ease',
     },
     '&:hover fieldset': {
-      borderColor: '#CBD5E1',
+      borderColor: 'var(--sdi-auth-muted, #CBD5E1)',
     },
     '&.Mui-focused': {
-      bgcolor: '#FFFFFF',
+      '--sdi-auth-input-bg': 'var(--sdi-auth-surface, #FFFFFF)',
+    },
+    '& .MuiInputBase-input:-webkit-autofill': {
+      WebkitBoxShadow: '0 0 0 100px var(--sdi-auth-input-bg) inset',
+      WebkitTextFillColor: 'var(--sdi-auth-text, #0F172A)',
+      caretColor: 'var(--sdi-auth-text, #0F172A)',
     },
     '&.Mui-focused fieldset': {
       borderColor: AUTH_PRIMARY_COLOR,
@@ -46,22 +52,22 @@ export const authInputSx = {
     },
   },
   '& .MuiInputLabel-root': {
-    color: '#52525B',
+    color: 'var(--sdi-auth-muted, #52525B)',
     fontSize: '14px',
     '&.Mui-focused': {
-      color: AUTH_PRIMARY_COLOR,
+      color: `var(--sdi-auth-link, ${AUTH_PRIMARY_COLOR})`,
     },
   },
   '& .MuiInputBase-input': {
     py: '13.5px',
     fontSize: '14px',
     '&::placeholder': {
-      color: '#94A3B8',
+      color: 'var(--sdi-auth-muted, #94A3B8)',
       opacity: 1,
     },
   },
   '& .MuiFormHelperText-root': {
-    color: '#DC2626',
+    color: 'var(--sdi-auth-error, #DC2626)',
     fontSize: '12px',
     mx: 0.5,
     mt: 0.5,

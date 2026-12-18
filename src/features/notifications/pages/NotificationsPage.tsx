@@ -355,16 +355,14 @@ export default function NotificationsPage() {
             {dayGroups.map((group) => (
               <Box key={group.bucket}>
                 <Box
-                  sx={{
+                  sx={(theme) => ({
                     px: { xs: 2, sm: 2.5 },
                     py: 1,
-                    bgcolor: (theme) =>
-                      theme.palette.mode === 'dark'
-                        ? 'rgba(255, 255, 255, 0.03)'
-                        : '#F9FAFB',
+                    bgcolor: '#F9FAFB',
+                    ...theme.applyStyles('dark', { bgcolor: 'action.hover' }),
                     borderBottom: '1px solid',
                     borderColor: 'divider',
-                  }}
+                  })}
                 >
                   <Typography
                     variant="caption"

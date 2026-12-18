@@ -670,6 +670,7 @@ export default function LoginPage({ audience = 'default' }: LoginPageProps) {
 
   return (
     <AuthPageLayout
+      followColorScheme
       title={t(audience === 'default' ? 'Welcome back' : LOGIN_PAGES[audience].title)}
       description={null}
       {...(!isStaffPortal && {
@@ -745,7 +746,7 @@ export default function LoginPage({ audience = 'default' }: LoginPageProps) {
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
                     onClick={() => setShowPassword((visible) => !visible)}
                     edge="end"
-                    sx={{ color: '#758984' }}
+                    sx={{ color: 'var(--sdi-auth-muted, #758984)' }}
                   >
                     {showPassword ? <VisibilityOff /> : <Visibility />}
                   </IconButton>
@@ -766,7 +767,7 @@ export default function LoginPage({ audience = 'default' }: LoginPageProps) {
               setIsForgotPassword(true);
             }}
             sx={{
-              color: AUTH_PRIMARY_COLOR,
+              color: `var(--sdi-auth-link, ${AUTH_PRIMARY_COLOR})`,
               textTransform: 'none',
               fontWeight: 600,
               fontSize: '13px',

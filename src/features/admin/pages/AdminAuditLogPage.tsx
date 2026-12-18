@@ -319,7 +319,7 @@ export default function AdminAuditLogPage() {
                     <Box
                       component="th"
                       key={header}
-                      sx={{
+                      sx={(theme) => ({
                         textAlign: 'left',
                         px: 2,
                         py: 1.25,
@@ -327,14 +327,12 @@ export default function AdminAuditLogPage() {
                         fontWeight: 600,
                         color: 'text.secondary',
                         letterSpacing: '0.02em',
-                        bgcolor: (muiTheme) =>
-                          muiTheme.palette.mode === 'dark'
-                            ? 'rgba(255, 255, 255, 0.03)'
-                            : '#F9FAFB',
+                        bgcolor: '#F9FAFB',
+                        ...theme.applyStyles('dark', { bgcolor: 'action.hover' }),
                         borderBottom: '1px solid',
                         borderColor: 'divider',
                         whiteSpace: 'nowrap',
-                      }}
+                      })}
                     >
                       {header}
                     </Box>

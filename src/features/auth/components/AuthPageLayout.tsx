@@ -14,7 +14,7 @@ function BrandLogo() {
           fontSize: '20px',
           fontWeight: 700,
           letterSpacing: '-0.03em',
-          color: '#18181B',
+          color: 'var(--sdi-auth-text, #18181B)',
           fontFamily: 'inherit',
         }}
       >
@@ -38,6 +38,7 @@ interface AuthPageLayoutProps extends PropsWithChildren {
   workspaceCopy?: { sideLabel: string; sideTitle: string; sideBody: string };
   sideLabels?: readonly string[];
   formMaxWidth?: number | string;
+  followColorScheme?: boolean;
 }
 
 export function AuthPageLayout({
@@ -55,20 +56,32 @@ export function AuthPageLayout({
   },
   footer,
   formMaxWidth = '400px',
+  followColorScheme = false,
   children,
 }: AuthPageLayoutProps) {
   return (
     <Box
       component="main"
-      sx={{
+      sx={(theme) => ({
         minHeight: '100vh',
         width: '100%',
-        bgcolor: '#FFFFFF',
+        bgcolor: 'var(--sdi-auth-surface, #FFFFFF)',
+        colorScheme: 'light',
+        ...(followColorScheme && theme.applyStyles('dark', {
+          colorScheme: 'dark',
+          '--sdi-auth-surface': 'var(--mui-palette-background-paper)',
+          '--sdi-auth-field': 'var(--mui-palette-background-default)',
+          '--sdi-auth-text': 'var(--mui-palette-text-primary)',
+          '--sdi-auth-muted': 'var(--mui-palette-text-secondary)',
+          '--sdi-auth-outline': 'var(--mui-palette-divider)',
+          '--sdi-auth-link': '#8EC5FF',
+          '--sdi-auth-error': 'var(--mui-palette-error-main)',
+        })),
         display: 'grid',
         gridTemplateColumns: { xs: '1fr', md: '60fr 40fr', lg: '64fr 36fr' },
         alignItems: 'stretch',
         fontFamily: 'var(--lytic-font, "Geist Sans", sans-serif)',
-      }}
+      })}
     >
       {/* Left Pane: Interactive Three.js 3D Drone Inspection Animation */}
       <DroneScene3D
@@ -87,7 +100,8 @@ export function AuthPageLayout({
           alignItems: 'center',
           px: { xs: 2.5, sm: 3.5, md: 4, lg: 4.5 },
           py: { xs: 3, md: 4 },
-          bgcolor: '#FFFFFF',
+          bgcolor: 'var(--sdi-auth-surface, #FFFFFF)',
+          color: 'var(--sdi-auth-text, #0F172A)',
         }}
       >
         <Box sx={{ width: '100%', maxWidth: formMaxWidth }}>
@@ -130,7 +144,7 @@ export function AuthPageLayout({
                 fontSize: { xs: '28px', sm: '32px' },
                 fontWeight: 700,
                 letterSpacing: '-0.03em',
-                color: '#18181B',
+                color: 'var(--sdi-auth-text, #18181B)',
                 lineHeight: 1.2,
                 mb: 0.75,
               }}
@@ -138,7 +152,7 @@ export function AuthPageLayout({
               {title}
             </Typography>
             {description !== null && (
-              <Typography sx={{ fontSize: '14px', color: '#64748B', lineHeight: 1.5 }}>
+              <Typography sx={{ fontSize: '14px', color: 'var(--sdi-auth-muted, #64748B)', lineHeight: 1.5 }}>
                 {description || 'Enter to get unlimited access to data & information.'}
               </Typography>
             )}
@@ -154,7 +168,7 @@ export function AuthPageLayout({
                 mt: 3,
                 textAlign: 'center',
                 fontSize: '13.5px',
-                color: '#0F172A',
+                color: 'var(--sdi-auth-text, #0F172A)',
                 fontWeight: 500,
               }}
             >
@@ -165,10 +179,10 @@ export function AuthPageLayout({
                   to={subtitleLinkTo}
                   underline="hover"
                   sx={{
-                    color: AUTH_PRIMARY_COLOR,
+                    color: `var(--sdi-auth-link, ${AUTH_PRIMARY_COLOR})`,
                     fontWeight: 600,
                     transition: 'color 0.2s ease',
-                    '&:hover': { color: AUTH_PRIMARY_HOVER },
+                    '&:hover': { color: `var(--sdi-auth-link, ${AUTH_PRIMARY_HOVER})` },
                   }}
                 >
                   {subtitleLinkText}
