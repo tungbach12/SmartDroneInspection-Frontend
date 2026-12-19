@@ -14,6 +14,7 @@ import { Visibility, VisibilityOff } from '@mui/icons-material';
 import { Link as RouterLink, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { AuthPageLayout } from '../components/AuthPageLayout';
+import { CustomerGoogleSignIn } from '../components/CustomerGoogleSignIn';
 import {
   AUTH_PRIMARY_COLOR,
   DEFAULT_AUTH_HERO_TAGLINE,
@@ -64,6 +65,7 @@ export default function LoginPage({ audience = 'default' }: LoginPageProps) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [googlePending, setGooglePending] = useState(false);
   const [switchAudience, setSwitchAudience] = useState<LoginAudience | null>(null);
   const [pendingSetupEmail, setPendingSetupEmail] = useState<string | null>(null);
   const [otpChallenge, setOtpChallenge] = useState<string | null>(null);
@@ -143,6 +145,7 @@ export default function LoginPage({ audience = 'default' }: LoginPageProps) {
   };
 
   const onLogin = async (values: LoginFormValues) => {
+    if (googlePending) return;
     setErrorMessage(null);
     setSwitchAudience(null);
     try {
@@ -784,12 +787,20 @@ export default function LoginPage({ audience = 'default' }: LoginPageProps) {
           type="submit"
           variant="contained"
           size="large"
-          disabled={loginForm.formState.isSubmitting}
+          disabled={loginForm.formState.isSubmitting || googlePending}
           sx={authPrimaryButtonSx}
         >
           {t(loginForm.formState.isSubmitting ? 'Signing in…' : 'Sign in')}
         </Button>
       </Stack>
+      {!isInspectorPortal && !isStaffPortal && !hostPortal && (
+        <CustomerGoogleSignIn
+          returnTo={returnTo}
+          disabled={loginForm.formState.isSubmitting}
+          onPendingChange={setGooglePending}
+          followColorScheme
+        />
+      )}
     </AuthPageLayout>
   );
 }

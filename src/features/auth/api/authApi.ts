@@ -263,6 +263,11 @@ export function loginWithGoogle(idToken: string): Promise<AuthFlowResponse> {
   return postAuthFlow('/auth/google', { idToken });
 }
 
+export async function fetchGoogleSignInClientId(): Promise<string | null> {
+  const { data } = await api.get<{ clientId?: string | null }>('/auth/google', { timeout: 5_000 });
+  return data.clientId?.trim() || null;
+}
+
 export function sendLoginOtp(
   challengeToken: string,
   channel: 'EMAIL' | 'SMS',
@@ -441,7 +446,10 @@ export async function changePassword(
   });
 }
 
-export function getAuthErrorMessage(error: unknown): string {
+export function getAuthErrorMessage(
+  error: unknown,
+  unauthorizedMessage = 'We could not sign you in with those details. Check your email and password.',
+): string {
   if (!(error instanceof AxiosError)) {
     return error instanceof Error
       ? error.message
@@ -454,7 +462,7 @@ export function getAuthErrorMessage(error: unknown): string {
     | undefined;
 
   if (status === 401) {
-    return 'We could not sign you in with those details. Check your email and password.';
+    return unauthorizedMessage;
   }
 
   if (status === 429) {

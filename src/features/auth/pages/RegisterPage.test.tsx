@@ -1,18 +1,33 @@
 import { ThemeProvider } from '@mui/material/styles';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { AxiosError, AxiosHeaders } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { theme } from '@/app/theme/theme';
 import { useAuthStore } from '../store/authStore';
 import RegisterPage from './RegisterPage';
 
 const mocks = vi.hoisted(() => ({
+  fetchGoogleSignInClientId: vi.fn(),
   getAuthErrorMessage: vi.fn(() => 'Registration failed.'),
   registerOrganization: vi.fn(),
   sendRegistrationOtp: vi.fn(),
 }));
 
+const duplicateEmailMessage = 'This email is already registered. Sign in or use a different email.';
+
+function duplicateEmailError() {
+  return new AxiosError('Email is already in use.', 'ERR_BAD_REQUEST', undefined, undefined, {
+    data: { code: 'EMAIL_ALREADY_EXISTS' },
+    status: 409,
+    statusText: 'Conflict',
+    headers: {},
+    config: { headers: new AxiosHeaders() },
+  });
+}
+
 vi.mock('../api/authApi', () => ({
+  fetchGoogleSignInClientId: mocks.fetchGoogleSignInClientId,
   getAuthErrorMessage: mocks.getAuthErrorMessage,
   registerOrganization: mocks.registerOrganization,
   sendRegistrationOtp: mocks.sendRegistrationOtp,
@@ -50,15 +65,29 @@ async function fillRegistrationForm() {
 }
 
 describe('customer organization registration', () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.fetchGoogleSignInClientId.mockResolvedValue(null);
     useAuthStore.getState().clearSession();
     mocks.sendRegistrationOtp.mockResolvedValue({
       challengeToken: 'challenge-token-1',
       expiresInSeconds: 300,
     });
+  });
+
+  it('renders configured Google sign-in for returning customers', async () => {
+    mocks.fetchGoogleSignInClientId.mockResolvedValue('customer-client-id');
+    const renderButton = vi.fn();
+    vi.stubGlobal('google', { accounts: { id: { initialize: vi.fn(), renderButton } } });
+    renderRegister();
+    await screen.findByText('Use the Gmail address you registered with.');
+    await waitFor(() => expect(renderButton).toHaveBeenCalledOnce());
+    expect(screen.getByRole('button', { name: 'Create account' })).toBeTruthy();
   });
 
   it('requires account details and valid password as part of registration', async () => {
@@ -112,6 +141,42 @@ describe('customer organization registration', () => {
     await waitFor(() => expect(mocks.sendRegistrationOtp).toHaveBeenCalled());
     await waitFor(() => expect(screen.getByText('Registration failed.')).toBeTruthy());
     expect(mocks.registerOrganization).not.toHaveBeenCalled();
+  });
+
+  it('marks a registered email invalid before opening OTP verification', async () => {
+    mocks.sendRegistrationOtp.mockRejectedValueOnce(duplicateEmailError());
+    renderRegister();
+    await fillRegistrationForm();
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+
+    expect(await screen.findByText(duplicateEmailMessage)).toBeTruthy();
+    expect(screen.getByLabelText('Work email').getAttribute('aria-invalid')).toBe('true');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(mocks.registerOrganization).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText('Work email'), { target: { value: 'new@example.test' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+    expect(mocks.sendRegistrationOtp).toHaveBeenLastCalledWith({
+      email: 'new@example.test',
+      channel: 'EMAIL',
+    });
+  });
+
+  it('returns to the email field when the address is taken during OTP verification', async () => {
+    mocks.registerOrganization.mockRejectedValueOnce(duplicateEmailError());
+    renderRegister();
+    await fillRegistrationForm();
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    fireEvent.change(await screen.findByLabelText(/Mã OTP \(6 chữ số\)/i), {
+      target: { value: '123456' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận & Tạo tài khoản' }));
+
+    expect(await screen.findByText(duplicateEmailMessage)).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByLabelText('Work email').getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByLabelText('Current location').textContent).toBe('/register');
   });
 
   it('omits maintenance copy and uses unified primary button color', () => {
