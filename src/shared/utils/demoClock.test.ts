@@ -1,50 +1,38 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  DEMO_CLOCK_STORAGE_KEY,
   getDemoClockOffsetMs,
   getEffectiveNowMs,
   isDemoClockActive,
-  resetDemoClock,
-  setDemoClockOffsetMs,
-  setDemoClockTargetDate,
-  shiftDemoClockByMs,
-  shouldSkipDemoClockHeader,
+  resetDemoClockState,
+  setDemoClockGlobalOffsetMs,
+  setDemoClockServerEnabled,
 } from './demoClock';
 
 describe('demoClock', () => {
   afterEach(() => {
-    resetDemoClock();
-    window.localStorage.clear();
+    resetDemoClockState();
   });
 
-  it('defaults to zero offset and clears storage on reset', () => {
+  it('tracks the synced global offset and respects server enabled flag', () => {
     expect(getDemoClockOffsetMs()).toBe(0);
     expect(isDemoClockActive()).toBe(false);
 
-    setDemoClockOffsetMs(3 * 3600_000);
+    setDemoClockServerEnabled(true);
+    setDemoClockGlobalOffsetMs(3 * 3600_000);
     expect(isDemoClockActive()).toBe(true);
-    expect(window.localStorage.getItem(DEMO_CLOCK_STORAGE_KEY)).toBe(String(3 * 3600_000));
+    expect(getDemoClockOffsetMs()).toBe(3 * 3600_000);
+    expect(Math.abs(getEffectiveNowMs() - (Date.now() + 3 * 3600_000))).toBeLessThan(2000);
 
-    shiftDemoClockByMs(3600_000);
-    expect(getDemoClockOffsetMs()).toBe(4 * 3600_000);
-
-    resetDemoClock();
+    setDemoClockServerEnabled(false);
+    expect(isDemoClockActive()).toBe(false);
     expect(getDemoClockOffsetMs()).toBe(0);
-    expect(window.localStorage.getItem(DEMO_CLOCK_STORAGE_KEY)).toBeNull();
   });
 
-  it('computes effective timestamp relative to target date', () => {
-    const target = Date.now() + 5 * 24 * 3600_000;
-    setDemoClockTargetDate(target);
-    expect(Math.abs(getEffectiveNowMs() - target)).toBeLessThan(2000);
-  });
+  it('rejects non-finite and out-of-range offsets', () => {
+    setDemoClockGlobalOffsetMs(Number.NaN);
+    expect(getDemoClockOffsetMs()).toBe(0);
 
-  it('skips auth, webhook, and ws-ticket endpoints', () => {
-    expect(shouldSkipDemoClockHeader('/auth/login')).toBe(true);
-    expect(shouldSkipDemoClockHeader('/api/v1/auth/refresh')).toBe(true);
-    expect(shouldSkipDemoClockHeader('/mobile/auth/refresh')).toBe(true);
-    expect(shouldSkipDemoClockHeader('/webhooks/vnpay/return')).toBe(true);
-    expect(shouldSkipDemoClockHeader('/realtime/ws-ticket')).toBe(true);
-    expect(shouldSkipDemoClockHeader('/inspections/123/field-sessions')).toBe(false);
+    setDemoClockGlobalOffsetMs(100 * 365 * 24 * 3600_000);
+    expect(getDemoClockOffsetMs()).toBe(0);
   });
 });

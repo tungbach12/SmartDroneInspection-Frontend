@@ -9,16 +9,17 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import { useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import RestartAltRounded from '@mui/icons-material/RestartAltRounded';
 import ScheduleRounded from '@mui/icons-material/ScheduleRounded';
+import { demoClockApi, type DemoClockStatus, type UpdateGlobalDemoClockPayload } from '@/shared/api/demoClockApi';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
+import { MutationProblemAlert } from '@/shared/ui/MutationProblemAlert';
 import {
   getDemoClockOffsetMs,
   getEffectiveNowMs,
-  resetDemoClock,
-  setDemoClockTargetDate,
-  shiftDemoClockByMs,
+  setDemoClockGlobalOffsetMs,
+  setDemoClockServerEnabled,
   subscribeDemoClock,
 } from '@/shared/utils/demoClock';
 
@@ -56,7 +57,7 @@ export function ProfileDemoClockTab() {
   const [tickMs, setTickMs] = useState(() => Date.now());
   const [targetInput, setTargetInput] = useState(() => toDateTimeLocalInput(getEffectiveNowMs()));
   const [feedback, setFeedback] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [localError, setLocalError] = useState<string | null>(null);
 
   useEffect(() => {
     const syncOffset = () => {
@@ -72,54 +73,75 @@ export function ProfileDemoClockTab() {
     };
   }, []);
 
-  const refreshClockQueries = () => {
-    void queryClient.invalidateQueries({ queryKey: ['system', 'demo-clock'] });
+  const syncAfterUpdate = (data: DemoClockStatus, message: string) => {
+    setDemoClockServerEnabled(Boolean(data.enabled));
+    setDemoClockGlobalOffsetMs(data.globalOffsetMs ?? 0);
+    queryClient.setQueryData(['system', 'demo-clock'], data);
     void queryClient.invalidateQueries({ queryKey: ['inspections'] });
     void queryClient.invalidateQueries({ queryKey: ['field-sessions'] });
+    setFeedback(message);
   };
 
+  const updateGlobal = useMutation({
+    mutationFn: ({ payload }: { payload: UpdateGlobalDemoClockPayload; message: string }) =>
+      demoClockApi.updateGlobal(payload),
+    onSuccess: (data, variables) => {
+      setLocalError(null);
+      syncAfterUpdate(data, variables.message);
+    },
+  });
+
+  const resetGlobal = useMutation({
+    mutationFn: () => demoClockApi.resetGlobal(),
+    onSuccess: (data) => {
+      setLocalError(null);
+      syncAfterUpdate(
+        data,
+        isVi
+          ? 'Đã khôi phục đồng hồ toàn hệ thống về giờ thực.'
+          : 'Global demo clock reset to live time.',
+      );
+    },
+  });
+
   const handleApplyTarget = () => {
-    setError(null);
-    const parsed = new Date(targetInput).getTime();
-    if (!targetInput || Number.isNaN(parsed)) {
-      setError(
+    setLocalError(null);
+    setFeedback(null);
+    const parsed = new Date(targetInput);
+    if (!targetInput || Number.isNaN(parsed.getTime())) {
+      setLocalError(
         isVi
           ? 'Vui lòng chọn ngày giờ hợp lệ.'
           : 'Please choose a valid date and time.',
       );
       return;
     }
-    setDemoClockTargetDate(parsed);
-    refreshClockQueries();
-    setFeedback(
-      isVi
-        ? `Đã cập nhật ngày giờ demo thành ${new Date(parsed).toLocaleString('vi-VN')}.`
-        : `Demo clock updated to ${new Date(parsed).toLocaleString()}.`,
-    );
+    updateGlobal.mutate({
+      payload: { targetNow: parsed.toISOString() },
+      message: isVi
+        ? `Đã cập nhật đồng hồ toàn hệ thống thành ${parsed.toLocaleString('vi-VN')}.`
+        : `Global demo clock updated to ${parsed.toLocaleString()}.`,
+    });
   };
 
   const handleShift = (deltaMs: number, label: string) => {
-    setError(null);
-    shiftDemoClockByMs(deltaMs);
-    refreshClockQueries();
-    setFeedback(
-      isVi
-        ? `Đã dịch chuyển đồng hồ demo (${label}).`
-        : `Shifted demo clock (${label}).`,
-    );
+    setLocalError(null);
+    setFeedback(null);
+    updateGlobal.mutate({
+      payload: { offsetMs: offsetMs + deltaMs },
+      message: isVi
+        ? `Đã dịch chuyển đồng hồ toàn hệ thống (${label}).`
+        : `Shifted global demo clock (${label}).`,
+    });
   };
 
   const handleReset = () => {
-    setError(null);
-    resetDemoClock();
-    refreshClockQueries();
-    setFeedback(
-      isVi
-        ? 'Đã khôi phục về đồng hồ thực.'
-        : 'Demo clock reset to live time.',
-    );
+    setLocalError(null);
+    setFeedback(null);
+    resetGlobal.mutate();
   };
 
+  const busy = updateGlobal.isPending || resetGlobal.isPending;
   const effectiveMs = tickMs + offsetMs;
   const active = offsetMs !== 0;
 
@@ -149,7 +171,7 @@ export function ProfileDemoClockTab() {
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <ScheduleRounded color={active ? 'warning' : 'action'} fontSize="small" />
           <Typography variant="h6" component="h2" sx={{ fontWeight: 700 }}>
-            {isVi ? 'Giả lập ngày giờ (Demo)' : 'Demo Date'}
+            {isVi ? 'Giả lập ngày giờ toàn cục (Admin)' : 'Global Demo Date (Admin)'}
           </Typography>
         </Stack>
         <Chip
@@ -172,8 +194,8 @@ export function ProfileDemoClockTab() {
 
       <Alert severity={active ? 'warning' : 'info'} sx={{ mb: 2.5, borderRadius: '8px' }}>
         {isVi
-          ? 'Ngày giờ giả lập áp dụng qua header X-Demo-Now cho các kiểm tra giấy phép bay, phiên bay và chuyến bay; không ảnh hưởng JWT, đăng nhập hay thanh toán.'
-          : 'Overrides inspection, flight permit, session, and flight time checks via the X-Demo-Now header without affecting JWT, login, or payment expiry.'}
+          ? 'Chỉ Admin mới có quyền chỉnh đồng hồ này. Thay đổi áp dụng toàn cục trên server cho tất cả vai trò (kiểm tra giấy phép bay, phiên bay và chuyến bay); không ảnh hưởng JWT, đăng nhập hay thanh toán.'
+          : 'Admin-only global server clock. Applies to all users for inspection, flight permit, session, and flight time checks without affecting JWT, login, or payment expiry.'}
       </Alert>
 
       <Stack
@@ -199,7 +221,7 @@ export function ProfileDemoClockTab() {
         </Box>
         <Box sx={{ flex: 1 }}>
           <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, display: 'block' }}>
-            {isVi ? 'Giờ demo hiệu lực' : 'Effective demo time'}
+            {isVi ? 'Giờ demo toàn cục hiệu lực' : 'Effective global demo time'}
           </Typography>
           <Typography
             variant="body1"
@@ -218,6 +240,7 @@ export function ProfileDemoClockTab() {
             type="datetime-local"
             label={isVi ? 'Ngày giờ mục tiêu' : 'Target date & time'}
             value={targetInput}
+            disabled={busy}
             onChange={(event) => setTargetInput(event.target.value)}
             size="small"
             fullWidth
@@ -228,6 +251,7 @@ export function ProfileDemoClockTab() {
           />
           <Button
             variant="contained"
+            disabled={busy}
             onClick={handleApplyTarget}
             data-testid="demo-clock-apply-button"
             sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '8px', flexShrink: 0, minWidth: 112 }}
@@ -237,7 +261,7 @@ export function ProfileDemoClockTab() {
           <Button
             variant="outlined"
             color="inherit"
-            disabled={!active}
+            disabled={!active || busy}
             startIcon={<RestartAltRounded fontSize="small" />}
             onClick={handleReset}
             data-testid="demo-clock-reset-button"
@@ -257,6 +281,7 @@ export function ProfileDemoClockTab() {
                 key={item.key}
                 size="small"
                 variant="outlined"
+                disabled={busy}
                 onClick={() => handleShift(item.deltaMs, item.label)}
                 data-testid={`demo-clock-shift-${item.key}`}
                 sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '8px' }}
@@ -267,12 +292,21 @@ export function ProfileDemoClockTab() {
           </Stack>
         </Box>
 
-        {error && (
+        {localError && (
           <Alert severity="error" sx={{ borderRadius: '8px' }}>
-            {error}
+            {localError}
           </Alert>
         )}
-        {feedback && !error && (
+        <MutationProblemAlert
+          error={updateGlobal.error ?? resetGlobal.error}
+          isError={updateGlobal.isError || resetGlobal.isError}
+          fallbackMessage={
+            isVi
+              ? 'Không thể cập nhật đồng hồ toàn hệ thống.'
+              : 'Could not update the global demo clock.'
+          }
+        />
+        {feedback && !localError && !updateGlobal.isError && !resetGlobal.isError && (
           <Alert severity="success" sx={{ borderRadius: '8px' }}>
             {feedback}
           </Alert>
