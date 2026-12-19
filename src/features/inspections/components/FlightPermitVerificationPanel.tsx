@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import {
   Alert,
   Button,
@@ -21,6 +22,7 @@ import {
 } from '@/shared/ui/GradientGlassIcons';
 import { StatusChip } from '@/shared/ui/StatusChip';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
+import { getEffectiveNowMs, subscribeDemoClock } from '@/shared/utils/demoClock';
 import {
   evaluateAirspace,
   extractCoordinates,
@@ -157,8 +159,19 @@ export function FlightPermitVerificationPanel({
     ((Number.isFinite(plannedStartMs) && validFromMs > plannedStartMs) ||
       (Number.isFinite(plannedEndMs) && validToMs < plannedEndMs));
 
+  const [nowMs, setNowMs] = useState(() => getEffectiveNowMs());
+  useEffect(() => {
+    const syncNow = () => setNowMs(getEffectiveNowMs());
+    const timerId = window.setInterval(syncNow, 60_000);
+    const unsubscribe = subscribeDemoClock(syncNow);
+    return () => {
+      window.clearInterval(timerId);
+      unsubscribe();
+    };
+  }, []);
+
   const isPermitExpired =
-    effectiveHasPermit && Number.isFinite(validToMs) && validToMs < Date.now();
+    effectiveHasPermit && Number.isFinite(validToMs) && validToMs < nowMs;
 
   const showPendingNotice = showPendingPrompt && verificationStatus === 'PENDING_REVIEW';
   const pendingPromptText =

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Avatar,
@@ -25,6 +25,7 @@ import { AuthenticatedImage } from '@/shared/ui/AuthenticatedImage';
 import { LoadingButton } from '@/shared/ui/LoadingButton';
 import { MutationProblemAlert } from '@/shared/ui/MutationProblemAlert';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
+import { getEffectiveNowMs, subscribeDemoClock } from '@/shared/utils/demoClock';
 import type { PartnerCandidate } from '@/features/contracts/api/contractApi';
 import { PartnerCandidateResults } from '@/features/contracts/components/PartnerCandidateResults';
 import type {
@@ -211,7 +212,11 @@ function RescheduleFlightWindowContent({
   onClose: () => void;
 }) {
   const { t, formatDate, formatDateTime } = useLocale();
-  const [nowMs] = useState(() => Date.now());
+  const [nowMs, setNowMs] = useState(() => getEffectiveNowMs());
+  useEffect(() => {
+    const unsubscribe = subscribeDemoClock(() => setNowMs(getEffectiveNowMs()));
+    return unsubscribe;
+  }, []);
   const initial = useMemo(() => buildInitialWindow(inspection, nowMs), [inspection, nowMs]);
   const existingWindowExpired = Boolean(
     inspection?.plannedEndAt && new Date(inspection.plannedEndAt).getTime() <= nowMs,
