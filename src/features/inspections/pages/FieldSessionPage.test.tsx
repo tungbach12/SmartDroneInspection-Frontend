@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   listSessionFlights: vi.fn(),
   createFlight: vi.fn(),
   deleteFlight: vi.fn(),
+  startPermitNow: vi.fn(),
   start: vi.fn(),
   complete: vi.fn(),
   updatePostFlight: vi.fn(),
@@ -44,6 +45,7 @@ vi.mock('../api/fieldSessionApi', async (importOriginal) => {
       listSessionFlights: mocks.listSessionFlights,
       createFlight: mocks.createFlight,
       deleteFlight: mocks.deleteFlight,
+      startPermitNow: mocks.startPermitNow,
       start: mocks.start,
       complete: mocks.complete,
       updatePostFlight: mocks.updatePostFlight,
@@ -1059,6 +1061,48 @@ describe('FieldSessionPage', () => {
           preFlightChecklistSnapshot: expect.any(Array),
         }),
       ),
+    );
+  });
+
+  it('brings a future approved flight permit forward via the hidden trigger on the Flights card', async () => {
+    mocks.startPermitNow.mockResolvedValue({
+      inspectionId: 'inspection-1',
+      sessionId: 'session-1',
+      flightPermitValidFrom: new Date(Date.now() - 60_000).toISOString(),
+      plannedStartAt: new Date(Date.now() - 60_000).toISOString(),
+      plannedEndAt: new Date(Date.now() + 3600_000).toISOString(),
+    });
+    mocks.getById.mockResolvedValue({
+      ...INSPECTION,
+      status: 'IN_PROGRESS',
+      flightPermitVerificationStatus: 'APPROVED',
+      flightPermitValidFrom: new Date(Date.now() + 5 * 24 * 3600_000).toISOString(),
+    });
+    mocks.list.mockResolvedValue([
+      {
+        id: 'session-1',
+        inspectionId: 'inspection-1',
+        status: 'IN_PROGRESS',
+        preFlightChecklistNote: '[✓] Ready',
+        startedAt: new Date().toISOString(),
+        endedAt: null,
+        postponementReason: null,
+        abortReason: null,
+        outcomeNotes: null,
+        flightVideoEvidenceId: null,
+        telemetrySource: null,
+        hasFlightReport: false,
+        flights: [],
+      },
+    ]);
+
+    renderWithClient('flight');
+
+    const trigger = await screen.findByTestId('flights-hidden-start-now-trigger');
+    fireEvent.click(trigger);
+
+    await waitFor(() =>
+      expect(mocks.startPermitNow).toHaveBeenCalledWith('inspection-1', 'session-1'),
     );
   });
 

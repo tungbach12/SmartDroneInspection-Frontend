@@ -1250,6 +1250,29 @@ export function useStartFieldSession(inspectionId: string | null) {
   });
 }
 
+/** Shifts a future approved permit start (and planned start) forward to now on an active session. */
+export function useStartPermitNow(inspectionId: string | null) {
+  const client = useQueryClient();
+  const showToast = useToastStore((s) => s.showToast);
+  return useMutation({
+    mutationFn: (sessionId: string) =>
+      fieldSessionApi.startPermitNow(inspectionId!, sessionId),
+    onSuccess: () => {
+      if (inspectionId) {
+        void client.invalidateQueries({
+          queryKey: fieldSessionKeys.forInspection(inspectionId),
+        });
+        void client.invalidateQueries({
+          queryKey: fieldSessionKeys.flightsForInspection(inspectionId),
+        });
+        void client.invalidateQueries({ queryKey: inspectionKeys.all });
+        void client.invalidateQueries({ queryKey: inspectionKeys.detail(inspectionId) });
+      }
+      showToast('Flight permit effective start moved to now');
+    },
+  });
+}
+
 /** MF2-11: abort and MF2-12: completion. Each records the Inspector's own stated notes/reason. */
 export function useFieldSessionOutcome(inspectionId: string | null) {
   const client = useQueryClient();

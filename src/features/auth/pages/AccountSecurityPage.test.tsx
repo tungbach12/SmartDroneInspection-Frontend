@@ -7,8 +7,21 @@ import { theme } from '@/app/theme/theme';
 import { ThemeProvider } from '@mui/material';
 import AccountSecurityPage from './AccountSecurityPage';
 import * as authApi from '../api/authApi';
+import { demoClockApi } from '@/shared/api/demoClockApi';
+import { resetDemoClock } from '@/shared/utils/demoClock';
 import { smartDroneHubApi } from '@/features/inspections/api/smartDroneHubApi';
 import { useAuthStore } from '../store/authStore';
+
+vi.mock('@/shared/api/demoClockApi', () => ({
+  demoClockApi: {
+    getStatus: vi.fn().mockResolvedValue({
+      enabled: false,
+      serverNow: '2026-12-19T02:00:00Z',
+      effectiveNow: '2026-12-19T02:00:00Z',
+      overridden: false,
+    }),
+  },
+}));
 
 vi.mock('@/features/inspections/api/smartDroneHubApi', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/features/inspections/api/smartDroneHubApi')>();
@@ -60,10 +73,19 @@ function renderSettings(initialPath = '/client/settings') {
 }
 
 describe('AccountSecurityPage', () => {
-  afterEach(() => cleanup());
+  afterEach(() => {
+    resetDemoClock();
+    cleanup();
+  });
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(demoClockApi.getStatus).mockResolvedValue({
+      enabled: false,
+      serverNow: '2026-12-19T02:00:00Z',
+      effectiveNow: '2026-12-19T02:00:00Z',
+      overridden: false,
+    });
     useAuthStore.setState({
       status: 'authenticated',
       accessToken: 'token-123',
@@ -220,5 +242,25 @@ describe('AccountSecurityPage', () => {
 
     expect(screen.queryByRole('link', { name: 'Download Bridge (.exe)' })).toBeNull();
     expect(screen.getByText('Account Details')).toBeTruthy();
+  });
+
+  it('shows the Demo Date tab when backend mock clock is enabled and updates offset', async () => {
+    vi.mocked(demoClockApi.getStatus).mockResolvedValue({
+      enabled: true,
+      serverNow: '2026-12-19T02:00:00Z',
+      effectiveNow: '2026-12-19T02:00:00Z',
+      overridden: false,
+    });
+
+    renderSettings('/operations/settings?tab=demo-clock');
+
+    const shiftButton = await screen.findByTestId('demo-clock-shift-+1d');
+    expect(screen.getByTestId('demo-clock-status-chip').textContent).toContain('Live clock');
+
+    fireEvent.click(shiftButton);
+    expect(screen.getByTestId('demo-clock-status-chip').textContent).toContain('Override active');
+
+    fireEvent.click(screen.getByTestId('demo-clock-reset-button'));
+    expect(screen.getByTestId('demo-clock-status-chip').textContent).toContain('Live clock');
   });
 });
