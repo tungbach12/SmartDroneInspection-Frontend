@@ -731,6 +731,13 @@ export interface InspectionScheduleAvailability {
 export type { FieldSession, FieldSessionStatus } from './fieldSessionApi';
 
 export const inspectionApi = {
+  getAssignmentAvailability: () =>
+    api.get<{ acceptingNewAssignments: boolean }>('/users/me/assignment-availability').then(({ data }) => data),
+
+  updateAssignmentAvailability: (acceptingNewAssignments: boolean) =>
+    api.put<{ acceptingNewAssignments: boolean }>('/users/me/assignment-availability', { acceptingNewAssignments })
+      .then(({ data }) => data),
+
   create: (input: CreateInspectionInput) =>
     api.post<InspectionDetail>('/inspections', input).then((response) => response.data),
 

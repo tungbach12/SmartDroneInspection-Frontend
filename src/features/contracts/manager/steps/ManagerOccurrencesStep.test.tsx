@@ -165,6 +165,21 @@ describe('ManagerOccurrencesStep', () => {
     expect(link.getAttribute('href')).toBe('/manager/inspections/inspection-1/audit');
   });
 
+  it('shows assigned crew details when the Inspector and drone are absent from new dispatch options', () => {
+    const request = assignedRequest();
+    request.occurrences[0] = {
+      ...request.occurrences[0]!,
+      inspectorName: 'Existing Inspector',
+      droneId: 'drone-outside-dispatch',
+      droneLabel: 'DJI Mavic 3 (SN-2)',
+    };
+    renderOccurrencesStep(request);
+
+    expect(screen.getByText('Existing Inspector')).toBeTruthy();
+    expect(screen.getByText('DJI Mavic 3 (SN-2)')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Open review' })).toBeTruthy();
+  });
+
   it('tucks Cancel flight inside More flight actions without a bulky footer or airspace banner', () => {
     const req = assignedRequest();
     req.occurrences[0] = {

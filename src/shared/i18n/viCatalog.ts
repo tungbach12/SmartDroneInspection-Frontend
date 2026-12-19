@@ -2459,6 +2459,8 @@
   "Assignment": "Tiếp nhận",
   "Loading assignments…": "Đang tải danh sách nhiệm vụ…",
   "No assignments": "Chưa có nhiệm vụ nào",
+  "Accept new assignments": "Nhận việc mới",
+  "Could not update assignment availability.": "Không cập nhật được trạng thái nhận việc.",
   "No matching assignments": "Không có nhiệm vụ phù hợp",
   "Assignments table": "Bảng nhiệm vụ",
   "TODAY": "HÔM NAY",
