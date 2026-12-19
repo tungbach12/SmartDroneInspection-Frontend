@@ -15,6 +15,17 @@ const FLIGHT_STARTED_STATUSES: readonly string[] = [
   'COMPLETED',
 ];
 
+export function isInspectionAwaitingReassignment(
+  inspection?: Pick<InspectionListItem, 'status' | 'assignmentStatus' | 'reassignmentRequired'>,
+): boolean {
+  return (
+    inspection?.status !== 'CANCELLED' &&
+    (Boolean(inspection?.reassignmentRequired) ||
+      ((inspection?.status === 'SCHEDULED' || inspection?.status === 'FIELD_COMPLETED') &&
+        inspection.assignmentStatus === 'DECLINED'))
+  );
+}
+
 export function resolveFlightPermitVerificationStatus(
   inspection?: Pick<
     InspectionDetail,

@@ -17,6 +17,7 @@ import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { getEffectiveNowMs } from '@/shared/utils/demoClock';
 import { StatusChip } from '@/shared/ui/StatusChip';
 import type { InspectionListItem, InspectionStatus, ReportStatus } from '../api/inspectionApi';
+import { isInspectionAwaitingReassignment } from '../utils/workflowStepResolver';
 
 export interface InspectorScheduleCalendarProps {
   onSelectInspection: (inspectionId: string) => void;
@@ -89,21 +90,26 @@ export function InspectorScheduleCalendar({
 
   // Fetch up to 100 inspections for the current inspector scope
   const inspectionsQuery = useInspections({ page: 1, pageSize: 100 });
-  const allItems = useMemo(() => inspectionsQuery.data?.items ?? [], [inspectionsQuery.data?.items]);
+  const calendarItems = useMemo(
+    () => (inspectionsQuery.data?.items ?? []).filter(
+      (item) => item.status !== 'CANCELLED' && !isInspectionAwaitingReassignment(item),
+    ),
+    [inspectionsQuery.data?.items],
+  );
 
   // Filter items by status if selected
   const filteredItems = useMemo(() => {
-    if (statusFilter === 'ALL') return allItems;
+    if (statusFilter === 'ALL') return calendarItems;
     if (statusFilter === 'UNDER_REVIEW') {
-      return allItems.filter(
+      return calendarItems.filter(
         (item) =>
           item.status === 'UNDER_REVIEW' ||
           item.pendingAction === 'REPORT_REVIEW' ||
           item.reportStatus === 'SUBMITTED',
       );
     }
-    return allItems.filter((item) => item.status === statusFilter);
-  }, [allItems, statusFilter]);
+    return calendarItems.filter((item) => item.status === statusFilter);
+  }, [calendarItems, statusFilter]);
 
   // Group items by date key
   const { scheduledMap, unscheduledList } = useMemo(() => {
