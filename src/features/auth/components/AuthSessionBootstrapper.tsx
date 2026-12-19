@@ -3,6 +3,11 @@ import { Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { BrandLoadingScreen } from '@/shared/components/BrandLoadingScreen';
 import { setApiRequestTimeoutMs } from '@/shared/api/client';
+import { demoClockApi } from '@/shared/api/demoClockApi';
+import {
+  setDemoClockGlobalOffsetMs,
+  setDemoClockServerEnabled,
+} from '@/shared/utils/demoClock';
 import { mediaSettingsApi } from '@/features/admin/api/mediaSettingsApi';
 import {
   GEOCODING_BUFFER_QUERY_KEY,
@@ -39,6 +44,18 @@ export function AuthSessionBootstrapper() {
     void mediaSettingsApi.getClientPolicy().catch(() => {
       // Keep default client media policy when the endpoint is unavailable.
     });
+    void demoClockApi
+      .getStatus()
+      .then((res) => {
+        if (!active || !res) return;
+        setDemoClockServerEnabled(Boolean(res.enabled));
+        setDemoClockGlobalOffsetMs(
+          typeof res.globalOffsetMs === 'number' ? res.globalOffsetMs : 0,
+        );
+      })
+      .catch(() => {
+        // Keep real clock when the demo clock endpoint is unavailable.
+      });
     return () => {
       active = false;
     };

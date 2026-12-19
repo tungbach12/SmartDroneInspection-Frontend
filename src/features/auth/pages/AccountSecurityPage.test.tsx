@@ -8,7 +8,7 @@ import { ThemeProvider } from '@mui/material';
 import AccountSecurityPage from './AccountSecurityPage';
 import * as authApi from '../api/authApi';
 import { demoClockApi } from '@/shared/api/demoClockApi';
-import { resetDemoClock } from '@/shared/utils/demoClock';
+import { resetDemoClockState } from '@/shared/utils/demoClock';
 import { smartDroneHubApi } from '@/features/inspections/api/smartDroneHubApi';
 import { useAuthStore } from '../store/authStore';
 
@@ -19,7 +19,10 @@ vi.mock('@/shared/api/demoClockApi', () => ({
       serverNow: '2026-12-19T02:00:00Z',
       effectiveNow: '2026-12-19T02:00:00Z',
       overridden: false,
+      globalOffsetMs: 0,
     }),
+    updateGlobal: vi.fn(),
+    resetGlobal: vi.fn(),
   },
 }));
 
@@ -74,7 +77,7 @@ function renderSettings(initialPath = '/client/settings') {
 
 describe('AccountSecurityPage', () => {
   afterEach(() => {
-    resetDemoClock();
+    resetDemoClockState();
     cleanup();
   });
 
@@ -85,6 +88,7 @@ describe('AccountSecurityPage', () => {
       serverNow: '2026-12-19T02:00:00Z',
       effectiveNow: '2026-12-19T02:00:00Z',
       overridden: false,
+      globalOffsetMs: 0,
     });
     useAuthStore.setState({
       status: 'authenticated',
@@ -244,23 +248,70 @@ describe('AccountSecurityPage', () => {
     expect(screen.getByText('Account Details')).toBeTruthy();
   });
 
-  it('shows the Demo Date tab when backend mock clock is enabled and updates offset', async () => {
+  it('shows the Demo Date tab only for Admin and updates the global server clock', async () => {
+    const oneDayMs = 24 * 60 * 60 * 1000;
     vi.mocked(demoClockApi.getStatus).mockResolvedValue({
       enabled: true,
       serverNow: '2026-12-19T02:00:00Z',
       effectiveNow: '2026-12-19T02:00:00Z',
       overridden: false,
+      globalOffsetMs: 0,
+    });
+    vi.mocked(demoClockApi.updateGlobal).mockResolvedValue({
+      enabled: true,
+      serverNow: '2026-12-19T02:00:00Z',
+      effectiveNow: '2026-12-20T02:00:00Z',
+      overridden: true,
+      globalOffsetMs: oneDayMs,
+    });
+    vi.mocked(demoClockApi.resetGlobal).mockResolvedValue({
+      enabled: true,
+      serverNow: '2026-12-19T02:00:00Z',
+      effectiveNow: '2026-12-19T02:00:00Z',
+      overridden: false,
+      globalOffsetMs: 0,
     });
 
-    renderSettings('/operations/settings?tab=demo-clock');
+    useAuthStore.setState((state) => ({
+      ...state,
+      roles: ['ADMIN'],
+      user: state.user ? { ...state.user, roles: ['ADMIN'] } : state.user,
+    }));
+
+    renderSettings('/admin/settings?tab=demo-clock');
 
     const shiftButton = await screen.findByTestId('demo-clock-shift-+1d');
     expect(screen.getByTestId('demo-clock-status-chip').textContent).toContain('Live clock');
 
     fireEvent.click(shiftButton);
-    expect(screen.getByTestId('demo-clock-status-chip').textContent).toContain('Override active');
+    await waitFor(() =>
+      expect(demoClockApi.updateGlobal).toHaveBeenCalledWith({ offsetMs: oneDayMs }),
+    );
+    expect(await screen.findByText('Override active · +1d')).toBeTruthy();
 
     fireEvent.click(screen.getByTestId('demo-clock-reset-button'));
-    expect(screen.getByTestId('demo-clock-status-chip').textContent).toContain('Live clock');
+    await waitFor(() => expect(demoClockApi.resetGlobal).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText('Live clock')).toBeTruthy();
+  });
+
+  it('hides the Demo Date tab for non-Admin roles even when backend mock clock is enabled', async () => {
+    vi.mocked(demoClockApi.getStatus).mockResolvedValue({
+      enabled: true,
+      serverNow: '2026-12-19T02:00:00Z',
+      effectiveNow: '2026-12-19T02:00:00Z',
+      overridden: false,
+      globalOffsetMs: 0,
+    });
+    useAuthStore.setState((state) => ({
+      ...state,
+      roles: ['INSPECTOR'],
+      user: state.user ? { ...state.user, roles: ['INSPECTOR'] } : state.user,
+    }));
+
+    renderSettings('/operations/settings?tab=demo-clock');
+
+    expect(await screen.findByText('Account Details')).toBeTruthy();
+    expect(screen.queryByRole('tab', { name: /Demo Date/ })).toBeNull();
+    expect(screen.queryByTestId('demo-clock-status-chip')).toBeNull();
   });
 });
