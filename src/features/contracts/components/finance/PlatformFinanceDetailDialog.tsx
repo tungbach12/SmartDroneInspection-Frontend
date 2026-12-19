@@ -38,9 +38,10 @@ interface PlatformFinanceDetailDialogProps {
   payoutBusy?: boolean;
   payoutError?: string | null;
   onClearPayoutError?: () => void;
-  onOpenSepayPayoutQr?: () => void;
-  onDownloadInvoicePdf?: () => void;
-  downloadingPdf?: boolean;
+  onOpenSepayPayoutQr?: (() => void) | undefined;
+  onDownloadInvoicePdf?: (() => void) | undefined;
+  downloadingPdf?: boolean | undefined;
+  onOpenInspection?: ((inspectionId: string) => void) | undefined;
   onOpenServiceRequest: (requestId: string) => void;
   onClose: () => void;
 }
@@ -58,6 +59,7 @@ export function PlatformFinanceDetailDialog({
   onOpenSepayPayoutQr,
   onDownloadInvoicePdf,
   downloadingPdf = false,
+  onOpenInspection,
   onOpenServiceRequest,
   onClose,
 }: PlatformFinanceDetailDialogProps) {
@@ -314,6 +316,9 @@ export function PlatformFinanceDetailDialog({
               <Stack spacing={0.9}>
                 <DetailRow label={t('Inspector net payout')} value={money(detail.inspectorNetPayout, locale, detail.currency)} />
                 <DetailRow label={t('Payout status')} value={detail.payout?.status ?? detail.payoutStatus} />
+                {detail.payout?.method && (
+                  <DetailRow label={t('Payment method')} value={resolvePaymentMethodLabel(detail.payout.method, t)} />
+                )}
                 <DetailRow label={t('Payout reference')} value={detail.payout?.reference ?? detail.payoutReference} />
                 <DetailRow label={t('Payout recorded')} value={formatTime(detail.payoutRecordedAt)} />
                 <DetailRow label={t('Customer payment')} value={detail.paymentStatus} />
@@ -368,6 +373,22 @@ export function PlatformFinanceDetailDialog({
 
       <DialogActions sx={{ px: 3, py: 1.75, justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+          {detail?.inspectionId && onOpenInspection && (
+            <Button
+              size="small"
+              variant="outlined"
+              color="primary"
+              startIcon={<OpenInNewRoundedIcon fontSize="small" />}
+              onClick={() => onOpenInspection(detail.inspectionId!)}
+              sx={{
+                borderRadius: '8px',
+                textTransform: 'none',
+                fontWeight: 600,
+              }}
+            >
+              {t('Open inspection')}
+            </Button>
+          )}
           {detail && (
             <Button
               size="small"

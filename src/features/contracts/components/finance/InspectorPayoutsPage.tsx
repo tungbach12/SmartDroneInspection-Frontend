@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -40,7 +40,7 @@ import {
 } from '../../api/contractApi';
 import { localizeAutoRequestDescription } from '../../shared/contractStage';
 import { FinanceLifecycleTimeline } from '../FinanceVisuals';
-import { money } from './financeFormatters';
+import { formatPaymentMethodLabel, money } from './financeFormatters';
 
 export function InspectorPayoutsPage() {
   const { locale, t, formatDateTime } = useLocale();
@@ -58,6 +58,8 @@ export function InspectorPayoutsPage() {
   const [requestError, setRequestError] = useState<string | null>(null);
   const [detail, setDetail] = useState<OccurrenceFinanceHistoryDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const loadedOccurrenceRef = useRef<string | null>(null);
+  const occurrenceParam = params.get('occurrence');
 
   const resetPageParam = () => {
     setParams((current) => {
@@ -104,6 +106,7 @@ export function InspectorPayoutsPage() {
   });
 
   const openDetail = async (item: OccurrenceFinanceHistoryItem) => {
+    loadedOccurrenceRef.current = item.occurrenceId;
     setDetailLoading(true);
     setDetail(null);
     try {
@@ -126,7 +129,41 @@ export function InspectorPayoutsPage() {
     }
   };
 
+  useEffect(() => {
+    if (!occurrenceParam || loadedOccurrenceRef.current === occurrenceParam) {
+      return;
+    }
+    let cancelled = false;
+    setDetailLoading(true);
+    setDetail(null);
+    void contractApi
+      .getInspectorFinanceHistoryDetail(occurrenceParam)
+      .then((result) => {
+        if (!cancelled) {
+          loadedOccurrenceRef.current = occurrenceParam;
+          setDetail(result);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setRequestError(
+            getErrorMessage(err, t('Unable to load payment details. Please try again.')),
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setDetailLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [occurrenceParam]);
+
   const closeDetail = () => {
+    loadedOccurrenceRef.current = null;
     setDetail(null);
     setParams(
       (current) => {
@@ -387,7 +424,9 @@ export function InspectorPayoutsPage() {
                       <TableCell align="right" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
                         {money(item.amount, locale, item.currency)}
                       </TableCell>
-                      <TableCell sx={{ whiteSpace: 'nowrap' }}>{item.paymentMethod ?? '—'}</TableCell>
+                      <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                        {formatPaymentMethodLabel(item.paymentMethod, t)}
+                      </TableCell>
                       <TableCell sx={{ whiteSpace: 'nowrap' }}>
                         <Chip size="small" color={item.status === 'ADVANCED' ? 'info' : 'success'} label={t(item.status)} />
                       </TableCell>
@@ -441,7 +480,10 @@ export function InspectorPayoutsPage() {
               </Box>
               <Divider />
               <DetailRow label={t('Status')} value={detail.payoutStatus} />
-              <DetailRow label={t('Payment method')} value={detail.payment?.method} />
+              <DetailRow
+                label={t('Payment method')}
+                value={formatPaymentMethodLabel(detail.payout?.method ?? detail.payment?.method, t)}
+              />
               <DetailRow label={t('Payment confirmed')} value={formatTime(detail.paymentConfirmedAt)} />
               {detail.totalPrice != null && (
                 <DetailRow
@@ -484,10 +526,23 @@ export function InspectorPayoutsPage() {
           )}
         </DialogContent>
         <DialogActions>
+          {detail?.inspectionId && (
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<OpenInNewRoundedIcon fontSize="small" />}
+              onClick={() => navigate(`/operations/inspections/${detail.inspectionId}`)}
+              sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '8px' }}
+            >
+              {t('Open inspection')}
+            </Button>
+          )}
           {detail && (
             <Button
-              startIcon={<OpenInNewRoundedIcon />}
-              onClick={() => navigate('/operations/contracts')}
+              size="small"
+              startIcon={<OpenInNewRoundedIcon fontSize="small" />}
+              onClick={() => navigate(`/operations/contracts?requestId=${detail.requestId}`)}
+              sx={{ textTransform: 'none', fontWeight: 600 }}
             >
               {t('Open service request')}
             </Button>
