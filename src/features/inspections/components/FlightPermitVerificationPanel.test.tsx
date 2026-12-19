@@ -1,6 +1,10 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  resetDemoClockState,
+  setDemoClockGlobalOffsetMs,
+} from '@/shared/utils/demoClock';
 import type { InspectionDetail } from '../api/inspectionApi';
 import { FlightPermitVerificationPanel } from './FlightPermitVerificationPanel';
 
@@ -50,7 +54,10 @@ function renderPanel(inspection: InspectionDetail, props: PanelProps = {}) {
 }
 
 describe('FlightPermitVerificationPanel', () => {
-  afterEach(() => cleanup());
+  afterEach(() => {
+    cleanup();
+    resetDemoClockState();
+  });
 
   it('is read-only and explains that a changed drone or schedule needs a re-upload', () => {
     renderPanel(BASE_INSPECTION);
@@ -158,5 +165,33 @@ describe('FlightPermitVerificationPanel', () => {
       screen.getByText('The drone or schedule changed — upload an updated flight permit'),
     ).toBeTruthy();
     expect(screen.getByText('184/GP-TC')).toBeTruthy();
+  });
+
+  it('evaluates permit expiry against the global demo clock and reacts to offset updates', () => {
+    renderPanel({
+      ...BASE_INSPECTION,
+      flightPermitVerificationStatus: 'APPROVED',
+      flightPermitValidTo: new Date(Date.now() + 86_400_000).toISOString(),
+    });
+
+    expect(
+      screen.queryByText('The recorded flight permit validity window has expired.'),
+    ).toBeNull();
+
+    act(() => {
+      setDemoClockGlobalOffsetMs(3 * 86_400_000);
+    });
+
+    expect(
+      screen.getByText('The recorded flight permit validity window has expired.'),
+    ).toBeTruthy();
+
+    act(() => {
+      resetDemoClockState();
+    });
+
+    expect(
+      screen.queryByText('The recorded flight permit validity window has expired.'),
+    ).toBeNull();
   });
 });

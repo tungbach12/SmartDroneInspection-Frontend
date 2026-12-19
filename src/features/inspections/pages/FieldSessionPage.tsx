@@ -2318,7 +2318,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                           }}
                           sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '8px', flexShrink: 0 }}
                         >
-                          {tr('Mở ngày bay mới', 'Start new day / session')}
+                          {tr('Mở phiên bay bổ sung', 'Start follow-up session')}
                         </Button>
                       )}
                     </Stack>
@@ -3790,30 +3790,17 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                 }
                 secondaryActions={
                   !openSession && canContinueToEvidence && stage === 'flight' ? (
-                    <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap' }}>
-                      {canStart && (
-                        <Button
-                          variant="outlined"
-                          size="medium"
-                          startIcon={<AddRounded />}
-                          onClick={() => navigate('../pre-flight?newSession=1')}
-                          sx={{ borderRadius: '8px', px: 2, py: 1, fontWeight: 600, textTransform: 'none' }}
-                        >
-                          {tr('Thêm ngày / phiên bay mới', 'New day / session')}
-                        </Button>
-                      )}
-                      <Button
-                        component={RouterLink}
-                        to="../post-flight"
-                        variant="outlined"
-                        size="medium"
-                        sx={{ borderRadius: '8px', px: 2, py: 1, fontWeight: 600, textTransform: 'none' }}
-                      >
-                        {!isPostFlightLocked && canOperateSession
-                          ? t('Edit Post-flight & Items')
-                          : t('View Post-flight & Items')}
-                      </Button>
-                    </Stack>
+                    <Button
+                      component={RouterLink}
+                      to="../post-flight"
+                      variant="outlined"
+                      size="medium"
+                      sx={{ borderRadius: '8px', px: 2, py: 1, fontWeight: 600, textTransform: 'none' }}
+                    >
+                      {!isPostFlightLocked && canOperateSession
+                        ? t('Edit Post-flight & Items')
+                        : t('View Post-flight & Items')}
+                    </Button>
                   ) : undefined
                 }
                 primaryAction={
@@ -3858,13 +3845,13 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                   ) : canContinueToEvidence ? (
                     <Button
                       component={RouterLink}
-                      to="../evidence"
+                      to={isReinspection ? '../findings' : '../evidence'}
                       variant="contained"
                       size="medium"
                       endIcon={<ArrowForwardRounded fontSize="small" />}
                       sx={{ borderRadius: '8px', px: 2.5, py: 1, fontWeight: 600, textTransform: 'none' }}
                     >
-                      {t('Continue to evidence')}
+                      {isReinspection ? t('Continue to Defect Verification') : t('Continue to evidence')}
                     </Button>
                   ) : stage === 'flight' ? (
                     canOperateSession ? (

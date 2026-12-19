@@ -1975,4 +1975,132 @@ describe('FieldSessionPage', () => {
     expect(screen.getByText('Bridge Abutments & Piers')).toBeTruthy();
     expect(screen.getByText('Required: 4 photos · 1 video')).toBeTruthy();
   });
+
+  it('keeps follow-up session trigger only in Step 2 header and leaves Step 3 bottom bar focused on Post-flight and Evidence', async () => {
+    useAuthStore.setState({ roles: ['INSPECTOR'] });
+    mocks.getById.mockResolvedValue({
+      ...INSPECTION,
+      status: 'FIELD_COMPLETED',
+      flightPermitVerificationStatus: 'APPROVED',
+      plannedStartAt: futureUtcIso(1, 1, 0),
+      plannedEndAt: futureUtcIso(7, 23, 0),
+    });
+    mocks.list.mockResolvedValue([
+      {
+        ...SESSION,
+        status: 'FIELD_COMPLETED',
+        endedAt: '2026-10-20T03:00:00Z',
+        hasFlightReport: true,
+        outcomeNotes: 'Day 1 bridge span captured.',
+      },
+    ]);
+
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}
+      >
+        <MemoryRouter initialEntries={['/operations/inspections/inspection-1/pre-flight']}>
+          <Routes>
+            <Route
+              path="/operations/inspections/:inspectionId/pre-flight"
+              element={<FieldSessionPage stage="pre-flight" />}
+            />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByRole('button', { name: 'Start follow-up session' })).toBeTruthy();
+
+    cleanup();
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}
+      >
+        <MemoryRouter initialEntries={['/operations/inspections/inspection-1/field-session']}>
+          <Routes>
+            <Route
+              path="/operations/inspections/:inspectionId/field-session"
+              element={<FieldSessionPage stage="flight" />}
+            />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText('Flight operations complete')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /New day|follow-up session/i })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Pre-flight Check' }).getAttribute('href')).toContain(
+      '/pre-flight',
+    );
+    expect(
+      screen.getByRole('link', { name: 'Edit Post-flight & Items' }).getAttribute('href'),
+    ).toContain('/post-flight');
+    expect(
+      screen.getByRole('link', { name: 'Continue to evidence' }).getAttribute('href'),
+    ).toContain('/evidence');
+  });
+
+  it('routes Step 3 primary action to Defect Verification for completed RE_INSPECTION and switches Post-flight button to View when locked', async () => {
+    useAuthStore.setState({ roles: ['INSPECTOR'] });
+    mocks.getById.mockResolvedValue({
+      ...INSPECTION,
+      status: 'FIELD_COMPLETED',
+      inspectionType: 'RE_INSPECTION',
+      flightPermitVerificationStatus: 'APPROVED',
+    });
+    mocks.list.mockResolvedValue([
+      {
+        ...SESSION,
+        status: 'FIELD_COMPLETED',
+        endedAt: '2026-10-20T03:00:00Z',
+        hasFlightReport: true,
+        outcomeNotes: 'Re-inspection flight completed.',
+      },
+    ]);
+
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}
+      >
+        <MemoryRouter initialEntries={['/operations/inspections/inspection-1/field-session']}>
+          <Routes>
+            <Route
+              path="/operations/inspections/:inspectionId/field-session"
+              element={<FieldSessionPage stage="flight" />}
+            />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText('Flight operations complete')).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: 'Edit Post-flight & Items' }).getAttribute('href'),
+    ).toContain('/post-flight');
+    expect(
+      screen.getByRole('link', { name: 'Continue to Defect Verification' }).getAttribute('href'),
+    ).toContain('/findings');
+    expect(screen.queryByRole('link', { name: 'Continue to evidence' })).toBeNull();
+
+    cleanup();
+    mocks.listVersions.mockResolvedValue([{ id: 'version-1', status: 'SUBMITTED' }]);
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}
+      >
+        <MemoryRouter initialEntries={['/operations/inspections/inspection-1/field-session']}>
+          <Routes>
+            <Route
+              path="/operations/inspections/:inspectionId/field-session"
+              element={<FieldSessionPage stage="flight" />}
+            />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByRole('link', { name: 'View Post-flight & Items' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Edit Post-flight & Items' })).toBeNull();
+  });
 });

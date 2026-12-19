@@ -44,6 +44,7 @@ import { PageHeader } from '@/shared/ui/PageHeader';
 import { LoadingButton } from '@/shared/ui/LoadingButton';
 import { MutationProblemAlert } from '@/shared/ui/MutationProblemAlert';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
+import { getEffectiveNowMs, subscribeDemoClock } from '@/shared/utils/demoClock';
 import {
   platformUserApi,
   type PlatformUser,
@@ -351,10 +352,15 @@ export default function InspectionDetailPage() {
   const [contextModal, setContextModal] = useState<InspectionContextModalType>(null);
   const [needHelpOpen, setNeedHelpOpen] = useState(false);
   const stageContentRef = useRef<HTMLDivElement>(null);
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [nowMs, setNowMs] = useState(() => getEffectiveNowMs());
   useEffect(() => {
-    const timerId = window.setInterval(() => setNowMs(Date.now()), 60_000);
-    return () => window.clearInterval(timerId);
+    const syncNow = () => setNowMs(getEffectiveNowMs());
+    const timerId = window.setInterval(syncNow, 60_000);
+    const unsubscribe = subscribeDemoClock(syncNow);
+    return () => {
+      window.clearInterval(timerId);
+      unsubscribe();
+    };
   }, []);
   const blocker = useBlocker(reportDirty);
   useEffect(() => {
