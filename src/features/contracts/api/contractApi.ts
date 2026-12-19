@@ -120,6 +120,11 @@ export interface InspectorPayoutAdvance {
   remainingToPay: number | null;
 }
 
+export interface InspectorPayoutAdvanceReservation {
+  id: string;
+  amount: number;
+}
+
 export interface InspectorPayoutSummary {
   inspectorId: string | null;
   status: 'PENDING' | 'ELIGIBLE' | 'PAID' | null;
@@ -128,6 +133,7 @@ export interface InspectorPayoutSummary {
   heldForRefund?: boolean;
   finalPayoutAmount?: number | null;
   advance?: InspectorPayoutAdvance | null;
+  advanceReservation?: InspectorPayoutAdvanceReservation | null;
   bankName?: string | null;
   bankAccountNumber?: string | null;
   bankAccountHolder?: string | null;
@@ -1041,10 +1047,24 @@ export const contractApi = {
     return data;
   },
 
+  async reserveOccurrencePayoutAdvance(requestId: string, occurrenceId: string): Promise<OccurrenceFinanceDetails> {
+    const { data } = await api.post<OccurrenceFinanceDetails>(
+      `/contracts/requests/${requestId}/occurrences/${occurrenceId}/payout-advance/reserve`,
+    );
+    return data;
+  },
+
+  async cancelOccurrencePayoutAdvanceReservation(requestId: string, occurrenceId: string, reservationId: string): Promise<OccurrenceFinanceDetails> {
+    const { data } = await api.delete<OccurrenceFinanceDetails>(
+      `/contracts/requests/${requestId}/occurrences/${occurrenceId}/payout-advance/reserve/${reservationId}`,
+    );
+    return data;
+  },
+
   async recordOccurrencePayoutAdvance(
     requestId: string,
     occurrenceId: string,
-    input: { amount: number; payoutReference: string; reason: string },
+    input: { reservationId: string; amount: number; payoutReference: string; reason: string },
   ): Promise<OccurrenceFinanceDetails> {
     const { data } = await api.post<OccurrenceFinanceDetails>(
       `/contracts/requests/${requestId}/occurrences/${occurrenceId}/payout-advance`,

@@ -19,6 +19,8 @@ const mocks = vi.hoisted(() => ({
   listRequests: vi.fn(),
   recordOccurrencePayout: vi.fn(),
   recordOccurrencePayoutAdvance: vi.fn(),
+  reserveOccurrencePayoutAdvance: vi.fn(),
+  cancelOccurrencePayoutAdvanceReservation: vi.fn(),
   requestData: null as Record<string, unknown> | null,
   advanceFinanceData: null as Record<string, unknown> | null,
   createSepayPayoutLinkMutateAsync: vi.fn(),
@@ -55,6 +57,8 @@ vi.mock('@/features/contracts/api/contractApi', () => ({
     listRequests: mocks.listRequests,
     recordOccurrencePayout: mocks.recordOccurrencePayout,
     recordOccurrencePayoutAdvance: mocks.recordOccurrencePayoutAdvance,
+    reserveOccurrencePayoutAdvance: mocks.reserveOccurrencePayoutAdvance,
+    cancelOccurrencePayoutAdvanceReservation: mocks.cancelOccurrencePayoutAdvanceReservation,
   },
 }));
 
@@ -357,21 +361,48 @@ describe('ManagerReportReviewPage separate review & payout stages', () => {
       inspectorNetPayout: 10200000, commissionAmount: 1800000, commissionRate: 15,
       inspectorBankName: 'VCB', inspectorBankAccountNumber: '00000001', inspectorBankAccountHolder: 'QA',
     };
+    mocks.reserveOccurrencePayoutAdvance.mockResolvedValue({
+      payout: { advanceReservation: { id: 'reservation-1', amount: 10200000 } },
+    });
     mocks.recordOccurrencePayoutAdvance.mockResolvedValue({});
     renderStagePage('payout');
     fireEvent.click(screen.getByRole('button', { name: 'Record advance payout' }));
-    expect(screen.queryByRole('spinbutton', { name: 'Advance amount (VND)' })).toBeNull();
-    const fullAmount = screen.getByRole<HTMLInputElement>('textbox', { name: 'Advance amount (VND)' });
+    expect(screen.queryByRole('button', { name: 'Save advance payout' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Reserve advance payout' }));
+    expect(mocks.reserveOccurrencePayoutAdvance).toHaveBeenCalledWith('req-1', 'occ-1');
+    const fullAmount = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Advance amount (VND)' });
     expect(fullAmount.readOnly).toBe(true);
     expect(fullAmount.value).toBe('10,200,000 ₫');
     fireEvent.change(screen.getByRole('textbox', { name: 'Transfer reference' }), { target: { value: 'BANK-ADV-1' } });
     fireEvent.change(screen.getByRole('textbox', { name: 'Reason' }), { target: { value: 'Platform funds' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save advance payout' }));
     expect(mocks.recordOccurrencePayoutAdvance).toHaveBeenCalledWith('req-1', 'occ-1', {
-      amount: 10200000, payoutReference: 'BANK-ADV-1', reason: 'Platform funds',
+      reservationId: 'reservation-1', amount: 10200000, payoutReference: 'BANK-ADV-1', reason: 'Platform funds',
     });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Pay Inspector via SePay (VietQR)' }).disabled).toBe(true);
+  });
+
+  it('blocks ordinary payout and resumes a reservation after Customer payment on page reload', async () => {
+    mocks.versionsData = [{ id: 'ver-1', versionNo: 1, status: 'PUBLISHED' }];
+    mocks.inspectionData.serviceRequestId = 'req-1';
+    mocks.requestData = { assignedManagerId: 'mgr-1', occurrences: [{ id: 'occ-1', inspectionId: 'insp-1' }] };
+    mocks.advanceFinanceData = { paymentOverdue: false, payout: { advanceReservation: { id: 'reserved-paid', amount: 10200000 } } };
+    mocks.paymentStatusData = {
+      reportAccepted: true, paid: true, paymentStatus: 'PAID', payoutStatus: 'ELIGIBLE',
+      amount: 12000000, inspectorNetPayout: 10200000,
+      inspectorBankName: 'VCB', inspectorBankAccountNumber: '00000001', inspectorBankAccountHolder: 'QA',
+    };
+    mocks.cancelOccurrencePayoutAdvanceReservation.mockResolvedValue({});
+    renderStagePage('payout');
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Pay Inspector via SePay (VietQR)' }).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Resume advance payout' }));
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Advance amount (VND)' }).value).toBe('10,200,000 ₫');
+    fireEvent.click(screen.getByRole('button', { name: 'Release reservation' }));
+    expect(mocks.cancelOccurrencePayoutAdvanceReservation).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm no transfer was made' }));
+    expect(mocks.cancelOccurrencePayoutAdvanceReservation).toHaveBeenCalledWith('req-1', 'occ-1', 'reserved-paid');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('shows Continue to Inspector Payout on Step 3 once Customer has paid and removes obsolete link on Step 4', () => {

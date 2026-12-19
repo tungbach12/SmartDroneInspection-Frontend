@@ -162,6 +162,7 @@ export default function ManagerReportReviewPage({
   const fullAdvanceAmount = Math.round(linkedOccurrence?.remainingInspectorNetPayout ?? 0);
   const advanceFinance = useOccurrenceFinance(linkedRequestId, linkedOccurrence?.id ?? '', showPayoutStage && canReviewAndPublish);
   const advance = advanceFinance.data?.payout?.advance;
+  const advanceReservation = advanceFinance.data?.payout?.advanceReservation;
   const paymentOverdue = advanceFinance.data?.paymentOverdue === true;
   const canRecordAdvance =
     canReviewAndPublish &&
@@ -703,6 +704,9 @@ export default function ManagerReportReviewPage({
                           </Alert>
                         )}
 
+                        {advanceReservation && (
+                          <Alert severity="warning">{t('An Inspector advance is reserved. Resolve it before making another payout.')}</Alert>
+                        )}
                         {advance && (
                           <Alert severity="info">
                             {t('Paid in advance')}: {formatNumber(advance.amount)} ₫ · {advance.reference}
@@ -710,19 +714,21 @@ export default function ManagerReportReviewPage({
                             <br />{t('Remaining to pay Inspector')}: {advance.remainingToPay == null ? '—' : `${formatNumber(advance.remainingToPay)} ₫`}
                           </Alert>
                         )}
-                        {canRecordAdvance && hasCompleteBankDetails && linkedOccurrence && !advanceOpen && (
-                          <Box><Button variant="outlined" onClick={() => setAdvanceOpen(true)}>{t('Record advance payout')}</Button></Box>
+                        {linkedOccurrence && !advanceOpen && ((canRecordAdvance && hasCompleteBankDetails) ||
+                          (requestQuery.data?.assignedManagerId === userId && advanceReservation)) && (
+                          <Box><Button variant="outlined" onClick={() => setAdvanceOpen(true)}>
+                            {t(advanceReservation ? 'Resume advance payout' : 'Record advance payout')}
+                          </Button></Box>
                         )}
-                        {advanceOpen && linkedOccurrence && fullAdvanceAmount > 0 && (
+                        {advanceOpen && linkedOccurrence && (
                           <InspectorPayoutAdvanceDialog
                             requestId={linkedRequestId}
                             occurrenceId={linkedOccurrence.id}
-                            fullAmount={fullAdvanceAmount}
-                            onClose={() => setAdvanceOpen(false)}
-                            onRecorded={async () => {
-                              setAdvanceOpen(false);
+                            reservation={advanceReservation}
+                            onChanged={async () => {
                               await Promise.all([advanceFinance.refetch(), refreshFinanceContext()]);
                             }}
+                            onClose={() => setAdvanceOpen(false)}
                           />
                         )}
                         {!isPayoutSettled ? (
@@ -733,6 +739,8 @@ export default function ManagerReportReviewPage({
                                 loading={createSepayPayoutLink.isPending}
                                 disabled={
                                   !hasCompleteBankDetails ||
+                                  Boolean(advanceReservation) ||
+                                  advanceOpen ||
                                   Boolean(paymentStatusQuery.data?.payoutHeldForRefund) ||
                                   !isPaid
                                 }

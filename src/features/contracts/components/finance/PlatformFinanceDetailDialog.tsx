@@ -74,6 +74,7 @@ export function PlatformFinanceDetailDialog({
       !readOnly &&
       detail &&
       !detail.payout?.heldForRefund &&
+      !detail.payout?.advanceReservation &&
       (detailPayoutStatus === 'ELIGIBLE' ||
         Boolean(detail.payout?.reference?.startsWith('AUTO-DISBURSE')) ||
         Boolean(detail.payoutReference?.startsWith('AUTO-DISBURSE'))),
@@ -185,6 +186,12 @@ export function PlatformFinanceDetailDialog({
                 })()
               )}
             </Box>
+
+            {isPayoutView && detail.payout?.advanceReservation && (
+              <Alert severity="warning" sx={{ borderRadius: '8px' }}>
+                {t('An Inspector advance is reserved. Resolve it before making another payout.')}
+              </Alert>
+            )}
 
             {isPayoutView && detail.payout?.heldForRefund && (
               <Alert severity="warning" sx={{ borderRadius: '8px' }}>
