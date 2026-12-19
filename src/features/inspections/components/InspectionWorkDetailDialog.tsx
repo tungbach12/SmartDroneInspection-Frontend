@@ -43,6 +43,7 @@ import { formatLocation } from '@/shared/airspace/airspaceZones';
 import { AirspaceFlightPlannerDialog } from '@/shared/airspace/AirspaceFlightPlannerDialog';
 import { resolveInspectionMetadata, resolveInspectorFinanceBreakdown } from '../utils/inspectorFinance';
 import {
+  isInspectionAwaitingReassignment,
   resolveOverviewGuidance,
   type InspectionRoleView,
 } from '../utils/workflowStepResolver';
@@ -81,11 +82,7 @@ export function InspectionWorkDetailDialog({
   const inspectionQuery = useInspection(inspectionId, open && Boolean(inspectionId));
   const inspection = inspectionQuery.data;
   const isCancelled = inspection?.status === 'CANCELLED';
-  const requiresReassignment =
-    !isCancelled &&
-    (Boolean(inspection?.reassignmentRequired) ||
-      ((inspection?.status === 'SCHEDULED' || inspection?.status === 'FIELD_COMPLETED') &&
-        inspection.assignmentStatus === 'DECLINED'));
+  const requiresReassignment = isInspectionAwaitingReassignment(inspection);
   const showMissionDetails = !isCancelled && !requiresReassignment;
   const canManageInspection = roleView === 'manager' || roleView === 'admin';
   const showWorkspaceLink = showMissionDetails || (requiresReassignment && canManageInspection);

@@ -112,6 +112,49 @@ describe('InspectorScheduleCalendar', () => {
     expect(handleSelect).toHaveBeenCalledWith('insp-001');
   });
 
+  it('excludes cancelled and declined inspections across calendar views', () => {
+    const [scheduled, anotherScheduled] = mockItems;
+    const items: InspectionListItem[] = [
+      scheduled!,
+      { ...anotherScheduled!, status: 'FIELD_COMPLETED' },
+      {
+        ...scheduled!,
+        id: 'declined',
+        objective: 'Declined bridge inspection',
+        assignmentStatus: 'DECLINED',
+      },
+      {
+        ...anotherScheduled!,
+        id: 'reassignment',
+        objective: 'Inspection awaiting reassignment',
+        reassignmentRequired: true,
+      },
+      {
+        ...scheduled!,
+        id: 'cancelled',
+        objective: 'Cancelled inspection',
+        status: 'CANCELLED',
+      },
+    ];
+    mockUseInspections.mockReturnValue({ data: { items }, isLoading: false, isError: false });
+
+    render(<InspectorScheduleCalendar onSelectInspection={vi.fn()} initialDate={initialDate} />);
+
+    expect(screen.getByText('Quarterly Cable Inspection')).toBeTruthy();
+    expect(screen.getByText('PV Panel Thermal Scanning')).toBeTruthy();
+    expect(screen.queryByText('Declined bridge inspection')).toBeNull();
+    expect(screen.queryByText('Inspection awaiting reassignment')).toBeNull();
+    expect(screen.queryByText('Cancelled inspection')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /Agenda/i }));
+
+    expect(screen.getByText('Quarterly Cable Inspection')).toBeTruthy();
+    expect(screen.getByText('PV Panel Thermal Scanning')).toBeTruthy();
+    expect(screen.queryByText('Declined bridge inspection')).toBeNull();
+    expect(screen.queryByText('Inspection awaiting reassignment')).toBeNull();
+    expect(screen.queryByText('Cancelled inspection')).toBeNull();
+  });
+
   it('displays unscheduled inspections banner and permits inspection selection from unscheduled items', () => {
     const handleSelect = vi.fn();
     render(
