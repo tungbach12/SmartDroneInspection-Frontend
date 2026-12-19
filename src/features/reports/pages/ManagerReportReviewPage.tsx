@@ -162,11 +162,14 @@ export default function ManagerReportReviewPage({
   const fullAdvanceAmount = Math.round(linkedOccurrence?.remainingInspectorNetPayout ?? 0);
   const advanceFinance = useOccurrenceFinance(linkedRequestId, linkedOccurrence?.id ?? '', showPayoutStage && canReviewAndPublish);
   const advance = advanceFinance.data?.payout?.advance;
+  const hasMissingPayoutRecord =
+    advanceFinance.isSuccess && advanceFinance.data?.payout == null;
   const paymentOverdue = advanceFinance.data?.paymentOverdue === true;
   const canRecordAdvance =
     canReviewAndPublish &&
     requestQuery.data?.assignedManagerId === userId &&
     advanceFinance.isSuccess &&
+    Boolean(advanceFinance.data?.payout) &&
     paymentOverdue &&
     fullAdvanceAmount > 0 &&
     !advance &&
@@ -678,6 +681,12 @@ export default function ManagerReportReviewPage({
                           </Alert>
                         )}
 
+                        {!isPayoutSettled && hasMissingPayoutRecord && (
+                          <Alert severity="warning" sx={{ borderRadius: '8px' }}>
+                            {t('Inspector payout is not available')}
+                          </Alert>
+                        )}
+
                         {paymentStatusQuery.data?.payoutHeldForRefund && (
                           <Alert severity="warning" sx={{ borderRadius: '8px' }}>
                             {t(
@@ -737,6 +746,7 @@ export default function ManagerReportReviewPage({
                                 loading={createSepayPayoutLink.isPending}
                                 disabled={
                                   !hasCompleteBankDetails ||
+                                  hasMissingPayoutRecord ||
                                   Boolean(paymentStatusQuery.data?.payoutHeldForRefund) ||
                                   !isPaid
                                 }
