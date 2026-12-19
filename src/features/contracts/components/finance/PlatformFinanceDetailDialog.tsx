@@ -13,6 +13,7 @@ import {
   Typography,
 } from '@mui/material';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
+import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded';
 import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
 import { formatVietQrBankDisplay } from '@/shared/constants/vietQrBanks';
 import { LoadingButton } from '@/shared/ui/LoadingButton';
@@ -38,6 +39,8 @@ interface PlatformFinanceDetailDialogProps {
   payoutError?: string | null;
   onClearPayoutError?: () => void;
   onOpenSepayPayoutQr?: () => void;
+  onDownloadInvoicePdf?: () => void;
+  downloadingPdf?: boolean;
   onOpenServiceRequest: (requestId: string) => void;
   onClose: () => void;
 }
@@ -53,6 +56,8 @@ export function PlatformFinanceDetailDialog({
   payoutError = null,
   onClearPayoutError,
   onOpenSepayPayoutQr,
+  onDownloadInvoicePdf,
+  downloadingPdf = false,
   onOpenServiceRequest,
   onClose,
 }: PlatformFinanceDetailDialogProps) {
@@ -361,27 +366,44 @@ export function PlatformFinanceDetailDialog({
         )}
       </DialogContent>
 
-      <DialogActions sx={{ px: 3, py: 1.75, justifyContent: 'space-between' }}>
-        {detail ? (
-          <Button
-            size="small"
-            variant="outlined"
-            color="inherit"
-            startIcon={<OpenInNewRoundedIcon fontSize="small" />}
-            onClick={() => onOpenServiceRequest(detail.requestId)}
-            sx={{
-              borderRadius: '8px',
-              borderColor: 'divider',
-              color: 'text.secondary',
-              textTransform: 'none',
-              fontWeight: 600,
-            }}
-          >
-            {t('Open service request')}
-          </Button>
-        ) : (
-          <Box />
-        )}
+      <DialogActions sx={{ px: 3, py: 1.75, justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+          {detail && (
+            <Button
+              size="small"
+              variant="outlined"
+              color="inherit"
+              startIcon={<OpenInNewRoundedIcon fontSize="small" />}
+              onClick={() => onOpenServiceRequest(detail.requestId)}
+              sx={{
+                borderRadius: '8px',
+                borderColor: 'divider',
+                color: 'text.secondary',
+                textTransform: 'none',
+                fontWeight: 600,
+              }}
+            >
+              {t('Open service request')}
+            </Button>
+          )}
+          {onDownloadInvoicePdf && (
+            <LoadingButton
+              size="small"
+              variant="outlined"
+              color="primary"
+              loading={downloadingPdf}
+              startIcon={<DownloadRoundedIcon fontSize="small" />}
+              onClick={onDownloadInvoicePdf}
+              sx={{
+                borderRadius: '8px',
+                textTransform: 'none',
+                fontWeight: 600,
+              }}
+            >
+              {t('Download invoice PDF')}
+            </LoadingButton>
+          )}
+        </Stack>
         <Button size="small" onClick={onClose} sx={{ textTransform: 'none', fontWeight: 600 }}>
           {t('Close')}
         </Button>

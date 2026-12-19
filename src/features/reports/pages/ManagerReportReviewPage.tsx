@@ -2,9 +2,16 @@ import { useEffect, useState } from 'react';
 import { Link as RouterLink, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useServiceRequest, useOccurrenceFinance } from '@/features/contracts/hooks/useContracts';
-import { contractApi, contractQueryKeys, type ServiceRequestOccurrence } from '@/features/contracts/api/contractApi';
+import {
+  contractApi,
+  contractQueryKeys,
+  type OccurrenceFinanceHistoryDetail,
+  type ServiceRequestOccurrence,
+} from '@/features/contracts/api/contractApi';
+import { PlatformFinanceDetailDialog } from '@/features/contracts/components/finance/PlatformFinanceDetailDialog';
+import { buildPaymentDocumentFileName } from '@/features/contracts/components/finance/financeFormatters';
 import { OccurrenceFinanceDrawer } from '@/features/contracts/manager/components/OccurrenceFinanceDrawer';
-import type { SepayCheckoutDetails } from '@/features/inspections/api/inspectionApi';
+import { inspectionApi, type SepayCheckoutDetails } from '@/features/inspections/api/inspectionApi';
 import { formatVietQrBankDisplay } from '@/shared/constants/vietQrBanks';
 import { SepayVietQrLogoMark } from '@/shared/ui/PaymentBrandLogos';
 import { useToastStore } from '@/shared/ui/Toast';
@@ -22,6 +29,9 @@ import {
 import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded';
 import CheckRounded from '@mui/icons-material/CheckRounded';
 import ContentCopyOutlined from '@mui/icons-material/ContentCopyOutlined';
+import DownloadRounded from '@mui/icons-material/DownloadRounded';
+import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded';
+import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
 import { getErrorMessage } from '@/shared/api/errorMessage';
 import { LoadingButton } from '@/shared/ui/LoadingButton';
 import { MutationProblemAlert } from '@/shared/ui/MutationProblemAlert';
@@ -101,6 +111,10 @@ export default function ManagerReportReviewPage({
     requestId: string;
     occurrence: ServiceRequestOccurrence;
   } | null>(null);
+  const [invoiceDetailOpen, setInvoiceDetailOpen] = useState(false);
+  const [invoiceDetail, setInvoiceDetail] = useState<OccurrenceFinanceHistoryDetail | null>(null);
+  const [invoiceDetailLoading, setInvoiceDetailLoading] = useState(false);
+  const [invoicePdfBusy, setInvoicePdfBusy] = useState(false);
 
   const inspectionQuery = useInspection(inspectionId);
   const fieldSessionsQuery = useFieldSessions(inspectionId);
@@ -155,10 +169,18 @@ export default function ManagerReportReviewPage({
   const payoutStatus = (paymentStatusQuery.data?.payoutStatus ?? '').toUpperCase();
   const isPayoutSettled = payoutStatus === 'PAID' || payoutStatus === 'SETTLED';
   const linkedRequestId = inspectionQuery.data?.serviceRequestId ?? '';
-  const requestQuery = useServiceRequest(showPayoutStage && canReviewAndPublish && linkedRequestId ? linkedRequestId : undefined, false);
+  const canReadFinanceContext = portal === 'manager' || portal === 'admin';
+  const requestQuery = useServiceRequest(
+    showPayoutStage && canReadFinanceContext && linkedRequestId ? linkedRequestId : undefined,
+    false,
+  );
   const linkedOccurrence = requestQuery.data?.occurrences?.find((item) => item.inspectionId === inspectionId);
   const fullAdvanceAmount = Math.round(linkedOccurrence?.remainingInspectorNetPayout ?? 0);
-  const advanceFinance = useOccurrenceFinance(linkedRequestId, linkedOccurrence?.id ?? '', showPayoutStage && canReviewAndPublish);
+  const advanceFinance = useOccurrenceFinance(
+    linkedRequestId,
+    linkedOccurrence?.id ?? '',
+    showPayoutStage && canReadFinanceContext,
+  );
   const advance = advanceFinance.data?.payout?.advance;
   const hasMissingPayoutRecord =
     advanceFinance.isSuccess && advanceFinance.data?.payout == null;
@@ -279,6 +301,51 @@ export default function ManagerReportReviewPage({
     });
     showToast(t('Inspector partner payout settled.'), 'success');
     await Promise.all([advanceFinance.refetch(), refreshFinanceContext()]);
+  };
+
+  const handleOpenInvoiceDetail = async () => {
+    setPrePublishPayoutError(null);
+    setInvoiceDetailOpen(true);
+    setInvoiceDetailLoading(true);
+    try {
+      const occurrenceId =
+        linkedOccurrence?.id ?? (await findMatchedOccurrence())?.occurrence.id ?? null;
+      if (!occurrenceId) {
+        setInvoiceDetailOpen(false);
+        showToast(t('Linked service request occurrence could not be found.'), 'error');
+        return;
+      }
+      const detail = await contractApi.getManagerFinanceHistoryDetail(occurrenceId);
+      setInvoiceDetail(detail);
+    } catch (err) {
+      setInvoiceDetailOpen(false);
+      setPrePublishPayoutError(getErrorMessage(err, t('Unable to load financial drawer.')));
+    } finally {
+      setInvoiceDetailLoading(false);
+    }
+  };
+
+  const handleDownloadInvoicePdf = async () => {
+    if (!inspectionId) return;
+    setPrePublishPayoutError(null);
+    setInvoicePdfBusy(true);
+    try {
+      const blob = await inspectionApi.downloadPaymentDocument(inspectionId);
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = buildPaymentDocumentFileName(inspectionId, isPaid);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      setPrePublishPayoutError(
+        getErrorMessage(err, t('Payment document could not be downloaded.')),
+      );
+    } finally {
+      setInvoicePdfBusy(false);
+    }
   };
 
   const handleOpenSepayPayoutQr = async () => {
@@ -764,12 +831,61 @@ export default function ManagerReportReviewPage({
                             </Box>
                           )
                         ) : (
-                          <Alert severity="success" sx={{ borderRadius: '8px' }}>
-                            {t('Inspector payout settled')}
-                            {paymentStatusQuery.data?.payoutReference
-                              ? ` · ${t('Ref')}: ${paymentStatusQuery.data.payoutReference}`
-                              : ''}
-                          </Alert>
+                          <Stack spacing={1.25}>
+                            <Alert severity="success" sx={{ borderRadius: '8px' }}>
+                              {t('Inspector payout settled')}
+                              {paymentStatusQuery.data?.payoutReference
+                                ? ` · ${t('Ref')}: ${paymentStatusQuery.data.payoutReference}`
+                                : ''}
+                            </Alert>
+                            <Stack
+                              direction="row"
+                              spacing={1}
+                              useFlexGap
+                              sx={{ flexWrap: 'wrap', justifyContent: 'flex-end' }}
+                            >
+                              <Button
+                                size="small"
+                                variant="outlined"
+                                startIcon={<ReceiptLongOutlined fontSize="small" />}
+                                onClick={() => void handleOpenInvoiceDetail()}
+                                sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}
+                              >
+                                {t('View detailed invoice')}
+                              </Button>
+                              <LoadingButton
+                                size="small"
+                                variant="outlined"
+                                color="inherit"
+                                loading={invoicePdfBusy}
+                                startIcon={<DownloadRounded fontSize="small" />}
+                                onClick={() => void handleDownloadInvoicePdf()}
+                                sx={{
+                                  borderRadius: '8px',
+                                  borderColor: 'divider',
+                                  color: 'text.secondary',
+                                  textTransform: 'none',
+                                  fontWeight: 600,
+                                }}
+                              >
+                                {t('Download invoice PDF')}
+                              </LoadingButton>
+                              <Button
+                                component={RouterLink}
+                                to={
+                                  portal === 'admin'
+                                    ? '/admin/finance-history?tab=payouts'
+                                    : '/manager/payout-settlements'
+                                }
+                                size="small"
+                                variant="text"
+                                endIcon={<OpenInNewRounded fontSize="small" />}
+                                sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}
+                              >
+                                {t('View in Finance Hub')}
+                              </Button>
+                            </Stack>
+                          </Stack>
                         )}
                       </Stack>
                     </Box>
@@ -920,7 +1036,7 @@ export default function ManagerReportReviewPage({
           portal === 'manager' && payoutQrDetails
             ? async () => {
                 try {
-                  await handleInlineSettlePayout(`SEPAY-MOCK-${payoutQrDetails.orderCode}`);
+                  await handleInlineSettlePayout(`SEPAY-${payoutQrDetails.orderCode}`);
                   setPayoutQrDetails(undefined);
                 } catch (err) {
                   setPrePublishPayoutError(
@@ -931,6 +1047,22 @@ export default function ManagerReportReviewPage({
             : undefined
         }
         onClose={() => setPayoutQrDetails(undefined)}
+      />
+
+      <PlatformFinanceDetailDialog
+        open={invoiceDetailOpen}
+        loading={invoiceDetailLoading}
+        detail={invoiceDetail}
+        selectedItem={null}
+        isPayoutView
+        readOnly
+        onDownloadInvoicePdf={() => void handleDownloadInvoicePdf()}
+        downloadingPdf={invoicePdfBusy}
+        onOpenServiceRequest={(reqId) => {
+          setInvoiceDetailOpen(false);
+          navigate(`/${portal}/contracts?requestId=${reqId}`);
+        }}
+        onClose={() => setInvoiceDetailOpen(false)}
       />
     </Box>
   );

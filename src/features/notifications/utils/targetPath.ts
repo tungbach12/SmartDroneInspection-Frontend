@@ -19,6 +19,7 @@ const ALLOWED_INSPECTION_SUBROUTES = new Set([
   'report',
   'audit',
   'review',
+  'payout',
   'settlement',
 ]);
 
@@ -29,6 +30,7 @@ const SIMPLE_PORTAL_SECTIONS: readonly SectionId[] = [
   'messages',
   'onboarding-reviews',
   'drone-registrations',
+  'finance-history',
   'payout-settlements',
   'inspector-drones',
   'notifications',
@@ -112,7 +114,7 @@ export function resolveSafeNotificationRoute(
         return null;
       }
       if (
-        normalizedSubroute === 'audit' &&
+        (normalizedSubroute === 'audit' || normalizedSubroute === 'payout') &&
         targetPortal !== 'manager' &&
         targetPortal !== 'admin'
       ) {
@@ -145,8 +147,10 @@ export function resolveSafeNotificationRoute(
     return `/${targetPortal}/reports/${reportId}`;
   }
 
-  if (SIMPLE_PORTAL_SECTIONS.includes(first as SectionId)) {
-    const section = first as SectionId;
+  const normalizedFirst = first === 'finance-oversight' ? 'finance-history' : first;
+
+  if (SIMPLE_PORTAL_SECTIONS.includes(normalizedFirst as SectionId)) {
+    const section = normalizedFirst as SectionId;
     if (!canAccessSection(targetPortal, section, userRoles)) {
       return null;
     }
@@ -164,6 +168,20 @@ export function resolveSafeNotificationRoute(
       if (tab && /^[a-zA-Z0-9_-]+$/.test(tab)) {
         return `/${targetPortal}/dashboard?tab=${tab}`;
       }
+    }
+    if (section === 'finance-history' || section === 'payout-settlements') {
+      const params = new URLSearchParams(trimmed.split('#')[0]?.split('?')[1] ?? '');
+      const nextParams = new URLSearchParams();
+      const tab = params.get('tab');
+      if (tab && /^[a-zA-Z0-9_-]+$/.test(tab)) {
+        nextParams.set('tab', tab);
+      }
+      const occurrence = params.get('occurrence');
+      if (occurrence && /^[a-zA-Z0-9_-]+$/.test(occurrence)) {
+        nextParams.set('occurrence', occurrence);
+      }
+      const query = nextParams.toString();
+      return query ? `/${targetPortal}/${section}?${query}` : `/${targetPortal}/${section}`;
     }
     if (section === 'messages') {
       const params = new URLSearchParams(trimmed.split('#')[0]?.split('?')[1] ?? '');

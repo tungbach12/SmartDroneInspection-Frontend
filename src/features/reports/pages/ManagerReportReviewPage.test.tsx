@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
   publishMutate: vi.fn(),
   reviewMutate: vi.fn(),
   listRequests: vi.fn(),
+  getManagerFinanceHistoryDetail: vi.fn(),
+  downloadPaymentDocument: vi.fn(),
   recordOccurrencePayout: vi.fn(),
   recordOccurrencePayoutAdvance: vi.fn(),
   requestData: null as Record<string, unknown> | null,
@@ -53,8 +55,15 @@ vi.mock('@/features/contracts/api/contractApi', () => ({
   },
   contractApi: {
     listRequests: mocks.listRequests,
+    getManagerFinanceHistoryDetail: mocks.getManagerFinanceHistoryDetail,
     recordOccurrencePayout: mocks.recordOccurrencePayout,
     recordOccurrencePayoutAdvance: mocks.recordOccurrencePayoutAdvance,
+  },
+}));
+
+vi.mock('@/features/inspections/api/inspectionApi', () => ({
+  inspectionApi: {
+    downloadPaymentDocument: mocks.downloadPaymentDocument,
   },
 }));
 
@@ -257,7 +266,7 @@ describe('ManagerReportReviewPage separate review & payout stages', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Mock pay' }));
     await vi.waitFor(() => {
       expect(mocks.recordOccurrencePayout).toHaveBeenCalledWith('req-1', 'occ-1', {
-        payoutReference: 'SEPAY-MOCK-2001234567',
+        payoutReference: 'SEPAY-2001234567',
       });
     });
   });
@@ -373,9 +382,105 @@ describe('ManagerReportReviewPage separate review & payout stages', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Mock pay' }));
     await waitFor(() => {
       expect(mocks.recordOccurrencePayout).toHaveBeenCalledWith('req-1', 'occ-1', {
-        payoutReference: 'SEPAY-MOCK-2001234567',
+        payoutReference: 'SEPAY-2001234567',
       });
     });
+  });
+
+  it('shows View detailed invoice and Download invoice PDF after payout is settled', async () => {
+    mocks.versionsData = [{ id: 'ver-1', versionNo: 1, status: 'PUBLISHED' }];
+    mocks.inspectionData.serviceRequestId = 'req-1';
+    mocks.requestData = {
+      assignedManagerId: 'mgr-1',
+      occurrences: [{ id: 'occ-1', inspectionId: 'insp-1', remainingInspectorNetPayout: 0 }],
+    };
+    mocks.advanceFinanceData = {
+      paymentOverdue: true,
+      payout: {
+        payoutStatus: 'PAID',
+        payoutReference: 'SEPAY-2001781611',
+        heldForRefund: false,
+        advance: {
+          amount: 12325000,
+          reference: 'SEPAY-2001781611',
+          recoveredAmount: 0,
+          remainingToPay: 0,
+        },
+      },
+    };
+    mocks.paymentStatusData = {
+      reportAccepted: true,
+      paid: false,
+      paymentStatus: 'PAYMENT_DUE',
+      amount: 14500000,
+      inspectorNetPayout: 12325000,
+      commissionAmount: 2175000,
+      commissionRate: 15,
+      payoutStatus: 'PAID',
+      payoutReference: 'SEPAY-2001781611',
+      inspectorBankName: 'MBBank',
+      inspectorBankAccountNumber: '042042004',
+      inspectorBankAccountHolder: 'PHAM VAN BAY',
+    };
+    mocks.getManagerFinanceHistoryDetail.mockResolvedValue({
+      occurrenceId: 'occ-1',
+      requestId: 'req-1',
+      occurrenceIndex: 1,
+      inspectionId: 'insp-1',
+      requestDescription: 'Microwave Antenna Inspection',
+      assetName: 'Tower A',
+      customerName: 'Primary Customer',
+      inspectorName: 'Phạm Văn Bay',
+      totalContractValue: 14500000,
+      finalInvoiceAmount: 14500000,
+      depositAllocatedAmount: 4350000,
+      settlementPaidAmount: 0,
+      commissionRate: 15,
+      commissionAmount: 2175000,
+      netCommissionAmount: 2175000,
+      inspectorNetPayout: 12325000,
+      payoutStatus: 'PAID',
+      payoutReference: 'SEPAY-2001781611',
+      payoutRecordedAt: '2026-12-19T12:00:00Z',
+      paymentStatus: 'PAYMENT_DUE',
+      paymentMethod: 'SEPAY',
+      paymentConfirmedAt: null,
+      paymentOverdue: true,
+      payoutAdvanceAmount: 12325000,
+      payoutAdvanceReference: 'SEPAY-2001781611',
+      payoutAdvanceRecordedAt: '2026-12-19T12:00:00Z',
+      payoutAdvanceRecoveredAmount: 0,
+      remainingInspectorNetPayout: 0,
+      refundedAmount: 0,
+      inspectorBankName: 'MBBank',
+      inspectorBankAccountNumber: '042042004',
+      inspectorBankAccountHolder: 'PHAM VAN BAY',
+      inspectorBankBranch: null,
+      refunds: [],
+    });
+    mocks.downloadPaymentDocument.mockResolvedValue(new Blob(['pdf'], { type: 'application/pdf' }));
+    const createObjectUrlSpy = vi.spyOn(window.URL, 'createObjectURL').mockReturnValue('blob:invoice');
+    const revokeObjectUrlSpy = vi.spyOn(window.URL, 'revokeObjectURL').mockImplementation(() => {});
+
+    renderStagePage('payout');
+
+    fireEvent.click(screen.getByRole('button', { name: 'View detailed invoice' }));
+    await waitFor(() => {
+      expect(mocks.getManagerFinanceHistoryDetail).toHaveBeenCalledWith('occ-1');
+    });
+    expect(await screen.findByText('Platform finance details')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open service request' })).toBeTruthy();
+    expect(screen.getAllByText('SEPAY-2001781611').length).toBeGreaterThanOrEqual(1);
+
+    const [downloadButton] = screen.getAllByRole('button', { name: 'Download invoice PDF' });
+    expect(downloadButton).toBeTruthy();
+    fireEvent.click(downloadButton!);
+    await waitFor(() => {
+      expect(mocks.downloadPaymentDocument).toHaveBeenCalledWith('insp-1');
+    });
+
+    createObjectUrlSpy.mockRestore();
+    revokeObjectUrlSpy.mockRestore();
   });
 
   it('hides advance payout and warns when occurrence payout record is missing', () => {
@@ -436,7 +541,7 @@ describe('ManagerReportReviewPage separate review & payout stages', () => {
       commissionAmount: 1800000,
       inspectorNetPayout: 10200000,
       payoutStatus: 'PAID',
-      payoutReference: 'SEPAY-MOCK-2197385180',
+      payoutReference: 'SEPAY-2197385180',
       inspectorBankName: 'MB',
       inspectorBankAccountNumber: '042042004',
       inspectorBankAccountHolder: 'PHAM VAN BAY',

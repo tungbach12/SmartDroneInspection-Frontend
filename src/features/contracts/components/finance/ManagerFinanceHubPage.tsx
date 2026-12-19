@@ -984,7 +984,7 @@ export function ManagerFinanceHubPage({
             ? async () => {
                 try {
                   await contractApi.recordOccurrencePayout(detail.requestId, detail.occurrenceId, {
-                    payoutReference: `SEPAY-MOCK-${payoutQrDetails.orderCode}`,
+                    payoutReference: `SEPAY-${payoutQrDetails.orderCode}`,
                   });
                   await refreshDetailPayoutStatus(detail.occurrenceId);
                 } catch (err) {
