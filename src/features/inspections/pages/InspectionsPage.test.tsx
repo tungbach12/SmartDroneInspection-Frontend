@@ -1,9 +1,11 @@
-import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useLocation } from 'react-router-dom';
 import { renderWithRouter } from '@/test/renderWithRouter';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Role } from '@/features/auth/store/authStore';
 import { useAuthStore } from '@/features/auth/store/authStore';
+import { inspectionApi } from '../api/inspectionApi';
 
 const mocks = vi.hoisted(() => ({
   listQuery: {
@@ -77,11 +79,12 @@ function LocationProbe() {
 }
 
 function renderPage(route = '/operations/inspections') {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return renderWithRouter(
-    <>
+    <QueryClientProvider client={client}>
       <InspectionsPage />
       <LocationProbe />
-    </>,
+    </QueryClientProvider>,
     { route },
   );
 }
@@ -121,6 +124,7 @@ describe('InspectionsPage', () => {
   beforeEach(() => {
     cleanup();
     signInAs(['INSPECTOR']);
+    vi.spyOn(inspectionApi, 'getAssignmentAvailability').mockResolvedValue({ acceptingNewAssignments: true });
     mocks.listQuery = {
       data: {
         items: [listedInspection()],
@@ -143,7 +147,28 @@ describe('InspectionsPage', () => {
     mocks.useReportsArgs = undefined;
   });
 
-  afterEach(() => useAuthStore.getState().clearSession());
+  afterEach(() => {
+    useAuthStore.getState().clearSession();
+    vi.restoreAllMocks();
+  });
+
+  it('pauses and resumes new work without removing the Inspector’s existing assignment', async () => {
+    const update = vi.spyOn(inspectionApi, 'updateAssignmentAvailability')
+      .mockResolvedValueOnce({ acceptingNewAssignments: false })
+      .mockResolvedValueOnce({ acceptingNewAssignments: true });
+    renderPage('/operations/inspections?view=assignments');
+
+    const toggle = await screen.findByRole<HTMLInputElement>('switch', { name: 'Accept new assignments' });
+    await waitFor(() => expect(toggle.checked).toBe(true));
+    fireEvent.click(toggle);
+    await waitFor(() => expect(toggle.checked).toBe(false));
+    expect(update.mock.calls.map(([accepting]) => accepting)).toEqual([false]);
+    expect(screen.getAllByText('Inspect the main span').length).toBeGreaterThan(0);
+
+    fireEvent.click(toggle);
+    await waitFor(() => expect(toggle.checked).toBe(true));
+    expect(update.mock.calls.map(([accepting]) => accepting)).toEqual([false, true]);
+  });
 
   it('lists the inspections the backend returns and requires no typed identifier', async () => {
     renderPage();

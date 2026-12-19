@@ -34,6 +34,7 @@ import {
   type InspectionRoleView,
 } from '../utils/workflowStepResolver';
 import { AssignmentsLedger } from '../components/AssignmentsLedger';
+import { AssignmentAvailabilitySwitch } from '../components/AssignmentAvailabilitySwitch';
 import { InspectorScheduleCalendar } from '../components/InspectorScheduleCalendar';
 import { InspectionWorkDetailDialog } from '../components/InspectionWorkDetailDialog';
 import {
@@ -105,6 +106,7 @@ export default function InspectionsPage() {
   const portal = (location.pathname.split('/').filter(Boolean)[0] ??
     PORTAL_IDS[0]) as PortalId;
   const roles = useAuthStore((state) => state.roles);
+  const userId = useAuthStore((state) => state.userId);
   const isOrganizationAdmin = roles.includes('CUSTOMER');
   const isPlatformManager = roles.includes('ADMIN') || roles.includes('MANAGER');
   const isReviewer = isOrganizationAdmin || isPlatformManager;
@@ -386,6 +388,9 @@ export default function InspectionsPage() {
                 ),
               }
             : {})}
+          actions={portal === 'operations' && view === 'assignments' && roles.includes('INSPECTOR') && userId
+            ? <AssignmentAvailabilitySwitch key={userId} inspectorId={userId} />
+            : undefined}
           breadcrumbs={[
             { label: t('Dashboard'), to: getSectionPath(portal, 'dashboard') },
             {

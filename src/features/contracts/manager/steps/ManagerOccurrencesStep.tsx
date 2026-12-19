@@ -503,9 +503,7 @@ function ManagerOccurrenceRow({
   const assignedDroneRecord = (drones.data ?? []).find((item) => item.id === occurrence.droneId);
   const assignedDroneLabel = assignedDroneRecord
     ? `${assignedDroneRecord.model} (${assignedDroneRecord.serialNumber})`
-    : occurrence.droneId
-      ? t('Drone')
-      : null;
+    : occurrence.droneLabel ?? (occurrence.droneId ? t('Drone') : null);
 
   return (
     <Box
