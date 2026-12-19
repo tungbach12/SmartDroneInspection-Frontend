@@ -28,6 +28,7 @@ import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
 import CloseRounded from '@mui/icons-material/CloseRounded';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import { useCategories } from '@/features/assets/hooks/useCatalog';
+import { getEffectiveNowMs } from '@/shared/utils/demoClock';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { LoadingButton } from '@/shared/ui/LoadingButton';
 import { paginateItems } from '@/shared/ui/pagination';
@@ -270,7 +271,7 @@ function dateInZone(timezone: string): string {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
-  }).formatToParts(new Date());
+  }).formatToParts(new Date(getEffectiveNowMs()));
   const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
   return `${values.year}-${values.month}-${values.day}`;
 }
@@ -308,7 +309,7 @@ function CalendarDateField({
   const { t } = useLocale();
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
   const [blockedMessage, setBlockedMessage] = useState('');
-  const initial = value ? new Date(`${value}T12:00:00`) : new Date();
+  const initial = value ? new Date(`${value}T12:00:00`) : new Date(getEffectiveNowMs());
   const [visibleYear, setVisibleYear] = useState(initial.getFullYear());
   const [visibleMonth, setVisibleMonth] = useState(initial.getMonth());
   const open = Boolean(anchorEl);

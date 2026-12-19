@@ -14,6 +14,7 @@ import EventBusyOutlinedIcon from '@mui/icons-material/EventBusyOutlined';
 import ArrowForwardIosIcon from '@mui/icons-material/ArrowForwardIos';
 import { useInspections } from '../hooks/useInspections';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
+import { getEffectiveNowMs } from '@/shared/utils/demoClock';
 import { StatusChip } from '@/shared/ui/StatusChip';
 import type { InspectionListItem, InspectionStatus, ReportStatus } from '../api/inspectionApi';
 
@@ -77,7 +78,7 @@ function getStatusColors(
 
 export function InspectorScheduleCalendar({
   onSelectInspection,
-  initialDate = new Date(),
+  initialDate = new Date(getEffectiveNowMs()),
 }: InspectorScheduleCalendarProps) {
   const { t, formatDateTime } = useLocale();
 
@@ -148,7 +149,7 @@ export function InspectorScheduleCalendar({
   }, [filteredItems]);
 
   // Calendar navigation
-  const goToToday = () => setCurrentDate(new Date());
+  const goToToday = () => setCurrentDate(new Date(getEffectiveNowMs()));
 
   const handlePrev = () => {
     if (viewMode === 'month') {
@@ -194,7 +195,7 @@ export function InspectorScheduleCalendar({
     const startDayOfWeek = firstDayOfMonth.getDay();
 
     const days: Array<{ date: Date; isCurrentMonth: boolean; dateKey: string; isToday: boolean }> = [];
-    const todayKey = toDateKey(new Date());
+    const todayKey = toDateKey(new Date(getEffectiveNowMs()));
 
     // Previous month padding days
     const prevMonthLastDay = new Date(year, month, 0).getDate();
@@ -244,7 +245,7 @@ export function InspectorScheduleCalendar({
     sunday.setDate(curr.getDate() - dayOfWeek);
 
     const days: Array<{ date: Date; dateKey: string; isToday: boolean }> = [];
-    const todayKey = toDateKey(new Date());
+    const todayKey = toDateKey(new Date(getEffectiveNowMs()));
 
     for (let i = 0; i < 7; i++) {
       const d = new Date(sunday);

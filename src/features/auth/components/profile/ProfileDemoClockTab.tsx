@@ -79,6 +79,8 @@ export function ProfileDemoClockTab() {
     queryClient.setQueryData(['system', 'demo-clock'], data);
     void queryClient.invalidateQueries({ queryKey: ['inspections'] });
     void queryClient.invalidateQueries({ queryKey: ['field-sessions'] });
+    void queryClient.invalidateQueries({ queryKey: ['contracts'] });
+    void queryClient.invalidateQueries({ queryKey: ['notifications'] });
     setFeedback(message);
   };
 

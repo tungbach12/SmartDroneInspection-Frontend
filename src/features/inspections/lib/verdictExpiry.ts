@@ -1,4 +1,5 @@
 import type { ReinspectionVerificationItem } from '../api/inspectionApi';
+import { getEffectiveNowMs } from '@/shared/utils/demoClock';
 
 export interface VerdictExpiry {
   /** RESOLVED verdicts whose validity window has already lapsed. */
@@ -18,7 +19,7 @@ export const VERDICT_SOON_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
  */
 export function summarizeVerdictExpiry(
   items: ReinspectionVerificationItem[] | null | undefined,
-  now: number = Date.now(),
+  now: number = getEffectiveNowMs(),
 ): VerdictExpiry {
   const expired: ReinspectionVerificationItem[] = [];
   const expiringSoon: ReinspectionVerificationItem[] = [];

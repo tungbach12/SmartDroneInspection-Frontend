@@ -24,6 +24,7 @@ import FmdGoodOutlined from '@mui/icons-material/FmdGoodOutlined';
 import FlightTakeoffRounded from '@mui/icons-material/FlightTakeoffRounded';
 import CompareArrowsRounded from '@mui/icons-material/CompareArrowsRounded';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
+import { getEffectiveNowMs } from '@/shared/utils/demoClock';
 import { getErrorMessage } from '@/shared/api/errorMessage';
 import { AuthenticatedImage } from '@/shared/ui/AuthenticatedImage';
 import { inspectionApi } from '../api/inspectionApi';
@@ -240,7 +241,7 @@ function ValidityNotice({ item }: { item: ReinspectionVerificationItem }) {
   if (Number.isNaN(expiresAt)) {
     return null;
   }
-  const expired = expiresAt <= Date.now();
+  const expired = expiresAt <= getEffectiveNowMs();
   const expiresOn = formatDateTime(item.validUntil);
   return (
     <Alert

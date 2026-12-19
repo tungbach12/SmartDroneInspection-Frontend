@@ -215,6 +215,10 @@ export default function ManagerReportReviewPage({
     <Alert severity="success" sx={{ borderRadius: '10px', py: 0.75 }} aria-live="polite">
       {t('Paid & settled')}
     </Alert>
+  ) : isAccepted && paymentOverdue ? (
+    <Alert severity="warning" sx={{ borderRadius: '10px', py: 0.75 }} aria-live="polite">
+      {t('Customer payment is overdue')}
+    </Alert>
   ) : (
     <Alert severity="info" sx={{ borderRadius: '10px', py: 0.75 }} aria-live="polite">
       {isAccepted
