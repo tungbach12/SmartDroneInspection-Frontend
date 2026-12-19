@@ -1163,4 +1163,170 @@ describe('finance history page', () => {
     expect(screen.getByText('VSIP II Cold Storage')).toBeTruthy();
     expect(screen.getByText('1 due items')).toBeTruthy();
   });
+
+  it('manager finance hub distinguishes advance payouts and shows unrecovered advances on cashflow KPI', async () => {
+    mocks.roles = ['MANAGER'];
+    mocks.listManager.mockResolvedValue({
+      summary: {
+        currency: 'VND',
+        transactionCount: 1,
+        totalCustomerPaid: 10000000,
+        totalRefunded: 0,
+        netPlatformInflow: 10000000,
+        totalCommissionEarned: 1500000,
+        totalInspectorNetPayout: 20825000,
+        paidInspectorPayout: 12325000,
+        pendingInspectorPayout: 8500000,
+        totalDepositCollected: 0,
+        totalSettlementCollected: 10000000,
+        unrecoveredAdvanceTotal: 12325000,
+      },
+      content: [
+        {
+          occurrenceId: 'occ-adv-unrec',
+          requestId: 'req-adv-1',
+          occurrenceIndex: 1,
+          requestDescription: 'Overdue microwave tower',
+          assetId: 'asset-adv-1',
+          assetName: 'Tan Cang Tower',
+          customerId: 'cust-1',
+          customerName: 'Saigon Infra',
+          inspectorId: 'ins-1',
+          inspectorName: 'Pham Van Bay',
+          currency: 'VND',
+          customerPaidAmount: 0,
+          totalContractValue: 14500000,
+          depositAllocatedAmount: 0,
+          settlementPaidAmount: 0,
+          commissionRate: 15,
+          commissionAmount: 2175000,
+          netCommissionAmount: 2175000,
+          inspectorNetPayout: 12325000,
+          refundedAmount: 0,
+          netPlatformInflow: 0,
+          paymentStatus: 'PAYMENT_DUE',
+          paymentMethod: null,
+          paymentReference: null,
+          paymentConfirmedAt: null,
+          payoutStatus: 'PAID',
+          payoutReference: 'SEPAY-MOCK-2001112223',
+          payoutRecordedAt: '2026-12-19T12:00:00Z',
+          payoutAdvanceAmount: 12325000,
+          payoutAdvanceRecoveredAmount: 0,
+          payoutAdvanced: true,
+        },
+        {
+          occurrenceId: 'occ-adv-rec',
+          requestId: 'req-adv-2',
+          occurrenceIndex: 1,
+          requestDescription: 'Recovered advance tower',
+          assetId: 'asset-adv-2',
+          assetName: 'Thu Thiem Bridge',
+          customerId: 'cust-2',
+          customerName: 'Saigon Bridge',
+          inspectorId: 'ins-1',
+          inspectorName: 'Pham Van Bay',
+          currency: 'VND',
+          customerPaidAmount: 10000000,
+          totalContractValue: 10000000,
+          depositAllocatedAmount: 0,
+          settlementPaidAmount: 10000000,
+          commissionRate: 15,
+          commissionAmount: 1500000,
+          netCommissionAmount: 1500000,
+          inspectorNetPayout: 8500000,
+          refundedAmount: 0,
+          netPlatformInflow: 10000000,
+          paymentStatus: 'PAID',
+          paymentMethod: 'SEPAY',
+          paymentReference: 'SEPAY-CUST-100',
+          paymentConfirmedAt: '2026-12-18T12:00:00Z',
+          payoutStatus: 'PAID',
+          payoutReference: 'SEPAY-ADV-100',
+          payoutRecordedAt: '2026-12-17T12:00:00Z',
+          payoutAdvanceAmount: 8500000,
+          payoutAdvanceRecoveredAmount: 8500000,
+          payoutAdvanced: true,
+        },
+      ],
+      totalElements: 2,
+      page: 0,
+      size: 20,
+      contractDeposits: [],
+    });
+
+    renderPage('payouts', '/manager/payout-settlements');
+    expect(await screen.findByText(/Unrecovered advances/)).toBeTruthy();
+    expect(screen.getByText('Advance (unrecovered)')).toBeTruthy();
+    expect(screen.getByText('Advance (recovered)')).toBeTruthy();
+
+    fireEvent.mouseDown(screen.getByLabelText('Status'));
+    fireEvent.click(await screen.findByRole('option', { name: /Advance payouts \(2\)/ }));
+    expect(screen.getByText('Tan Cang Tower')).toBeTruthy();
+    expect(screen.getByText('Thu Thiem Bridge')).toBeTruthy();
+  });
+
+  it('admin finance oversight displays unrecovered advances and read-only inspector payouts tab', async () => {
+    mocks.roles = ['ADMIN'];
+    mocks.listManager.mockResolvedValue({
+      summary: {
+        currency: 'VND',
+        transactionCount: 1,
+        totalCustomerPaid: 10000000,
+        totalRefunded: 0,
+        netPlatformInflow: 10000000,
+        totalCommissionEarned: 1500000,
+        totalInspectorNetPayout: 12325000,
+        paidInspectorPayout: 12325000,
+        pendingInspectorPayout: 0,
+        totalDepositCollected: 0,
+        totalSettlementCollected: 10000000,
+        unrecoveredAdvanceTotal: 12325000,
+      },
+      content: [
+        {
+          occurrenceId: 'occ-adm-1',
+          requestId: 'req-adm-1',
+          occurrenceIndex: 1,
+          requestDescription: 'Admin advance oversight',
+          assetId: 'asset-adm-1',
+          assetName: 'Tan Cang Tower',
+          customerId: 'cust-1',
+          customerName: 'Saigon Infra',
+          inspectorId: 'ins-1',
+          inspectorName: 'Pham Van Bay',
+          currency: 'VND',
+          customerPaidAmount: 0,
+          totalContractValue: 14500000,
+          depositAllocatedAmount: 0,
+          settlementPaidAmount: 0,
+          commissionRate: 15,
+          commissionAmount: 2175000,
+          netCommissionAmount: 2175000,
+          inspectorNetPayout: 12325000,
+          refundedAmount: 0,
+          netPlatformInflow: 0,
+          paymentStatus: 'PAYMENT_DUE',
+          paymentMethod: null,
+          paymentReference: null,
+          paymentConfirmedAt: null,
+          payoutStatus: 'PAID',
+          payoutReference: 'SEPAY-MOCK-2001112223',
+          payoutRecordedAt: '2026-12-19T12:00:00Z',
+          payoutAdvanceAmount: 12325000,
+          payoutAdvanceRecoveredAmount: 0,
+          payoutAdvanced: true,
+        },
+      ],
+      totalElements: 1,
+      page: 0,
+      size: 20,
+      contractDeposits: [],
+    });
+
+    renderPage('revenue', '/admin/finance-oversight?tab=payouts');
+    expect(await screen.findByText(/Unrecovered advances/)).toBeTruthy();
+    expect(screen.getByText('Advance (unrecovered)')).toBeTruthy();
+    expect(mocks.listManager).toHaveBeenCalledWith(0, 20, 'PAYOUTS');
+  });
 });

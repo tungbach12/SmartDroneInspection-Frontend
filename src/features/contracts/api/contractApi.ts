@@ -310,6 +310,7 @@ export interface ManagerFinanceSummary {
   pendingInspectorPayout: number;
   totalDepositCollected?: number | null;
   totalSettlementCollected?: number | null;
+  unrecoveredAdvanceTotal?: number | null;
 }
 
 export interface ManagerFinanceHistoryItem {
@@ -342,6 +343,9 @@ export interface ManagerFinanceHistoryItem {
   payoutReference: string | null;
   payoutRecordedAt: string | null;
   payoutUpdatedAt?: string | null;
+  payoutAdvanceAmount?: number | null;
+  payoutAdvanceRecoveredAmount?: number | null;
+  payoutAdvanced?: boolean | null;
 }
 
 export interface ManagerFinanceHistoryPage {

@@ -55,9 +55,13 @@ import {
   triggerBlobDownload,
 } from './financeFormatters';
 
-type PayoutFilter = 'ALL' | 'ELIGIBLE' | 'PENDING' | 'PAID';
+type PayoutFilter = 'ALL' | 'ELIGIBLE' | 'PENDING' | 'PAID' | 'ADVANCED';
 type FinanceSort = 'DATE_DESC' | 'DATE_ASC' | 'AMOUNT_DESC' | 'SECONDARY_DESC';
 type ManagerFinanceTab = 'LEDGER' | 'ORDERS' | 'COMMISSION' | 'PAYOUTS';
+
+function isAdvancePayoutItem(item: ManagerFinanceHistoryItem): boolean {
+  return Boolean(item.payoutAdvanced || (item.payoutAdvanceAmount ?? 0) > 0);
+}
 
 function getItemSortTimestamp(item: ManagerFinanceHistoryItem, isPayoutView: boolean): number {
   const raw = isPayoutView
@@ -195,7 +199,12 @@ export function ManagerFinanceHubPage({
     if (!isPayoutView) return managerContent;
     const query = search.trim().toLowerCase();
     const filtered = managerContent.filter((item) => {
-      if (payoutFilter !== 'ALL' && (item.payoutStatus ?? 'PENDING').toUpperCase() !== payoutFilter) {
+      if (payoutFilter === 'ADVANCED') {
+        if (!isAdvancePayoutItem(item)) return false;
+      } else if (
+        payoutFilter !== 'ALL' &&
+        (item.payoutStatus ?? 'PENDING').toUpperCase() !== payoutFilter
+      ) {
         return false;
       }
       if (payoutInspectorFilter !== 'ALL') {
@@ -242,13 +251,15 @@ export function ManagerFinanceHubPage({
     let eligible = 0;
     let pending = 0;
     let paid = 0;
+    let advanced = 0;
     for (const item of managerContent) {
       const status = (item.payoutStatus ?? 'PENDING').toUpperCase();
       if (status === 'ELIGIBLE') eligible += 1;
       else if (status === 'PAID' || status === 'SETTLED') paid += 1;
       else pending += 1;
+      if (isAdvancePayoutItem(item)) advanced += 1;
     }
-    return { all: managerContent.length, eligible, pending, paid };
+    return { all: managerContent.length, eligible, pending, paid, advanced };
   }, [managerContent]);
 
   const eligibleItemsInPage = useMemo(
@@ -469,6 +480,15 @@ export function ManagerFinanceHubPage({
                           )}
                           change={t('Disbursed')}
                           showTrend={false}
+                          {...((managerSummary.unrecoveredAdvanceTotal ?? 0) > 0
+                            ? {
+                                subtext: `${t('Unrecovered advances')}: ${summaryMoney(
+                                  managerSummary.unrecoveredAdvanceTotal ?? 0,
+                                  locale,
+                                  managerSummary.currency,
+                                )}`,
+                              }
+                            : {})}
                           iconType="wallet"
                         />
                         <MetricCard
@@ -550,6 +570,15 @@ export function ManagerFinanceHubPage({
                             managerSummary.currency,
                           )}
                           showTrend={false}
+                          {...((managerSummary.unrecoveredAdvanceTotal ?? 0) > 0
+                            ? {
+                                subtext: `${t('Unrecovered advances')}: ${summaryMoney(
+                                  managerSummary.unrecoveredAdvanceTotal ?? 0,
+                                  locale,
+                                  managerSummary.currency,
+                                )}`,
+                              }
+                            : {})}
                           iconType="wallet"
                         />
                         <MetricCard
@@ -692,6 +721,13 @@ export function ManagerFinanceHubPage({
                                 payoutStatusCounts.paid > 0
                                   ? `${t('Payout settled')} (${payoutStatusCounts.paid})`
                                   : t('Payout settled'),
+                            },
+                            {
+                              value: 'ADVANCED',
+                              label:
+                                payoutStatusCounts.advanced > 0
+                                  ? `${t('Advance payouts')} (${payoutStatusCounts.advanced})`
+                                  : t('Advance payouts'),
                             },
                           ],
                           onChange: (value) => {
@@ -840,6 +876,25 @@ export function ManagerFinanceHubPage({
                                           label={chipMeta.label}
                                           tone={chipMeta.tone}
                                         />
+                                        {isAdvancePayoutItem(item) && (
+                                          <StatusChip
+                                            status={
+                                              (item.paymentStatus ?? '').toUpperCase() === 'PAID'
+                                                ? 'info'
+                                                : 'warning'
+                                            }
+                                            tone={
+                                              (item.paymentStatus ?? '').toUpperCase() === 'PAID'
+                                                ? 'info'
+                                                : 'warning'
+                                            }
+                                            label={
+                                              (item.paymentStatus ?? '').toUpperCase() === 'PAID'
+                                                ? t('Advance (recovered)')
+                                                : t('Advance (unrecovered)')
+                                            }
+                                          />
+                                        )}
                                         {item.payoutReference && (
                                           <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'monospace' }}>
                                             {item.payoutReference}

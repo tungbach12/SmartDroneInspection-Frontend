@@ -3,17 +3,29 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   Alert,
+  Avatar,
   Box,
   Button,
   CircularProgress,
+  Paper,
   Stack,
   Tab,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
   Tabs,
+  Typography,
 } from '@mui/material';
 import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
 import { inspectionApi } from '@/features/inspections/api/inspectionApi';
+import { EmptyState } from '@/shared/ui/EmptyState';
 import { MetricCard } from '@/shared/ui/MetricCard';
 import { PageHeader } from '@/shared/ui/PageHeader';
+import { PaginationFooter } from '@/shared/ui/PaginationFooter';
+import { StatusChip } from '@/shared/ui/StatusChip';
 import { getErrorMessage } from '@/shared/api/errorMessage';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import {
@@ -31,19 +43,24 @@ import { PlatformRevenueLedgerSection } from './PlatformRevenueLedgerSection';
 import {
   buildContractStatementFileName,
   buildPaymentDocumentFileName,
+  formatConciseSubtitle,
+  getInitials,
+  money,
+  resolvePayoutChipMeta,
   summaryMoney,
   triggerBlobDownload,
 } from './financeFormatters';
 
-type OversightTab = 'LEDGER' | 'ORDERS';
+type OversightTab = 'LEDGER' | 'PAYOUTS' | 'ORDERS';
 
 export function AdminFinanceOversightPage() {
-  const { locale, t } = useLocale();
+  const { locale, t, formatDate } = useLocale();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const page = Math.max(0, Number(params.get('page') ?? '0') || 0);
   const rawTab = params.get('tab');
-  const activeTab: OversightTab = rawTab === 'orders' ? 'ORDERS' : 'LEDGER';
+  const activeTab: OversightTab =
+    rawTab === 'payouts' ? 'PAYOUTS' : rawTab === 'orders' ? 'ORDERS' : 'LEDGER';
 
   const [hasLedgerFilter, setHasLedgerFilter] = useState(false);
   const [requestError, setRequestError] = useState<string | null>(null);
@@ -53,11 +70,12 @@ export function AdminFinanceOversightPage() {
   const [detailLoading, setDetailLoading] = useState(false);
 
   const pageSize = hasLedgerFilter ? 100 : 20;
+  const queryScope = activeTab === 'PAYOUTS' ? 'PAYOUTS' : 'REVENUE';
 
   const historyQuery = useQuery({
-    queryKey: ['finance-history', 'admin', 'oversight', page, pageSize],
+    queryKey: ['finance-history', 'admin', 'oversight', queryScope, page, pageSize],
     placeholderData: (prev) => prev,
-    queryFn: () => contractApi.listManagerFinanceHistory(page, pageSize, 'REVENUE'),
+    queryFn: () => contractApi.listManagerFinanceHistory(page, pageSize, queryScope),
   });
 
   const requestsQuery = useQuery({
@@ -200,6 +218,15 @@ export function AdminFinanceOversightPage() {
                       summary.currency,
                     )}
                     showTrend={false}
+                    {...((summary.unrecoveredAdvanceTotal ?? 0) > 0
+                      ? {
+                          subtext: `${t('Unrecovered advances')}: ${summaryMoney(
+                            summary.unrecoveredAdvanceTotal ?? 0,
+                            locale,
+                            summary.currency,
+                          )}`,
+                        }
+                      : {})}
                     iconType="wallet"
                   />
                   <MetricCard
@@ -246,6 +273,7 @@ export function AdminFinanceOversightPage() {
               const next = new URLSearchParams(current);
               next.delete('page');
               if (nextTab === 'LEDGER') next.delete('tab');
+              else if (nextTab === 'PAYOUTS') next.set('tab', 'payouts');
               else next.set('tab', 'orders');
               return next;
             });
@@ -253,6 +281,7 @@ export function AdminFinanceOversightPage() {
           sx={{ borderBottom: 1, borderColor: 'divider' }}
         >
           <Tab value="LEDGER" label={t('Revenue & cashflow')} sx={{ textTransform: 'none', fontWeight: 600 }} />
+          <Tab value="PAYOUTS" label={t('Payouts & advances')} sx={{ textTransform: 'none', fontWeight: 600 }} />
           <Tab
             value="ORDERS"
             label={locale === 'vi' ? 'Đối soát theo đơn' : 'Order reconciliation'}
@@ -264,6 +293,170 @@ export function AdminFinanceOversightPage() {
           <Box sx={{ display: 'grid', placeItems: 'center', py: 6 }}>
             <CircularProgress />
           </Box>
+        )}
+
+        {!loading && activeTab === 'PAYOUTS' && (
+          <Paper
+            variant="outlined"
+            sx={{
+              borderRadius: '12px',
+              overflow: 'hidden',
+              bgcolor: 'background.paper',
+              boxShadow: 'none',
+            }}
+          >
+            {content.length === 0 ? (
+              <Box sx={{ p: 4 }}>
+                <EmptyState
+                  title={t('No matching payout records')}
+                  description={t('Inspector payouts and overdue advances will appear here.')}
+                />
+              </Box>
+            ) : (
+              <TableContainer sx={{ overflowX: 'auto' }}>
+                <Table size="medium" sx={{ '& th, & td': { px: 1.5 }, '& th': { whiteSpace: 'nowrap' } }}>
+                  <TableHead>
+                    <TableRow sx={{ bgcolor: 'background.default' }}>
+                      <TableCell>{t('Date')}</TableCell>
+                      <TableCell>{t('Inspector')}</TableCell>
+                      <TableCell>{t('Inspection')}</TableCell>
+                      <TableCell align="right">{t('Inspector net payout')}</TableCell>
+                      <TableCell>{t('Status')}</TableCell>
+                      <TableCell />
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {content.map((item) => {
+                      const chipMeta = resolvePayoutChipMeta(item.payoutStatus);
+                      const isAdvance = Boolean(
+                        item.payoutAdvanced || (item.payoutAdvanceAmount ?? 0) > 0,
+                      );
+                      const isCustomerPaid = (item.paymentStatus ?? '').toUpperCase() === 'PAID';
+                      const subtitle = formatConciseSubtitle(
+                        item.assetName,
+                        item.requestDescription,
+                        locale,
+                      );
+                      const rawDate =
+                        item.payoutRecordedAt ??
+                        item.paymentConfirmedAt ??
+                        item.payoutUpdatedAt ??
+                        null;
+                      return (
+                        <TableRow
+                          key={item.occurrenceId}
+                          hover
+                          sx={{ cursor: 'pointer' }}
+                          onClick={() => void openDetail(item)}
+                        >
+                          <TableCell sx={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: 'text.secondary' }}>
+                            {rawDate ? formatDate(rawDate, { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}
+                          </TableCell>
+                          <TableCell sx={{ maxWidth: 195, overflow: 'hidden' }}>
+                            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
+                              <Avatar
+                                sx={{
+                                  width: 28,
+                                  height: 28,
+                                  flexShrink: 0,
+                                  fontSize: '0.75rem',
+                                  fontWeight: 700,
+                                  bgcolor: 'primary.main',
+                                  color: 'primary.contrastText',
+                                }}
+                              >
+                                {getInitials(item.inspectorName)}
+                              </Avatar>
+                              <Typography
+                                variant="body2"
+                                noWrap
+                                title={item.inspectorName ?? undefined}
+                                sx={{ fontWeight: 600, color: 'text.primary', minWidth: 0 }}
+                              >
+                                {item.inspectorName ?? '—'}
+                              </Typography>
+                            </Stack>
+                          </TableCell>
+                          <TableCell sx={{ maxWidth: 210, overflow: 'hidden' }}>
+                            <Typography variant="body2" noWrap title={item.assetName ?? undefined} sx={{ fontWeight: 500 }}>
+                              {item.assetName ?? t('Asset')}
+                            </Typography>
+                            {subtitle && (
+                              <Typography variant="caption" color="text.secondary" noWrap title={subtitle} sx={{ display: 'block' }}>
+                                {subtitle}
+                              </Typography>
+                            )}
+                          </TableCell>
+                          <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                            <Typography variant="body2" sx={{ fontWeight: 700, color: 'text.primary' }}>
+                              {money(item.inspectorNetPayout, locale, item.currency)}
+                            </Typography>
+                          </TableCell>
+                          <TableCell>
+                            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                              <StatusChip
+                                status={chipMeta.status}
+                                label={chipMeta.label}
+                                tone={chipMeta.tone}
+                              />
+                              {isAdvance && (
+                                <StatusChip
+                                  status={isCustomerPaid ? 'info' : 'warning'}
+                                  tone={isCustomerPaid ? 'info' : 'warning'}
+                                  label={
+                                    isCustomerPaid
+                                      ? t('Advance (recovered)')
+                                      : t('Advance (unrecovered)')
+                                  }
+                                />
+                              )}
+                              {item.payoutReference && (
+                                <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'monospace' }}>
+                                  {item.payoutReference}
+                                </Typography>
+                              )}
+                            </Stack>
+                          </TableCell>
+                          <TableCell align="right">
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              color="inherit"
+                              sx={{
+                                textTransform: 'none',
+                                fontWeight: 600,
+                                whiteSpace: 'nowrap',
+                                borderRadius: '8px',
+                                borderColor: 'divider',
+                                color: 'text.secondary',
+                                boxShadow: 'none',
+                              }}
+                            >
+                              {t('Details')}
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            )}
+            <PaginationFooter
+              page={page + 1}
+              pageSize={pageSize}
+              totalCount={total}
+              onPageChange={(nextPage) =>
+                setParams((current) => {
+                  const next = new URLSearchParams(current);
+                  if (nextPage <= 1) next.delete('page');
+                  else next.set('page', String(nextPage - 1));
+                  return next;
+                })
+              }
+              ariaLabel={t('Payment history pagination')}
+            />
+          </Paper>
         )}
 
         {!loading && activeTab === 'ORDERS' && (

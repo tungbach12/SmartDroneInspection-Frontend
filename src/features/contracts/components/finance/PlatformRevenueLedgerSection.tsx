@@ -389,19 +389,29 @@ export function PlatformRevenueLedgerSection({
                         </Stack>
                       </TableCell>
                       <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                        <StatusChip
-                          status="paid"
-                          tone={isDeposit ? 'info' : 'success'}
-                          label={
-                            isDeposit
-                              ? row.depositRate != null
-                                ? `${t('Deposit')} (${row.depositRate}%)`
-                                : t('Deposit')
-                              : balanceSharePct != null
-                                ? `${t('Remaining')} (${balanceSharePct}%)`
-                                : t('Full settlement')
-                          }
-                        />
+                        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                          <StatusChip
+                            status="paid"
+                            tone={isDeposit ? 'info' : 'success'}
+                            label={
+                              isDeposit
+                                ? row.depositRate != null
+                                  ? `${t('Deposit')} (${row.depositRate}%)`
+                                  : t('Deposit')
+                                : balanceSharePct != null
+                                  ? `${t('Remaining')} (${balanceSharePct}%)`
+                                  : t('Full settlement')
+                            }
+                          />
+                          {!isDeposit &&
+                            (row.item.payoutAdvanced || (row.item.payoutAdvanceAmount ?? 0) > 0) && (
+                              <StatusChip
+                                status="info"
+                                tone="info"
+                                label={t('Advance recovered')}
+                              />
+                            )}
+                        </Stack>
                       </TableCell>
                       <TableCell sx={{ maxWidth: { md: 115, xl: 155 }, overflow: 'hidden' }}>
                         <Typography variant="body2" noWrap sx={{ fontWeight: 500 }}>
