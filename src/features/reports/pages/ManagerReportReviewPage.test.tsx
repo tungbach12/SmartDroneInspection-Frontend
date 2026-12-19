@@ -54,6 +54,7 @@ vi.mock('@/features/contracts/api/contractApi', () => ({
     requests: () => ['contracts', 'requests'] as const,
   },
   contractApi: {
+    getCollection: async () => ({ daysOverdue: 3, manualReconciliation: false, advanceStatus: 'READY', orderCode: null, history: [] }),
     listRequests: mocks.listRequests,
     getManagerFinanceHistoryDetail: mocks.getManagerFinanceHistoryDetail,
     recordOccurrencePayout: mocks.recordOccurrencePayout,
@@ -370,7 +371,7 @@ describe('ManagerReportReviewPage separate review & payout stages', () => {
     renderStagePage('payout');
 
     expect(screen.queryByRole('button', { name: 'Record advance payout' })).toBeNull();
-    const payBtn = screen.getByRole<HTMLButtonElement>('button', { name: 'Pay Inspector via SePay (VietQR)' });
+    const payBtn = await screen.findByRole<HTMLButtonElement>('button', { name: 'Advance via SePay (VietQR)' });
     expect(payBtn.disabled).toBe(false);
 
     fireEvent.click(payBtn);

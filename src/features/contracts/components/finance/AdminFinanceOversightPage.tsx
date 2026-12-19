@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { CollectionPanel } from '@/features/reports/components/CollectionPanel';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -123,6 +124,12 @@ export function AdminFinanceOversightPage() {
 
   const loadedOccurrenceRef = useRef<string | null>(null);
   const occurrenceParam = params.get('occurrence');
+  const collectionQuery = useQuery({
+    queryKey: ['admin-collection', detail?.occurrenceId ?? ''],
+    enabled: Boolean(detail?.requestId && detail?.occurrenceId),
+    queryFn: () => contractApi.getCollection(detail!.requestId, detail!.occurrenceId),
+  });
+  const selectedCollection = collectionQuery.data;
 
   const openDetail = async (item: ManagerFinanceHistoryItem) => {
     loadedOccurrenceRef.current = item.occurrenceId;
@@ -233,6 +240,24 @@ export function AdminFinanceOversightPage() {
       />
 
       <Stack spacing={2}>
+        {detail && collectionQuery.isLoading && <CircularProgress size={20} />}
+        {detail && collectionQuery.isError && <Alert severity="error">{t('Unable to load payment details. Please try again.')}</Alert>}
+        {detail && selectedCollection && (selectedCollection.daysOverdue > 0 || selectedCollection.history.length > 0) && (
+          <Paper variant="outlined" sx={{ p: 2 }}>
+            <Typography variant="subtitle1">
+              {(selectedItem?.assetName ??
+                content.find((row) => row.occurrenceId === detail.occurrenceId)?.assetName)
+                ? `${
+                    selectedItem?.assetName ??
+                    content.find((row) => row.occurrenceId === detail.occurrenceId)?.assetName
+                  } · ${t('Occurrence')} #${detail.occurrenceIndex}`
+                : `${t('Occurrence')} #${detail.occurrenceIndex} · #${detail.requestId.slice(0, 8).toUpperCase()}`}
+            </Typography>
+            <CollectionPanel requestId={detail.requestId} occurrenceId={detail.occurrenceId}
+              details={selectedCollection} canEdit={false} paid={detail.paymentStatus === 'PAID'}
+              inspectorPaid={detail.payoutStatus === 'PAID'} />
+          </Paper>
+        )}
         {summary && (
           <Box
             sx={{
