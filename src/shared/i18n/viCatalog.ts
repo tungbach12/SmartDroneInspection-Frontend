@@ -2039,6 +2039,7 @@
   "Advance transfer reference": "Mã giao dịch ứng",
   "Advance recorded": "Thời điểm ghi nhận chi trước",
   "Could not record advance payout.": "Không thể ghi nhận khoản chi trả trước.",
+  "Inspector payout is not available": "Chưa thể chi trả cho Inspector",
   "Only record a transfer that has already been made. This does not transfer money or mark the Customer invoice as paid.": "Chỉ ghi nhận khoản đã chuyển. Thao tác này không chuyển tiền và không đánh dấu hóa đơn Customer đã thanh toán.",
   "Approve and publish the report before paying Inspector.": "Duyệt và công bố báo cáo trước khi chi trả Inspector.",
   "Inspector net payout": "Thực nhận của phi công",

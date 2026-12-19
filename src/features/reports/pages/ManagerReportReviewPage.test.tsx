@@ -374,6 +374,47 @@ describe('ManagerReportReviewPage separate review & payout stages', () => {
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Pay Inspector via SePay (VietQR)' }).disabled).toBe(true);
   });
 
+  it('hides advance payout and warns when occurrence payout record is missing', () => {
+    mocks.versionsData = [{ id: 'ver-1', versionNo: 1, status: 'PUBLISHED' }];
+    mocks.inspectionData.serviceRequestId = 'req-1';
+    mocks.requestData = {
+      assignedManagerId: 'mgr-1',
+      occurrences: [{ id: 'occ-1', inspectionId: 'insp-1', remainingInspectorNetPayout: 10200000 }],
+    };
+    mocks.advanceFinanceData = { paymentOverdue: true, payout: null };
+    mocks.paymentStatusData = {
+      reportAccepted: true, paid: false, paymentStatus: 'PAYMENT_DUE', amount: 12000000,
+      inspectorNetPayout: 10200000, commissionAmount: 1800000, commissionRate: 15,
+      inspectorBankName: 'VCB', inspectorBankAccountNumber: '00000001', inspectorBankAccountHolder: 'QA',
+    };
+
+    renderStagePage('payout');
+
+    expect(screen.queryByRole('button', { name: 'Record advance payout' })).toBeNull();
+    expect(screen.getByText('Inspector payout is not available')).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Pay Inspector via SePay (VietQR)' }).disabled).toBe(true);
+  });
+
+  it('disables ordinary payout after Customer payment when occurrence payout record is missing', () => {
+    mocks.versionsData = [{ id: 'ver-1', versionNo: 1, status: 'PUBLISHED' }];
+    mocks.inspectionData.serviceRequestId = 'req-1';
+    mocks.requestData = {
+      assignedManagerId: 'mgr-1',
+      occurrences: [{ id: 'occ-1', inspectionId: 'insp-1', remainingInspectorNetPayout: 10200000 }],
+    };
+    mocks.advanceFinanceData = { paymentOverdue: false, payout: null };
+    mocks.paymentStatusData = {
+      reportAccepted: true, paid: true, paymentStatus: 'PAID', payoutStatus: 'ELIGIBLE',
+      amount: 12000000, inspectorNetPayout: 10200000,
+      inspectorBankName: 'VCB', inspectorBankAccountNumber: '00000001', inspectorBankAccountHolder: 'QA',
+    };
+
+    renderStagePage('payout');
+
+    expect(screen.getByText('Inspector payout is not available')).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Pay Inspector via SePay (VietQR)' }).disabled).toBe(true);
+  });
+
   it('shows Continue to Inspector Payout on Step 3 once Customer has paid and removes obsolete link on Step 4', () => {
     mocks.versionsData = [
       { id: 'ver-1', versionNo: 1, status: 'PUBLISHED', authorUserId: 'insp-user-1' },
