@@ -183,4 +183,19 @@ describe('resolveSafeNotificationRoute', () => {
     expect(resolveSafeNotificationRoute('/operations/messages?requestId=req-1', 'operations', ['INSPECTOR'])).toBeNull();
     expect(resolveSafeNotificationRoute('/client/messages?requestId=req-1&inspectionId=insp-1', 'client', ['CUSTOMER'])).toBeNull();
   });
+
+  it('resolves finance-history, payout subroutes, and legacy admin finance-oversight deep links', () => {
+    expect(
+      resolveSafeNotificationRoute('/operations/finance-history', 'operations', ['INSPECTOR']),
+    ).toBe('/operations/finance-history');
+    expect(
+      resolveSafeNotificationRoute('/manager/inspections/insp-1/payout', 'manager', ['MANAGER']),
+    ).toBe('/manager/inspections/insp-1/payout');
+    expect(
+      resolveSafeNotificationRoute('/admin/finance-history?tab=payouts', 'admin', ['ADMIN']),
+    ).toBe('/admin/finance-history?tab=payouts');
+    expect(
+      resolveSafeNotificationRoute('/admin/finance-oversight?tab=payouts', 'admin', ['ADMIN']),
+    ).toBe('/admin/finance-history?tab=payouts');
+  });
 });
