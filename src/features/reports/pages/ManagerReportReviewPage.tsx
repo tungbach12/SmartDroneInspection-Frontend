@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { Link as RouterLink, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useServiceRequest, useOccurrenceFinance } from '@/features/contracts/hooks/useContracts';
-import { InspectorPayoutAdvanceDialog } from '@/features/contracts/manager/components/InspectorPayoutAdvanceDialog';
 import { contractApi, contractQueryKeys, type ServiceRequestOccurrence } from '@/features/contracts/api/contractApi';
 import { OccurrenceFinanceDrawer } from '@/features/contracts/manager/components/OccurrenceFinanceDrawer';
 import type { SepayCheckoutDetails } from '@/features/inspections/api/inspectionApi';
@@ -98,7 +97,6 @@ export default function ManagerReportReviewPage({
   );
   const [prePublishPayoutError, setPrePublishPayoutError] = useState<string | null>(null);
   const [copiedAccount, setCopiedAccount] = useState(false);
-  const [advanceOpen, setAdvanceOpen] = useState(false);
   const [financeDrawerTarget, setFinanceDrawerTarget] = useState<{
     requestId: string;
     occurrence: ServiceRequestOccurrence;
@@ -165,7 +163,7 @@ export default function ManagerReportReviewPage({
   const hasMissingPayoutRecord =
     advanceFinance.isSuccess && advanceFinance.data?.payout == null;
   const paymentOverdue = advanceFinance.data?.paymentOverdue === true;
-  const canRecordAdvance =
+  const canSettleOverdueAdvance =
     canReviewAndPublish &&
     requestQuery.data?.assignedManagerId === userId &&
     advanceFinance.isSuccess &&
@@ -280,7 +278,7 @@ export default function ManagerReportReviewPage({
       payoutReference,
     });
     showToast(t('Inspector partner payout settled.'), 'success');
-    await refreshFinanceContext();
+    await Promise.all([advanceFinance.refetch(), refreshFinanceContext()]);
   };
 
   const handleOpenSepayPayoutQr = async () => {
@@ -301,7 +299,7 @@ export default function ManagerReportReviewPage({
     if (!payoutQrDetails || !isPayoutSettled) return;
     setPayoutQrDetails(undefined);
     showToast(t('Inspector payout confirmed via SePay.'), 'success');
-    void refreshFinanceContext();
+    void Promise.all([advanceFinance.refetch(), refreshFinanceContext()]);
     // refreshFinanceContext triggers query refetches; dependencies intentionally track settlement transition.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [payoutQrDetails, isPayoutSettled]);
@@ -723,21 +721,6 @@ export default function ManagerReportReviewPage({
                             <br />{t('Remaining to pay Inspector')}: {advance.remainingToPay == null ? '—' : `${formatNumber(advance.remainingToPay)} ₫`}
                           </Alert>
                         )}
-                        {canRecordAdvance && hasCompleteBankDetails && linkedOccurrence && !advanceOpen && (
-                          <Box><Button variant="outlined" onClick={() => setAdvanceOpen(true)}>{t('Record advance payout')}</Button></Box>
-                        )}
-                        {advanceOpen && linkedOccurrence && fullAdvanceAmount > 0 && (
-                          <InspectorPayoutAdvanceDialog
-                            requestId={linkedRequestId}
-                            occurrenceId={linkedOccurrence.id}
-                            fullAmount={fullAdvanceAmount}
-                            onClose={() => setAdvanceOpen(false)}
-                            onRecorded={async () => {
-                              setAdvanceOpen(false);
-                              await Promise.all([advanceFinance.refetch(), refreshFinanceContext()]);
-                            }}
-                          />
-                        )}
                         {!isPayoutSettled ? (
                           portal === 'manager' && (
                             <Box sx={{ display: 'flex', justifyContent: 'flex-end', pt: 0.5 }}>
@@ -748,7 +731,7 @@ export default function ManagerReportReviewPage({
                                   !hasCompleteBankDetails ||
                                   hasMissingPayoutRecord ||
                                   Boolean(paymentStatusQuery.data?.payoutHeldForRefund) ||
-                                  !isPaid
+                                  (!isPaid && !canSettleOverdueAdvance)
                                 }
                                 onClick={() => void handleOpenSepayPayoutQr()}
                                 sx={{

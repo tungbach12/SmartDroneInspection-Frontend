@@ -73,9 +73,13 @@ export function PlatformFinanceDetailDialog({
     isPayoutView &&
       !readOnly &&
       detail &&
-      !detail.payout?.heldForRefund &&
+      detail.payout &&
+      !detail.payout.heldForRefund &&
       (detailPayoutStatus === 'ELIGIBLE' ||
-        Boolean(detail.payout?.reference?.startsWith('AUTO-DISBURSE')) ||
+        (detail.paymentOverdue === true &&
+          detailPayoutStatus !== 'PAID' &&
+          !detail.payout.advance) ||
+        Boolean(detail.payout.reference?.startsWith('AUTO-DISBURSE')) ||
         Boolean(detail.payoutReference?.startsWith('AUTO-DISBURSE'))),
   );
 
