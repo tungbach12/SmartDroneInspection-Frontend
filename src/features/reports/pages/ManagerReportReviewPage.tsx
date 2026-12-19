@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link as RouterLink, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { useQueryClient } from '@tanstack/react-query';
+import { CollectionPanel, collectionKey } from '../components/CollectionPanel';
+import { subscribeDemoClock } from '@/shared/utils/demoClock';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useServiceRequest, useOccurrenceFinance } from '@/features/contracts/hooks/useContracts';
 import {
   contractApi,
@@ -185,12 +187,27 @@ export default function ManagerReportReviewPage({
   const hasMissingPayoutRecord =
     advanceFinance.isSuccess && advanceFinance.data?.payout == null;
   const paymentOverdue = advanceFinance.data?.paymentOverdue === true;
+  const collection = useQuery({
+    queryKey: collectionKey(linkedRequestId, linkedOccurrence?.id ?? ''),
+    queryFn: () => contractApi.getCollection(linkedRequestId, linkedOccurrence!.id),
+    enabled: Boolean(showPayoutStage && canReadFinanceContext && linkedRequestId && linkedOccurrence && isAccepted),
+    refetchInterval: !isPaid && paymentOverdue ? 60_000 : false,
+    retry: false,
+  });
+  const refreshCollection = collection.refetch;
+  useEffect(() => {
+    if (!showPayoutStage || !linkedOccurrence || !canReadFinanceContext || !isAccepted) return;
+    return subscribeDemoClock(() => { void refreshCollection(); });
+  }, [showPayoutStage, linkedOccurrence, canReadFinanceContext, isAccepted, refreshCollection]);
+  const advanceStatus = collection.data?.advanceStatus;
   const canSettleOverdueAdvance =
     canReviewAndPublish &&
     requestQuery.data?.assignedManagerId === userId &&
     advanceFinance.isSuccess &&
     Boolean(advanceFinance.data?.payout) &&
     paymentOverdue &&
+    (advanceStatus === 'READY' || advanceStatus === 'PENDING') &&
+    !collection.isError &&
     fullAdvanceAmount > 0 &&
     !advance &&
     isAccepted &&
@@ -354,6 +371,7 @@ export default function ManagerReportReviewPage({
       const details = await createSepayPayoutLink.mutateAsync();
       if (details?.checkoutUrl) {
         setPayoutQrDetails(details);
+        if (linkedOccurrence) void refreshCollection();
       }
     } catch (err) {
       setPrePublishPayoutError(
@@ -561,6 +579,15 @@ export default function ManagerReportReviewPage({
               />
             )}
 
+            {showPayoutStage && canReadFinanceContext && linkedOccurrence && collection.data && (
+              <CollectionPanel key={linkedOccurrence.id} requestId={linkedRequestId}
+                occurrenceId={linkedOccurrence.id} details={collection.data}
+                canEdit={portal === 'manager' && requestQuery.data?.assignedManagerId === userId}
+                paid={isPaid} inspectorPaid={isPayoutSettled || Boolean(advance)} />
+            )}
+            {showPayoutStage && collection.isError && (
+              <Alert severity="warning">{t('Could not load collection status. Refresh before making an advance.')}</Alert>
+            )}
             {showPayoutStage && (
               openVersion.status !== 'APPROVED' && openVersion.status !== 'PUBLISHED' ? (
                 <Paper
@@ -770,7 +797,7 @@ export default function ManagerReportReviewPage({
                           </Alert>
                         )}
 
-                        {!isPaid && !isPayoutSettled && (
+                        {!isPaid && !isPayoutSettled && !collection.data?.daysOverdue && (
                           <Alert severity={paymentOverdue ? 'warning' : 'info'} sx={{ borderRadius: '8px' }}>
                             {paymentOverdue ? t('Customer payment is overdue') : t('Awaiting customer payment')}
                             {isAccepted && advanceFinance.data?.paymentOverdue === false && (
@@ -824,7 +851,9 @@ export default function ManagerReportReviewPage({
                                 <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center' }}>
                                   <SepayVietQrLogoMark />
                                   <Typography variant="body2" sx={{ fontWeight: 650, color: 'inherit', whiteSpace: 'nowrap' }}>
-                                    {t('Pay Inspector via SePay (VietQR)')}
+                                    {canSettleOverdueAdvance
+                                      ? advanceStatus === 'PENDING' ? t('Review existing VietQR') : t('Advance via SePay (VietQR)')
+                                      : t('Pay Inspector via SePay (VietQR)')}
                                   </Typography>
                                 </Stack>
                               </LoadingButton>
