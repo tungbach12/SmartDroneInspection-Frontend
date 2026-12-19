@@ -17,6 +17,7 @@ interface AuthenticatedRefreshResponse {
 const NO_REFRESH_ENDPOINTS = [
   '/auth/csrf',
   '/auth/login',
+  '/auth/google',
   '/auth/register',
   '/auth/password/setup',
   '/auth/refresh',
@@ -26,6 +27,7 @@ const NO_REFRESH_ENDPOINTS = [
 const NO_BEARER_ENDPOINTS = [
   '/auth/csrf',
   '/auth/login',
+  '/auth/google',
   '/auth/register',
   '/auth/password/setup',
   '/auth/refresh',

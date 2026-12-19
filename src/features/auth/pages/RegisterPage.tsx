@@ -23,6 +23,7 @@ import {
 import { Link as RouterLink, Navigate, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { AuthPageLayout } from '../components/AuthPageLayout';
+import { CustomerGoogleSignIn } from '../components/CustomerGoogleSignIn';
 import {
   AUTH_PRIMARY_COLOR,
   AUTH_PRIMARY_HOVER,
@@ -40,7 +41,9 @@ import {
   type OrganizationRegistrationFormValues,
 } from '../schemas/authSchemas';
 import { getAuthRedirectTarget } from '../utils/authRedirect';
+import { getPortalForHost } from '../utils/domainPortal';
 import { useAuthStore } from '../store/authStore';
+import { getProblemCode } from '@/shared/api/problem';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 
 function deriveOrganizationFields(values: OrganizationRegistrationFormValues): {
@@ -65,6 +68,7 @@ export default function RegisterPage() {
   const roles = useAuthStore((state) => state.roles);
   const navigate = useNavigate();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [googlePending, setGooglePending] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [agreed, setAgreed] = useState(true);
   const [registrationMessage, setRegistrationMessage] = useState<string | null>(null);
@@ -103,7 +107,23 @@ export default function RegisterPage() {
     return <Navigate to={destination} replace />;
   }
 
+  const { ref: emailRef, ...emailField } = form.register('email');
+
+  function showDuplicateEmailError(error: unknown): boolean {
+    if (getProblemCode(error) !== 'EMAIL_ALREADY_EXISTS') return false;
+
+    setOtpDialogOpen(false);
+    setPendingFormValues(null);
+    setChallengeToken(null);
+    form.setError('email', {
+      type: 'server',
+      message: 'This email is already registered. Sign in or use a different email.',
+    });
+    return true;
+  }
+
   const onSubmit = async (values: OrganizationRegistrationFormValues) => {
+    if (googlePending) return;
     setErrorMessage(null);
     setRegistrationMessage(null);
 
@@ -133,7 +153,7 @@ export default function RegisterPage() {
           },
         });
       } catch (error) {
-        setErrorMessage(getAuthErrorMessage(error));
+        if (!showDuplicateEmailError(error)) setErrorMessage(getAuthErrorMessage(error));
       }
       return;
     }
@@ -151,7 +171,7 @@ export default function RegisterPage() {
       setCountdown(60);
       setOtpDialogOpen(true);
     } catch (error) {
-      setErrorMessage(getAuthErrorMessage(error));
+      if (!showDuplicateEmailError(error)) setErrorMessage(getAuthErrorMessage(error));
     } finally {
       setSendingOtp(false);
     }
@@ -169,7 +189,7 @@ export default function RegisterPage() {
       setChallengeToken(otpRes.challengeToken);
       setCountdown(60);
     } catch (err) {
-      setOtpError(getAuthErrorMessage(err));
+      if (!showDuplicateEmailError(err)) setOtpError(getAuthErrorMessage(err));
     } finally {
       setSendingOtp(false);
     }
@@ -200,7 +220,7 @@ export default function RegisterPage() {
         },
       });
     } catch (err) {
-      setOtpError(getAuthErrorMessage(err));
+      if (!showDuplicateEmailError(err)) setOtpError(getAuthErrorMessage(err));
     } finally {
       setVerifyingOtp(false);
     }
@@ -238,14 +258,15 @@ export default function RegisterPage() {
             sx={authInputSx}
           />
           <TextField
-            {...form.register('email')}
+            {...emailField}
+            inputRef={emailRef}
             label={t('Work email')}
             placeholder="jane@company.com"
             type="email"
             autoComplete="email"
             fullWidth
             error={Boolean(form.formState.errors.email)}
-            helperText={form.formState.errors.email?.message}
+            helperText={t(form.formState.errors.email?.message ?? '')}
             sx={authInputSx}
           />
         </Box>
@@ -331,12 +352,19 @@ export default function RegisterPage() {
           type="submit"
           variant="contained"
           size="large"
-          disabled={form.formState.isSubmitting || sendingOtp}
+          disabled={form.formState.isSubmitting || sendingOtp || googlePending}
           sx={authPrimaryButtonSx}
         >
           {sendingOtp ? 'Đang gửi mã OTP…' : form.formState.isSubmitting ? 'Creating account…' : 'Create account'}
         </Button>
       </Stack>
+
+      {!getPortalForHost(window.location.hostname) && (
+        <CustomerGoogleSignIn
+          disabled={form.formState.isSubmitting || sendingOtp || otpDialogOpen || verifyingOtp}
+          onPendingChange={setGooglePending}
+        />
+      )}
 
       {/* OTP VERIFICATION DIALOG FOR CUSTOMER REGISTRATION */}
       <Dialog

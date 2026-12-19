@@ -8,6 +8,8 @@ import LoginPage from './LoginPage';
 
 const authMocks = vi.hoisted(() => ({
   login: vi.fn(),
+  fetchGoogleSignInClientId: vi.fn(),
+  loginWithGoogle: vi.fn(),
   logoutCurrentSession: vi.fn(),
   sendLoginOtp: vi.fn(),
   verifyLoginOtp: vi.fn(),
@@ -17,6 +19,8 @@ const authMocks = vi.hoisted(() => ({
 
 vi.mock('../api/authApi', () => ({
   login: authMocks.login,
+  fetchGoogleSignInClientId: authMocks.fetchGoogleSignInClientId,
+  loginWithGoogle: authMocks.loginWithGoogle,
   logoutCurrentSession: authMocks.logoutCurrentSession,
   sendLoginOtp: authMocks.sendLoginOtp,
   verifyLoginOtp: authMocks.verifyLoginOtp,
@@ -58,10 +62,15 @@ function renderLogin(initialEntry = '/login') {
 }
 
 describe('role-aware sign-in flow', () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
 
   beforeEach(() => {
     authMocks.login.mockReset();
+    authMocks.fetchGoogleSignInClientId.mockReset().mockResolvedValue(null);
+    authMocks.loginWithGoogle.mockReset();
     authMocks.logoutCurrentSession.mockReset().mockResolvedValue(undefined);
     authMocks.sendLoginOtp.mockReset();
     authMocks.verifyLoginOtp.mockReset();
@@ -98,6 +107,47 @@ describe('role-aware sign-in flow', () => {
     );
     expect(screen.getByLabelText('Current location').textContent).toBe(path);
     expect(useAuthStore.getState()).toMatchObject({ status: 'authenticated', accessToken: 'memory-access-token', roles: [role] });
+  });
+
+  it('opens the customer workspace after Google sign-in', async () => {
+    authMocks.fetchGoogleSignInClientId.mockResolvedValue('customer-client-id');
+    authMocks.loginWithGoogle.mockResolvedValue({
+      step: 'AUTHENTICATED',
+      accessToken: 'access-token',
+      user: { id: 'customer-1', email: 'customer@gmail.com', fullName: 'Customer', roles: ['CUSTOMER'] },
+    });
+    const initialize = vi.fn();
+    vi.stubGlobal('google', { accounts: { id: { initialize, renderButton: vi.fn() } } });
+    renderLogin('/customer/login');
+
+    await waitFor(() => expect(initialize).toHaveBeenCalledWith(expect.objectContaining({
+      client_id: 'customer-client-id',
+    })));
+    initialize.mock.lastCall?.[0].callback({ credential: 'google-credential' });
+
+    await screen.findByText('Client dashboard');
+    expect(authMocks.loginWithGoogle).toHaveBeenCalledWith('google-credential');
+    expect(useAuthStore.getState().roles).toEqual(['CUSTOMER']);
+  });
+
+  it('keeps the customer signed out when the chosen Gmail address is not registered', async () => {
+    authMocks.fetchGoogleSignInClientId.mockResolvedValue('customer-client-id');
+    authMocks.loginWithGoogle.mockRejectedValue(new Error('Use the Gmail address of an active Customer account.'));
+    const initialize = vi.fn();
+    vi.stubGlobal('google', { accounts: { id: { initialize, renderButton: vi.fn() } } });
+    renderLogin('/customer/login');
+    await waitFor(() => expect(initialize).toHaveBeenCalledOnce());
+    initialize.mock.lastCall?.[0].callback({ credential: 'google-credential' });
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Use the Gmail address of an active Customer account.',
+    );
+    expect(useAuthStore.getState().status).toBe('anonymous');
+  });
+
+  it.each(['/inspector/login', '/staff/login'])('does not request Google sign-in configuration on %s', (path) => {
+    renderLogin(path);
+    expect(authMocks.fetchGoogleSignInClientId).not.toHaveBeenCalled();
   });
 
   it('blocks Inspector accounts on Customer /login and routes Inspector login via /inspector/login', async () => {
