@@ -1,3 +1,4 @@
+import { CollectionPanel } from '@/features/reports/components/CollectionPanel';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -59,6 +60,17 @@ export function AdminFinanceOversightPage() {
   const [params, setParams] = useSearchParams();
   const page = Math.max(0, Number(params.get('page') ?? '0') || 0);
   const rawTab = params.get('tab');
+  const selectedId = params.get('occurrence') ?? '';
+  const selectedCollection = useQuery({
+    queryKey: ['admin-collection', selectedId],
+    enabled: /^[a-f0-9-]{36}$/i.test(selectedId),
+    queryFn: async () => {
+      const item = await contractApi.getManagerFinanceHistoryDetail(selectedId);
+      const collection = await contractApi.getCollection(item.requestId, item.occurrenceId);
+      return { item, collection };
+    },
+  });
+  const selected = selectedCollection.data;
   const activeTab: OversightTab =
     rawTab === 'payouts' ? 'PAYOUTS' : rawTab === 'orders' ? 'ORDERS' : 'LEDGER';
 
@@ -179,6 +191,18 @@ export function AdminFinanceOversightPage() {
       />
 
       <Stack spacing={2}>
+        {selectedCollection.isLoading && <CircularProgress size={20} />}
+        {selectedCollection.isError && <Alert severity="error">{t('Unable to load payment details. Please try again.')}</Alert>}
+        {selected && (
+          <Paper variant="outlined" sx={{ p: 2 }}>
+            <Typography variant="subtitle1">
+              {t('Occurrence')} #{selected.item.occurrenceIndex} · {selected.item.requestId}
+            </Typography>
+            <CollectionPanel requestId={selected.item.requestId} occurrenceId={selected.item.occurrenceId}
+              details={selected.collection} canEdit={false} paid={selected.item.paymentStatus === 'PAID'}
+              inspectorPaid={selected.item.payoutStatus === 'PAID'} />
+          </Paper>
+        )}
         {summary && (
           <Box
             sx={{

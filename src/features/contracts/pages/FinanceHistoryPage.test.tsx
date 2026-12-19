@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   getCustomerDetail: vi.fn(),
   getInspectorDetail: vi.fn(),
   getManagerDetail: vi.fn(),
+  getCollection: vi.fn(),
   getRequest: vi.fn(),
   listRequests: vi.fn(),
   recordPayout: vi.fn(),
@@ -47,6 +48,7 @@ vi.mock('../api/contractApi', () => ({
     getCustomerFinanceHistoryDetail: mocks.getCustomerDetail,
     getInspectorFinanceHistoryDetail: mocks.getInspectorDetail,
     getManagerFinanceHistoryDetail: mocks.getManagerDetail,
+    getCollection: mocks.getCollection,
     getRequest: mocks.getRequest,
     listRequests: mocks.listRequests,
     recordOccurrencePayout: mocks.recordPayout,
@@ -1264,6 +1266,22 @@ describe('finance history page', () => {
     fireEvent.click(await screen.findByRole('option', { name: /Advance payouts \(2\)/ }));
     expect(screen.getByText('Tan Cang Tower')).toBeTruthy();
     expect(screen.getByText('Thu Thiem Bridge')).toBeTruthy();
+  });
+
+  it('opens the overdue occurrence from an admin notification without manager actions', async () => {
+    mocks.roles = ['ADMIN'];
+    const occurrenceId = '28b7b130-7f84-4d80-b87b-437c96eb7d2d';
+    mocks.listManager.mockResolvedValue({ content: [], totalPages: 0, totalElements: 0 });
+    mocks.getManagerDetail.mockResolvedValue({ occurrenceId, requestId: 'req-11', occurrenceIndex: 2 });
+    mocks.getCollection.mockResolvedValue({
+      daysOverdue: 30, manualReconciliation: true, advanceStatus: 'READY',
+      history: [{ at: '2026-12-20T10:00:00Z', plan: 'Check invoice', owner: 'Mai', nextReview: '2026-12-25', manual: false }],
+    });
+    renderPage('revenue', `/admin/finance-history?occurrence=${occurrenceId}`);
+    expect(await screen.findByText('Check invoice')).toBeTruthy();
+    expect(mocks.getCollection).toHaveBeenCalledWith('req-11', occurrenceId);
+    expect(screen.queryByText('Save collection plan')).toBeNull();
+    expect(screen.queryByText('Inspector advance outstanding')).toBeNull();
   });
 
   it('admin finance oversight displays unrecovered advances and read-only inspector payouts tab', async () => {
