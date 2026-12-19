@@ -123,6 +123,7 @@ export interface InspectorPayoutAdvance {
 export interface InspectorPayoutSummary {
   inspectorId: string | null;
   status: 'PENDING' | 'ELIGIBLE' | 'PAID' | null;
+  method?: string | null;
   reference: string | null;
   recordedAt: string | null;
   heldForRefund?: boolean;
@@ -196,6 +197,7 @@ export interface OccurrenceFinanceDetails {
 export interface OccurrenceFinanceHistoryItem {
   occurrenceId: string;
   requestId: string;
+  inspectionId?: string | null;
   occurrenceIndex: number;
   requestDescription: string | null;
   assetId: string | null;
@@ -278,6 +280,7 @@ export interface GatewayTransactionPage {
 export interface OccurrenceFinanceHistoryDetail {
   occurrenceId: string;
   requestId: string;
+  inspectionId?: string | null;
   occurrenceIndex: number;
   currency: string;
   totalPrice: number | null;

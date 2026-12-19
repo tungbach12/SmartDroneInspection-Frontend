@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -296,7 +296,11 @@ export function ManagerFinanceHubPage({
       t('Unable to download receipt.'),
     );
 
+  const loadedOccurrenceRef = useRef<string | null>(null);
+  const occurrenceParam = params.get('occurrence');
+
   const openDetail = async (item: ManagerFinanceHistoryItem) => {
+    loadedOccurrenceRef.current = item.occurrenceId;
     setDetailLoading(true);
     setDetail(null);
     setPayoutError(null);
@@ -322,7 +326,43 @@ export function ManagerFinanceHubPage({
     }
   };
 
+  useEffect(() => {
+    if (!occurrenceParam || loadedOccurrenceRef.current === occurrenceParam) {
+      return;
+    }
+    let cancelled = false;
+    setDetailLoading(true);
+    setDetail(null);
+    setPayoutError(null);
+    setPayoutQrDetails(undefined);
+    void contractApi
+      .getManagerFinanceHistoryDetail(occurrenceParam)
+      .then((result) => {
+        if (!cancelled) {
+          loadedOccurrenceRef.current = occurrenceParam;
+          setDetail(result);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setRequestError(
+            getErrorMessage(err, t('Unable to load payment details. Please try again.')),
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setDetailLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [occurrenceParam]);
+
   const closeDetail = () => {
+    loadedOccurrenceRef.current = null;
     setDetail(null);
     setSelectedManagerItem(null);
     setPayoutQrDetails(undefined);
@@ -958,6 +998,22 @@ export function ManagerFinanceHubPage({
         payoutError={payoutError}
         onClearPayoutError={() => setPayoutError(null)}
         onOpenSepayPayoutQr={() => void handleOpenSepayPayoutQr()}
+        onOpenInspection={(inspectionId) =>
+          navigate(
+            isPayoutView
+              ? `/manager/inspections/${inspectionId}/payout`
+              : `/manager/inspections/${inspectionId}/settlement`,
+          )
+        }
+        onDownloadInvoicePdf={
+          detail?.inspectionId
+            ? () =>
+                handleDownloadPaymentDocument(
+                  detail.inspectionId!,
+                  (detail.paymentStatus ?? '').toUpperCase() === 'PAID',
+                )
+            : undefined
+        }
         onOpenServiceRequest={(requestId) => navigate(`/manager/contracts?requestId=${requestId}`)}
         onClose={closeDetail}
       />

@@ -66,6 +66,23 @@ export function getInitials(name: string | null | undefined): string {
   return `${first.charAt(0)}${last.charAt(0)}`.toUpperCase();
 }
 
+export function formatPaymentMethodLabel(
+  method: string | null | undefined,
+  t: (key: string) => string,
+): string {
+  if (!method) return '—';
+  switch (method.toUpperCase()) {
+    case 'SEPAY':
+      return 'Sepay (VietQR)';
+    case 'VNPAY':
+      return 'VNPay';
+    case 'MANUAL_WIRE':
+      return t('Bank transfer');
+    default:
+      return method;
+  }
+}
+
 export function resolvePayoutChipMeta(status: string | null | undefined) {
   const normalized = (status ?? 'PENDING').toUpperCase();
   if (normalized === 'PAID' || normalized === 'SETTLED') {

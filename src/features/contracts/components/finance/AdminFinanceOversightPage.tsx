@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -121,13 +121,25 @@ export function AdminFinanceOversightPage() {
       t('Unable to download receipt.'),
     );
 
+  const loadedOccurrenceRef = useRef<string | null>(null);
+  const occurrenceParam = params.get('occurrence');
+
   const openDetail = async (item: ManagerFinanceHistoryItem) => {
+    loadedOccurrenceRef.current = item.occurrenceId;
     setDetailLoading(true);
     setDetail(null);
     setSelectedItem(item);
     try {
       const result = await contractApi.getManagerFinanceHistoryDetail(item.occurrenceId);
       setDetail(result);
+      setParams(
+        (current) => {
+          const next = new URLSearchParams(current);
+          next.set('occurrence', item.occurrenceId);
+          return next;
+        },
+        { replace: false },
+      );
     } catch (err) {
       setRequestError(
         getErrorMessage(err, t('Unable to load payment details. Please try again.')),
@@ -137,9 +149,51 @@ export function AdminFinanceOversightPage() {
     }
   };
 
+  useEffect(() => {
+    if (!occurrenceParam || loadedOccurrenceRef.current === occurrenceParam) {
+      return;
+    }
+    let cancelled = false;
+    setDetailLoading(true);
+    setDetail(null);
+    void contractApi
+      .getManagerFinanceHistoryDetail(occurrenceParam)
+      .then((result) => {
+        if (!cancelled) {
+          loadedOccurrenceRef.current = occurrenceParam;
+          setDetail(result);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setRequestError(
+            getErrorMessage(err, t('Unable to load payment details. Please try again.')),
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setDetailLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [occurrenceParam]);
+
   const closeDetail = () => {
+    loadedOccurrenceRef.current = null;
     setDetail(null);
     setSelectedItem(null);
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete('occurrence');
+        return next;
+      },
+      { replace: false },
+    );
   };
 
   const summary = historyQuery.data?.summary ?? null;
@@ -502,7 +556,18 @@ export function AdminFinanceOversightPage() {
         loading={detailLoading}
         detail={detail}
         selectedItem={selectedItem}
+        isPayoutView={activeTab === 'PAYOUTS'}
         readOnly
+        onOpenInspection={(inspectionId) => navigate(`/admin/inspections/${inspectionId}`)}
+        onDownloadInvoicePdf={
+          detail?.inspectionId
+            ? () =>
+                handleDownloadPaymentDocument(
+                  detail.inspectionId!,
+                  (detail.paymentStatus ?? '').toUpperCase() === 'PAID',
+                )
+            : undefined
+        }
         onOpenServiceRequest={(requestId) => navigate(`/admin/contracts?requestId=${requestId}`)}
         onClose={closeDetail}
       />

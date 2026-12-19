@@ -186,14 +186,22 @@ describe('resolveSafeNotificationRoute', () => {
 
   it('resolves finance-history, payout subroutes, and legacy admin finance-oversight deep links', () => {
     expect(
-      resolveSafeNotificationRoute('/operations/finance-history', 'operations', ['INSPECTOR']),
-    ).toBe('/operations/finance-history');
+      resolveSafeNotificationRoute(
+        '/operations/finance-history?occurrence=occ-1',
+        'operations',
+        ['INSPECTOR'],
+      ),
+    ).toBe('/operations/finance-history?occurrence=occ-1');
     expect(
       resolveSafeNotificationRoute('/manager/inspections/insp-1/payout', 'manager', ['MANAGER']),
     ).toBe('/manager/inspections/insp-1/payout');
     expect(
-      resolveSafeNotificationRoute('/admin/finance-history?tab=payouts', 'admin', ['ADMIN']),
-    ).toBe('/admin/finance-history?tab=payouts');
+      resolveSafeNotificationRoute(
+        '/admin/finance-history?tab=payouts&occurrence=occ-1',
+        'admin',
+        ['ADMIN'],
+      ),
+    ).toBe('/admin/finance-history?tab=payouts&occurrence=occ-1');
     expect(
       resolveSafeNotificationRoute('/admin/finance-oversight?tab=payouts', 'admin', ['ADMIN']),
     ).toBe('/admin/finance-history?tab=payouts');

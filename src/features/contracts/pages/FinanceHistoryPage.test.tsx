@@ -1324,9 +1324,75 @@ describe('finance history page', () => {
       contractDeposits: [],
     });
 
-    renderPage('revenue', '/admin/finance-oversight?tab=payouts');
+    renderPage('revenue', '/admin/finance-history?tab=payouts');
     expect(await screen.findByText(/Unrecovered advances/)).toBeTruthy();
     expect(screen.getByText('Advance (unrecovered)')).toBeTruthy();
     expect(mocks.listManager).toHaveBeenCalledWith(0, 20, 'PAYOUTS');
+  });
+
+  it('inspector deep link ?occurrence= auto-opens payout details with Sepay method and Open inspection link', async () => {
+    mocks.roles = ['INSPECTOR'];
+    mocks.listInspector.mockResolvedValue({
+      content: [
+        {
+          occurrenceId: 'occ-adv-99',
+          requestId: 'req-adv-99',
+          inspectionId: 'insp-99',
+          occurrenceIndex: 1,
+          requestDescription: 'Microwave antenna inspection',
+          assetId: 'asset-99',
+          assetName: 'Tan Cang Tower',
+          counterpartyId: 'cust-99',
+          counterpartyName: 'Primary Customer',
+          currency: 'VND',
+          amount: 12325000,
+          status: 'PAID',
+          paymentMethod: 'SEPAY',
+          reference: 'SEPAY-2001781611',
+          confirmedAt: '2027-01-09T14:02:00Z',
+        },
+      ],
+      totalElements: 1,
+      page: 0,
+      size: 20,
+    });
+    mocks.getInspectorDetail.mockResolvedValue({
+      occurrenceId: 'occ-adv-99',
+      requestId: 'req-adv-99',
+      inspectionId: 'insp-99',
+      occurrenceIndex: 1,
+      currency: 'VND',
+      totalPrice: 14500000,
+      commissionRate: 15,
+      commissionAmount: 2175000,
+      inspectorNetPayout: 12325000,
+      paymentStatus: 'PAYMENT_DUE',
+      paymentAmount: null,
+      refundedAmount: 0,
+      refundStatus: 'NONE',
+      refunds: [],
+      paymentConfirmedAt: null,
+      payoutStatus: 'PAID',
+      payoutReference: 'SEPAY-2001781611',
+      payoutRecordedAt: '2027-01-09T14:02:00Z',
+      payment: { status: 'PAYMENT_DUE', method: null, reference: null, confirmedAt: null },
+      payout: {
+        inspectorId: 'ins-1',
+        status: 'PAID',
+        method: 'SEPAY',
+        reference: 'SEPAY-2001781611',
+        recordedAt: '2027-01-09T14:02:00Z',
+      },
+    });
+
+    renderPage('revenue', '/operations/finance-history?occurrence=occ-adv-99');
+
+    await waitFor(() => {
+      expect(mocks.getInspectorDetail).toHaveBeenCalledWith('occ-adv-99');
+    });
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Payout details')).toBeTruthy();
+    expect(within(dialog).getByText('Sepay (VietQR)')).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: 'Open inspection' })).toBeTruthy();
   });
 });
