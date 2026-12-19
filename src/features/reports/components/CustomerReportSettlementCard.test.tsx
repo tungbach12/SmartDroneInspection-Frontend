@@ -273,13 +273,13 @@ describe('CustomerReportSettlementCard & CustomerReportDeliverablePage', () => {
       </LocaleProvider>,
     );
 
-    expect(screen.queryByText('Overdue')).toBeNull();
+    expect(screen.queryByText(/days overdue/)).toBeNull();
 
     act(() => {
       setDemoClockGlobalOffsetMs(5 * 86_400_000);
     });
 
-    expect(screen.getByText('Overdue')).toBeTruthy();
+    expect(screen.getByText('3 days overdue')).toBeTruthy();
   });
 
   it('renders Accept Report and Dispute directly at Step 2 (report) and prompts Step 2 at Step 3 (settlement) before acceptance', async () => {
