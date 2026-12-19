@@ -80,11 +80,20 @@ export function InspectionWorkDetailDialog({
 
   const inspectionQuery = useInspection(inspectionId, open && Boolean(inspectionId));
   const inspection = inspectionQuery.data;
+  const isCancelled = inspection?.status === 'CANCELLED';
+  const requiresReassignment =
+    !isCancelled &&
+    (Boolean(inspection?.reassignmentRequired) ||
+      ((inspection?.status === 'SCHEDULED' || inspection?.status === 'FIELD_COMPLETED') &&
+        inspection.assignmentStatus === 'DECLINED'));
+  const showMissionDetails = !isCancelled && !requiresReassignment;
+  const canManageInspection = roleView === 'manager' || roleView === 'admin';
+  const showWorkspaceLink = showMissionDetails || (requiresReassignment && canManageInspection);
   const [surveyMapOpen, setSurveyMapOpen] = useState(false);
 
   const sessionsQuery = useFieldSessions(inspectionId, open && Boolean(inspectionId));
   const latestSession = sessionsQuery.data?.at(-1);
-  const wasAborted = latestSession?.status === 'ABORTED' && inspection?.status === 'SCHEDULED';
+  const wasAborted = showMissionDetails && latestSession?.status === 'ABORTED' && inspection?.status === 'SCHEDULED';
 
   const accept = useAcceptInspection(inspectionId);
   const decline = useDeclineInspection(inspectionId);
@@ -97,7 +106,7 @@ export function InspectionWorkDetailDialog({
     !isClientPortal &&
     roles.includes('INSPECTOR') &&
     inspection?.status === 'SCHEDULED' &&
-    !inspection?.reassignmentRequired &&
+    !requiresReassignment &&
     inspection?.assignmentStatus === 'PENDING_ACCEPTANCE';
   const navigateToInspectionRoute = (subpath = '') => {
     onClose();
@@ -107,7 +116,7 @@ export function InspectionWorkDetailDialog({
   };
 
   const inspectionItems = inspection?.inspectionItems ?? [];
-  const guidance = inspection ? resolveOverviewGuidance(inspection, roleView, t) : null;
+  const guidance = inspection && showMissionDetails ? resolveOverviewGuidance(inspection, roleView, t) : null;
   const meta = resolveInspectionMetadata(inspection);
   const finance = inspectionId ? resolveInspectorFinanceBreakdown(inspectionId, null) : null;
 
@@ -161,15 +170,27 @@ export function InspectionWorkDetailDialog({
           </Box>
           <Box sx={{ minWidth: 0 }}>
             <Typography variant="h6" sx={{ fontWeight: 700, fontSize: '1.125rem', lineHeight: 1.3 }} noWrap>
-              {inspection?.assetName || t('Inspection work details')}
+              {(showMissionDetails && inspection?.assetName) || t('Inspection work details')}
             </Typography>
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-              {t('Inspection ID')}: <span style={{ fontFamily: 'monospace' }}>{inspectionId?.slice(0, 13)}…</span>
-            </Typography>
+            {showMissionDetails && (
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                {t('Inspection ID')}: <span style={{ fontFamily: 'monospace' }}>{inspectionId?.slice(0, 13)}…</span>
+              </Typography>
+            )}
           </Box>
         </Stack>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-          {inspection && <StatusChip status={inspection.status} />}
+          {inspection && (
+            requiresReassignment ? (
+              <StatusChip
+                status="DECLINED"
+                tone="error"
+                label={t(roleView === 'inspector' ? 'Declined' : 'Reassignment required')}
+              />
+            ) : (
+              <StatusChip status={inspection.status} />
+            )
+          )}
           {wasAborted && (
             <Chip
               size="small"
@@ -200,6 +221,29 @@ export function InspectionWorkDetailDialog({
           <Alert severity="info" sx={{ my: 2 }}>
             {t('Inspection not found.')}
           </Alert>
+        ) : isCancelled ? (
+          <Alert severity="warning" sx={{ borderRadius: '10px' }}>
+            {t('This inspection has been cancelled.')}
+            {inspection.cancellationReason && (
+              <Typography variant="body2" sx={{ mt: 0.5 }}>
+                {t('Reason')}: &ldquo;{inspection.cancellationReason}&rdquo;
+              </Typography>
+            )}
+          </Alert>
+        ) : requiresReassignment ? (
+          <Alert severity="error" sx={{ borderRadius: '10px' }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+              {t('Reassignment required — assigned inspector declined')}
+            </Typography>
+            {inspection.declineReason && (
+              <Typography variant="body2" sx={{ mt: 0.5 }}>
+                {t('Reason')}: &ldquo;{inspection.declineReason}&rdquo;
+              </Typography>
+            )}
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+              {t('This flight cannot start until the Manager reassigns or reschedules it.')}
+            </Typography>
+          </Alert>
         ) : (
           <Stack spacing={2.5}>
             {/* Pending inspector acceptance alert */}
@@ -211,25 +255,8 @@ export function InspectionWorkDetailDialog({
               </Alert>
             )}
 
-            {/* Inspector decline / reassignment required alert */}
-            {inspection.reassignmentRequired && (
-              <Alert severity="error" sx={{ borderRadius: '10px' }}>
-                <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-                  {t('Reassignment required — assigned inspector declined')}
-                </Typography>
-                {inspection.declineReason && (
-                  <Typography variant="body2" sx={{ mt: 0.5 }}>
-                    {t('Reason')}: &ldquo;{inspection.declineReason}&rdquo;
-                  </Typography>
-                )}
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
-                  {t('This flight cannot start until the Manager reassigns or reschedules it.')}
-                </Typography>
-              </Alert>
-            )}
-
             {/* Overdue no-show alert */}
-            {inspection.overdueNotifiedAt && inspection.status === 'SCHEDULED' && !inspection.reassignmentRequired && (
+            {inspection.overdueNotifiedAt && inspection.status === 'SCHEDULED' && (
               <Alert severity="warning" sx={{ borderRadius: '10px' }}>
                 <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
                   {t('Scheduled window passed without starting')}
@@ -302,7 +329,7 @@ export function InspectionWorkDetailDialog({
             )}
 
             {/* Mission Stakeholders (Partner Inspector & Customer Account) for Manager / Admin */}
-            {(roleView === 'manager' || roleView === 'admin') && (
+            {canManageInspection && (
               <OverviewStakeholdersSection
                 inspection={inspection}
                 portal={portal}
@@ -574,21 +601,23 @@ export function InspectionWorkDetailDialog({
           <Button onClick={onClose} color="inherit" sx={{ textTransform: 'none', fontWeight: 600, minHeight: { xs: 42, sm: 36 } }}>
             {t('Close')}
           </Button>
-          <Button
-            variant="outlined"
-            endIcon={<OpenInNewRoundedIcon />}
-            onClick={() => navigateToInspectionRoute()}
-            disabled={!inspection}
-            sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '8px', minHeight: { xs: 42, sm: 36 } }}
-          >
-            {t('Open full inspection workspace')}
-          </Button>
+          {showWorkspaceLink && (
+            <Button
+              variant="outlined"
+              endIcon={<OpenInNewRoundedIcon />}
+              onClick={() => navigateToInspectionRoute()}
+              disabled={!inspection}
+              sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '8px', minHeight: { xs: 42, sm: 36 } }}
+            >
+              {t('Open full inspection workspace')}
+            </Button>
+          )}
         </Stack>
       </DialogActions>
 
       {inspection && (
         <AirspaceFlightPlannerDialog
-          open={surveyMapOpen}
+          open={surveyMapOpen && showMissionDetails}
           onClose={() => setSurveyMapOpen(false)}
           assetName={inspection.assetName || t('Inspected Asset')}
           locationText={inspection.locationText}
@@ -597,7 +626,7 @@ export function InspectionWorkDetailDialog({
       )}
 
       {/* Inspector Decline Dialog */}
-      <Dialog open={declineOpen} onClose={() => setDeclineOpen(false)} maxWidth="xs" fullWidth>
+      <Dialog open={declineOpen && isPendingAcceptance} onClose={() => setDeclineOpen(false)} maxWidth="xs" fullWidth>
         <form
           onSubmit={(e) => {
             e.preventDefault();

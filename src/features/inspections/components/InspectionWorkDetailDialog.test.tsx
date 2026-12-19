@@ -317,6 +317,73 @@ describe('InspectionWorkDetailDialog', () => {
     expect(screen.queryByRole('button', { name: 'Decline mission' })).toBeNull();
   });
 
+  it.each([
+    { status: 'SCHEDULED', reassignmentRequired: true },
+    { status: 'FIELD_COMPLETED', reassignmentRequired: false },
+  ] as const)('hides mission details for a declined $status assignment', (assignment) => {
+    mockUseInspection.mockReturnValue({
+      data: {
+        ...mockInspectionData,
+        ...assignment,
+        assignmentStatus: 'DECLINED',
+        declineReason: 'Drone battery issue',
+      },
+      isLoading: false,
+      isError: false,
+    });
+
+    render(<InspectionWorkDetailDialog open inspectionId="insp-12345678-abcd" onClose={vi.fn()} />);
+
+    expect(screen.getByText('Declined')).toBeTruthy();
+    expect(screen.getByText(/Drone battery issue/)).toBeTruthy();
+    expect(screen.queryByText('Planned work schedule')).toBeNull();
+    expect(screen.queryByText('Infrastructure Asset')).toBeNull();
+    expect(screen.queryByText('Equipment & Flight Permits')).toBeNull();
+    expect(screen.queryByText('Mission tasks & specifications')).toBeNull();
+    expect(screen.queryByText('Scheduled')).toBeNull();
+    expect(screen.queryByText(/Current mission stage/i)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Upload flight permit/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open full inspection workspace' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /View Airspace Survey Map/i })).toBeNull();
+  });
+
+  it('replaces the open mission details with the cancellation reason when the backend status changes', () => {
+    mockPathname = '/manager/inspections';
+    useAuthStore.setState({ roles: ['MANAGER'] });
+    const onClose = vi.fn();
+    const { rerender } = render(
+      <InspectionWorkDetailDialog open inspectionId="insp-12345678-abcd" onClose={onClose} />,
+    );
+    expect(screen.getByText('Planned work schedule')).toBeTruthy();
+    expect(screen.getByText('Equipment & Flight Permits')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open full inspection workspace' })).toBeTruthy();
+
+    mockUseInspection.mockReturnValue({
+      data: {
+        ...mockInspectionData,
+        status: 'CANCELLED',
+        assignmentStatus: 'DECLINED',
+        reassignmentRequired: true,
+        cancellationReason: 'Site access withdrawn',
+      },
+      isLoading: false,
+      isError: false,
+    });
+
+    rerender(<InspectionWorkDetailDialog open inspectionId="insp-12345678-abcd" onClose={onClose} />);
+
+    expect(screen.getByText('Cancelled')).toBeTruthy();
+    expect(screen.getByText(/Site access withdrawn/)).toBeTruthy();
+    expect(screen.queryByText('Planned work schedule')).toBeNull();
+    expect(screen.queryByText('Infrastructure Asset')).toBeNull();
+    expect(screen.queryByText('Equipment & Flight Permits')).toBeNull();
+    expect(screen.queryByText('Mission tasks & specifications')).toBeNull();
+    expect(screen.queryByText(/Reassignment required/i)).toBeNull();
+    expect(screen.queryByText(/Current mission stage/i)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open full inspection workspace' })).toBeNull();
+    expect(screen.getAllByRole('button')).toEqual(screen.getAllByRole('button', { name: 'Close' }));
+  });
+
   it('shows reassignment required alert while keeping dispatch actions out of Overview', () => {
     mockPathname = '/manager/inspections';
     useAuthStore.setState({ roles: ['MANAGER'] });
@@ -340,6 +407,9 @@ describe('InspectionWorkDetailDialog', () => {
 
     expect(screen.getByText(/Reassignment required — assigned inspector declined/i)).toBeTruthy();
     expect(screen.getByText(/Drone battery issue/)).toBeTruthy();
+    expect(screen.getByText('Reassignment required')).toBeTruthy();
+    expect(screen.queryByText('Planned work schedule')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Open full inspection workspace' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Reassign Inspector & Drone/i })).toBeNull();
 
     mockUseInspection.mockReturnValue({
