@@ -7,6 +7,13 @@ import { useAuthStore } from '@/features/auth/store/authStore';
 import { DEFAULT_LOCALE, LOCALE_STORAGE_KEY } from '@/shared/i18n/localeContext';
 import { unwrapApiResponse } from './apiResponse';
 import { decodeBlobProblemBody } from './errorMessage';
+import {
+  DEMO_CLOCK_HEADER,
+  getDemoClockServerEnabled,
+  getEffectiveNowIso,
+  isDemoClockActive,
+  shouldSkipDemoClockHeader,
+} from '@/shared/utils/demoClock';
 
 interface AuthenticatedRefreshResponse {
   step: 'AUTHENTICATED';
@@ -178,6 +185,13 @@ api.interceptors.request.use((config) => {
   const token = useAuthStore.getState().accessToken;
   if (token && !config.headers.has('Authorization') && !shouldSkipBearerToken(config.url)) {
     config.headers.Authorization = `Bearer ${token}`;
+  }
+  if (
+    isDemoClockActive() &&
+    getDemoClockServerEnabled() !== false &&
+    !shouldSkipDemoClockHeader(config.url)
+  ) {
+    config.headers.set(DEMO_CLOCK_HEADER, getEffectiveNowIso());
   }
   return config;
 });

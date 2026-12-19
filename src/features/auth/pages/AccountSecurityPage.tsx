@@ -1,9 +1,14 @@
 import type { ReactNode } from 'react';
+import { useEffect } from 'react';
 import { Box, Stack, Typography } from '@mui/material';
+import ScheduleRounded from '@mui/icons-material/ScheduleRounded';
+import { useQuery } from '@tanstack/react-query';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { PORTAL_IDS, type PortalId } from '@/app/permissions/accessPolicy';
 import InspectorOnboardingPage from '@/features/admin/pages/InspectorOnboardingPage';
+import { demoClockApi } from '@/shared/api/demoClockApi';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
+import { setDemoClockServerEnabled } from '@/shared/utils/demoClock';
 import {
   GlassBellIcon,
   GlassDroneIcon,
@@ -16,6 +21,7 @@ import {
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { useAuthStore } from '../store/authStore';
 import { ProfileAccountTab } from '../components/profile/ProfileAccountTab';
+import { ProfileDemoClockTab } from '../components/profile/ProfileDemoClockTab';
 import { ProfileNotificationTab } from '../components/profile/ProfileNotificationTab';
 import { ProfileSecurityTab } from '../components/profile/ProfileSecurityTab';
 import { ProfileTelemetryBridgeTab } from '../components/profile/ProfileTelemetryBridgeTab';
@@ -25,11 +31,17 @@ type ProfileTab =
   | 'security'
   | 'notification'
   | 'pilot-profile'
-  | 'telemetry-bridge';
+  | 'telemetry-bridge'
+  | 'demo-clock';
 
-function resolveTab(raw: string | null, isInspector: boolean): ProfileTab {
+function resolveTab(
+  raw: string | null,
+  isInspector: boolean,
+  demoClockEnabled: boolean,
+): ProfileTab {
   if (raw === 'pilot-profile' && isInspector) return 'pilot-profile';
   if (raw === 'telemetry-bridge' && isInspector) return 'telemetry-bridge';
+  if (raw === 'demo-clock' && demoClockEnabled) return 'demo-clock';
   if (raw === 'security' || raw === 'notification') return raw;
   return 'account';
 }
@@ -41,7 +53,25 @@ export default function AccountSecurityPage() {
   const isInspector = useAuthStore((state) =>
     Boolean(state.user?.roles.includes('INSPECTOR')),
   );
-  const activeTab = resolveTab(searchParams.get('tab'), isInspector);
+  const demoClockQuery = useQuery({
+    queryKey: ['system', 'demo-clock'],
+    queryFn: async () => {
+      try {
+        return await demoClockApi.getStatus();
+      } catch {
+        return { enabled: false, serverNow: '', effectiveNow: '', overridden: false };
+      }
+    },
+    staleTime: 60_000,
+    retry: false,
+  });
+  const demoClockEnabled = Boolean(demoClockQuery.data?.enabled);
+  useEffect(() => {
+    if (demoClockQuery.data) {
+      setDemoClockServerEnabled(demoClockEnabled);
+    }
+  }, [demoClockEnabled, demoClockQuery.data]);
+  const activeTab = resolveTab(searchParams.get('tab'), isInspector, demoClockEnabled);
 
   const pathPortal = location.pathname.split('/').filter(Boolean)[0];
   const portal: PortalId =
@@ -117,6 +147,19 @@ export default function AccountSecurityPage() {
         icon: <GlassDroneIcon size={18} />,
       },
     );
+  }
+
+  if (demoClockEnabled) {
+    navItems.push({
+      key: 'demo-clock',
+      title: locale === 'vi' ? 'Giả lập ngày giờ' : 'Demo Date',
+      subtitle:
+        locale === 'vi'
+          ? 'Điều chỉnh đồng hồ mock cho demo'
+          : 'Adjust mock date for demo flows',
+      tone: 'amber',
+      icon: <ScheduleRounded sx={{ fontSize: 18 }} />,
+    });
   }
 
   return (
@@ -222,6 +265,9 @@ export default function AccountSecurityPage() {
           )}
           {activeTab === 'telemetry-bridge' && isInspector && (
             <ProfileTelemetryBridgeTab />
+          )}
+          {activeTab === 'demo-clock' && demoClockEnabled && (
+            <ProfileDemoClockTab />
           )}
         </Box>
       </Box>

@@ -40,6 +40,8 @@ import { MutationProblemAlert } from '@/shared/ui/MutationProblemAlert';
 import { QueryState } from '@/shared/ui/QueryState';
 import { getSectionPath } from '@/app/permissions/accessPolicy';
 import { useAuthStore } from '@/features/auth/store/authStore';
+import { getProblemCode } from '@/shared/api/problem';
+import { getEffectiveNowMs, subscribeDemoClock } from '@/shared/utils/demoClock';
 import {
   useFieldSessionOutcome,
   useFieldSessions,
@@ -49,6 +51,7 @@ import {
   useReinspectionVerifications,
   useReportVersions,
   useStartFieldSession,
+  useStartPermitNow,
   useUpdatePostFlightChecklist,
   useUploadFlightPermit,
   type UploadFlightPermitInput,
@@ -678,6 +681,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
   );
   const preFlightWeatherConditions = weatherToPreFlightConditions(weatherCheckQuery.data);
   const startSession = useStartFieldSession(inspectionId);
+  const startPermitNow = useStartPermitNow(inspectionId);
   const outcome = useFieldSessionOutcome(inspectionId);
   const updatePostFlight = useUpdatePostFlightChecklist(inspectionId);
   const uploadPermit = useUploadFlightPermit(inspectionId);
@@ -705,10 +709,15 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
   const [replacePermitOpen, setReplacePermitOpen] = useState(false);
   const [pendingPermitPayload, setPendingPermitPayload] = useState<UploadFlightPermitInput | null>(null);
   const [startOpen, setStartOpen] = useState(false);
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [nowMs, setNowMs] = useState(() => getEffectiveNowMs());
   useEffect(() => {
-    const timerId = window.setInterval(() => setNowMs(Date.now()), 60_000);
-    return () => window.clearInterval(timerId);
+    const syncNow = () => setNowMs(getEffectiveNowMs());
+    const timerId = window.setInterval(syncNow, 60_000);
+    const unsubscribe = subscribeDemoClock(syncNow);
+    return () => {
+      window.clearInterval(timerId);
+      unsubscribe();
+    };
   }, []);
   const preFlightValidityHours = usePreFlightValidityHours();
   const [preFlightChecked, setPreFlightChecked] = useState<string[]>([]);
@@ -897,7 +906,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
   const createFlight = useMutation({
     mutationFn: (sessionId: string) =>
       fieldSessionApi.createFlight(inspectionId, sessionId, {
-        flightDate: toDateTimeLocalValue(new Date().toISOString()).slice(0, 10),
+        flightDate: toDateTimeLocalValue(new Date(getEffectiveNowMs()).toISOString()).slice(0, 10),
       }),
     onSuccess: (created) => {
       setSelectedFlightId(created.id);
@@ -2070,7 +2079,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                             setPermitFormError(t('Permit valid-to timestamp must be after valid-from.'));
                             return;
                           }
-                          if (toDate.getTime() <= Date.now()) {
+                          if (toDate.getTime() <= getEffectiveNowMs()) {
                             setPermitFormError(t('Permit valid-to timestamp has already expired.'));
                             return;
                           }
@@ -3265,6 +3274,16 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                   const hasFlightTarget = !(
                     Array.isArray(openSession.flights) && openSessionFlights.length === 0
                   );
+                  const createFlightErrorCode = getProblemCode(createFlight.error);
+                  const isPermitNotYetValid = Boolean(
+                    inspection.flightPermitValidFrom &&
+                      new Date(inspection.flightPermitValidFrom).getTime() > nowMs,
+                  );
+                  const showHiddenFlightStartNow =
+                    canOperateSession &&
+                    inspection.flightPermitVerificationStatus === 'APPROVED' &&
+                    (isPermitNotYetValid ||
+                      createFlightErrorCode === 'FLIGHT_PERMIT_NOT_YET_VALID');
                   return (
                   <>
                     <Paper
@@ -3279,26 +3298,73 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                         <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
                           {tr('Chuyến bay', 'Flights')}
                         </Typography>
-                        {canOperateSession && (openSessionFlights.length > 0 || pastFlights.length > 0) && (
-                          <LoadingButton
-                            size="small"
-                            variant="outlined"
-                            color="inherit"
-                            loading={createFlight.isPending}
-                            disabled={deleteFlight.isPending}
-                            onClick={() =>
-                              handleAddFlightClick(openSession, openSessionFlights, Date.now())
-                            }
-                            sx={{
-                              textTransform: 'none',
-                              borderRadius: '8px',
-                              borderColor: 'divider',
-                              flexShrink: 0,
-                            }}
-                          >
-                            {tr('Thêm chuyến bay', 'Add flight')}
-                          </LoadingButton>
-                        )}
+                        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexShrink: 0 }}>
+                          {showHiddenFlightStartNow && (
+                            <Tooltip title={t('Start now')} enterDelay={300}>
+                              <span>
+                                <IconButton
+                                  size="small"
+                                  aria-label={t('Start now')}
+                                  data-testid="flights-hidden-start-now-trigger"
+                                  tabIndex={-1}
+                                  disabled={startPermitNow.isPending}
+                                  onClick={() =>
+                                    startPermitNow.mutate(openSession.id, {
+                                      onSuccess: () => {
+                                        createFlight.reset();
+                                      },
+                                    })
+                                  }
+                                  sx={{
+                                    width: 22,
+                                    height: 22,
+                                    p: 0,
+                                    opacity: 0.14,
+                                    transition: 'opacity 160ms ease, transform 160ms ease',
+                                    '&:hover, &:focus-visible': {
+                                      opacity: 0.95,
+                                      transform: 'scale(1.15)',
+                                      bgcolor: 'rgba(16, 185, 129, 0.14)',
+                                    },
+                                  }}
+                                >
+                                  <Box
+                                    sx={{
+                                      width: 7,
+                                      height: 7,
+                                      borderRadius: '50%',
+                                      bgcolor: '#10B981',
+                                    }}
+                                  />
+                                </IconButton>
+                              </span>
+                            </Tooltip>
+                          )}
+                          {canOperateSession && (openSessionFlights.length > 0 || pastFlights.length > 0) && (
+                            <LoadingButton
+                              size="small"
+                              variant="outlined"
+                              color="inherit"
+                              loading={createFlight.isPending}
+                              disabled={deleteFlight.isPending}
+                              onClick={() =>
+                                handleAddFlightClick(
+                                  openSession,
+                                  openSessionFlights,
+                                  getEffectiveNowMs(),
+                                )
+                              }
+                              sx={{
+                                textTransform: 'none',
+                                borderRadius: '8px',
+                                borderColor: 'divider',
+                                flexShrink: 0,
+                              }}
+                            >
+                              {tr('Thêm chuyến bay', 'Add flight')}
+                            </LoadingButton>
+                          )}
+                        </Stack>
                       </Stack>
 
                       {createFlight.isError && (
@@ -3307,6 +3373,15 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                             error={createFlight.error}
                             isError
                             fallbackMessage={tr('Không thể tạo chuyến bay.', 'Could not add the flight.')}
+                          />
+                        </Box>
+                      )}
+                      {startPermitNow.isError && (
+                        <Box sx={{ px: 2, pb: 1.25 }}>
+                          <MutationProblemAlert
+                            error={startPermitNow.error}
+                            isError
+                            fallbackMessage={t('Could not start the field session.')}
                           />
                         </Box>
                       )}
@@ -4017,7 +4092,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                   if (wasAbort && stage === 'flight' && !hadOtherCompletedSession) {
                     const expiredAtAbort = Boolean(
                       inspection?.plannedEndAt &&
-                        new Date(inspection.plannedEndAt).getTime() < Date.now(),
+                        new Date(inspection.plannedEndAt).getTime() < getEffectiveNowMs(),
                     );
                     if (expiredAtAbort) {
                       navigate(getSectionPath('operations', 'inspections'));
@@ -4438,7 +4513,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
               onSuccess: () => {
                 setLastTurnaroundAtMsBySession((prev) => ({
                   ...prev,
-                  [targetSessionId]: Date.now(),
+                  [targetSessionId]: getEffectiveNowMs(),
                 }));
                 setTurnaroundOpen(false);
                 setTurnaroundChecked([]);

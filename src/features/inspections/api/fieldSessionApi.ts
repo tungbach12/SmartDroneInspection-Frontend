@@ -181,6 +181,18 @@ export const fieldSessionApi = {
       )
       .then(() => undefined),
 
+  /** Shift a future approved flight permit start forward to now for an active session. */
+  startPermitNow: (inspectionId: string, sessionId: string) =>
+    api
+      .post<{
+        inspectionId: string;
+        sessionId: string;
+        flightPermitValidFrom: string | null;
+        plannedStartAt: string | null;
+        plannedEndAt: string | null;
+      }>(`/inspections/${inspectionId}/field-sessions/${sessionId}/permit/start-now`)
+      .then((r) => r.data),
+
   /**
    * MF2-10: record completed pre-flight safety verification & start onsite field session.
    */
