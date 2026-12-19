@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   Alert,
   Box,
@@ -26,7 +26,7 @@ import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
 import { SepayVietQrLogoMark, VnPayLogoMark } from '@/shared/ui/PaymentBrandLogos';
 import { StatusChip } from '@/shared/ui/StatusChip';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
-import { getEffectiveNowMs, subscribeDemoClock } from '@/shared/utils/demoClock';
+import { PaymentDeadline } from './PaymentDeadline';
 
 export interface CustomerReportAcceptanceBarProps {
   acceptPending: boolean;
@@ -253,20 +253,9 @@ export function CustomerReportSettlementCard({
   onProceedToVnPay,
   onOpenDispute,
 }: CustomerReportSettlementCardProps) {
-  const { formatDate, formatNumber, t } = useLocale();
+  const { formatNumber, t } = useLocale();
   const [documentError, setDocumentError] = useState<string | null>(null);
   const [documentBusy, setDocumentBusy] = useState(false);
-  const [nowMs, setNowMs] = useState(() => getEffectiveNowMs());
-  useEffect(() => {
-    const syncNow = () => setNowMs(getEffectiveNowMs());
-    const timerId = window.setInterval(syncNow, 60_000);
-    const unsubscribe = subscribeDemoClock(syncNow);
-    return () => {
-      window.clearInterval(timerId);
-      unsubscribe();
-    };
-  }, []);
-
   const downloadPaymentDocument = async () => {
     setDocumentBusy(true);
     setDocumentError(null);
@@ -304,18 +293,9 @@ export function CustomerReportSettlementCard({
   const invoiceRef = paymentStatus?.orderCode
     ? `INV-${paymentStatus.orderCode}`
     : `INV-${inspectionId.slice(0, 8).toUpperCase()}`;
-  const isOverdue = Boolean(
-    !isPaid &&
-      isReportAccepted &&
-      paymentStatus?.paymentDueAt &&
-      new Date(paymentStatus.paymentDueAt).getTime() < nowMs,
-  );
-  const dueLabel = paymentStatus?.paymentDueAt
-    ? t('Pay by {date}').replace(
-        '{date}',
-        formatDate(paymentStatus.paymentDueAt, { dateStyle: 'medium' }),
-      )
-    : t('Awaiting customer payment');
+  const showDeadline =
+    isReportAccepted && !isPaid && paymentStatus?.paymentStatus === 'PAYMENT_DUE' &&
+    (payableAmount == null || payableAmount > 0);
 
   const paymentMethodLabel = formatPaymentMethodLabel(paymentStatus?.paymentMethod, t);
 
@@ -344,13 +324,6 @@ export function CustomerReportSettlementCard({
               tone={isPaid ? 'success' : 'info'}
             />
           )}
-          {isOverdue && (
-            <StatusChip
-              status="overdue"
-              label={t('Overdue')}
-              tone="error"
-            />
-          )}
           <Chip
             size="small"
             variant="outlined"
@@ -367,6 +340,10 @@ export function CustomerReportSettlementCard({
             }}
           />
         </Stack>
+
+        {showDeadline && paymentStatus?.paymentDueAt && (
+          <PaymentDeadline dueAt={paymentStatus.paymentDueAt} />
+        )}
 
         {documentError && (
           <Alert severity="error" sx={{ borderRadius: '8px' }}>
@@ -411,11 +388,6 @@ export function CustomerReportSettlementCard({
                   <Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'text.primary' }}>
                     {t('Service invoice')}
                   </Typography>
-                  {!isPaid && isReportAccepted && (
-                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                      {dueLabel}
-                    </Typography>
-                  )}
                 </Stack>
                 {finance && (
                   <>
@@ -583,11 +555,6 @@ export function CustomerReportSettlementCard({
                   <Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'text.primary' }}>
                     {t('Choose a payment method')}
                   </Typography>
-                  {!amountVnd && (
-                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                      {dueLabel}
-                    </Typography>
-                  )}
                 </Stack>
 
                 <Stack spacing={1.25}>
