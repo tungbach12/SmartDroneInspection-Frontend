@@ -285,6 +285,7 @@ export interface OccurrenceFinanceHistoryDetail {
   commissionAmount: number | null;
   inspectorNetPayout: number | null;
   paymentStatus: string;
+  paymentOverdue?: boolean;
   paymentAmount: number | null;
   refundedAmount: number | null;
   refundStatus: string | null;

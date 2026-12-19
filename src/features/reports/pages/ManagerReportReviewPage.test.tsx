@@ -344,7 +344,7 @@ describe('ManagerReportReviewPage separate review & payout stages', () => {
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Pay Inspector via SePay (VietQR)' }).disabled).toBe(true);
   });
 
-  it('records only the full net payout without enabling ordinary payout while Customer payment is overdue', async () => {
+  it('enables Pay Inspector via SePay (VietQR) with mock pay when Customer payment is overdue', async () => {
     mocks.versionsData = [{ id: 'ver-1', versionNo: 1, status: 'PUBLISHED' }];
     mocks.inspectionData.serviceRequestId = 'req-1';
     mocks.requestData = {
@@ -357,21 +357,25 @@ describe('ManagerReportReviewPage separate review & payout stages', () => {
       inspectorNetPayout: 10200000, commissionAmount: 1800000, commissionRate: 15,
       inspectorBankName: 'VCB', inspectorBankAccountNumber: '00000001', inspectorBankAccountHolder: 'QA',
     };
-    mocks.recordOccurrencePayoutAdvance.mockResolvedValue({});
+
     renderStagePage('payout');
-    fireEvent.click(screen.getByRole('button', { name: 'Record advance payout' }));
-    expect(screen.queryByRole('spinbutton', { name: 'Advance amount (VND)' })).toBeNull();
-    const fullAmount = screen.getByRole<HTMLInputElement>('textbox', { name: 'Advance amount (VND)' });
-    expect(fullAmount.readOnly).toBe(true);
-    expect(fullAmount.value).toBe('10,200,000 ₫');
-    fireEvent.change(screen.getByRole('textbox', { name: 'Transfer reference' }), { target: { value: 'BANK-ADV-1' } });
-    fireEvent.change(screen.getByRole('textbox', { name: 'Reason' }), { target: { value: 'Platform funds' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save advance payout' }));
-    expect(mocks.recordOccurrencePayoutAdvance).toHaveBeenCalledWith('req-1', 'occ-1', {
-      amount: 10200000, payoutReference: 'BANK-ADV-1', reason: 'Platform funds',
+
+    expect(screen.queryByRole('button', { name: 'Record advance payout' })).toBeNull();
+    const payBtn = screen.getByRole<HTMLButtonElement>('button', { name: 'Pay Inspector via SePay (VietQR)' });
+    expect(payBtn.disabled).toBe(false);
+
+    fireEvent.click(payBtn);
+    await waitFor(() => {
+      expect(mocks.createSepayPayoutLinkMutateAsync).toHaveBeenCalledTimes(1);
     });
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Pay Inspector via SePay (VietQR)' }).disabled).toBe(true);
+    expect(await screen.findByText('Inspector payout VietQR')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mock pay' }));
+    await waitFor(() => {
+      expect(mocks.recordOccurrencePayout).toHaveBeenCalledWith('req-1', 'occ-1', {
+        payoutReference: 'SEPAY-MOCK-2001234567',
+      });
+    });
   });
 
   it('hides advance payout and warns when occurrence payout record is missing', () => {
