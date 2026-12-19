@@ -318,6 +318,7 @@ export default function RegisterPage() {
           <Checkbox
             checked={agreed}
             onChange={(e) => setAgreed(e.target.checked)}
+            slotProps={{ input: { 'aria-label': t('I agree to the Terms & Conditions') } }}
             sx={{
               color: '#758984',
               '&.Mui-checked': { color: AUTH_PRIMARY_COLOR },
@@ -363,6 +364,7 @@ export default function RegisterPage() {
         <CustomerGoogleSignIn
           disabled={form.formState.isSubmitting || sendingOtp || otpDialogOpen || verifyingOtp}
           onPendingChange={setGooglePending}
+            registration={{ termsAccepted: agreed }}
         />
       )}
 

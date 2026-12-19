@@ -10,6 +10,7 @@ import RegisterPage from './RegisterPage';
 const mocks = vi.hoisted(() => ({
   fetchGoogleSignInClientId: vi.fn(),
   getAuthErrorMessage: vi.fn(() => 'Registration failed.'),
+  registerWithGoogle: vi.fn(),
   registerOrganization: vi.fn(),
   sendRegistrationOtp: vi.fn(),
 }));
@@ -29,6 +30,7 @@ function duplicateEmailError() {
 vi.mock('../api/authApi', () => ({
   fetchGoogleSignInClientId: mocks.fetchGoogleSignInClientId,
   getAuthErrorMessage: mocks.getAuthErrorMessage,
+  registerWithGoogle: mocks.registerWithGoogle,
   registerOrganization: mocks.registerOrganization,
   sendRegistrationOtp: mocks.sendRegistrationOtp,
 }));
@@ -45,6 +47,7 @@ function renderRegister() {
         <Routes>
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/login" element={<div>Login page</div>} />
+          <Route path="/client/dashboard" element={<div>Customer dashboard</div>} />
         </Routes>
         <LocationProbe />
       </MemoryRouter>
@@ -80,14 +83,53 @@ describe('customer organization registration', () => {
     });
   });
 
-  it('renders configured Google sign-in for returning customers', async () => {
+  it('creates a Customer with Google from the registration page', async () => {
     mocks.fetchGoogleSignInClientId.mockResolvedValue('customer-client-id');
+    mocks.registerWithGoogle.mockResolvedValueOnce({
+      step: 'AUTHENTICATED',
+      accessToken: 'access-token',
+      user: { id: 'google-customer-1', email: 'customer@gmail.com', fullName: 'Customer', roles: ['CUSTOMER'] },
+    });
+    const initialize = vi.fn();
     const renderButton = vi.fn();
-    vi.stubGlobal('google', { accounts: { id: { initialize: vi.fn(), renderButton } } });
+    vi.stubGlobal('google', { accounts: { id: { initialize, renderButton } } });
     renderRegister();
-    await screen.findByText('Use the Gmail address you registered with.');
-    await waitFor(() => expect(renderButton).toHaveBeenCalledOnce());
-    expect(screen.getByRole('button', { name: 'Create account' })).toBeTruthy();
+    await screen.findByText('Create a Customer account with your Gmail address.');
+    await waitFor(() => expect(renderButton).toHaveBeenCalledWith(
+      expect.any(HTMLElement),
+      expect.objectContaining({ text: 'signup_with' }),
+    ));
+    initialize.mock.lastCall?.[0].callback({ credential: 'google-credential' });
+
+    expect(await screen.findByText('Customer dashboard')).toBeTruthy();
+    expect(mocks.registerWithGoogle).toHaveBeenCalledWith('google-credential', true);
+    expect(mocks.sendRegistrationOtp).not.toHaveBeenCalled();
+  });
+
+  it('keeps the registration page open when the Google email already exists', async () => {
+    mocks.fetchGoogleSignInClientId.mockResolvedValue('customer-client-id');
+    mocks.registerWithGoogle.mockRejectedValueOnce(duplicateEmailError());
+    const initialize = vi.fn();
+    vi.stubGlobal('google', { accounts: { id: { initialize, renderButton: vi.fn() } } });
+    renderRegister();
+    await waitFor(() => expect(initialize).toHaveBeenCalledOnce());
+    initialize.mock.lastCall?.[0].callback({ credential: 'google-credential' });
+
+    expect(await screen.findByText(duplicateEmailMessage)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Log in' }).getAttribute('href')).toBe('/login');
+    expect(useAuthStore.getState().status).toBe('anonymous');
+  });
+
+  it('requires accepted terms for Google registration', async () => {
+    mocks.fetchGoogleSignInClientId.mockResolvedValue('customer-client-id');
+    const initialize = vi.fn();
+    vi.stubGlobal('google', { accounts: { id: { initialize, renderButton: vi.fn() } } });
+    renderRegister();
+    await waitFor(() => expect(initialize).toHaveBeenCalledOnce());
+    fireEvent.click(screen.getByRole('checkbox', { name: 'I agree to the Terms & Conditions' }));
+    expect(screen.getByText('Accept the Terms & Conditions to create an account.')).toBeTruthy();
+    initialize.mock.lastCall?.[0].callback({ credential: 'google-credential' });
+    expect(mocks.registerWithGoogle).not.toHaveBeenCalled();
   });
 
   it('requires account details and valid password as part of registration', async () => {
