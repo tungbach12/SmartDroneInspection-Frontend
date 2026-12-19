@@ -25,6 +25,7 @@ import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import { AuthenticatedImage } from '@/shared/ui/AuthenticatedImage';
 import { getErrorMessage } from '@/shared/api/errorMessage';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
+import { getEffectiveNowMs } from '@/shared/utils/demoClock';
 import {
   useInspectionRating,
   useRatingCriteriaCatalog,
@@ -64,7 +65,7 @@ function resolveCriterionLabel(
 
 function getRemainingEditLabel(editableUntil: string | null, t: (k: string) => string): string | null {
   if (!editableUntil) return null;
-  const ms = new Date(editableUntil).getTime() - Date.now();
+  const ms = new Date(editableUntil).getTime() - getEffectiveNowMs();
   if (!Number.isFinite(ms) || ms <= 0) return null;
   const days = Math.ceil(ms / (24 * 60 * 60 * 1000));
   return days <= 1 ? t('Editable today') : `${t('Editable')} · ${days}d`;

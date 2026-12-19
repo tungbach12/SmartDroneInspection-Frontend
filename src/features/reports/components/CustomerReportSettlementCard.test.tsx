@@ -1,7 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  resetDemoClockState,
+  setDemoClockGlobalOffsetMs,
+} from '@/shared/utils/demoClock';
 import { CustomerReportSettlementCard } from './CustomerReportSettlementCard';
 import CustomerReportDeliverablePage from '../pages/CustomerReportDeliverablePage';
 import { inspectionApi } from '@/features/inspections/api/inspectionApi';
@@ -35,6 +39,7 @@ const mockedApi = vi.mocked(inspectionApi);
 describe('CustomerReportSettlementCard & CustomerReportDeliverablePage', () => {
   beforeEach(() => {
     cleanup();
+    resetDemoClockState();
     vi.clearAllMocks();
     window.sessionStorage.clear();
   });
@@ -238,6 +243,43 @@ describe('CustomerReportSettlementCard & CustomerReportDeliverablePage', () => {
     expect(screen.queryByRole('button', { name: 'Download report' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Download payment notice (PDF)' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Reset order' })).toBeNull();
+  });
+
+  it('shows the Overdue badge immediately when the global demo clock crosses paymentDueAt', () => {
+    render(
+      <LocaleProvider>
+        <CustomerReportSettlementCard
+          inspectionId="insp-overdue"
+          versionId="ver-1"
+          versionNo={1}
+          isPaid={false}
+          isReportAccepted
+          paymentStatus={{
+            reportAccepted: true,
+            paid: false,
+            paymentStatus: 'PAYMENT_DUE',
+            amount: 5000000,
+            orderCode: 100099,
+            checkoutUrl: null,
+            paymentDueAt: new Date(Date.now() + 2 * 86_400_000).toISOString(),
+          }}
+          acceptPending={false}
+          sepayPending={false}
+          disputeSubmitted={false}
+          onAcceptReport={vi.fn()}
+          onProceedToSepay={vi.fn()}
+          onOpenDispute={vi.fn()}
+        />
+      </LocaleProvider>,
+    );
+
+    expect(screen.queryByText('Overdue')).toBeNull();
+
+    act(() => {
+      setDemoClockGlobalOffsetMs(5 * 86_400_000);
+    });
+
+    expect(screen.getByText('Overdue')).toBeTruthy();
   });
 
   it('renders Accept Report and Dispute directly at Step 2 (report) and prompts Step 2 at Step 3 (settlement) before acceptance', async () => {

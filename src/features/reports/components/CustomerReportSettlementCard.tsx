@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Alert,
   Box,
@@ -26,6 +26,7 @@ import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
 import { SepayVietQrLogoMark, VnPayLogoMark } from '@/shared/ui/PaymentBrandLogos';
 import { StatusChip } from '@/shared/ui/StatusChip';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
+import { getEffectiveNowMs, subscribeDemoClock } from '@/shared/utils/demoClock';
 
 export interface CustomerReportAcceptanceBarProps {
   acceptPending: boolean;
@@ -255,6 +256,16 @@ export function CustomerReportSettlementCard({
   const { formatDate, formatNumber, t } = useLocale();
   const [documentError, setDocumentError] = useState<string | null>(null);
   const [documentBusy, setDocumentBusy] = useState(false);
+  const [nowMs, setNowMs] = useState(() => getEffectiveNowMs());
+  useEffect(() => {
+    const syncNow = () => setNowMs(getEffectiveNowMs());
+    const timerId = window.setInterval(syncNow, 60_000);
+    const unsubscribe = subscribeDemoClock(syncNow);
+    return () => {
+      window.clearInterval(timerId);
+      unsubscribe();
+    };
+  }, []);
 
   const downloadPaymentDocument = async () => {
     setDocumentBusy(true);
@@ -297,7 +308,7 @@ export function CustomerReportSettlementCard({
     !isPaid &&
       isReportAccepted &&
       paymentStatus?.paymentDueAt &&
-      new Date(paymentStatus.paymentDueAt).getTime() < Date.now(),
+      new Date(paymentStatus.paymentDueAt).getTime() < nowMs,
   );
   const dueLabel = paymentStatus?.paymentDueAt
     ? t('Pay by {date}').replace(

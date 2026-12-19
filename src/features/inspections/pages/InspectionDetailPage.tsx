@@ -464,6 +464,14 @@ export default function InspectionDetailPage() {
   const isPaymentSettled =
     Boolean(paymentStatusQuery?.data?.paid) ||
     paymentStatusQuery?.data?.paymentStatus === 'PAID';
+  const paymentDueAtMs = paymentStatusQuery?.data?.paymentDueAt
+    ? new Date(paymentStatusQuery.data.paymentDueAt).getTime()
+    : Number.NaN;
+  const isPaymentOverdue =
+    isCustomerAccepted &&
+    !isPaymentSettled &&
+    Number.isFinite(paymentDueAtMs) &&
+    paymentDueAtMs < nowMs;
   const payoutStatus = (paymentStatusQuery?.data?.payoutStatus ?? '').toUpperCase();
   const isPayoutSettled = payoutStatus === 'PAID' || payoutStatus === 'SETTLED';
   const showToast = useToastStore((state) => state.showToast);
@@ -1752,6 +1760,44 @@ export default function InspectionDetailPage() {
                 ? `${t('Started at')}: ${formatDateTime(new Date(openSession.startedAt))}`
                 : t('Session active on site')}
             </Typography>
+          </Alert>
+        )}
+
+        {(isCustomer || isReviewerAdmin) && isPaymentOverdue && (
+          <Alert
+            severity="warning"
+            sx={{ mt: 1.5, borderRadius: '10px', alignItems: 'center' }}
+            action={
+              (isCustomer && tabValue !== 'settlement') ||
+              (isReviewerAdmin && tabValue !== 'payout') ? (
+                <Button
+                  color="inherit"
+                  size="small"
+                  onClick={() =>
+                    navigate(
+                      isCustomer
+                        ? `/client/inspections/${inspectionId}/settlement`
+                        : `/${reviewerPortal}/inspections/${inspectionId}/payout`,
+                    )
+                  }
+                  sx={{ textTransform: 'none', fontWeight: 600, whiteSpace: 'nowrap' }}
+                >
+                  {isCustomer ? t('Settlement') : t('Payout')}
+                </Button>
+              ) : undefined
+            }
+          >
+            <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+              {t('Customer payment is overdue')}
+            </Typography>
+            {paymentStatusQuery?.data?.paymentDueAt && (
+              <Typography variant="body2" sx={{ mt: 0.25 }}>
+                {t('Pay by {date}').replace(
+                  '{date}',
+                  formatDateTime(new Date(paymentStatusQuery.data.paymentDueAt)),
+                )}
+              </Typography>
+            )}
           </Alert>
         )}
 
