@@ -88,7 +88,7 @@ export function InspectionWorkDetailDialog({
   const showWorkspaceLink = showMissionDetails || (requiresReassignment && canManageInspection);
   const [surveyMapOpen, setSurveyMapOpen] = useState(false);
 
-  const sessionsQuery = useFieldSessions(inspectionId, open && Boolean(inspectionId));
+  const sessionsQuery = useFieldSessions(inspectionId, open && Boolean(inspection) && showMissionDetails);
   const latestSession = sessionsQuery.data?.at(-1);
   const wasAborted = showMissionDetails && latestSession?.status === 'ABORTED' && inspection?.status === 'SCHEDULED';
 
@@ -116,6 +116,37 @@ export function InspectionWorkDetailDialog({
   const guidance = inspection && showMissionDetails ? resolveOverviewGuidance(inspection, roleView, t) : null;
   const meta = resolveInspectionMetadata(inspection);
   const finance = inspectionId ? resolveInspectorFinanceBreakdown(inspectionId, null) : null;
+  const inactiveScheduleSummary = inspection && (
+    <Paper
+      elevation={0}
+      sx={{
+        p: 2,
+        borderRadius: '10px',
+        bgcolor: 'background.paper',
+        border: '1px solid',
+        borderColor: 'divider',
+      }}
+    >
+      <Grid container spacing={2}>
+        <Grid size={{ xs: 12, sm: 6 }}>
+          <Typography variant="caption" color="text.secondary">
+            {t('Planned Start')}
+          </Typography>
+          <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary' }}>
+            {inspection.plannedStartAt ? formatDateTime(new Date(inspection.plannedStartAt)) : t('Not scheduled')}
+          </Typography>
+        </Grid>
+        <Grid size={{ xs: 12, sm: 6 }}>
+          <Typography variant="caption" color="text.secondary">
+            {t('Planned End')}
+          </Typography>
+          <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary' }}>
+            {inspection.plannedEndAt ? formatDateTime(new Date(inspection.plannedEndAt)) : t('Not specified')}
+          </Typography>
+        </Grid>
+      </Grid>
+    </Paper>
+  );
 
   return (
     <Dialog
@@ -167,13 +198,11 @@ export function InspectionWorkDetailDialog({
           </Box>
           <Box sx={{ minWidth: 0 }}>
             <Typography variant="h6" sx={{ fontWeight: 700, fontSize: '1.125rem', lineHeight: 1.3 }} noWrap>
-              {(showMissionDetails && inspection?.assetName) || t('Inspection work details')}
+              {inspection?.assetName || t('Inspection work details')}
             </Typography>
-            {showMissionDetails && (
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                {t('Inspection ID')}: <span style={{ fontFamily: 'monospace' }}>{inspectionId?.slice(0, 13)}…</span>
-              </Typography>
-            )}
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+              {t('Inspection ID')}: <span style={{ fontFamily: 'monospace' }}>{inspectionId?.slice(0, 13)}…</span>
+            </Typography>
           </Box>
         </Stack>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
@@ -219,28 +248,39 @@ export function InspectionWorkDetailDialog({
             {t('Inspection not found.')}
           </Alert>
         ) : isCancelled ? (
-          <Alert severity="warning" sx={{ borderRadius: '10px' }}>
-            {t('This inspection has been cancelled.')}
-            {inspection.cancellationReason && (
-              <Typography variant="body2" sx={{ mt: 0.5 }}>
-                {t('Reason')}: &ldquo;{inspection.cancellationReason}&rdquo;
-              </Typography>
-            )}
-          </Alert>
+          <Stack spacing={2}>
+            <Alert severity="warning" sx={{ borderRadius: '10px' }}>
+              {t('This inspection has been cancelled.')}
+              {inspection.cancellationReason && (
+                <Typography variant="body2" sx={{ mt: 0.5 }}>
+                  {t('Reason')}: &ldquo;{inspection.cancellationReason}&rdquo;
+                </Typography>
+              )}
+              {inspection.declineReason && (
+                <Typography variant="body2" sx={{ mt: 0.5 }}>
+                  {t('Previous decline reason')}: &ldquo;{inspection.declineReason}&rdquo;
+                </Typography>
+              )}
+            </Alert>
+            {inactiveScheduleSummary}
+          </Stack>
         ) : requiresReassignment ? (
-          <Alert severity="error" sx={{ borderRadius: '10px' }}>
-            <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-              {t('Reassignment required — assigned inspector declined')}
-            </Typography>
-            {inspection.declineReason && (
-              <Typography variant="body2" sx={{ mt: 0.5 }}>
-                {t('Reason')}: &ldquo;{inspection.declineReason}&rdquo;
+          <Stack spacing={2}>
+            <Alert severity="error" sx={{ borderRadius: '10px' }}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                {t('Reassignment required — assigned inspector declined')}
               </Typography>
-            )}
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
-              {t('This flight cannot start until the Manager reassigns or reschedules it.')}
-            </Typography>
-          </Alert>
+              {inspection.declineReason && (
+                <Typography variant="body2" sx={{ mt: 0.5 }}>
+                  {t('Reason')}: &ldquo;{inspection.declineReason}&rdquo;
+                </Typography>
+              )}
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+                {t('This flight cannot start until the Manager reassigns or reschedules it.')}
+              </Typography>
+            </Alert>
+            {inactiveScheduleSummary}
+          </Stack>
         ) : (
           <Stack spacing={2.5}>
             {/* Pending inspector acceptance alert */}

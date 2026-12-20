@@ -335,7 +335,12 @@ describe('InspectionWorkDetailDialog', () => {
     render(<InspectionWorkDetailDialog open inspectionId="insp-12345678-abcd" onClose={vi.fn()} />);
 
     expect(screen.getByText('Declined')).toBeTruthy();
+    expect(screen.getByText('Thu Thiem Bridge No. 2')).toBeTruthy();
+    expect(screen.getByText(/Inspection ID/)).toBeTruthy();
+    expect(screen.getByText('Planned Start')).toBeTruthy();
+    expect(screen.getByText('Planned End')).toBeTruthy();
     expect(screen.getByText(/Drone battery issue/)).toBeTruthy();
+    expect(mockUseFieldSessions).toHaveBeenLastCalledWith('insp-12345678-abcd', false);
     expect(screen.queryByText('Planned work schedule')).toBeNull();
     expect(screen.queryByText('Infrastructure Asset')).toBeNull();
     expect(screen.queryByText('Equipment & Flight Permits')).toBeNull();
@@ -364,6 +369,7 @@ describe('InspectionWorkDetailDialog', () => {
         status: 'CANCELLED',
         assignmentStatus: 'DECLINED',
         reassignmentRequired: true,
+        declineReason: 'Drone battery issue',
         cancellationReason: 'Site access withdrawn',
       },
       isLoading: false,
@@ -373,7 +379,14 @@ describe('InspectionWorkDetailDialog', () => {
     rerender(<InspectionWorkDetailDialog open inspectionId="insp-12345678-abcd" onClose={onClose} />);
 
     expect(screen.getByText('Cancelled')).toBeTruthy();
+    expect(screen.getByText('Thu Thiem Bridge No. 2')).toBeTruthy();
+    expect(screen.getByText(/Inspection ID/)).toBeTruthy();
+    expect(screen.getByText('Planned Start')).toBeTruthy();
+    expect(screen.getByText('Planned End')).toBeTruthy();
     expect(screen.getByText(/Site access withdrawn/)).toBeTruthy();
+    expect(screen.getByText(/Previous decline reason/)).toBeTruthy();
+    expect(screen.getByText(/Drone battery issue/)).toBeTruthy();
+    expect(mockUseFieldSessions).toHaveBeenLastCalledWith('insp-12345678-abcd', false);
     expect(screen.queryByText('Planned work schedule')).toBeNull();
     expect(screen.queryByText('Infrastructure Asset')).toBeNull();
     expect(screen.queryByText('Equipment & Flight Permits')).toBeNull();
