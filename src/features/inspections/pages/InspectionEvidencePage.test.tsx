@@ -116,6 +116,12 @@ vi.mock('react-router-dom', async () => {
   };
 });
 
+vi.mock('@/shared/ui/AuthenticatedImage', () => ({
+  AuthenticatedImage: ({ alt, src }: { alt: string; src: string }) => (
+    <img alt={alt} data-src={src} />
+  ),
+}));
+
 vi.mock('@/shared/ui/AuthenticatedMedia', () => ({
   AuthenticatedMedia: ({
     alt,
@@ -446,11 +452,11 @@ describe('InspectionEvidencePage', () => {
     expect(screen.getAllByText('span.png').length).toBeGreaterThan(0);
     expect(screen.queryByText(/abcdef1234567890/)).toBeNull();
     expect(screen.queryByText(/WEB_UPLOAD/)).toBeNull();
-    // AuthenticatedImage renders the stored content endpoint on its image element.
-    const preview = document.querySelector(
-      'img[data-src*="/api/v1/inspections/inspection-1/evidence/evidence-1/content"]',
-    );
-    expect(preview?.getAttribute('alt')).toBe('span.png');
+    const primary = '/api/v1/inspections/inspection-1/evidence/evidence-1/content';
+    expect(document.querySelector(`img[data-src="${primary}"]`)).toBeNull();
+    expect(screen.getByAltText('span.png').getAttribute('data-src')).toBe(`${primary}?variant=thumb`);
+    fireEvent.click(screen.getByRole('button', { name: /Zoom in span.png/ }));
+    expect(screen.getByRole('dialog').querySelector('img')?.getAttribute('data-src')).toBe(primary);
   });
 
   it('reports an empty evidence register rather than a blank panel', () => {

@@ -28,6 +28,7 @@ import PlaceOutlined from '@mui/icons-material/PlaceOutlined';
 import PlayArrowRounded from '@mui/icons-material/PlayArrowRounded';
 import PlayCircleOutlineRounded from '@mui/icons-material/PlayCircleOutlineRounded';
 import RefreshRounded from '@mui/icons-material/RefreshRounded';
+import { EvidencePhotoPreview } from './EvidencePhotoPreview';
 import { AuthenticatedMedia, type MediaSeekRequest } from '@/shared/ui/AuthenticatedMedia';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { inspectionApi, type EvidenceItem } from '../api/inspectionApi';
@@ -508,6 +509,14 @@ export function EvidencePreviewStage({
                         'Video is being processed into a streamable 1080p rendition. Playback will become available once ready.',
                       )}
                 </Alert>
+              ) : isImage ? (
+                <EvidencePhotoPreview
+                  inspectionId={inspectionId}
+                  evidenceId={selectedEvidence.id}
+                  alt={selectedEvidence.fileName}
+                  maxHeight={compact ? 315 : 480}
+                  sx={{ borderRadius: compact ? '6px' : '8px' }}
+                />
               ) : (
                 <AuthenticatedMedia
                   src={inspectionApi.evidenceContentUrl(inspectionId, selectedEvidence.id)}
