@@ -323,6 +323,7 @@ describe('InspectionDetailPage', () => {
         inspectorName: 'Tran Van Inspector',
         managerName: 'Manager 2',
         plannedStartAt: '2026-11-15T13:14:00Z',
+        plannedEndAt: '2026-11-15T14:44:00Z',
         status: 'IN_PROGRESS',
       },
       isLoading: false,
@@ -338,6 +339,13 @@ describe('InspectionDetailPage', () => {
     expect(screen.getByText('Saigon Bridge Corp')).toBeTruthy();
     expect(screen.getByText('Manager 2')).toBeTruthy();
     expect(screen.getByText(/^Schedule$/i)).toBeTruthy();
+    const expectedStart = new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit' }).format(
+      new Date('2026-11-15T13:14:00Z'),
+    );
+    const expectedEnd = new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit' }).format(
+      new Date('2026-11-15T14:44:00Z'),
+    );
+    expect(screen.getByText(`${expectedStart} – ${expectedEnd}`)).toBeTruthy();
     expect(screen.queryByText('Tran Van Inspector')).toBeNull();
     expect(screen.queryByText(/Confirmed findings/i)).toBeNull();
 
@@ -447,6 +455,10 @@ describe('InspectionDetailPage', () => {
     expect(screen.getByText('Manager 2')).toBeTruthy();
     expect(screen.getByText('Tran Van Inspector')).toBeTruthy();
     expect(screen.getByText(/^Schedule$/i)).toBeTruthy();
+    const expectedStart = new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit' }).format(
+      new Date('2026-11-15T13:14:00Z'),
+    );
+    expect(screen.getByText(expectedStart)).toBeTruthy();
     expect(screen.queryByText('Saigon Bridge Corp')).toBeNull();
     expect(screen.queryByText(/DJI Matrice 350 RTK/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Overview' })).toBeNull();
