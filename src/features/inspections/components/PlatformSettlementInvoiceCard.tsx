@@ -127,9 +127,19 @@ export function PlatformSettlementInvoiceCard({
       : 0;
   const balanceSettledAmount = resolveSettlementPayableAmount(paymentDetails);
   const hasDepositBreakdown = depositPaidAmount > 0 && balanceSettledAmount != null;
+  const depositRateLabel = paymentDetails?.depositRate ?? 30;
+  const finalRateLabel =
+    Number.isFinite(depositRateLabel) && depositRateLabel > 0 && depositRateLabel < 100
+      ? Math.round(100 - depositRateLabel)
+      : null;
 
-  const invoiceRef = paymentDetails?.orderCode ? `INV-${paymentDetails.orderCode}` : null;
+  const invoiceRef = paymentDetails?.orderCode
+    ? hasDepositBreakdown
+      ? `${t('Final order')} #${paymentDetails.orderCode}`
+      : `INV-${paymentDetails.orderCode}`
+    : null;
   const methodLabel = formatPaymentMethodLabel(paymentDetails?.paymentMethod, t);
+  const depositMethodLabel = formatPaymentMethodLabel(paymentDetails?.depositPaymentMethod, t);
   const isAccepted = Boolean(paymentDetails?.reportAccepted || finance.isPaid);
   const canDownloadDocument = Boolean(finance.isPaid || isAccepted);
   const dueLabel = paymentDetails?.paymentDueAt
@@ -141,6 +151,41 @@ export function PlatformSettlementInvoiceCard({
   const confirmedAtLabel = paymentDetails?.paymentConfirmedAt
     ? formatDateTime(paymentDetails.paymentConfirmedAt)
     : null;
+  const depositPaidAtLabel = paymentDetails?.depositPaidAt
+    ? formatDateTime(paymentDetails.depositPaidAt)
+    : null;
+  const formatTxMeta = (parts: {
+    paidAt?: string | null | undefined;
+    method?: string | undefined;
+    orderCode?: number | null | undefined;
+    reference?: string | null | undefined;
+  }) => {
+    const items: string[] = [];
+    if (parts.paidAt) items.push(parts.paidAt);
+    if (parts.method) items.push(parts.method);
+    if (parts.orderCode) items.push(`${t('Order')} #${parts.orderCode}`);
+    const ref = parts.reference?.trim();
+    if (ref && (!parts.orderCode || ref !== String(parts.orderCode))) {
+      items.push(`${t('Ref')}: ${ref}`);
+    }
+    return items.join(' · ');
+  };
+  const depositMeta = formatTxMeta({
+    paidAt: depositPaidAtLabel,
+    method: depositMethodLabel,
+    orderCode: paymentDetails?.depositOrderCode,
+    reference: paymentDetails?.depositPaymentReference,
+  });
+  const finalMeta = formatTxMeta({
+    paidAt: confirmedAtLabel,
+    method: methodLabel || (finance.isPaid ? 'Sepay' : ''),
+    orderCode: paymentDetails?.orderCode,
+    reference: paymentDetails?.paymentReference,
+  });
+  const statusHeadlineAmount =
+    !finance.isPaid && hasDepositBreakdown
+      ? t('{amount} due').replace('{amount}', `${formatNumber(Math.round(balanceSettledAmount))} ₫`)
+      : `${formatNumber(Math.round(finance.totalPrice))} ₫`;
 
   const sectionDividerColor = isDark ? 'rgba(255, 255, 255, 0.14)' : '#D4D4D8';
 
@@ -150,7 +195,7 @@ export function PlatformSettlementInvoiceCard({
         border: isDark ? 'rgba(255, 255, 255, 0.14)' : 'divider',
         titleColor: isDark ? '#6EE7B7' : '#15803D',
         iconColor: isDark ? '#34D399' : '#16A34A',
-        title: t('Customer paid'),
+        title: hasDepositBreakdown ? t('Paid in full (2 payments)') : t('Customer paid'),
         Icon: CheckCircleRounded,
       }
     : isAccepted
@@ -284,7 +329,7 @@ export function PlatformSettlementInvoiceCard({
                     variant="subtitle1"
                     sx={{ fontWeight: 700, color: 'text.primary', fontVariantNumeric: 'tabular-nums' }}
                   >
-                    {`${formatNumber(Math.round(finance.totalPrice))} ₫`}
+                    {statusHeadlineAmount}
                   </Typography>
                 </Stack>
 
@@ -301,28 +346,65 @@ export function PlatformSettlementInvoiceCard({
                   </Stack>
 
                   {finance.isPaid ? (
-                    <>
-                      <Stack direction="row" spacing={2} sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
-                        <Typography variant="body2" color="text.secondary">
-                          {t('Paid at')}
-                        </Typography>
-                        <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary' }}>
-                          {confirmedAtLabel ?? t('Confirmed')}
-                        </Typography>
-                      </Stack>
-                      <Stack direction="row" spacing={2} sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
-                        <Typography variant="body2" color="text.secondary">
-                          {t('Payment method')}
-                        </Typography>
-                        <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary', textAlign: 'right' }}>
-                          {methodLabel || 'Sepay'}
-                          {paymentDetails?.orderCode ? ` · ${t('Order')} #${paymentDetails.orderCode}` : ''}
-                          {paymentDetails?.paymentReference
-                            ? ` · ${t('Ref')}: ${paymentDetails.paymentReference}`
-                            : ''}
-                        </Typography>
-                      </Stack>
-                    </>
+                    hasDepositBreakdown ? (
+                      <>
+                        <Stack direction="row" spacing={2} sx={{ justifyContent: 'space-between', alignItems: 'flex-start', pt: 0.25 }}>
+                          <Box sx={{ minWidth: 0 }}>
+                            <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary' }}>
+                              {`${t('Payment 1 · Deposit')} (${depositRateLabel}%)`}
+                            </Typography>
+                            {depositMeta && (
+                              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.15 }}>
+                                {depositMeta}
+                              </Typography>
+                            )}
+                          </Box>
+                          <Typography variant="body2" sx={{ fontWeight: 700, color: 'text.primary', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                            {`${formatNumber(depositPaidAmount)} ₫`}
+                          </Typography>
+                        </Stack>
+                        <Stack direction="row" spacing={2} sx={{ justifyContent: 'space-between', alignItems: 'flex-start', pt: 0.25 }}>
+                          <Box sx={{ minWidth: 0 }}>
+                            <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary' }}>
+                              {finalRateLabel != null
+                                ? `${t('Payment 2 · Final balance')} (${finalRateLabel}%)`
+                                : t('Payment 2 · Final balance')}
+                            </Typography>
+                            {finalMeta && (
+                              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.15 }}>
+                                {finalMeta}
+                              </Typography>
+                            )}
+                          </Box>
+                          <Typography variant="body2" sx={{ fontWeight: 700, color: 'text.primary', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                            {`${formatNumber(Math.round(balanceSettledAmount))} ₫`}
+                          </Typography>
+                        </Stack>
+                      </>
+                    ) : (
+                      <>
+                        <Stack direction="row" spacing={2} sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                          <Typography variant="body2" color="text.secondary">
+                            {t('Paid at')}
+                          </Typography>
+                          <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary' }}>
+                            {confirmedAtLabel ?? t('Confirmed')}
+                          </Typography>
+                        </Stack>
+                        <Stack direction="row" spacing={2} sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                          <Typography variant="body2" color="text.secondary">
+                            {t('Payment method')}
+                          </Typography>
+                          <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary', textAlign: 'right' }}>
+                            {methodLabel || 'Sepay'}
+                            {paymentDetails?.orderCode ? ` · ${t('Order')} #${paymentDetails.orderCode}` : ''}
+                            {paymentDetails?.paymentReference
+                              ? ` · ${t('Ref')}: ${paymentDetails.paymentReference}`
+                              : ''}
+                          </Typography>
+                        </Stack>
+                      </>
+                    )
                   ) : (
                     <Stack direction="row" spacing={2} sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
                       <Typography variant="body2" color="text.secondary">

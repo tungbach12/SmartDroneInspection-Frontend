@@ -353,6 +353,9 @@ export interface ReportPaymentStatusDetails {
   balanceAmount?: number | null;
   depositStatus?: 'UNPAID' | 'PAID' | string | null;
   depositPaidAt?: string | null;
+  depositOrderCode?: number | null;
+  depositPaymentMethod?: string | null;
+  depositPaymentReference?: string | null;
 }
 
 export interface ManualDraftInput {}
