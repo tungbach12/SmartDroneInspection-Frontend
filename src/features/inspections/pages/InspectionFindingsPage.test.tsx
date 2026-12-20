@@ -242,6 +242,24 @@ describe('InspectionFindingsPage', () => {
     expect(screen.getByRole('checkbox', { name: /Only photos with defects/i })).toBeTruthy();
   });
 
+  it('allows manual findings on captured frames and excludes the source video from edit targets', () => {
+    mocks.evidenceQuery.data = [
+      { ...imageEvidence(), id: 'video-1', fileName: 'flight.mp4', contentType: 'video/mp4' },
+      { ...imageEvidence(), fileName: 'frame.png', sourceVideoEvidenceId: 'video-1' },
+    ];
+    mocks.findingsQuery.data = [undecidedFinding()];
+    renderWithRouter(<InspectionFindingsPage />);
+
+    expect(screen.getByText('flight.mp4')).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /Add manual finding/i })).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: /Capture frame/i })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Evidence' }));
+    const options = within(screen.getByRole('listbox'));
+    expect(options.getByRole('option', { name: 'frame.png' })).toBeTruthy();
+    expect(options.queryByRole('option', { name: 'flight.mp4' })).toBeNull();
+  });
+
   it('lets the Inspector edit a manual finding on its capture and move it to another photo', async () => {
     mocks.evidenceQuery = {
       data: [imageEvidence(), { ...imageEvidence(), id: 'evidence-2', fileName: 'detail.png' }],

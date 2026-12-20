@@ -133,6 +133,7 @@ export function EvidenceCaptureGroup(props: EvidenceCaptureGroupProps) {
 
   const hasFindings = props.findings.length > 0;
   const isImage = Boolean(props.evidence?.contentType.startsWith('image/'));
+  const isVideo = props.evidence?.contentType.startsWith('video/');
   const lat = props.evidence?.latitude;
   const lon = props.evidence?.longitude;
   const hasGps =
@@ -492,7 +493,7 @@ export function EvidenceCaptureGroup(props: EvidenceCaptureGroupProps) {
               </Box>
             )}
 
-            {props.evidence && !isImage && props.evidence.contentType.startsWith('video/') && (
+            {props.evidence && isVideo && (
               <Box
                 sx={{
                   borderRadius: '8px',
@@ -596,7 +597,7 @@ export function EvidenceCaptureGroup(props: EvidenceCaptureGroupProps) {
             </Stack>
 
             {/* Manual Finding Action co-located cleanly in Findings column */}
-            {props.isInspector && !props.isReportLocked && props.evidence ? (
+            {props.isInspector && !props.isReportLocked && props.evidence && !isVideo ? (
               <Box sx={{ mt: 2, pt: 1.5, borderTop: '1px solid', borderColor: 'divider' }}>
                 {props.manualFindingOpen ? (
                   <Box
