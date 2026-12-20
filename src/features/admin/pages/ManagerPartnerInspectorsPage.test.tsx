@@ -168,17 +168,18 @@ describe('ManagerPartnerInspectorsPage', () => {
     const account = within(disabledRow).getByRole('group', { name: 'Account status' });
     const profile = within(disabledRow).getByRole('group', { name: 'Profile status' });
     expect(within(account).getByText('Disabled account')).toBeTruthy();
-    expect(within(profile).getByText('Verified')).toBeTruthy();
+    expect(await within(profile).findByText('Verified')).toBeTruthy();
 
-    fireEvent.mouseDown(screen.getByLabelText('Status'));
+    const statusFilter = screen.getByRole('combobox', { name: /^Status\b/ });
+    fireEvent.mouseDown(statusFilter);
     fireEvent.click(await screen.findByRole('option', { name: 'Verified' }));
-    const activeRow = screen.getByRole('row', { name: /Pham Van Bay/ });
+    const activeRow = await screen.findByRole('row', { name: /Pham Van Bay/ });
     expect(within(within(activeRow).getByRole('group', { name: 'Account status' })).getByText('Active')).toBeTruthy();
     expect(screen.queryByRole('row', { name: /Do Thi Phi Cong/ })).toBeNull();
 
-    fireEvent.mouseDown(screen.getByLabelText('Status'));
+    fireEvent.mouseDown(statusFilter);
     fireEvent.click(await screen.findByRole('option', { name: 'Disabled account' }));
-    expect(screen.getByRole('row', { name: /Do Thi Phi Cong/ })).toBeTruthy();
+    expect(await screen.findByRole('row', { name: /Do Thi Phi Cong/ })).toBeTruthy();
     expect(screen.queryByRole('row', { name: /Pham Van Bay/ })).toBeNull();
   });
 
@@ -194,7 +195,7 @@ describe('ManagerPartnerInspectorsPage', () => {
     const summary = within(row).getByRole('cell');
     expect(within(summary).getByText('Pham Van Bay')).toBeTruthy();
     expect(within(summary).getByText('Active')).toBeTruthy();
-    expect(within(summary).getByText('Verified')).toBeTruthy();
+    expect(await within(summary).findByText('Verified')).toBeTruthy();
     fireEvent.click(within(summary).getByRole('button', { name: 'Pilot profile' }));
     await waitFor(() => expect(mocks.getProfile).toHaveBeenCalledWith('ins-1'));
   });
