@@ -77,20 +77,6 @@ function CaptureLocationField({
   return <Field label={t('Capture location')} value={formatted} stacked={stacked} />;
 }
 
-function evidenceGridColumns(count: number) {
-  if (count <= 1) {
-    return { xs: '1fr', md: 'minmax(0, 560px)' };
-  }
-  if (count === 2) {
-    return { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' };
-  }
-  return {
-    xs: '1fr',
-    sm: 'repeat(2, minmax(0, 1fr))',
-    lg: 'repeat(3, minmax(0, 1fr))',
-  };
-}
-
 function EvidenceThumbBox({
   inspectionId,
   evidenceId,
@@ -103,7 +89,7 @@ function EvidenceThumbBox({
   return (
     <Box
       sx={{
-        height: 176,
+        aspectRatio: '16 / 9',
         width: '100%',
         borderRadius: '8px',
         overflow: 'hidden',
@@ -122,7 +108,7 @@ function EvidenceThumbBox({
         sx={{
           width: '100%',
           height: '100%',
-          objectFit: 'cover',
+          objectFit: 'contain',
           borderRadius: 0,
         }}
       />
@@ -1626,7 +1612,7 @@ export function ReportDerivedSections({
                       <Box
                         sx={{
                           display: 'grid',
-                          gridTemplateColumns: evidenceGridColumns(catGroup.items.length),
+                          gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 300px), 1fr))',
                           gap: 1.75,
                           alignItems: 'stretch',
                         }}
@@ -1645,6 +1631,7 @@ export function ReportDerivedSections({
                       <Box
                         key={item.id}
                         sx={{
+                          minWidth: 0,
                           border: '1px solid',
                           borderColor: 'divider',
                           borderRadius: '10px',
