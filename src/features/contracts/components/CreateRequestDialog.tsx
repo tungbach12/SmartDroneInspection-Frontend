@@ -34,6 +34,7 @@ import { LoadingButton } from '@/shared/ui/LoadingButton';
 import { paginateItems } from '@/shared/ui/pagination';
 import { formatLocationLabel } from '@/shared/ui/formatLocation';
 import { getErrorMessage } from '@/shared/api/errorMessage';
+import { type GeoPointDto } from '@/shared/airspace/airspaceZones';
 import { NoFlyFootprintAlert } from '@/shared/airspace/RestrictedAirspaceNotice';
 import { type CreateServiceRequestInput, type ServiceRequest } from '../api/contractApi';
 import {
@@ -59,6 +60,7 @@ interface CreateRequestDialogAsset {
   longitude?: number | null;
   structureHeightMeters?: number | null;
   footprintAreaSquareMeters?: number | null;
+  boundaryPolygon?: GeoPointDto[] | null | undefined;
 }
 
 interface CreateRequestDialogProps {
@@ -736,6 +738,7 @@ export function CreateRequestDialog({
           latitude={assetItem.latitude}
           longitude={assetItem.longitude}
           footprintAreaSquareMeters={assetItem.footprintAreaSquareMeters}
+          boundaryPolygon={assetItem.boundaryPolygon}
         />
       ))}
 

@@ -273,6 +273,12 @@ describe('ManagerAssetOverview', () => {
         locationText: '{"label":"Ninh Kieu, Can Tho","latitude":10.0341,"longitude":105.788}',
         latitude: 10.0341,
         longitude: 105.788,
+        boundaryPolygon: [
+          { latitude: 10.0338, longitude: 105.7875 },
+          { latitude: 10.0344, longitude: 105.7875 },
+          { latitude: 10.0344, longitude: 105.7885 },
+          { latitude: 10.0338, longitude: 105.7885 },
+        ],
         structureHeightMeters: 42,
         footprintAreaSquareMeters: 1200,
         inspectionItems: ['Deck', 'Piers'],
@@ -321,6 +327,8 @@ describe('ManagerAssetOverview', () => {
     expect(dialog.textContent).toContain('Bridge');
     expect(dialog.textContent).toContain('10.034100, 105.788000');
     expect(dialog.textContent).toContain('CLEAR_ZONE');
+    expect(within(dialog).getByTestId('request-asset-overview-map')).toBeTruthy();
+    expect(within(dialog).getByTestId('asset-boundary-polygon')).toBeTruthy();
     expect(dialog.textContent).not.toContain('Coordinates are outside published static');
     expect(dialog.textContent).not.toContain('Inspection items');
     expect(dialog.textContent).not.toContain('Items status');

@@ -24,8 +24,12 @@ import {
 } from './AirspaceNoFlyMap';
 import {
   CAMBAY_PORTAL_URL,
+  computePolygonCentroid,
   evaluateAirspace,
+  evaluateAirspacePolygon,
   extractCoordinates,
+  toLatLonPoints,
+  type GeoPointDto,
 } from './airspaceZones';
 import { useIsDarkMode } from '@/app/layouts/ColorModeContext';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
@@ -37,6 +41,7 @@ export interface AirspaceFlightPlannerDialogProps {
   locationText?: string | null | undefined;
   latitude?: number | null | undefined;
   longitude?: number | null | undefined;
+  boundaryPolygon?: GeoPointDto[] | null | undefined;
   inspectionItems?: (string | InspectionCheckpointItem)[] | undefined;
   canEditCoordinates?: boolean | undefined;
   onApplyCoordinates?: (
@@ -55,6 +60,7 @@ export function AirspaceFlightPlannerDialog({
   locationText,
   latitude,
   longitude,
+  boundaryPolygon,
   inspectionItems,
   canEditCoordinates = false,
   onApplyCoordinates,
@@ -64,9 +70,11 @@ export function AirspaceFlightPlannerDialog({
   const isDark = useIsDarkMode();
   const { t } = useLocale();
 
+  const polyPoints = toLatLonPoints(boundaryPolygon);
+  const polyCentroid = computePolygonCentroid(polyPoints);
   const resolved = extractCoordinates(locationText, latitude, longitude);
-  const [draftLat, setDraftLat] = useState<number | null>(resolved.latitude);
-  const [draftLon, setDraftLon] = useState<number | null>(resolved.longitude);
+  const [draftLat, setDraftLat] = useState<number | null>(resolved.latitude ?? polyCentroid?.lat ?? null);
+  const [draftLon, setDraftLon] = useState<number | null>(resolved.longitude ?? polyCentroid?.lon ?? null);
   const [draftPlaceName, setDraftPlaceName] = useState<string | undefined>(
     resolved.label || undefined,
   );
@@ -75,10 +83,15 @@ export function AirspaceFlightPlannerDialog({
     lon: number;
   } | null>(initialPilotLocation ?? null);
 
-  const activeLat = draftLat ?? resolved.latitude ?? 10.7805;
-  const activeLon = draftLon ?? resolved.longitude ?? 106.7108;
+  const activeLat = draftLat ?? resolved.latitude ?? polyCentroid?.lat ?? 10.7805;
+  const activeLon = draftLon ?? resolved.longitude ?? polyCentroid?.lon ?? 106.7108;
 
-  const evaluation = evaluateAirspace(activeLat, activeLon);
+  const evaluation =
+    draftLat == null && draftLon == null && polyPoints.length >= 3
+      ? evaluateAirspacePolygon(polyPoints)
+      : polyPoints.length >= 3 && draftLat === resolved.latitude && draftLon === resolved.longitude
+        ? evaluateAirspacePolygon(polyPoints)
+        : evaluateAirspace(activeLat, activeLon);
 
   const handleSelectCoordinates = (
     lat: number,
@@ -232,6 +245,7 @@ export function AirspaceFlightPlannerDialog({
           locationText={locationText}
           latitude={activeLat}
           longitude={activeLon}
+          boundaryPolygon={boundaryPolygon}
           inspectionItems={inspectionItems}
           initialPilotLocation={pilotLocation ?? undefined}
           onSelectCoordinates={

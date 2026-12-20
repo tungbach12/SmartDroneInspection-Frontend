@@ -592,6 +592,9 @@ export function InspectionWorkDetailDialog({
           onClose={() => setSurveyMapOpen(false)}
           assetName={inspection.assetName || t('Inspected Asset')}
           locationText={inspection.locationText}
+          latitude={inspection.assetLatitude}
+          longitude={inspection.assetLongitude}
+          boundaryPolygon={inspection.assetBoundaryPolygon}
           inspectionItems={inspection.inspectionItems ?? []}
         />
       )}

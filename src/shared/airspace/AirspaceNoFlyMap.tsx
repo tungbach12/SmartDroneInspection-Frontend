@@ -36,12 +36,16 @@ import TaskAltRounded from '@mui/icons-material/TaskAltRounded';
 import {
   CAMBAY_PORTAL_URL,
   VIETNAM_AIRSPACE_ZONES,
+  computePolygonCentroid,
   evaluateAirspace,
+  evaluateAirspacePolygon,
   extractCoordinates,
   findSafeTakeoffPoint,
   haversineDistanceMeters,
   searchVietnamLandmarks,
+  toLatLonPoints,
   type AirspaceZone,
+  type GeoPointDto,
   type LandmarkLocation,
 } from './airspaceZones';
 import { BqpAirspaceLegend } from './BqpAirspaceLegend';
@@ -71,6 +75,7 @@ export interface AirspaceNoFlyMapProps {
   locationText?: string | null | undefined;
   latitude?: number | null | undefined;
   longitude?: number | null | undefined;
+  boundaryPolygon?: GeoPointDto[] | null | undefined;
   onSelectCoordinates?: ((latitude: number, longitude: number, placeName?: string) => void) | undefined;
   compact?: boolean | undefined;
   height?: number | string | undefined;
@@ -127,6 +132,7 @@ export function AirspaceNoFlyMap({
   locationText,
   latitude,
   longitude,
+  boundaryPolygon,
   onSelectCoordinates,
   compact = false,
   height,
@@ -138,10 +144,16 @@ export function AirspaceNoFlyMap({
 }: AirspaceNoFlyMapProps) {
   const isDark = useIsDarkMode();
   const { locale, t } = useLocale();
+  const boundaryPoints = useMemo(() => toLatLonPoints(boundaryPolygon), [boundaryPolygon]);
+  const boundaryCentroid = useMemo(
+    () => computePolygonCentroid(boundaryPoints),
+    [boundaryPoints],
+  );
   const resolved = extractCoordinates(locationText, latitude, longitude);
-  const baseLat = resolved.latitude ?? DEFAULT_CENTER.lat;
-  const baseLon = resolved.longitude ?? DEFAULT_CENTER.lon;
-  const hasCoordinates = resolved.latitude != null && resolved.longitude != null;
+  const baseLat = resolved.latitude ?? boundaryCentroid?.lat ?? DEFAULT_CENTER.lat;
+  const baseLon = resolved.longitude ?? boundaryCentroid?.lon ?? DEFAULT_CENTER.lon;
+  const hasCoordinates =
+    (resolved.latitude != null && resolved.longitude != null) || boundaryCentroid != null;
 
   const targetStorageKey = `sdi-airspace-target:${
     assetName?.trim() || (typeof window !== 'undefined' ? window.location.pathname : 'default')
@@ -294,8 +306,11 @@ export function AirspaceNoFlyMap({
   const centerLat = viewOffset ? viewOffset.lat : activeLat;
   const centerLon = viewOffset ? viewOffset.lon : activeLon;
 
-  const localEvaluation = evaluateAirspace(activeLat, activeLon);
-  const remoteEvaluation = useRemoteAirspaceEvaluation(activeLat, activeLon);
+  const activePolygon = boundaryPoints.length >= 3 ? boundaryPoints : undefined;
+  const localEvaluation = activePolygon
+    ? evaluateAirspacePolygon(activePolygon)
+    : evaluateAirspace(activeLat, activeLon);
+  const remoteEvaluation = useRemoteAirspaceEvaluation(activeLat, activeLon, activePolygon);
   const evaluation = remoteEvaluation ?? localEvaluation;
   const visibleCambayLayers = useMemo<ReadonlySet<CambayLayerId> | undefined>(() => {
     if (zoneFilter === 'NO_FLY_ZONE') return new Set<CambayLayerId>([1]);
@@ -1283,6 +1298,24 @@ export function AirspaceNoFlyMap({
             })}
 
             {/* Flight Vector Line from Pilot Take-off Location to Asset Target */}
+            {boundaryPoints.length >= 3 && (
+              <polygon
+                data-testid="asset-boundary-polygon"
+                points={boundaryPoints
+                  .map((pt) => {
+                    const px = lonToWorldX(pt.lon, zoom) - topLeftWorldX;
+                    const py = latToWorldY(pt.lat, zoom) - topLeftWorldY;
+                    return `${px.toFixed(1)},${py.toFixed(1)}`;
+                  })
+                  .join(' ')}
+                fill="rgba(56, 189, 248, 0.16)"
+                stroke="#38bdf8"
+                strokeWidth={2.25}
+                strokeDasharray="6 4"
+                style={{ pointerEvents: 'none' }}
+              />
+            )}
+
             {pilotX != null && pilotY != null && (
               <g>
                 <line

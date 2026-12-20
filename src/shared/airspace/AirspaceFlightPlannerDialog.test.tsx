@@ -62,4 +62,24 @@ describe('AirspaceFlightPlannerDialog', () => {
     );
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it('renders declared asset boundary polygon and evaluates airspace across the full polygon', () => {
+    render(
+      <AirspaceFlightPlannerDialog
+        open={true}
+        onClose={vi.fn()}
+        assetName="Cầu giáp vùng cấm"
+        latitude={10.80}
+        longitude={106.68}
+        boundaryPolygon={[
+          { latitude: 10.799, longitude: 106.679 },
+          { latitude: 10.819, longitude: 106.652 },
+          { latitude: 10.798, longitude: 106.682 },
+        ]}
+      />,
+    );
+
+    expect(screen.getByTestId('asset-boundary-polygon')).toBeTruthy();
+    expect(screen.getByText(/VÙNG CẤM BAY \(NO-FLY\)/i)).toBeTruthy();
+  });
 });

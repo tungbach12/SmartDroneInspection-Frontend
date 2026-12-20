@@ -2,8 +2,11 @@ import { Alert, Box, Stack, Typography, type SxProps, type Theme } from '@mui/ma
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { GlassRestrictedZoneIcon } from '@/shared/ui/GradientGlassIcons';
 import {
+  evaluateAirspacePolygon,
   evaluateFootprintNoFlyOverlap,
   getRestrictedAirspaceSummary,
+  toLatLonPoints,
+  type GeoPointDto,
 } from './airspaceZones';
 
 interface RestrictedAirspaceChipProps {
@@ -61,6 +64,7 @@ interface NoFlyFootprintAlertProps {
   latitude?: number | null | undefined;
   longitude?: number | null | undefined;
   footprintAreaSquareMeters: number | null | undefined;
+  boundaryPolygon?: GeoPointDto[] | null | undefined;
   sx?: SxProps<Theme>;
 }
 
@@ -68,9 +72,40 @@ export function NoFlyFootprintAlert({
   latitude,
   longitude,
   footprintAreaSquareMeters,
+  boundaryPolygon,
   sx,
 }: NoFlyFootprintAlertProps) {
   const { locale } = useLocale();
+  const polyPoints = toLatLonPoints(boundaryPolygon);
+  if (polyPoints.length >= 3) {
+    const polygonEvaluation = evaluateAirspacePolygon(polyPoints);
+    if (polygonEvaluation.classification !== 'NO_FLY_ZONE') return null;
+    const noFlyZone = polygonEvaluation.matchingZones.find((z) => z.zoneType === 'NO_FLY_ZONE');
+    const zoneName = noFlyZone?.name ?? (locale === 'vi' ? 'Vùng cấm bay' : 'No-Fly Zone');
+    const headline =
+      locale === 'vi'
+        ? `Cảnh báo phạm vi giao vùng cấm bay: ${zoneName}`
+        : `Boundary overlaps No-Fly Zone: ${zoneName}`;
+    const message =
+      locale === 'vi'
+        ? `Ranh giới công trình (polygon) cắt vào "${zoneName}". Phần nằm trong vùng cấm tuyệt đối không được phép bay.`
+        : `The declared asset boundary polygon overlaps "${zoneName}". Portions inside the No-Fly Zone cannot be flown.`;
+    return (
+      <Alert
+        severity="error"
+        sx={[{ borderRadius: '10px' }, ...(Array.isArray(sx) ? sx : sx ? [sx] : [])]}
+      >
+        <Stack spacing={0.5}>
+          <Typography variant="body2" sx={{ fontWeight: 700 }}>
+            {headline}
+          </Typography>
+          <Typography variant="caption" sx={{ fontWeight: 700, color: 'error.dark' }}>
+            {message}
+          </Typography>
+        </Stack>
+      </Alert>
+    );
+  }
   const overlap = evaluateFootprintNoFlyOverlap(latitude, longitude, footprintAreaSquareMeters);
   if (!overlap) return null;
 

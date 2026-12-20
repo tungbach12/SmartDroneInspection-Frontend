@@ -25,7 +25,13 @@ import { documentApi, type AssetDocument } from '@/features/assets/api/documentA
 import { buildGoogleMapsExternalUrl } from '@/features/assets/components/AssetLocationPickerModal';
 import { useAssetDocuments } from '@/features/assets/hooks/useAssetDocuments';
 import { useCategories } from '@/features/assets/hooks/useCatalog';
-import { evaluateAirspace } from '@/shared/airspace/airspaceZones';
+import {
+  computePolygonCentroid,
+  evaluateAirspace,
+  evaluateAirspacePolygon,
+  toLatLonPoints,
+} from '@/shared/airspace/airspaceZones';
+import { CleanTileMapView } from '@/features/inspections/components/EvidenceGpsMapDialog';
 import { localizeCategoryName } from '@/shared/i18n/inspectionItemsI18n';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { AuthenticatedImage } from '@/shared/ui/AuthenticatedImage';
@@ -62,11 +68,17 @@ function AssetOverviewDialogBody({
   const matchedCategory = categoriesQuery.data?.find((cat) => cat.id === asset?.categoryId);
   const categoryName = matchedCategory ? localizeCategoryName(matchedCategory, locale) : null;
   const locationLabel = formatLocationLabel(asset?.locationText ?? fallbackLocation);
+  const boundaryPoints = toLatLonPoints(asset?.boundaryPolygon);
+  const boundaryCentroid = computePolygonCentroid(boundaryPoints);
   const hasCoordinates = asset?.latitude != null && asset?.longitude != null;
+  const mapLat = asset?.latitude ?? boundaryCentroid?.lat ?? null;
+  const mapLon = asset?.longitude ?? boundaryCentroid?.lon ?? null;
   const airspace =
-    hasCoordinates && asset?.latitude != null && asset?.longitude != null
-      ? evaluateAirspace(asset.latitude, asset.longitude)
-      : null;
+    boundaryPoints.length >= 3
+      ? evaluateAirspacePolygon(boundaryPoints)
+      : hasCoordinates && asset?.latitude != null && asset?.longitude != null
+        ? evaluateAirspace(asset.latitude, asset.longitude)
+        : null;
 
   const openDocument = async (doc: AssetDocument) => {
     setDownloadingId(doc.id);
@@ -230,6 +242,38 @@ function AssetOverviewDialogBody({
               />
             ))}
           </Stack>
+        )}
+        {mapLat != null && mapLon != null && (
+          <Box sx={{ mt: 1.5 }}>
+            <CleanTileMapView
+              centerLat={mapLat}
+              centerLon={mapLon}
+              mapStyle="satellite"
+              boundaryPolygon={asset?.boundaryPolygon}
+              markers={
+                hasCoordinates && asset?.latitude != null && asset?.longitude != null
+                  ? [
+                      {
+                        id: assetId,
+                        latitude: asset.latitude,
+                        longitude: asset.longitude,
+                        label: asset.name || fallbackName || t('Asset'),
+                        ariaLabel: asset.name || fallbackName || t('Asset'),
+                        color: '#EA4335',
+                        variant: 'pin',
+                        selected: true,
+                      },
+                    ]
+                  : []
+              }
+              width={520}
+              height={220}
+              minHeight={180}
+              maxHeight={225}
+              initialZoom={17}
+              testId="request-asset-overview-map"
+            />
+          </Box>
         )}
       </Box>
 
