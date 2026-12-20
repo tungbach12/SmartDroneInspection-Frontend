@@ -6,7 +6,12 @@ interface GoogleIdentity {
   }): void;
   renderButton(
     parent: HTMLElement,
-    options: { theme: 'outline' | 'filled_black'; size: 'large'; locale: string },
+    options: {
+      theme: 'outline' | 'filled_black';
+      size: 'large';
+      locale: string;
+      text: 'signin_with' | 'signup_with';
+    },
   ): void;
 }
 

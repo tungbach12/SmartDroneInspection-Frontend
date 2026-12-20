@@ -263,6 +263,10 @@ export function loginWithGoogle(idToken: string): Promise<AuthFlowResponse> {
   return postAuthFlow('/auth/google', { idToken });
 }
 
+export function registerWithGoogle(idToken: string, termsAccepted: boolean): Promise<AuthFlowResponse> {
+  return postAuthFlow('/auth/google/register', { idToken, termsAccepted });
+}
+
 export async function fetchGoogleSignInClientId(): Promise<string | null> {
   const { data } = await api.get<{ clientId?: string | null }>('/auth/google', { timeout: 5_000 });
   return data.clientId?.trim() || null;
