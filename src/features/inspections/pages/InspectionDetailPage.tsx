@@ -437,9 +437,26 @@ export default function InspectionDetailPage() {
   const primaryAssetPhotoId = inspection?.assetPhotoDocumentIds?.[0] ?? null;
   const droneShortName =
     inspection?.droneModel || inspection?.droneSerialNumber || t('Unassigned');
-  const shortScheduleLabel = inspection?.plannedStartAt
-    ? formatDate(new Date(inspection.plannedStartAt))
-    : null;
+  const scheduleSummary = (() => {
+    if (!inspection?.plannedStartAt) return null;
+    const startDate = new Date(inspection.plannedStartAt);
+    if (Number.isNaN(startDate.getTime())) return null;
+    const endDate = inspection.plannedEndAt ? new Date(inspection.plannedEndAt) : null;
+    const hasValidEnd = Boolean(endDate && !Number.isNaN(endDate.getTime()));
+    const sameDay =
+      !hasValidEnd ||
+      (startDate.getFullYear() === endDate!.getFullYear() &&
+        startDate.getMonth() === endDate!.getMonth() &&
+        startDate.getDate() === endDate!.getDate());
+    const dateLabel = sameDay
+      ? formatDate(startDate)
+      : `${formatDate(startDate)} – ${formatDate(endDate!)}`;
+    const startTime = formatDate(startDate, { hour: '2-digit', minute: '2-digit' });
+    const timeWindow = hasValidEnd
+      ? `${startTime} – ${formatDate(endDate!, { hour: '2-digit', minute: '2-digit' })}`
+      : startTime;
+    return { dateLabel, timeWindow };
+  })();
   const hasPublishedVersion = Boolean(
     versions.data?.some((version) => version.status === 'PUBLISHED'),
   );
@@ -1195,6 +1212,7 @@ export default function InspectionDetailPage() {
           const contextSummaryColumns: Array<{
             label: string;
             value: string;
+            secondaryValue?: string;
             tabular?: boolean;
             modalKey?: Exclude<InspectionContextModalType, null> | undefined;
             avatarUrl?: string | null;
@@ -1237,8 +1255,13 @@ export default function InspectionDetailPage() {
               droneId: inspection.droneId,
             });
           }
-          if (!isReviewerAdmin && shortScheduleLabel) {
-            contextSummaryColumns.push({ label: t('Schedule'), value: shortScheduleLabel, tabular: true });
+          if (!isReviewerAdmin && scheduleSummary) {
+            contextSummaryColumns.push({
+              label: t('Schedule'),
+              value: scheduleSummary.dateLabel,
+              secondaryValue: scheduleSummary.timeWindow,
+              tabular: true,
+            });
           }
           const hasOverviewPanel =
             !isReviewerAdmin &&
@@ -1504,19 +1527,40 @@ export default function InspectionDetailPage() {
                             </Typography>
                           </ButtonBase>
                         ) : (
-                          <Typography
-                            variant="body2"
-                            noWrap
-                            title={col.value}
-                            sx={{
-                              color: 'text.primary',
-                              fontWeight: 600,
-                              fontSize: '0.84rem',
-                              fontVariantNumeric: col.tabular ? 'tabular-nums' : undefined,
-                            }}
+                          <Box
+                            title={col.secondaryValue ? `${col.value} · ${col.secondaryValue}` : col.value}
+                            sx={{ minWidth: 0 }}
                           >
-                            {col.value}
-                          </Typography>
+                            <Typography
+                              variant="body2"
+                              noWrap
+                              sx={{
+                                color: 'text.primary',
+                                fontWeight: 600,
+                                fontSize: '0.84rem',
+                                lineHeight: 1.25,
+                                fontVariantNumeric: col.tabular ? 'tabular-nums' : undefined,
+                              }}
+                            >
+                              {col.value}
+                            </Typography>
+                            {col.secondaryValue && (
+                              <Typography
+                                variant="caption"
+                                noWrap
+                                sx={{
+                                  display: 'block',
+                                  color: 'text.secondary',
+                                  fontWeight: 500,
+                                  fontSize: '0.75rem',
+                                  lineHeight: 1.25,
+                                  fontVariantNumeric: col.tabular ? 'tabular-nums' : undefined,
+                                }}
+                              >
+                                {col.secondaryValue}
+                              </Typography>
+                            )}
+                          </Box>
                         )}
                       </Box>
                     ))}
