@@ -3577,6 +3577,7 @@
   "Inspection Cancelled": "Đợt kiểm tra đã hủy",
   "This inspection was cancelled and will not proceed.": "Đợt kiểm tra này đã bị hủy và sẽ không tiếp tục.",
   "This inspection has been cancelled.": "Đợt kiểm tra này đã bị hủy.",
+  "Previous decline reason": "Lý do từ chối trước đó",
   "Execution resumes once the mission assignment is confirmed.": "Tiếp tục thực hiện sau khi xác nhận nhiệm vụ.",
   "Session paused on site. The Inspector will resume within the scheduled window.": "Phiên bay tạm dừng tại hiện trường, sẽ tiếp tục trong khung giờ bay.",
   "Monthly Personal Revenue & Net Earnings": "Doanh thu cá nhân & Thu nhập ròng theo tháng",
