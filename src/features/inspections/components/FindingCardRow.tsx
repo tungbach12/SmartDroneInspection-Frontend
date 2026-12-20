@@ -172,11 +172,13 @@ export function FindingCardRow({
                 input: { sx: { borderRadius: '8px', bgcolor: 'background.paper' } },
               }}
             >
-              {activeEvidence.map((item) => (
-                <MenuItem key={item.id} value={item.id}>
-                  {item.fileName}
-                </MenuItem>
-              ))}
+              {activeEvidence
+                .filter((item) => !item.contentType.startsWith('video/'))
+                .map((item) => (
+                  <MenuItem key={item.id} value={item.id}>
+                    {item.fileName}
+                  </MenuItem>
+                ))}
             </TextField>
           )}
 
