@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAuthStore } from '@/features/auth/store/authStore';
@@ -124,6 +124,7 @@ describe('ManagerPartnerInspectorsPage', () => {
 
   afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
   });
 
   it('merges inspector profiles, excludes non-inspectors, and renders KPI summary metrics', async () => {
@@ -136,6 +137,67 @@ describe('ManagerPartnerInspectorsPage', () => {
     expect(screen.getByText('34.5 hrs')).toBeTruthy();
     expect(screen.getByText('Valid licenses')).toBeTruthy();
     expect(screen.getByText('Attention needed')).toBeTruthy();
+  });
+
+  it('shows a disabled account separately from verification and excludes it from the Verified filter', async () => {
+    mocks.listUsers.mockResolvedValue([
+      { id: 'ins-1', fullName: 'Pham Van Bay', email: 'inspector1@example.test', roles: ['INSPECTOR'], status: 'ACTIVE' },
+      { id: 'ins-2', fullName: 'Do Thi Phi Cong', email: 'inspector2@example.test', roles: ['INSPECTOR'], status: 'DISABLED' },
+    ]);
+    mocks.listInspectors.mockResolvedValue([
+      {
+        id: 'ins-1',
+        fullName: 'Pham Van Bay',
+        email: 'inspector1@example.test',
+        status: 'ACTIVE',
+        onboardingStatus: 'APPROVED',
+        hasPartnerContract: true,
+      },
+      {
+        id: 'ins-2',
+        fullName: 'Do Thi Phi Cong',
+        email: 'inspector2@example.test',
+        status: 'ACTIVE',
+        onboardingStatus: 'APPROVED',
+        hasPartnerContract: true,
+      },
+    ]);
+    renderPage();
+
+    const disabledRow = await screen.findByRole('row', { name: /Do Thi Phi Cong/ });
+    const account = within(disabledRow).getByRole('group', { name: 'Account status' });
+    const profile = within(disabledRow).getByRole('group', { name: 'Profile status' });
+    expect(within(account).getByText('Disabled account')).toBeTruthy();
+    expect(await within(profile).findByText('Verified')).toBeTruthy();
+
+    const statusFilter = screen.getByRole('combobox', { name: /^Status\b/ });
+    fireEvent.mouseDown(statusFilter);
+    fireEvent.click(await screen.findByRole('option', { name: 'Verified' }));
+    const activeRow = await screen.findByRole('row', { name: /Pham Van Bay/ });
+    expect(within(within(activeRow).getByRole('group', { name: 'Account status' })).getByText('Active')).toBeTruthy();
+    expect(screen.queryByRole('row', { name: /Do Thi Phi Cong/ })).toBeNull();
+
+    fireEvent.mouseDown(statusFilter);
+    fireEvent.click(await screen.findByRole('option', { name: 'Disabled account' }));
+    expect(await screen.findByRole('row', { name: /Do Thi Phi Cong/ })).toBeTruthy();
+    expect(screen.queryByRole('row', { name: /Pham Van Bay/ })).toBeNull();
+  });
+
+  it('keeps the name, both statuses, and working profile action together at 390 pixels', async () => {
+    vi.stubGlobal('matchMedia', vi.fn((query: string) => ({
+      matches: Number(query.match(/max-width:\s*([\d.]+)px/)?.[1] ?? 0) >= 390,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })));
+    renderPage();
+
+    const row = await screen.findByRole('row', { name: /Pham Van Bay/ });
+    const summary = within(row).getByRole('cell');
+    expect(within(summary).getByText('Pham Van Bay')).toBeTruthy();
+    expect(within(summary).getByText('Active')).toBeTruthy();
+    expect(await within(summary).findByText('Verified')).toBeTruthy();
+    fireEvent.click(within(summary).getByRole('button', { name: 'Pilot profile' }));
+    await waitFor(() => expect(mocks.getProfile).toHaveBeenCalledWith('ins-1'));
   });
 
   it('filters partner inspectors by search query, license class, license status, and clears filters', async () => {

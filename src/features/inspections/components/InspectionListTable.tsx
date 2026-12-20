@@ -247,7 +247,9 @@ export function InspectionListTable({
   const isPendingAcceptance = (row: InspectionListItem) =>
     row.status === 'SCHEDULED' && row.assignmentStatus === 'PENDING_ACCEPTANCE' && !row.reassignmentRequired;
   const resolveStageDisplay = (row: InspectionListItem) => {
-    const stageSubtitle = resolveRowStageSubtitle(row, roleView);
+    if (row.status === 'CANCELLED') {
+      return { chip: <StatusChip status="CANCELLED" />, subtitle: null };
+    }
     if (isDeclinedRow(row)) {
       return isInspector
         ? {
@@ -283,7 +285,7 @@ export function InspectionListTable({
     }
     return {
       chip: <StatusChip status={row.reportStatus === 'PUBLISHED' ? 'PUBLISHED' : row.status} />,
-      subtitle: t(stageSubtitle),
+      subtitle: t(resolveRowStageSubtitle(row, roleView)),
     };
   };
   const actionLabelFor = (row: InspectionListItem) =>
@@ -595,9 +597,11 @@ export function InspectionListTable({
                       </Box>
                       <Stack spacing={0.35} sx={{ alignItems: 'flex-end' }}>
                         {stage.chip}
-                        <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.75rem' }}>
-                          {stage.subtitle}
-                        </Typography>
+                        {stage.subtitle && (
+                          <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.75rem' }}>
+                            {stage.subtitle}
+                          </Typography>
+                        )}
                       </Stack>
                     </Stack>
 
@@ -615,7 +619,7 @@ export function InspectionListTable({
                           variant="caption"
                           sx={{ color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }}
                         >
-                          {scheduleDate}{scheduleWindow ? ` · ${scheduleWindow}` : ''} · {stage.subtitle}
+                          {scheduleDate}{scheduleWindow ? ` · ${scheduleWindow}` : ''}{stage.subtitle ? ` · ${stage.subtitle}` : ''}
                         </Typography>
                         {isCustomer ? (
                           row.paymentAmount != null && (
@@ -1030,18 +1034,20 @@ export function InspectionListTable({
                       >
                         <Stack spacing={0.35} sx={{ alignItems: 'flex-start' }}>
                           {stage.chip}
-                          <Typography
-                            variant="caption"
-                            sx={{
-                              color: 'text.secondary',
-                              fontSize: '0.75rem',
-                              fontWeight: 400,
-                              pl: 0.25,
-                              lineHeight: 1.25,
-                            }}
-                          >
-                            {stage.subtitle}
-                          </Typography>
+                          {stage.subtitle && (
+                            <Typography
+                              variant="caption"
+                              sx={{
+                                color: 'text.secondary',
+                                fontSize: '0.75rem',
+                                fontWeight: 400,
+                                pl: 0.25,
+                                lineHeight: 1.25,
+                              }}
+                            >
+                              {stage.subtitle}
+                            </Typography>
+                          )}
                         </Stack>
                       </TableCell>
 

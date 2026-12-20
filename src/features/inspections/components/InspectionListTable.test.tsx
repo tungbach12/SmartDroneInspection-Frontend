@@ -5,6 +5,8 @@ import { InspectionListTable } from './InspectionListTable';
 import type { InspectionListItem } from '../api/inspectionApi';
 
 describe('InspectionListTable action menu', () => {
+  afterEach(cleanup);
+
   const baseRow: InspectionListItem = {
     id: 'insp-actions',
     ownerCustomerId: 'cust-1',
@@ -68,6 +70,23 @@ describe('InspectionListTable action menu', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Inspection actions' }));
     expect(screen.getByRole('menuitem', { name: 'Reschedule & Reassign' })).toBeTruthy();
     expect(screen.getByRole('menuitem', { name: 'Cancel inspection' })).toBeTruthy();
+  });
+
+  it('shows cancellation without stage progress even if the previous assignment had been declined', () => {
+    const onOverview = vi.fn();
+    renderTable({
+      roleView: 'manager',
+      onOverview,
+      rows: [{ ...baseRow, status: 'CANCELLED', assignmentStatus: 'DECLINED', reassignmentRequired: true }],
+    });
+
+    expect(screen.getByText('Cancelled')).toBeTruthy();
+    expect(screen.queryByText('Reassignment required')).toBeNull();
+    expect(screen.queryByText(/Step \d+\/\d+/)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Inspection actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Overview' }));
+    expect(onOverview).toHaveBeenCalledWith(baseRow.id);
   });
 
   it('keeps row clicks opening the workspace while menu selection runs only its action', () => {

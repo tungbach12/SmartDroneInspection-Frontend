@@ -12,6 +12,8 @@ import {
   Stack,
   TextField,
   Typography,
+  useMediaQuery,
+  useTheme,
 } from '@mui/material';
 import PersonAddAlt from '@mui/icons-material/PersonAddAlt';
 import FlightTakeoffRounded from '@mui/icons-material/FlightTakeoffRounded';
@@ -54,7 +56,7 @@ interface PartnerInspectorRow {
 
 type LicenseClassFilter = 'ALL' | 'CLASS_A' | 'CLASS_B' | 'UNASSIGNED';
 type LicenseStatusFilter = 'ALL' | 'VALID' | 'EXPIRING_SOON' | 'EXPIRED' | 'MISSING';
-type OnboardingFilter = 'ALL' | 'APPROVED' | 'PENDING' | 'SUSPENDED';
+type RosterStatusFilter = 'ALL' | 'APPROVED' | 'PENDING' | 'REJECTED' | 'SUSPENDED' | 'DISABLED';
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -87,21 +89,41 @@ function resolveLicenseStatusBadge(status: PartnerInspectorRow['licenseExpiratio
 }
 
 function resolveOnboardingBadge(row: PartnerInspectorRow) {
-  const account = row.accountStatus.toUpperCase();
   const onboarding = row.onboardingStatus.toUpperCase();
-  if (account === 'SUSPENDED' || onboarding === 'REJECTED') {
-    return { status: 'suspended', label: 'Suspended', tone: 'error' as const };
+  if (onboarding === 'REJECTED') {
+    return { status: 'REJECTED', label: 'Rejected', tone: 'error' as const };
   }
   if (onboarding === 'PENDING_REVIEW') {
-    return { status: 'pending', label: 'Pending review', tone: 'warning' as const };
+    return { status: 'PENDING', label: 'Pending review', tone: 'warning' as const };
   }
   if (onboarding === 'APPROVED' && row.hasPartnerContract) {
-    return { status: 'approved', label: 'Verified', tone: 'success' as const };
+    return { status: 'APPROVED', label: 'Verified', tone: 'success' as const };
   }
   if (onboarding === 'APPROVED') {
-    return { status: 'awaiting_contract', label: 'Awaiting contract', tone: 'info' as const };
+    return { status: 'PENDING', label: 'Awaiting contract', tone: 'info' as const };
   }
-  return { status: 'active', label: 'Active', tone: 'info' as const };
+  return { status: 'UNVERIFIED', label: 'Unverified', tone: 'default' as const };
+}
+
+function resolveAccountBadge(accountStatus: string) {
+  switch (accountStatus.toUpperCase()) {
+    case 'ACTIVE':
+      return { status: 'ACTIVE', label: 'Active', tone: 'success' as const };
+    case 'DISABLED':
+      return { status: 'DISABLED', label: 'Disabled account', tone: 'error' as const };
+    case 'SUSPENDED':
+      return { status: 'SUSPENDED', label: 'Suspended', tone: 'error' as const };
+    default:
+      return { status: 'UNKNOWN', label: 'Unknown', tone: 'default' as const };
+  }
+}
+
+function matchesRosterStatus(row: PartnerInspectorRow, filter: RosterStatusFilter) {
+  if (filter === 'ALL') return true;
+  const account = resolveAccountBadge(row.accountStatus).status;
+  if (filter === 'DISABLED' || filter === 'SUSPENDED') return account === filter;
+  if (filter === 'APPROVED' && account !== 'ACTIVE') return false;
+  return resolveOnboardingBadge(row).status === filter;
 }
 
 /**
@@ -110,6 +132,8 @@ function resolveOnboardingBadge(row: PartnerInspectorRow) {
  */
 export default function ManagerPartnerInspectorsPage() {
   const { locale, t, formatNumber } = useLocale();
+  const theme = useTheme();
+  const compactRoster = useMediaQuery(theme.breakpoints.down('lg'));
   const users = usePlatformUsers();
   const profilesQuery = useQuery({
     queryKey: ['platform-inspectors'],
@@ -129,7 +153,7 @@ export default function ManagerPartnerInspectorsPage() {
   const [search, setSearch] = useState('');
   const [licenseClassFilter, setLicenseClassFilter] = useState<LicenseClassFilter>('ALL');
   const [licenseStatusFilter, setLicenseStatusFilter] = useState<LicenseStatusFilter>('ALL');
-  const [onboardingFilter, setOnboardingFilter] = useState<OnboardingFilter>('ALL');
+  const [statusFilter, setStatusFilter] = useState<RosterStatusFilter>('ALL');
 
   const [selectedInspectorId, setSelectedInspectorId] = useState<string | null>(null);
   const [profileDialogOpen, setProfileDialogOpen] = useState(false);
@@ -150,10 +174,7 @@ export default function ManagerPartnerInspectorsPage() {
         email: profile?.email || user.email,
         phoneNumber: profile?.phoneNumber ?? null,
         avatarUrl: profile?.avatarUrl ?? null,
-        accountStatus:
-          profile?.status ??
-          ('status' in user && typeof user.status === 'string' ? user.status : undefined) ??
-          'ACTIVE',
+        accountStatus: user.status ?? profile?.status ?? 'UNKNOWN',
         onboardingStatus: profile?.onboardingStatus ?? 'APPROVED',
         pilotLicenseNumber: profile?.pilotLicenseNumber ?? null,
         pilotLicenseClass: profile?.pilotLicenseClass ?? null,
@@ -174,7 +195,7 @@ export default function ManagerPartnerInspectorsPage() {
         email: profile.email,
         phoneNumber: profile.phoneNumber ?? null,
         avatarUrl: profile.avatarUrl ?? null,
-        accountStatus: profile.status ?? 'ACTIVE',
+        accountStatus: profile.status ?? 'UNKNOWN',
         onboardingStatus: profile.onboardingStatus ?? 'APPROVED',
         pilotLicenseNumber: profile.pilotLicenseNumber ?? null,
         pilotLicenseClass: profile.pilotLicenseClass ?? null,
@@ -199,8 +220,8 @@ export default function ManagerPartnerInspectorsPage() {
       const hasValidLicense = Boolean(row.pilotLicenseNumber) && row.licenseExpirationStatus === 'VALID';
       if (hasValidLicense) validCount += 1;
       const needsAttention =
-        row.accountStatus.toUpperCase() === 'SUSPENDED' ||
-        row.onboardingStatus.toUpperCase() === 'REJECTED' ||
+        resolveAccountBadge(row.accountStatus).tone === 'error' ||
+        resolveOnboardingBadge(row).tone === 'error' ||
         row.licenseExpirationStatus === 'EXPIRED' ||
         row.licenseExpirationStatus === 'EXPIRING_SOON' ||
         !row.pilotLicenseNumber;
@@ -230,15 +251,8 @@ export default function ManagerPartnerInspectorsPage() {
         }
       }
 
-      if (onboardingFilter !== 'ALL') {
-        const account = row.accountStatus.toUpperCase();
-        const onboarding = row.onboardingStatus.toUpperCase();
-        const isSuspended = account === 'SUSPENDED' || onboarding === 'REJECTED';
-        const isPending = onboarding === 'PENDING_REVIEW' || (onboarding === 'APPROVED' && !row.hasPartnerContract);
-        const isApproved = !isSuspended && onboarding === 'APPROVED' && row.hasPartnerContract;
-        if (onboardingFilter === 'SUSPENDED' && !isSuspended) return false;
-        if (onboardingFilter === 'PENDING' && !isPending) return false;
-        if (onboardingFilter === 'APPROVED' && !isApproved) return false;
+      if (!matchesRosterStatus(row, statusFilter)) {
+        return false;
       }
 
       if (!query) return true;
@@ -250,19 +264,19 @@ export default function ManagerPartnerInspectorsPage() {
         (row.pilotLicenseNumber ?? '').toLowerCase().includes(query)
       );
     });
-  }, [allInspectors, licenseClassFilter, licenseStatusFilter, onboardingFilter, search]);
+  }, [allInspectors, licenseClassFilter, licenseStatusFilter, statusFilter, search]);
 
   const hasActiveFilters =
     search.trim().length > 0 ||
     licenseClassFilter !== 'ALL' ||
     licenseStatusFilter !== 'ALL' ||
-    onboardingFilter !== 'ALL';
+    statusFilter !== 'ALL';
 
   const clearAllFilters = () => {
     setSearch('');
     setLicenseClassFilter('ALL');
     setLicenseStatusFilter('ALL');
-    setOnboardingFilter('ALL');
+    setStatusFilter('ALL');
   };
 
   const openProfile = (inspectorId: string) => {
@@ -270,134 +284,164 @@ export default function ManagerPartnerInspectorsPage() {
     setProfileDialogOpen(true);
   };
 
-  const columns: DataTableColumn<PartnerInspectorRow>[] = [
-    {
-      id: 'inspector',
-      label: t('Partner Inspector'),
-      sortValue: (row) => row.fullName,
-      render: (row) => (
-        <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', minWidth: 0, maxWidth: 290 }}>
-          <Avatar
-            src={row.avatarUrl ?? undefined}
-            sx={{
-              width: 34,
-              height: 34,
-              fontSize: '0.75rem',
-              fontWeight: 700,
-              bgcolor: 'primary.main',
-              color: 'primary.contrastText',
-            }}
+  const inspectorColumn: DataTableColumn<PartnerInspectorRow> = {
+    id: 'inspector',
+    label: t('Partner Inspector'),
+    sortValue: (row) => row.fullName,
+    render: (row) => (
+      <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', minWidth: 0, maxWidth: 290 }}>
+        <Avatar
+          src={row.avatarUrl ?? undefined}
+          sx={{
+            width: 34,
+            height: 34,
+            fontSize: '0.75rem',
+            fontWeight: 700,
+            bgcolor: 'primary.main',
+            color: 'primary.contrastText',
+            flexShrink: 0,
+          }}
+        >
+          {getInitials(row.fullName)}
+        </Avatar>
+        <Box sx={{ minWidth: 0 }}>
+          <Typography
+            noWrap
+            title={row.fullName}
+            sx={{ fontWeight: 600, color: 'text.primary', fontSize: '0.875rem' }}
           >
-            {getInitials(row.fullName)}
-          </Avatar>
-          <Box sx={{ minWidth: 0 }}>
-            <Typography
-              noWrap
-              title={row.fullName}
-              sx={{ fontWeight: 600, color: 'text.primary', fontSize: '0.875rem' }}
-            >
-              {row.fullName}
-            </Typography>
-            <Typography noWrap title={row.email} sx={{ color: 'text.secondary', fontSize: '0.75rem' }}>
-              {row.email}
-            </Typography>
-          </Box>
-        </Stack>
-      ),
-    },
-    {
-      id: 'license',
-      label: t('Pilot license'),
-      sortValue: (row) => row.pilotLicenseNumber ?? '',
-      render: (row) => {
-        const badge = resolveLicenseStatusBadge(
-          row.licenseExpirationStatus,
-          Boolean(row.pilotLicenseNumber),
-        );
-        const cls = normalizeLicenseClass(row.pilotLicenseClass);
-        return (
-          <Stack spacing={0.5} sx={{ minWidth: 160 }}>
-            <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-              <Typography
-                variant="body2"
-                sx={{ fontFamily: 'monospace', fontWeight: 600, color: row.pilotLicenseNumber ? 'text.primary' : 'text.secondary' }}
-              >
-                {row.pilotLicenseNumber ?? t('Unregistered')}
-              </Typography>
-              {cls && (
-                <Chip
-                  size="small"
-                  label={cls === 'CLASS_B' ? t('Class B') : t('Class A')}
-                  variant="outlined"
-                  sx={{ height: 20, fontSize: '0.75rem', fontWeight: 600 }}
-                />
-              )}
-            </Stack>
-            <Box>
-              <StatusChip status={badge.status} label={badge.label} tone={badge.tone} />
-            </Box>
-          </Stack>
-        );
-      },
-    },
-    {
-      id: 'experience',
-      label: t('Flight experience'),
-      align: 'right',
-      noWrap: true,
-      sortValue: (row) => row.totalFlightHours,
-      render: (row) => (
-        <Box sx={{ fontVariantNumeric: 'tabular-nums' }}>
-          <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary' }}>
-            {row.totalFlightHours.toFixed(1)} {t('hrs')}
+            {row.fullName}
           </Typography>
-          <Typography variant="caption" color="text.secondary">
-            {formatNumber(row.companyFlightsCount)}{' '}
-            {row.companyFlightsCount === 1 ? t('mission') : t('missions')}
+          <Typography noWrap title={row.email} sx={{ color: 'text.secondary', fontSize: '0.75rem' }}>
+            {row.email}
           </Typography>
         </Box>
-      ),
-    },
-    {
-      id: 'status',
-      label: t('Status'),
-      noWrap: true,
-      sortValue: (row) => resolveOnboardingBadge(row).label,
-      render: (row) => {
-        const badge = resolveOnboardingBadge(row);
-        return <StatusChip status={badge.status} label={badge.label} tone={badge.tone} />;
-      },
-    },
-    {
-      id: 'actions',
-      label: '',
-      width: 170,
-      align: 'right' as const,
-      noWrap: true,
-      render: (row) => (
-        <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end', alignItems: 'center' }}>
-          <Button
-            size="small"
-            variant="outlined"
-            color="primary"
-            startIcon={<FlightTakeoffRounded />}
-            onClick={(event) => {
-              event.stopPropagation();
-              openProfile(row.id);
-            }}
-            sx={{
-              textTransform: 'none',
-              fontWeight: 600,
-              fontSize: '0.75rem',
-              borderRadius: '8px',
-            }}
-          >
-            {t('Pilot profile')}
-          </Button>
+      </Stack>
+    ),
+  };
+  const licenseColumn: DataTableColumn<PartnerInspectorRow> = {
+    id: 'license',
+    label: t('Pilot license'),
+    sortValue: (row) => row.pilotLicenseNumber ?? '',
+    render: (row) => {
+      const badge = resolveLicenseStatusBadge(
+        row.licenseExpirationStatus,
+        Boolean(row.pilotLicenseNumber),
+      );
+      const cls = normalizeLicenseClass(row.pilotLicenseClass);
+      return (
+        <Stack spacing={0.5} sx={{ minWidth: compactRoster ? 0 : 160 }}>
+          <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+            <Typography
+              variant="body2"
+              sx={{ fontFamily: 'monospace', fontWeight: 600, overflowWrap: 'anywhere', color: row.pilotLicenseNumber ? 'text.primary' : 'text.secondary' }}
+            >
+              {row.pilotLicenseNumber ?? t('Unregistered')}
+            </Typography>
+            {cls && (
+              <Chip
+                size="small"
+                label={cls === 'CLASS_B' ? t('Class B') : t('Class A')}
+                variant="outlined"
+                sx={{ height: 20, fontSize: '0.75rem', fontWeight: 600 }}
+              />
+            )}
+          </Stack>
+          <Box>
+            <StatusChip status={badge.status} label={badge.label} tone={badge.tone} />
+          </Box>
         </Stack>
-      ),
+      );
     },
-  ];
+  };
+  const experienceColumn: DataTableColumn<PartnerInspectorRow> = {
+    id: 'experience',
+    label: t('Flight experience'),
+    align: 'right',
+    noWrap: true,
+    sortValue: (row) => row.totalFlightHours,
+    render: (row) => (
+      <Box sx={{ fontVariantNumeric: 'tabular-nums' }}>
+        <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary' }}>
+          {row.totalFlightHours.toFixed(1)} {t('hrs')}
+        </Typography>
+        <Typography variant="caption" color="text.secondary">
+          {formatNumber(row.companyFlightsCount)}{' '}
+          {row.companyFlightsCount === 1 ? t('mission') : t('missions')}
+        </Typography>
+      </Box>
+    ),
+  };
+  const statusColumn: DataTableColumn<PartnerInspectorRow> = {
+    id: 'status',
+    label: t('Status'),
+    sortValue: (row) => `${resolveAccountBadge(row.accountStatus).label} ${resolveOnboardingBadge(row).label}`,
+    render: (row) => {
+      const account = resolveAccountBadge(row.accountStatus);
+      const onboarding = resolveOnboardingBadge(row);
+      return (
+        <Stack direction="row" useFlexGap spacing={1} sx={{ flexWrap: 'wrap' }}>
+          <Stack spacing={0.25} role="group" aria-label={t('Account status')} sx={{ alignItems: 'flex-start' }}>
+            <Typography variant="caption" color="text.secondary">
+              {t('Account status')}
+            </Typography>
+            <StatusChip status={account.status} label={account.label} tone={account.tone} />
+          </Stack>
+          <Stack spacing={0.25} role="group" aria-label={t('Profile status')} sx={{ alignItems: 'flex-start' }}>
+            <Typography variant="caption" color="text.secondary">
+              {t('Profile status')}
+            </Typography>
+            <StatusChip status={onboarding.status} label={onboarding.label} tone={onboarding.tone} />
+          </Stack>
+        </Stack>
+      );
+    },
+  };
+  const actionsColumn: DataTableColumn<PartnerInspectorRow> = {
+    id: 'actions',
+    label: '',
+    width: 170,
+    align: 'right' as const,
+    noWrap: true,
+    render: (row) => (
+      <Stack direction="row" spacing={1} sx={{ justifyContent: compactRoster ? 'flex-start' : 'flex-end', alignItems: 'center' }}>
+        <Button
+          size="small"
+          variant="outlined"
+          color="primary"
+          startIcon={<FlightTakeoffRounded />}
+          onClick={(event) => {
+            event.stopPropagation();
+            openProfile(row.id);
+          }}
+          sx={{
+            textTransform: 'none',
+            fontWeight: 600,
+            fontSize: '0.75rem',
+            borderRadius: '8px',
+          }}
+        >
+          {t('Pilot profile')}
+        </Button>
+      </Stack>
+    ),
+  };
+  const columns: DataTableColumn<PartnerInspectorRow>[] = compactRoster
+    ? [{
+        ...inspectorColumn,
+        render: (row) => (
+          <Stack spacing={1.25} sx={{ minWidth: 0 }}>
+            {inspectorColumn.render(row)}
+            {statusColumn.render(row)}
+            {actionsColumn.render(row)}
+            <Stack direction="row" sx={{ justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
+              {licenseColumn.render(row)}
+              {experienceColumn.render(row)}
+            </Stack>
+          </Stack>
+        ),
+      }]
+    : [inspectorColumn, licenseColumn, experienceColumn, statusColumn, actionsColumn];
 
   const handleCreate = (event: React.FormEvent) => {
     event.preventDefault();
@@ -510,7 +554,7 @@ export default function ManagerPartnerInspectorsPage() {
             value={isLoadingRoster ? '…' : formatNumber(metrics.attentionCount)}
             change={t('Compliance check')}
             showTrend={false}
-            subtext={t('expiring, missing license, or suspended')}
+            subtext={t('License or account issues')}
             iconType="plane"
           />
         </Box>
@@ -552,16 +596,18 @@ export default function ManagerPartnerInspectorsPage() {
               width: 155,
             },
             {
-              key: 'onboarding',
-              label: t('Onboarding'),
-              value: onboardingFilter,
+              key: 'status',
+              label: t('Status'),
+              value: statusFilter,
               options: [
                 { value: 'ALL', label: t('All statuses') },
                 { value: 'APPROVED', label: t('Verified') },
                 { value: 'PENDING', label: t('Pending') },
+                { value: 'REJECTED', label: t('Rejected') },
                 { value: 'SUSPENDED', label: t('Suspended') },
+                { value: 'DISABLED', label: t('Disabled account') },
               ],
-              onChange: (value) => setOnboardingFilter(value as OnboardingFilter),
+              onChange: (value) => setStatusFilter(value as RosterStatusFilter),
               width: 150,
             },
           ]}
