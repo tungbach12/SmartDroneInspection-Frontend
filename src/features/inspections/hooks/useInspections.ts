@@ -1087,6 +1087,7 @@ export function useCreateInspectionSepayLink(inspectionId: string | null) {
   const client = useQueryClient();
   const showToast = useToastStore((state) => state.showToast);
   return useMutation({
+    mutationKey: ['inspections', inspectionId, 'sepay-link'],
     mutationFn: () => inspectionApi.createSepayPaymentLink(inspectionId!),
     // Sepay has no hosted checkout page: it returns a VietQR image URL that must be shown in-app,
     // so the caller renders a QR dialog instead of navigating away.
@@ -1186,8 +1187,16 @@ export function useReportPaymentStatus(
     queryKey: ['inspections', inspectionId, 'payment-status'],
     queryFn: () => inspectionApi.getReportPaymentStatus(inspectionId!),
     enabled: Boolean(inspectionId),
+    refetchOnWindowFocus: (query) =>
+      query.state.data?.paymentStatus === 'PAYMENT_DUE' ? 'always' : false,
+    refetchOnMount: (query) =>
+      query.state.data?.paymentStatus === 'PAYMENT_DUE' ? 'always' : true,
     refetchInterval: (query) => {
       const data = query.state.data;
+      if (data?.paymentStatus === 'PAYMENT_DUE' && !data.paymentDueAt &&
+          query.state.dataUpdateCount < 3 && !query.state.error) {
+        return 3000;
+      }
       if (options?.pollWhenUnpaid) {
         return data?.paid || data?.paymentStatus === 'PAID' ? false : 3000;
       }

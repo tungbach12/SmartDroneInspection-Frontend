@@ -110,6 +110,26 @@ export interface ServicePaymentSummary {
   depositPaidAt?: string | null;
 }
 
+export interface CollectionPlan {
+  plan: string;
+  owner: string;
+  nextReview: string;
+}
+
+export interface CollectionDetails {
+  daysOverdue: number;
+  manualReconciliation: boolean;
+  advanceStatus: 'NONE' | 'HELD' | 'MISSING_BANK' | 'CONFLICT' | 'PENDING' | 'READY';
+  orderCode: string | null;
+  history: Array<{
+    at: string;
+    manual: boolean;
+    plan: string | null;
+    owner: string | null;
+    nextReview: string | null;
+  }>;
+}
+
 export interface InspectorPayoutAdvance {
   amount: number;
   reference: string;
@@ -971,6 +991,20 @@ export const contractApi = {
   async getManagerFinanceHistoryDetail(occurrenceId: string): Promise<OccurrenceFinanceHistoryDetail> {
     const { data } = await api.get<OccurrenceFinanceHistoryDetail>(
       `/contracts/requests/finance-history/manager/${occurrenceId}`,
+    );
+    return data;
+  },
+
+  async getCollection(requestId: string, occurrenceId: string): Promise<CollectionDetails> {
+    const { data } = await api.get<CollectionDetails>(
+      `/contracts/requests/${requestId}/occurrences/${occurrenceId}/collection`,
+    );
+    return data;
+  },
+
+  async saveCollectionPlan(requestId: string, occurrenceId: string, plan: CollectionPlan): Promise<CollectionDetails> {
+    const { data } = await api.post<CollectionDetails>(
+      `/contracts/requests/${requestId}/occurrences/${occurrenceId}/collection`, plan,
     );
     return data;
   },
