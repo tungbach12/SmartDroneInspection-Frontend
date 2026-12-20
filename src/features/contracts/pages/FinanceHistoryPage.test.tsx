@@ -2,10 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { AuthUser } from '@/features/auth/store/authStore';
 import FinanceHistoryPage from './FinanceHistoryPage';
 
 const mocks = vi.hoisted(() => ({
   roles: ['CUSTOMER'] as string[],
+  user: null as AuthUser | null,
   listCustomer: vi.fn(),
   listInspector: vi.fn(),
   listManager: vi.fn(),
@@ -22,7 +24,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/features/auth/store/authStore', () => ({
-  useAuthStore: (selector: (state: { roles: string[] }) => unknown) => selector({ roles: mocks.roles }),
+  useAuthStore: (selector: (state: { roles: string[]; user: AuthUser | null }) => unknown) =>
+    selector({ roles: mocks.roles, user: mocks.user }),
 }));
 
 vi.mock('@/shared/i18n/LocaleProvider', () => ({
@@ -79,6 +82,7 @@ describe('finance history page', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.roles = ['CUSTOMER'];
+    mocks.user = null;
     mocks.listCustomer.mockResolvedValue({
       content: [{
         occurrenceId: 'occ-1', requestId: 'req-1', occurrenceIndex: 1,
@@ -141,6 +145,35 @@ describe('finance history page', () => {
     expect(within(dialog).getByText('Net received')).toBeTruthy();
     expect(within(dialog).getByText('Contract value')).toBeTruthy();
     expect(mocks.getInspectorDetail).toHaveBeenCalledWith('occ-2');
+  });
+
+  it('lets the Inspector edit or reset saved payout bank details without a Quick fill action', async () => {
+    mocks.roles = ['INSPECTOR'];
+    mocks.user = {
+      id: 'ins-1',
+      email: 'inspector@example.test',
+      fullName: 'Inspector Test',
+      roles: ['INSPECTOR'],
+      payoutBankName: 'MB',
+      payoutBankAccountNumber: '123456789',
+      payoutBankAccountHolder: 'INSPECTOR TEST',
+    };
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit bank account' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    const accountNumber = dialog.getByRole<HTMLInputElement>('textbox', {
+      name: /Bank account number/,
+    });
+    expect(accountNumber.value).toBe('123456789');
+    expect(dialog.queryByRole('button', { name: 'Quick fill' })).toBeNull();
+
+    fireEvent.change(accountNumber, { target: { value: '987654321' } });
+    expect(accountNumber.value).toBe('987654321');
+    expect(dialog.getByRole<HTMLButtonElement>('button', { name: 'Save payout bank details' }).disabled)
+      .toBe(false);
+    fireEvent.click(dialog.getByRole('button', { name: 'Reset' }));
+    expect(accountNumber.value).toBe('123456789');
   });
 
   it('shows Manager platform inflow and commission history with detail breakdown', async () => {
