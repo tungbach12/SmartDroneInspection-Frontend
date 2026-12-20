@@ -35,6 +35,7 @@ import {
 } from '../utils/workflowStepResolver';
 import { StatusChip } from '@/shared/ui/StatusChip';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
+import { InspectionAssetThumbnail } from './InspectionAssetThumbnail';
 
 /**
  * The one decision the organization manageristrator is being asked for, in the reviewer's words.
@@ -572,29 +573,37 @@ export function InspectionListTable({
                       direction="row"
                       sx={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 1 }}
                     >
-                      <Box sx={{ minWidth: 0 }}>
-                        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-                          <Typography
-                            variant="body2"
-                            sx={{ fontWeight: 700, color: 'text.primary', fontSize: '0.875rem' }}
-                          >
-                            {meta.displayName}
-                          </Typography>
-                        </Stack>
-                        {isManager ? (
-                          <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 0.25 }}>
-                            {[row.ownerCustomerName, row.inspectorName, [row.droneModel, row.droneSerialNumber].filter(Boolean).join(' · ')].filter(Boolean).join(' · ') || locationLabel || meta.objective}
-                          </Typography>
-                        ) : isCustomer ? (
-                          <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 0.25 }}>
-                            {[row.inspectorName, locationLabel ?? meta.objective].filter(Boolean).join(' · ') || `${scheduleDate}${scheduleWindow ? ` · ${scheduleWindow}` : ''}`}
-                          </Typography>
-                        ) : (
-                          <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 0.25 }}>
-                            {[row.ownerCustomerName, [row.droneModel, row.droneSerialNumber].filter(Boolean).join(' · '), locationLabel ?? meta.objective].filter(Boolean).join(' · ') || `${scheduleDate}${scheduleWindow ? ` · ${scheduleWindow}` : ''}`}
-                          </Typography>
-                        )}
-                      </Box>
+                      <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', minWidth: 0 }}>
+                        <InspectionAssetThumbnail
+                          inspectionId={row.id}
+                          assetPhotoDocumentId={row.assetPhotoDocumentId}
+                          alt={meta.displayName}
+                          size={36}
+                        />
+                        <Box sx={{ minWidth: 0 }}>
+                          <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                            <Typography
+                              variant="body2"
+                              sx={{ fontWeight: 700, color: 'text.primary', fontSize: '0.875rem' }}
+                            >
+                              {meta.displayName}
+                            </Typography>
+                          </Stack>
+                          {isManager ? (
+                            <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 0.25 }}>
+                              {[row.ownerCustomerName, row.inspectorName, [row.droneModel, row.droneSerialNumber].filter(Boolean).join(' · ')].filter(Boolean).join(' · ') || locationLabel || meta.objective}
+                            </Typography>
+                          ) : isCustomer ? (
+                            <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 0.25 }}>
+                              {[row.inspectorName, locationLabel ?? meta.objective].filter(Boolean).join(' · ') || `${scheduleDate}${scheduleWindow ? ` · ${scheduleWindow}` : ''}`}
+                            </Typography>
+                          ) : (
+                            <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 0.25 }}>
+                              {[row.ownerCustomerName, [row.droneModel, row.droneSerialNumber].filter(Boolean).join(' · '), locationLabel ?? meta.objective].filter(Boolean).join(' · ') || `${scheduleDate}${scheduleWindow ? ` · ${scheduleWindow}` : ''}`}
+                            </Typography>
+                          )}
+                        </Box>
+                      </Stack>
                       <Stack spacing={0.35} sx={{ alignItems: 'flex-end' }}>
                         {stage.chip}
                         {stage.subtitle && (
@@ -684,7 +693,7 @@ export function InspectionListTable({
                   px: { xs: 0.75, xl: 1 },
                   borderBottom: '1px solid',
                   borderColor: 'divider',
-                  minWidth: 110,
+                  minWidth: 160,
                 }}
               >
                 {t('Asset')}
@@ -853,46 +862,63 @@ export function InspectionListTable({
                         color: 'text.primary',
                         borderBottom: '1px solid',
                         borderColor: 'divider',
-                        maxWidth: { md: 138, xl: 185 },
+                        maxWidth: { md: 185, xl: 235 },
                         overflow: 'hidden',
                       }}
                     >
-                      <Stack spacing={0.35} sx={{ minWidth: 0 }}>
-                        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', minWidth: 0 }}>
-                          <Typography
-                            variant="body2"
-                            noWrap
-                            title={meta.displayName}
-                            sx={{
-                              fontWeight: 650,
-                              color: 'text.primary',
-                              lineHeight: 1.35,
-                              minWidth: 0,
-                            }}
-                          >
-                            {meta.displayName}
-                          </Typography>
-                          {row.inspectionType === 'RE_INSPECTION' && (
-                            <Chip
-                              size="small"
-                              color="secondary"
-                              variant="outlined"
-                              label={t('Re-inspection')}
-                              sx={{ height: 18, fontSize: '0.75rem', fontWeight: 700, flexShrink: 0 }}
-                            />
-                          )}
-                        </Stack>
-
-                        {isManager ? (
-                          row.ownerCustomerName ? (
+                      <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', minWidth: 0 }}>
+                        <InspectionAssetThumbnail
+                          inspectionId={row.id}
+                          assetPhotoDocumentId={row.assetPhotoDocumentId}
+                          alt={meta.displayName}
+                          size={38}
+                        />
+                        <Stack spacing={0.35} sx={{ minWidth: 0, flex: 1 }}>
+                          <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', minWidth: 0 }}>
                             <Typography
-                              variant="caption"
+                              variant="body2"
                               noWrap
-                              title={row.ownerCustomerName}
-                              sx={{ color: 'text.secondary', display: 'block', fontWeight: 500 }}
+                              title={meta.displayName}
+                              sx={{
+                                fontWeight: 650,
+                                color: 'text.primary',
+                                lineHeight: 1.35,
+                                minWidth: 0,
+                              }}
                             >
-                              {t('Customer')}: {row.ownerCustomerName}
+                              {meta.displayName}
                             </Typography>
+                            {row.inspectionType === 'RE_INSPECTION' && (
+                              <Chip
+                                size="small"
+                                color="secondary"
+                                variant="outlined"
+                                label={t('Re-inspection')}
+                                sx={{ height: 18, fontSize: '0.75rem', fontWeight: 700, flexShrink: 0 }}
+                              />
+                            )}
+                          </Stack>
+
+                          {isManager ? (
+                            row.ownerCustomerName ? (
+                              <Typography
+                                variant="caption"
+                                noWrap
+                                title={row.ownerCustomerName}
+                                sx={{ color: 'text.secondary', display: 'block', fontWeight: 500 }}
+                              >
+                                {t('Customer')}: {row.ownerCustomerName}
+                              </Typography>
+                            ) : (locationLabel || meta.objective) ? (
+                              <Typography
+                                variant="caption"
+                                noWrap
+                                title={locationLabel ?? meta.objective ?? undefined}
+                                sx={{ color: 'text.secondary', display: 'block' }}
+                              >
+                                {locationLabel ?? meta.objective}
+                              </Typography>
+                            ) : null
                           ) : (locationLabel || meta.objective) ? (
                             <Typography
                               variant="caption"
@@ -902,17 +928,8 @@ export function InspectionListTable({
                             >
                               {locationLabel ?? meta.objective}
                             </Typography>
-                          ) : null
-                        ) : (locationLabel || meta.objective) ? (
-                          <Typography
-                            variant="caption"
-                            noWrap
-                            title={locationLabel ?? meta.objective ?? undefined}
-                            sx={{ color: 'text.secondary', display: 'block' }}
-                          >
-                            {locationLabel ?? meta.objective}
-                          </Typography>
-                        ) : null}
+                          ) : null}
+                        </Stack>
                       </Stack>
                     </TableCell>
 

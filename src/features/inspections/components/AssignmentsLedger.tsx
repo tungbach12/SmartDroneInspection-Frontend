@@ -27,6 +27,7 @@ import { resolveInspectionMetadata, resolveInspectorFinanceBreakdown } from '../
 import { LoadingButton } from '@/shared/ui/LoadingButton';
 import { StatusChip } from '@/shared/ui/StatusChip';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
+import { InspectionAssetThumbnail } from './InspectionAssetThumbnail';
 
 export type AssignmentFilterTab = 'ALL' | 'PENDING' | 'ACCEPTED' | 'DECLINED';
 
@@ -487,32 +488,40 @@ export function AssignmentsLedger({
                     )}
                   </Stack>
 
-                  <Box sx={{ minWidth: 0 }}>
-                    <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.5 }}>
-                      <Typography variant="body2" sx={{ fontWeight: 650, color: 'text.primary' }}>
-                        {meta.displayName}
-                      </Typography>
-                      {meta.assetCode && (
-                        <Chip
-                          size="small"
-                          label={meta.assetCode}
-                          variant="outlined"
-                          sx={{ height: 22, fontSize: '0.75rem', fontFamily: 'monospace', fontWeight: 600 }}
-                        />
+                  <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', minWidth: 0 }}>
+                    <InspectionAssetThumbnail
+                      inspectionId={row.id}
+                      assetPhotoDocumentId={row.assetPhotoDocumentId}
+                      alt={meta.displayName}
+                      size={36}
+                    />
+                    <Box sx={{ minWidth: 0, flex: 1 }}>
+                      <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.5 }}>
+                        <Typography variant="body2" sx={{ fontWeight: 650, color: 'text.primary' }}>
+                          {meta.displayName}
+                        </Typography>
+                        {meta.assetCode && (
+                          <Chip
+                            size="small"
+                            label={meta.assetCode}
+                            variant="outlined"
+                            sx={{ height: 22, fontSize: '0.75rem', fontFamily: 'monospace', fontWeight: 600 }}
+                          />
+                        )}
+                      </Stack>
+                      {(locationLabel || meta.objective) && (
+                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25 }}>
+                          {locationLabel ?? meta.objective}
+                        </Typography>
                       )}
-                    </Stack>
-                    {(locationLabel || meta.objective) && (
-                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25 }}>
-                        {locationLabel ?? meta.objective}
+                      <Typography
+                        variant="caption"
+                        sx={{ color: 'text.secondary', display: 'block', mt: 0.5, fontVariantNumeric: 'tabular-nums' }}
+                      >
+                        {scheduleWindow ? `${scheduleDate} · ${scheduleWindow}` : scheduleDate}
                       </Typography>
-                    )}
-                    <Typography
-                      variant="caption"
-                      sx={{ color: 'text.secondary', display: 'block', mt: 0.5, fontVariantNumeric: 'tabular-nums' }}
-                    >
-                      {scheduleWindow ? `${scheduleDate} · ${scheduleWindow}` : scheduleDate}
-                    </Typography>
-                  </Box>
+                    </Box>
+                  </Stack>
 
                   {renderRowActions(row, bucket, true)}
                 </Stack>
@@ -554,26 +563,34 @@ export function AssignmentsLedger({
                         : undefined
                     }
                   >
-                    <TableCell sx={{ py: 1.75, px: 2, minWidth: 200, maxWidth: 320, borderBottom: '1px solid', borderColor: 'divider' }}>
-                      <Stack spacing={0.3}>
-                        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-                          <Typography variant="body2" noWrap title={meta.displayName} sx={{ fontWeight: 650, color: 'text.primary', maxWidth: { lg: 230, xl: 280 } }}>
-                            {meta.displayName}
-                          </Typography>
-                          {meta.assetCode && (
-                            <Chip
-                              size="small"
-                              label={meta.assetCode}
-                              variant="outlined"
-                              sx={{ height: 22, borderRadius: '6px', fontSize: '0.75rem', fontFamily: 'monospace', fontWeight: 600 }}
-                            />
+                    <TableCell sx={{ py: 1.75, px: 2, minWidth: 230, maxWidth: 360, borderBottom: '1px solid', borderColor: 'divider' }}>
+                      <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', minWidth: 0 }}>
+                        <InspectionAssetThumbnail
+                          inspectionId={row.id}
+                          assetPhotoDocumentId={row.assetPhotoDocumentId}
+                          alt={meta.displayName}
+                          size={38}
+                        />
+                        <Stack spacing={0.3} sx={{ minWidth: 0, flex: 1 }}>
+                          <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                            <Typography variant="body2" noWrap title={meta.displayName} sx={{ fontWeight: 650, color: 'text.primary', maxWidth: { lg: 230, xl: 280 } }}>
+                              {meta.displayName}
+                            </Typography>
+                            {meta.assetCode && (
+                              <Chip
+                                size="small"
+                                label={meta.assetCode}
+                                variant="outlined"
+                                sx={{ height: 22, borderRadius: '6px', fontSize: '0.75rem', fontFamily: 'monospace', fontWeight: 600 }}
+                              />
+                            )}
+                          </Stack>
+                          {(locationLabel || meta.objective) && (
+                            <Typography variant="caption" color="text.secondary" noWrap sx={{ maxWidth: 280 }}>
+                              {locationLabel ?? meta.objective}
+                            </Typography>
                           )}
                         </Stack>
-                        {(locationLabel || meta.objective) && (
-                          <Typography variant="caption" color="text.secondary" noWrap sx={{ maxWidth: 280 }}>
-                            {locationLabel ?? meta.objective}
-                          </Typography>
-                        )}
                       </Stack>
                     </TableCell>
 

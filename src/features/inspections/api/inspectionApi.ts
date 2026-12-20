@@ -510,6 +510,7 @@ export interface InspectionListItem {
   assetName?: string | null;
   assetCode?: string | null;
   assetLocation?: string | null;
+  assetPhotoDocumentId?: string | null;
   reportAccepted?: boolean | null;
   paymentStatus?: 'PENDING' | 'PAYMENT_DUE' | 'PAID' | 'NOT_APPLICABLE' | string | null;
   paymentAmount?: number | null;
@@ -940,6 +941,15 @@ export const inspectionApi = {
     variant?: 'primary' | 'thumb',
   ) => {
     const base = `${api.defaults.baseURL}/inspections/${inspectionId}/evidence/${evidenceId}/content`;
+    return variant && variant !== 'primary' ? `${base}?variant=${variant}` : base;
+  },
+
+  assetPhotoContentUrl: (
+    inspectionId: string,
+    documentId: string,
+    variant?: 'primary' | 'thumb',
+  ) => {
+    const base = `/inspections/${inspectionId}/asset-photos/${documentId}/content`;
     return variant && variant !== 'primary' ? `${base}?variant=${variant}` : base;
   },
 

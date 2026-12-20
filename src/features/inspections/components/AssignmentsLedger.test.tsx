@@ -179,4 +179,42 @@ describe('AssignmentsLedger', () => {
     fireEvent.click(openButtons[0]!);
     expect(onOpen).toHaveBeenCalledWith('insp-dau-tieng');
   });
+
+  it('loads the asset photo thumbnail variant for assignments with an asset photo', () => {
+    const rowWithPhoto: InspectionListItem = {
+      id: 'insp-thumb',
+      ownerCustomerId: 'cust-1',
+      assetId: 'asset-1',
+      assetName: 'Nha dan',
+      assetCode: 'AST-AGYZW',
+      assetPhotoDocumentId: 'doc-99',
+      inspectorId: 'ins-1',
+      plannedStartAt: '2026-12-26T01:00:00Z',
+      plannedEndAt: '2026-12-26T03:00:00Z',
+      status: 'SCHEDULED',
+      assignmentStatus: 'ACCEPTED',
+      reportId: null,
+      reportStatus: null,
+      reportVersionNo: null,
+      pendingAction: 'NONE',
+      createdAt: '2026-11-01T00:00:00Z',
+      updatedAt: '2026-11-01T00:00:00Z',
+    };
+
+    const { container } = render(
+      <AssignmentsLedger
+        rows={[rowWithPhoto]}
+        onAccept={vi.fn()}
+        onDecline={vi.fn()}
+        onOverview={vi.fn()}
+        onOpen={vi.fn()}
+      />,
+    );
+
+    expect(
+      container.querySelector(
+        'img[data-src="/inspections/insp-thumb/asset-photos/doc-99/content?variant=thumb"]',
+      ),
+    ).toBeTruthy();
+  });
 });

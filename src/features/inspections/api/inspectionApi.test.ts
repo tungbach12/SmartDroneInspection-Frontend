@@ -221,4 +221,16 @@ describe('inspectionApi knowledge recommendations', () => {
       params: { limit: 4 },
     });
   });
+
+  it('builds primary and thumbnail URLs for inspection asset photos', () => {
+    expect(inspectionApi.assetPhotoContentUrl('i1', 'doc-1')).toBe(
+      '/inspections/i1/asset-photos/doc-1/content',
+    );
+    expect(inspectionApi.assetPhotoContentUrl('i1', 'doc-1', 'primary')).toBe(
+      '/inspections/i1/asset-photos/doc-1/content',
+    );
+    expect(inspectionApi.assetPhotoContentUrl('i1', 'doc-1', 'thumb')).toBe(
+      '/inspections/i1/asset-photos/doc-1/content?variant=thumb',
+    );
+  });
 });
