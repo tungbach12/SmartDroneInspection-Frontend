@@ -853,21 +853,7 @@ export function EvidenceBucketWorkspace({
                               placeItems: 'center',
                             }}
                           >
-                            {isImage ? (
-                              <AuthenticatedMedia
-                                src={inspectionApi.evidenceContentUrl(inspectionId, item.id)}
-                                alt=""
-                                contentType={item.contentType}
-                                maxHeight={52}
-                                sx={{
-                                  width: 68,
-                                  height: 52,
-                                  borderRadius: 0,
-                                  objectFit: 'cover',
-                                  display: 'block',
-                                }}
-                              />
-                            ) : isVideo && item.hasThumbnail ? (
+                            {isImage || (isVideo && item.hasThumbnail) ? (
                               <AuthenticatedMedia
                                 src={inspectionApi.evidenceContentUrl(inspectionId, item.id, 'thumb')}
                                 alt=""

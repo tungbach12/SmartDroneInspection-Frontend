@@ -17,6 +17,7 @@ import PlaceOutlined from '@mui/icons-material/PlaceOutlined';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { getErrorMessage } from '@/shared/api/errorMessage';
 import { useToastStore } from '@/shared/ui/Toast';
+import { EvidencePhotoPreview } from './EvidencePhotoPreview';
 import { AuthenticatedMedia } from '@/shared/ui/AuthenticatedMedia';
 import { AiMotionFigure } from './AiMotionFigure';
 import { EvidenceGpsMapDialog } from './EvidenceGpsMapDialog';
@@ -383,12 +384,12 @@ export function EvidenceCaptureGroup(props: EvidenceCaptureGroupProps) {
                 }}
               >
                 <Box sx={{ position: 'relative', width: '100%', lineHeight: 0 }}>
-                  <AuthenticatedMedia
-                    src={inspectionApi.evidenceContentUrl(props.inspectionId, props.evidence.id)}
+                  <EvidencePhotoPreview
+                    inspectionId={props.inspectionId}
+                    evidenceId={props.evidence.id}
                     alt={`Inspection evidence ${props.evidence.fileName}`}
-                    contentType={props.evidence.contentType}
-                    maxHeight={420}
-                    sx={{ width: '100%', display: 'block' }}
+                    maxHeight="none"
+                    sx={{ width: '100%', height: 'auto', borderRadius: 0 }}
                   />
                   {showBoundingBoxes &&
                     props.findings.map((finding, index) => {

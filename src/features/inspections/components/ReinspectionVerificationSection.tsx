@@ -26,8 +26,8 @@ import CompareArrowsRounded from '@mui/icons-material/CompareArrowsRounded';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { getEffectiveNowMs } from '@/shared/utils/demoClock';
 import { getErrorMessage } from '@/shared/api/errorMessage';
-import { AuthenticatedImage } from '@/shared/ui/AuthenticatedImage';
 import { inspectionApi } from '../api/inspectionApi';
+import { EvidencePhotoPreview } from '@/features/inspections/components/EvidencePhotoPreview';
 import type {
   EvidenceItem,
   ReinspectionVerificationItem,
@@ -432,11 +432,9 @@ function DefectVerificationCard({
                 {t('1. Prior Defect (Before)')}
               </Typography>
               {item.sourceEvidenceId ? (
-                <AuthenticatedImage
-                  src={inspectionApi.evidenceContentUrl(
-                    sourceInspectionId ?? inspectionId,
-                    item.sourceEvidenceId,
-                  )}
+                <EvidencePhotoPreview
+                  inspectionId={sourceInspectionId ?? inspectionId}
+                  evidenceId={item.sourceEvidenceId}
                   alt="Original Defect"
                   maxHeight={180}
                   sx={{
@@ -521,11 +519,9 @@ function DefectVerificationCard({
               </Stack>
 
               {selectedEvidenceId ? (
-                <AuthenticatedImage
-                  src={inspectionApi.evidenceContentUrl(
-                    inspectionId,
-                    selectedEvidenceId,
-                  )}
+                <EvidencePhotoPreview
+                  inspectionId={inspectionId}
+                  evidenceId={selectedEvidenceId}
                   alt="Re-inspection capture"
                   maxHeight={180}
                   sx={{

@@ -16,8 +16,7 @@ import HourglassEmptyRounded from '@mui/icons-material/HourglassEmptyRounded';
 import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded';
 import FmdGoodOutlined from '@mui/icons-material/FmdGoodOutlined';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
-import { AuthenticatedImage } from '@/shared/ui/AuthenticatedImage';
-import { inspectionApi } from '../api/inspectionApi';
+import { EvidencePhotoPreview } from '@/features/inspections/components/EvidencePhotoPreview';
 import type {
   EvidenceItem,
   ReinspectionVerificationItem,
@@ -254,11 +253,9 @@ function TargetShotItemCard({
             }}
           >
             {item.sourceEvidenceId ? (
-              <AuthenticatedImage
-                src={inspectionApi.evidenceContentUrl(
-                  sourceInspectionId ?? inspectionId,
-                  item.sourceEvidenceId,
-                )}
+              <EvidencePhotoPreview
+                inspectionId={sourceInspectionId ?? inspectionId}
+                evidenceId={item.sourceEvidenceId}
                 alt="Original Defect"
                 maxHeight={80}
                 sx={{ width: '100%', height: '100%', objectFit: 'cover' }}

@@ -433,6 +433,10 @@ describe('ReportDerivedSections confirmed findings', () => {
       screen.getByTestId('authenticated-image').getAttribute('data-src'),
     ).toBe('/api/v1/inspections/inspection-1/evidence/evidence-1/content?variant=thumb');
 
+    fireEvent.click(screen.getByRole('button', { name: /Zoom in/ }));
+    expect(within(screen.getByRole('dialog')).getByTestId('authenticated-image').getAttribute('data-src'))
+      .toBe('/api/v1/inspections/inspection-1/evidence/evidence-1/content');
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('button', { name: /View finding details/i })).toBeNull();
     expect(screen.getByText(/Longitudinal crack near seam/)).toBeTruthy();
     expect(screen.getByText(/Seal and monitor/)).toBeTruthy();

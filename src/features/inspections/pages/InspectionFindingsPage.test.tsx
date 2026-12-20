@@ -744,11 +744,14 @@ describe('InspectionFindingsPage', () => {
     mocks.findingsQuery.data = [{ ...pendingFinding(), boundingBox: '{"xMin":0.1,"yMin":0.2,"xMax":0.4,"yMax":0.6}' }];
     renderWithRouter(<InspectionFindingsPage />);
 
-    // AuthenticatedImage renders the stored content endpoint on its image element.
-    const photo = document.querySelector(
-      'img[data-src*="/api/v1/inspections/inspection-1/evidence/evidence-1/content"]',
-    );
-    expect(photo?.getAttribute('alt')).toBe('Inspection evidence span.png');
+    const primary = '/api/v1/inspections/inspection-1/evidence/evidence-1/content';
+    const photo = screen.getByAltText('Inspection evidence span.png');
+    expect(photo.getAttribute('data-src')).toBe(`${primary}?variant=thumb`);
+    expect(document.querySelector(`img[data-src="${primary}"]`)).toBeNull();
+    fireEvent.click(photo);
+    expect(screen.getByRole('dialog').querySelector('img')?.getAttribute('data-src')).toBe(primary);
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByText(/Defect photo capture/)).toBeNull();
     expect(document.querySelector('[aria-label="Coating crack, 82 percent confidence"]')).not.toBeNull();
     fireEvent.click(screen.getByRole('switch', { name: 'Show detected regions' }));

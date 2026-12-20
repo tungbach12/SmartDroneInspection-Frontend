@@ -34,7 +34,7 @@ import type {
   Finding,
   ReinspectionVerificationItem,
 } from '@/features/inspections/api/inspectionApi';
-import { AuthenticatedImage } from '@/shared/ui/AuthenticatedImage';
+import { EvidencePhotoPreview } from '@/features/inspections/components/EvidencePhotoPreview';
 import { AuthenticatedMedia, type MediaSeekRequest } from '@/shared/ui/AuthenticatedMedia';
 import { inspectionApi } from '@/features/inspections/api/inspectionApi';
 import { EvidenceGpsMapDialog } from '@/features/inspections/components/EvidenceGpsMapDialog';
@@ -92,10 +92,12 @@ function evidenceGridColumns(count: number) {
 }
 
 function EvidenceThumbBox({
-  src,
+  inspectionId,
+  evidenceId,
   alt,
 }: {
-  src: string;
+  inspectionId: string;
+  evidenceId: string;
   alt: string;
 }) {
   return (
@@ -112,8 +114,9 @@ function EvidenceThumbBox({
         flexShrink: 0,
       }}
     >
-      <AuthenticatedImage
-        src={src}
+      <EvidencePhotoPreview
+        inspectionId={inspectionId}
+        evidenceId={evidenceId}
         alt={alt}
         maxHeight="100%"
         sx={{
@@ -1000,8 +1003,9 @@ export function ReportDerivedSections({
                 )}
                 {item.newEvidenceId && (
                   <Box sx={{ mt: 1 }}>
-                    <AuthenticatedImage
-                      src={inspectionApi.evidenceContentUrl(inspectionId, item.newEvidenceId)}
+                    <EvidencePhotoPreview
+                      inspectionId={inspectionId}
+                      evidenceId={item.newEvidenceId}
                       alt="Verified Evidence"
                       maxHeight={140}
                       sx={{ borderRadius: '8px', border: '1px solid', borderColor: 'divider' }}
@@ -1170,8 +1174,9 @@ export function ReportDerivedSections({
                               bgcolor: 'action.hover',
                             }}
                           >
-                            <AuthenticatedImage
-                              src={inspectionApi.evidenceContentUrl(inspectionId, item.id, 'thumb')}
+                            <EvidencePhotoPreview
+                              inspectionId={inspectionId}
+                              evidenceId={item.id}
                               alt={item.fileName}
                               maxHeight="none"
                               sx={{ width: '100%', height: 'auto', borderRadius: 0 }}
@@ -1651,7 +1656,8 @@ export function ReportDerivedSections({
                       >
                         {item.contentType.startsWith('image/') && (
                           <EvidenceThumbBox
-                            src={inspectionApi.evidenceContentUrl(inspectionId, item.id, 'thumb')}
+                            inspectionId={inspectionId}
+                            evidenceId={item.id}
                             alt={item.fileName}
                           />
                         )}

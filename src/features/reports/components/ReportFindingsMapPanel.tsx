@@ -10,13 +10,13 @@ import {
 } from '@mui/material';
 import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded';
 import PlaceOutlined from '@mui/icons-material/PlaceOutlined';
-import { inspectionApi, type EvidenceItem, type Finding } from '@/features/inspections/api/inspectionApi';
+import type { EvidenceItem, Finding } from '@/features/inspections/api/inspectionApi';
 import {
   CleanTileMapView,
   type CleanMapMarker,
 } from '@/features/inspections/components/EvidenceGpsMapDialog';
 import { parseBoundingBox } from '@/features/inspections/utils/boundingBox';
-import { AuthenticatedImage } from '@/shared/ui/AuthenticatedImage';
+import { EvidencePhotoPreview } from '@/features/inspections/components/EvidencePhotoPreview';
 import { formatEvidenceCategoryLabel } from '@/features/inspections/utils/evidenceCategory';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 
@@ -275,8 +275,9 @@ export function ReportFindingsMapPanel({
                       maxWidth: '100%',
                     }}
                   >
-                    <AuthenticatedImage
-                      src={inspectionApi.evidenceContentUrl(inspectionId, activeItem.id, 'thumb')}
+                    <EvidencePhotoPreview
+                      inspectionId={inspectionId}
+                      evidenceId={activeItem.id}
                       alt={activeItem.fileName}
                       maxHeight={200}
                       sx={{
