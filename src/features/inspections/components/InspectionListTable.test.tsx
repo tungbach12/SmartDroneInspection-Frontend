@@ -462,4 +462,51 @@ describe('InspectionListTable multi-day schedule formatting', () => {
 
     expect(screen.getByText('Reassignment required')).toBeTruthy();
   });
+
+  it('loads the asset photo thumbnail variant when assetPhotoDocumentId is provided and renders fallback otherwise', () => {
+    const withPhoto: InspectionListItem = {
+      id: 'insp-with-photo',
+      ownerCustomerId: 'cust-1',
+      assetId: 'asset-1',
+      assetName: 'Residential House',
+      assetPhotoDocumentId: 'doc-photo-1',
+      inspectorId: 'ins-1',
+      plannedStartAt: '2026-12-20T01:00:00Z',
+      plannedEndAt: '2026-12-20T03:00:00Z',
+      status: 'SCHEDULED',
+      reportId: null,
+      reportStatus: null,
+      reportVersionNo: null,
+      pendingAction: 'NONE',
+      createdAt: '2026-11-01T00:00:00Z',
+      updatedAt: '2026-11-01T00:00:00Z',
+    };
+    const withoutPhoto: InspectionListItem = {
+      ...withPhoto,
+      id: 'insp-no-photo',
+      assetName: 'Warehouse Without Photo',
+      assetPhotoDocumentId: null,
+    };
+
+    const { container } = render(
+      <InspectionListTable
+        rows={[withPhoto, withoutPhoto]}
+        page={1}
+        pageSize={10}
+        totalCount={2}
+        totalPages={1}
+        onPageChange={vi.fn()}
+        onPageSizeChange={vi.fn()}
+        onOpen={vi.fn()}
+        roleView="manager"
+      />,
+    );
+
+    const thumbImg = container.querySelector(
+      'img[data-src="/inspections/insp-with-photo/asset-photos/doc-photo-1/content?variant=thumb"]',
+    );
+    expect(thumbImg).toBeTruthy();
+    expect(thumbImg?.getAttribute('alt')).toBe('Residential House');
+    expect(container.querySelector('img[alt="Warehouse Without Photo"]')).toBeNull();
+  });
 });

@@ -38,6 +38,7 @@ import { PageHeader } from '@/shared/ui/PageHeader';
 import { QueryState } from '@/shared/ui/QueryState';
 import { StatusChip } from '@/shared/ui/StatusChip';
 import type { InspectionListItem } from '../api/inspectionApi';
+import { InspectionAssetThumbnail } from '../components/InspectionAssetThumbnail';
 import { InspectionWorkDetailDialog } from '../components/InspectionWorkDetailDialog';
 import { useInspections } from '../hooks/useInspections';
 import { normalizeSearchText } from '../utils/normalizeSearchText';
@@ -654,39 +655,47 @@ export function CustomerInspectionsPage() {
                         }}
                       >
                         {/* Col 1: Asset & Location (Clean 2 lines) */}
-                        <TableCell sx={{ py: 1.5, px: 1.5, maxWidth: 280, overflow: 'hidden' }}>
-                          <Stack spacing={0.35} sx={{ minWidth: 0 }}>
-                            <Stack
-                              direction="row"
-                              spacing={0.75}
-                              sx={{ alignItems: 'center', minWidth: 0 }}
-                            >
+                        <TableCell sx={{ py: 1.5, px: 1.5, maxWidth: 320, overflow: 'hidden' }}>
+                          <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', minWidth: 0 }}>
+                            <InspectionAssetThumbnail
+                              inspectionId={row.id}
+                              assetPhotoDocumentId={row.assetPhotoDocumentId}
+                              alt={row.resolvedAssetName}
+                              size={38}
+                            />
+                            <Stack spacing={0.35} sx={{ minWidth: 0, flex: 1 }}>
+                              <Stack
+                                direction="row"
+                                spacing={0.75}
+                                sx={{ alignItems: 'center', minWidth: 0 }}
+                              >
+                                <Typography
+                                  variant="body2"
+                                  noWrap
+                                  title={row.resolvedAssetName}
+                                  sx={{
+                                    fontWeight: 650,
+                                    color: 'text.primary',
+                                    fontSize: '0.875rem',
+                                    minWidth: 0,
+                                  }}
+                                >
+                                  {row.resolvedAssetName}
+                                </Typography>
+                              </Stack>
+
                               <Typography
-                                variant="body2"
+                                variant="caption"
                                 noWrap
-                                title={row.resolvedAssetName}
+                                title={[locationLabel ?? row.resolvedObjective, row.inspectorName ? `${t('Inspector')}: ${row.inspectorName}` : null].filter(Boolean).join(' · ')}
                                 sx={{
-                                  fontWeight: 650,
-                                  color: 'text.primary',
-                                  fontSize: '0.875rem',
-                                  minWidth: 0,
+                                  color: 'text.secondary',
+                                  display: 'block',
                                 }}
                               >
-                                {row.resolvedAssetName}
+                                {[locationLabel ?? row.resolvedObjective, row.inspectorName ? `${t('Inspector')}: ${row.inspectorName}` : null].filter(Boolean).join(' · ')}
                               </Typography>
                             </Stack>
-
-                            <Typography
-                              variant="caption"
-                              noWrap
-                              title={[locationLabel ?? row.resolvedObjective, row.inspectorName ? `${t('Inspector')}: ${row.inspectorName}` : null].filter(Boolean).join(' · ')}
-                              sx={{
-                                color: 'text.secondary',
-                                display: 'block',
-                              }}
-                            >
-                              {[locationLabel ?? row.resolvedObjective, row.inspectorName ? `${t('Inspector')}: ${row.inspectorName}` : null].filter(Boolean).join(' · ')}
-                            </Typography>
                           </Stack>
                         </TableCell>
 
@@ -809,17 +818,25 @@ export function CustomerInspectionsPage() {
                         direction="row"
                         sx={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 1 }}
                       >
-                        <Box sx={{ minWidth: 0 }}>
-                          <Typography
-                            variant="body2"
-                            sx={{ fontWeight: 700, color: 'text.primary', fontSize: '0.875rem' }}
-                          >
-                            {row.resolvedAssetName}
-                          </Typography>
-                          <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                            {row.resolvedObjective}
-                          </Typography>
-                        </Box>
+                        <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', minWidth: 0 }}>
+                          <InspectionAssetThumbnail
+                            inspectionId={row.id}
+                            assetPhotoDocumentId={row.assetPhotoDocumentId}
+                            alt={row.resolvedAssetName}
+                            size={36}
+                          />
+                          <Box sx={{ minWidth: 0 }}>
+                            <Typography
+                              variant="body2"
+                              sx={{ fontWeight: 700, color: 'text.primary', fontSize: '0.875rem' }}
+                            >
+                              {row.resolvedAssetName}
+                            </Typography>
+                            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                              {row.resolvedObjective}
+                            </Typography>
+                          </Box>
+                        </Stack>
                         <StatusChip status={isPublished ? 'PUBLISHED' : row.status} />
                       </Stack>
 
