@@ -116,7 +116,7 @@ describe('PlatformSettlementInvoiceCard', () => {
     expect(orderTotal.parentElement?.nextElementSibling?.textContent).toBe('5,000,000 ₫');
   });
 
-  it('shows contract total, deposit paid, and final balance paid on Manager invoice when deposit exists', () => {
+  it('separates deposit and final balance payments clearly when deposit exists', () => {
     render(
       <LocaleProvider>
         <PlatformSettlementInvoiceCard
@@ -126,20 +126,57 @@ describe('PlatformSettlementInvoiceCard', () => {
             paid: true,
             paymentStatus: 'PAID',
             orderCode: 1154805629,
-            amount: 12000000,
+            amount: 14000000,
             depositRate: 30,
             depositStatus: 'PAID',
-            depositAmount: 3600000,
-            balanceAmount: 8400000,
+            depositAmount: 4200000,
+            depositPaidAt: '2026-12-18T03:15:00Z',
+            depositOrderCode: 1400241217,
+            depositPaymentMethod: 'SEPAY',
+            depositPaymentReference: 'FT260001',
+            balanceAmount: 9800000,
             paymentMethod: 'SEPAY',
+            paymentConfirmedAt: '2026-12-20T06:32:00Z',
           }}
         />
       </LocaleProvider>,
     );
 
+    expect(screen.getByText('Paid in full (2 payments)')).toBeTruthy();
+    expect(screen.getByText('Final order #1154805629')).toBeTruthy();
+    expect(screen.getByText('Payment 1 · Deposit (30%)')).toBeTruthy();
+    expect(screen.getByText(/Order #1400241217/)).toBeTruthy();
+    expect(screen.getByText(/Ref: FT260001/)).toBeTruthy();
+    expect(screen.getByText('Payment 2 · Final balance (70%)')).toBeTruthy();
+    expect(screen.getByText(/Order #1154805629/)).toBeTruthy();
     expect(screen.getByText('Contract total')).toBeTruthy();
     expect(screen.getByText('Deposit paid (30%)')).toBeTruthy();
     expect(screen.getByText('Final balance paid')).toBeTruthy();
-    expect(screen.getByText('8,400,000 ₫')).toBeTruthy();
+    expect(screen.getAllByText('9,800,000 ₫').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('shows remaining balance due instead of contract total in status box when unpaid with deposit', () => {
+    render(
+      <LocaleProvider>
+        <PlatformSettlementInvoiceCard
+          inspectionId="insp-5"
+          paymentDetails={{
+            reportAccepted: true,
+            paid: false,
+            paymentStatus: 'PAYMENT_DUE',
+            orderCode: 1154805629,
+            amount: 14000000,
+            depositRate: 30,
+            depositStatus: 'PAID',
+            depositAmount: 4200000,
+            balanceAmount: 9800000,
+            paymentDueAt: '2026-12-25T00:00:00Z',
+          }}
+        />
+      </LocaleProvider>,
+    );
+
+    expect(screen.getByText('Awaiting customer payment')).toBeTruthy();
+    expect(screen.getByText('9,800,000 ₫ due')).toBeTruthy();
   });
 });
