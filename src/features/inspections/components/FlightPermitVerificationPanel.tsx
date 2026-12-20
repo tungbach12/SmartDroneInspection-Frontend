@@ -25,7 +25,9 @@ import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { getEffectiveNowMs, subscribeDemoClock } from '@/shared/utils/demoClock';
 import {
   evaluateAirspace,
+  evaluateAirspacePolygon,
   extractCoordinates,
+  toLatLonPoints,
 } from '@/shared/airspace/airspaceZones';
 import { isPermitFromDifferentInspector } from '../utils/workflowStepResolver';
 import type {
@@ -127,10 +129,13 @@ export function FlightPermitVerificationPanel({
     inspection.assetLatitude,
     inspection.assetLongitude,
   );
+  const boundaryPoints = toLatLonPoints(inspection.assetBoundaryPolygon);
   const airspace =
-    coords.latitude != null && coords.longitude != null
-      ? evaluateAirspace(coords.latitude, coords.longitude)
-      : null;
+    boundaryPoints.length >= 3
+      ? evaluateAirspacePolygon(boundaryPoints)
+      : coords.latitude != null && coords.longitude != null
+        ? evaluateAirspace(coords.latitude, coords.longitude)
+        : null;
 
   const serialMismatch =
     effectiveHasPermit &&

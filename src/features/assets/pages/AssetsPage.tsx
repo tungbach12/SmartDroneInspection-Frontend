@@ -75,6 +75,7 @@ import {
   buildGoogleMapsExternalUrl,
 } from '../components/AssetLocationPickerModal';
 import {
+  computePolygonCentroid,
   evaluateAirspace,
   evaluateAirspacePolygon,
   estimateFootprintRadiusMeters,
@@ -82,6 +83,7 @@ import {
   toLatLonPoints,
   type GeoPointDto,
 } from '@/shared/airspace/airspaceZones';
+import { CleanTileMapView } from '@/features/inspections/components/EvidenceGpsMapDialog';
 import { RestrictedAirspaceChip } from '@/shared/airspace/RestrictedAirspaceNotice';
 import { useRemoteAirspaceEvaluation } from '@/shared/airspace/useRemoteAirspaceEvaluation';
 
@@ -2000,6 +2002,45 @@ function AssetDetailDrawer({
                           </Typography>
                         )}
                       </Box>
+                      {(() => {
+                        const polyPoints = toLatLonPoints(asset.boundaryPolygon);
+                        const centroid = computePolygonCentroid(polyPoints);
+                        const mapLat = asset.latitude ?? centroid?.lat ?? null;
+                        const mapLon = asset.longitude ?? centroid?.lon ?? null;
+                        if (mapLat == null || mapLon == null) return null;
+                        return (
+                          <Box sx={{ gridColumn: '1 / -1' }}>
+                            <CleanTileMapView
+                              centerLat={mapLat}
+                              centerLon={mapLon}
+                              mapStyle="satellite"
+                              boundaryPolygon={asset.boundaryPolygon}
+                              markers={
+                                asset.latitude != null && asset.longitude != null
+                                  ? [
+                                      {
+                                        id: asset.id,
+                                        latitude: asset.latitude,
+                                        longitude: asset.longitude,
+                                        label: asset.name,
+                                        ariaLabel: asset.name,
+                                        color: '#EA4335',
+                                        variant: 'pin',
+                                        selected: true,
+                                      },
+                                    ]
+                                  : []
+                              }
+                              width={420}
+                              height={210}
+                              minHeight={180}
+                              maxHeight={220}
+                              initialZoom={17}
+                              testId="asset-detail-map"
+                            />
+                          </Box>
+                        );
+                      })()}
                       <Box>
                         <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
                           {t('Structure height (m)')}

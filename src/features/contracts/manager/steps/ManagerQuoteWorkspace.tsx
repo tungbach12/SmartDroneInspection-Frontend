@@ -939,6 +939,7 @@ export function ManagerQuoteWorkspace({
           latitude={assetQuery?.data?.latitude}
           longitude={assetQuery?.data?.longitude}
           footprintAreaSquareMeters={assetQuery?.data?.footprintAreaSquareMeters}
+          boundaryPolygon={assetQuery?.data?.boundaryPolygon}
         />
 
         {!showQuoteForm && currentQuote && (

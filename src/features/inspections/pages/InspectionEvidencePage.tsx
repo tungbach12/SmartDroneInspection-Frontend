@@ -1486,6 +1486,7 @@ export default function InspectionEvidencePage() {
           longitude={Number(mapDialogEvidence.longitude)}
           captureTime={mapDialogEvidence.captureTime}
           locationDescription={mapDialogEvidence.locationDescription}
+          assetBoundaryPolygon={inspection?.assetBoundaryPolygon}
         />
       )}
     </Stack>

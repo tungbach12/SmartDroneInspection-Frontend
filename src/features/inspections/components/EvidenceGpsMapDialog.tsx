@@ -21,6 +21,10 @@ import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded';
 import PlaceOutlined from '@mui/icons-material/PlaceOutlined';
 import RemoveRounded from '@mui/icons-material/RemoveRounded';
 import {
+  toLatLonPoints,
+  type GeoPointDto,
+} from '@/shared/airspace/airspaceZones';
+import {
   computeVisibleTileGrid,
   latToWorldY,
   lonToWorldX,
@@ -49,6 +53,7 @@ export interface CleanTileMapViewProps {
   resetLon?: number | undefined;
   mapStyle: 'satellite' | 'street';
   markers: CleanMapMarker[];
+  boundaryPolygon?: GeoPointDto[] | null | undefined;
   width?: number | undefined;
   height?: number | undefined;
   initialZoom?: number | undefined;
@@ -69,6 +74,7 @@ export function CleanTileMapView({
   resetLon,
   mapStyle,
   markers,
+  boundaryPolygon,
   width = 680,
   height = 360,
   initialZoom = 18,
@@ -174,6 +180,18 @@ export function CleanTileMapView({
     }
   };
 
+  const boundaryPoints = toLatLonPoints(boundaryPolygon);
+  const boundaryPointsAttr =
+    boundaryPoints.length >= 3
+      ? boundaryPoints
+          .map((pt) => {
+            const px = lonToWorldX(pt.lon, zoom) - topLeftWorldX;
+            const py = latToWorldY(pt.lat, zoom) - topLeftWorldY;
+            return `${px.toFixed(1)},${py.toFixed(1)}`;
+          })
+          .join(' ')
+      : '';
+
   return (
     <Box
       ref={surfaceRef}
@@ -219,6 +237,33 @@ export function CleanTileMapView({
           />
         ))}
       </Box>
+
+      {boundaryPointsAttr && (
+        <Box
+          component="svg"
+          viewBox={`0 0 ${width} ${height}`}
+          preserveAspectRatio="none"
+          aria-hidden="true"
+          sx={{
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            pointerEvents: 'none',
+            zIndex: 2,
+          }}
+        >
+          <polygon
+            data-testid="asset-boundary-polygon"
+            points={boundaryPointsAttr}
+            fill="rgba(56, 189, 248, 0.16)"
+            stroke="#38bdf8"
+            strokeWidth={2.25}
+            strokeDasharray="6 4"
+            vectorEffect="non-scaling-stroke"
+          />
+        </Box>
+      )}
 
       {markers.map((marker) => {
         const px = lonToWorldX(marker.longitude, zoom) - topLeftWorldX;
@@ -375,6 +420,7 @@ export interface EvidenceGpsMapDialogProps {
   longitude: number;
   captureTime?: string | null | undefined;
   locationDescription?: string | null | undefined;
+  assetBoundaryPolygon?: GeoPointDto[] | null | undefined;
 }
 
 function formatDmsDecimalLabel(latitude: number, longitude: number): string {
@@ -391,6 +437,7 @@ export function EvidenceGpsMapDialog({
   longitude,
   captureTime,
   locationDescription,
+  assetBoundaryPolygon,
 }: EvidenceGpsMapDialogProps) {
   const { t } = useLocale();
   const [mapMode, setMapMode] = useState<'satellite' | 'street'>('satellite');
@@ -502,6 +549,7 @@ export function EvidenceGpsMapDialog({
             centerLat={latitude}
             centerLon={longitude}
             mapStyle={mapMode}
+            boundaryPolygon={assetBoundaryPolygon}
             title={`Map location for ${fileName}`}
             testId="evidence-gps-map-surface"
             width={760}

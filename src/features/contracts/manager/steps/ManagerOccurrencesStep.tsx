@@ -195,6 +195,7 @@ export function ManagerOccurrencesStep({
             latitude={assetQuery.data?.latitude}
             longitude={assetQuery.data?.longitude}
             footprintAreaSquareMeters={assetQuery.data?.footprintAreaSquareMeters}
+            boundaryPolygon={assetQuery.data?.boundaryPolygon}
             sx={{ mb: 2 }}
           />
         )}

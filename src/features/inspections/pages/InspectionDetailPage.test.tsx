@@ -354,6 +354,12 @@ describe('InspectionDetailPage', () => {
         locationText: 'District 1, HCMC',
         assetLatitude: 10.7805,
         assetLongitude: 106.7108,
+        assetBoundaryPolygon: [
+          { latitude: 10.7801, longitude: 106.7104 },
+          { latitude: 10.7809, longitude: 106.7104 },
+          { latitude: 10.7809, longitude: 106.7112 },
+          { latitude: 10.7801, longitude: 106.7112 },
+        ],
         droneModel: 'DJI Mavic 3 Enterprise',
         droneSerialNumber: 'DJI-M3E-001',
         droneServiceability: 'ACTIVE',
@@ -386,6 +392,7 @@ describe('InspectionDetailPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /View asset details/i }));
 
     expect(screen.getByTestId('asset-detail-dialog-map')).toBeTruthy();
+    expect(screen.getByTestId('asset-boundary-polygon')).toBeTruthy();
     expect(screen.getByText('10.780500, 106.710800')).toBeTruthy();
     expect(screen.getByRole('link', { name: /Open in Google Maps/i }).getAttribute('href')).toContain(
       '10.7805,106.7108',

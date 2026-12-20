@@ -15,9 +15,12 @@ import CheckRounded from '@mui/icons-material/CheckRounded';
 import ContentCopyRounded from '@mui/icons-material/ContentCopyRounded';
 import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded';
 import {
+  computePolygonCentroid,
   evaluateAirspace,
+  evaluateAirspacePolygon,
   extractCoordinates,
   formatLocation,
+  toLatLonPoints,
   type AirspaceClassification,
 } from '@/shared/airspace/airspaceZones';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
@@ -118,22 +121,30 @@ export function InspectionOverviewDetails({
   const [mapStyle, setMapStyle] = useState<'street' | 'satellite'>('satellite');
   const [copiedCoords, setCopiedCoords] = useState(false);
 
+  const boundaryPoints = toLatLonPoints(inspection.assetBoundaryPolygon);
+  const boundaryCentroid = computePolygonCentroid(boundaryPoints);
   const coords = extractCoordinates(
     inspection.locationText,
     inspection.assetLatitude,
     inspection.assetLongitude,
   );
-  const hasCoords =
+  const hasPinCoords =
     typeof coords.latitude === 'number' &&
     typeof coords.longitude === 'number' &&
     Number.isFinite(coords.latitude) &&
     Number.isFinite(coords.longitude);
+  const hasCoords = hasPinCoords || boundaryCentroid != null;
 
-  const lat = coords.latitude ?? 0;
-  const lon = coords.longitude ?? 0;
-  const coordsLabel = hasCoords ? `${lat.toFixed(6)}, ${lon.toFixed(6)}` : null;
+  const lat = hasPinCoords ? coords.latitude! : (boundaryCentroid?.lat ?? 0);
+  const lon = hasPinCoords ? coords.longitude! : (boundaryCentroid?.lon ?? 0);
+  const coordsLabel = hasPinCoords ? `${lat.toFixed(6)}, ${lon.toFixed(6)}` : null;
   const googleMapsUrl = hasCoords ? `https://www.google.com/maps?q=${lat},${lon}` : null;
-  const airspace = hasCoords ? evaluateAirspace(lat, lon) : null;
+  const airspace =
+    boundaryPoints.length >= 3
+      ? evaluateAirspacePolygon(boundaryPoints)
+      : hasPinCoords
+        ? evaluateAirspace(lat, lon)
+        : null;
 
   const permitParts = !isCustomer
     ? [
@@ -361,18 +372,23 @@ export function InspectionOverviewDetails({
               centerLat={lat}
               centerLon={lon}
               mapStyle={mapStyle}
-              markers={[
-                {
-                  id: inspection.id,
-                  latitude: lat,
-                  longitude: lon,
-                  label: inspection.assetName || t('Asset'),
-                  ariaLabel: inspection.assetName || t('Asset'),
-                  color: '#EA4335',
-                  variant: 'pin',
-                  selected: true,
-                },
-              ]}
+              boundaryPolygon={inspection.assetBoundaryPolygon}
+              markers={
+                hasPinCoords
+                  ? [
+                      {
+                        id: inspection.id,
+                        latitude: lat,
+                        longitude: lon,
+                        label: inspection.assetName || t('Asset'),
+                        ariaLabel: inspection.assetName || t('Asset'),
+                        color: '#EA4335',
+                        variant: 'pin',
+                        selected: true,
+                      },
+                    ]
+                  : []
+              }
               width={460}
               height={240}
               minHeight={210}
