@@ -456,12 +456,99 @@ export function resolveAssetDisplay(request: ServiceRequest, asset?: Asset | nul
   };
 }
 
+export function hasAcceptedScheduleWindow(request: ServiceRequest): boolean {
+  const activeOccurrences = (request.occurrences ?? []).filter(
+    (occ) => occ.status !== 'CANCELLED' && Boolean(occ.plannedStartAt) && Boolean(occ.plannedEndAt),
+  );
+  if (activeOccurrences.length > 0) {
+    return true;
+  }
+  const quote = resolveCurrentQuote(request);
+  return Boolean(
+    request.acceptedQuoteId && quote?.firstOccurrenceStartAt && quote?.firstOccurrenceEndAt,
+  );
+}
+
 export function formatRequestScheduleSummary(
   request: ServiceRequest,
   formatDate: (date: Date) => string,
   locale: string,
   t: (key: string) => string,
 ): string {
+  const activeOccurrences = (request.occurrences ?? [])
+    .filter((occ) => occ.status !== 'CANCELLED' && Boolean(occ.plannedStartAt) && Boolean(occ.plannedEndAt))
+    .sort((left, right) => Date.parse(left.plannedStartAt) - Date.parse(right.plannedStartAt));
+  const acceptedQuote = request.acceptedQuoteId ? resolveCurrentQuote(request) : null;
+
+  if (activeOccurrences.length > 0 || (acceptedQuote?.firstOccurrenceStartAt && acceptedQuote?.firstOccurrenceEndAt)) {
+    const localeTag = locale === 'vi' ? 'vi-VN' : 'en-US';
+    const timeZone = request.timezone || undefined;
+    const formatDay = (iso: string) => {
+      try {
+        return new Intl.DateTimeFormat(localeTag, {
+          timeZone,
+          year: 'numeric',
+          month: 'numeric',
+          day: 'numeric',
+        }).format(new Date(iso));
+      } catch {
+        return formatDate(new Date(iso));
+      }
+    };
+    const formatTime = (iso: string) => {
+      try {
+        return new Intl.DateTimeFormat(localeTag, {
+          timeZone,
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false,
+        }).format(new Date(iso));
+      } catch {
+        return '';
+      }
+    };
+
+    if (request.requestType !== 'RECURRING') {
+      const startIso = activeOccurrences[0]?.plannedStartAt ?? acceptedQuote!.firstOccurrenceStartAt;
+      const endIso =
+        activeOccurrences.reduce(
+          (latest, occ) =>
+            Date.parse(occ.plannedEndAt) > Date.parse(latest) ? occ.plannedEndAt : latest,
+          activeOccurrences[0]?.plannedEndAt ?? acceptedQuote!.firstOccurrenceEndAt,
+        ) ?? acceptedQuote!.firstOccurrenceEndAt;
+      const startDay = formatDay(startIso);
+      const endDay = formatDay(endIso);
+      const startTime = formatTime(startIso);
+      const endTime = formatTime(endIso);
+      const datePart = startDay === endDay ? startDay : `${startDay} – ${endDay}`;
+      const timePart =
+        startTime && endTime
+          ? `${startTime} – ${endTime}`
+          : formatFlightTimeRange(request.windowStart, request.windowEnd);
+      return `${datePart} · ${timePart}`;
+    }
+
+    if (activeOccurrences.length > 0) {
+      const firstOcc = activeOccurrences[0]!;
+      const lastEndIso = activeOccurrences.reduce(
+        (latest, occ) =>
+          Date.parse(occ.plannedEndAt) > Date.parse(latest) ? occ.plannedEndAt : latest,
+        firstOcc.plannedEndAt,
+      );
+      const startDay = formatDay(firstOcc.plannedStartAt);
+      const endDay = formatDay(lastEndIso);
+      const startTime = formatTime(firstOcc.plannedStartAt);
+      const endTime = formatTime(firstOcc.plannedEndAt);
+      const datePart = startDay === endDay ? startDay : `${startDay} – ${endDay}`;
+      const timePart =
+        startTime && endTime
+          ? `${startTime} – ${endTime}`
+          : formatFlightTimeRange(request.windowStart, request.windowEnd);
+      const countPart = ` · ${activeOccurrences.length} ${locale === 'vi' ? 'đợt' : t('occurrences')}`;
+      return `${datePart} · ${timePart}${countPart}`;
+    }
+  }
+
   const startLabel = formatDate(new Date(`${request.requestedFrom}T00:00:00`));
   const endLabel = request.requestedUntil
     ? formatDate(new Date(`${request.requestedUntil}T00:00:00`))

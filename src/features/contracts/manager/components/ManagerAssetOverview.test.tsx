@@ -143,7 +143,7 @@ describe('ManagerAssetOverview', () => {
     expect(screen.getByText('Inspector')).toBeTruthy();
     expect(screen.getByText('Partner Inspector Alpha')).toBeTruthy();
     expect(screen.queryByText('Platform Manager')).toBeNull();
-    expect(screen.getByText('2026-12-01 · 08:00 – 17:00')).toBeTruthy();
+    expect(screen.getByText('12/1/2026 · 08:00 – 10:00')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Overview' })).toBeNull();
     expect(screen.queryByText('BR-1')).toBeNull();
     expect(screen.queryByText('Bridge survey')).toBeNull();
@@ -687,5 +687,37 @@ describe('ManagerAssetOverview', () => {
         'Helipad markings',
       ),
     ).toBeTruthy();
+  });
+
+  it('displays the accepted multi-day scheduled window in RequestOverviewCard so header matches occurrences', () => {
+    const req = assignedRequest();
+    req.requestedFrom = '2027-01-10';
+    req.requestedUntil = '2027-01-10';
+    req.timezone = 'Asia/Ho_Chi_Minh';
+    req.windowStart = '08:00';
+    req.windowEnd = '17:00';
+    req.status = 'CONTRACT_SIGNED';
+    req.acceptedQuoteId = 'quote-multi';
+    req.occurrences = [
+      {
+        id: 'occ-multi',
+        occurrenceIndex: 1,
+        plannedStartAt: '2027-01-10T01:00:00Z',
+        plannedEndAt: '2027-01-12T03:00:00Z',
+        status: 'PENDING_ASSIGNMENT',
+        inspectorId: null,
+        droneId: null,
+        inspectionId: null,
+        assignedAt: null,
+        paymentStatus: 'PENDING',
+        totalPrice: 5000000,
+      },
+    ];
+
+    render(<RequestOverviewCard request={req} role="CUSTOMER" />);
+
+    expect(screen.getByText('Scheduled window')).toBeTruthy();
+    expect(screen.queryByText('Requested window')).toBeNull();
+    expect(screen.getByText('1/10/2027 – 1/12/2027 · 08:00 – 10:00')).toBeTruthy();
   });
 });

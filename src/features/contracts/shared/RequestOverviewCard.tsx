@@ -30,6 +30,7 @@ import {
   formatRequestScheduleSummary,
   getEffectiveRequestStatus,
   getStatusLabel,
+  hasAcceptedScheduleWindow,
   resolveAssetDisplay,
   resolveMultiAssetCheckpoints,
   resolveRequestAssets,
@@ -385,25 +386,28 @@ export function RequestOverviewCard({
       )
     );
 
+  const scheduleFieldLabel = hasAcceptedScheduleWindow(request)
+    ? t('Scheduled window')
+    : t('Requested window');
   const summaryFields: Array<{ label: string; value: ReactNode; tabular?: boolean }> =
     role === 'MANAGER'
       ? [
           { label: t('Customer'), value: customerValue },
           { label: t('Inspector'), value: inspectorValue },
           { label: t('Inspection items'), value: checkpointsValue },
-          { label: t('Requested window'), value: scheduleLabel, tabular: true },
+          { label: scheduleFieldLabel, value: scheduleLabel, tabular: true },
         ]
       : isMultiAsset
         ? [
             { label: t('Service manager'), value: managerValue },
             { label: t('Inspection items'), value: checkpointsValue },
-            { label: t('Requested window'), value: scheduleLabel, tabular: true },
+            { label: scheduleFieldLabel, value: scheduleLabel, tabular: true },
           ]
         : [
             { label: t('Service manager'), value: managerValue },
             { label: t('Location'), value: compactLocation },
             { label: t('Inspection items'), value: checkpointsValue },
-            { label: t('Requested window'), value: scheduleLabel, tabular: true },
+            { label: scheduleFieldLabel, value: scheduleLabel, tabular: true },
           ];
 
   return (

@@ -323,7 +323,7 @@ export function CustomerOccurrencesStep({
                   {isOneTime ? t('Inspection') : isOneTimeMultiBuilding ? t('Flight') : t('Occurrence')}
                 </TableCell>
                 <TableCell sx={{ px: 1, fontWeight: 700, fontSize: '0.75rem', color: 'text.secondary' }}>
-                  {t('Requested window')}
+                  {t('Scheduled window')}
                 </TableCell>
                 <TableCell sx={{ px: 1, fontWeight: 700, fontSize: '0.75rem', color: 'text.secondary' }}>{t('Status')}</TableCell>
                 <TableCell sx={{ px: 1, fontWeight: 700, fontSize: '0.75rem', color: 'text.secondary' }}>
