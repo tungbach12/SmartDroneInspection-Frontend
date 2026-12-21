@@ -1428,4 +1428,46 @@ describe('InspectionFindingsPage', () => {
     expect(screen.queryByRole('combobox', { name: /Move to category/i })).toBeNull();
     expect(screen.queryByLabelText(/Move to category/i)).toBeNull();
   });
+
+  it('shows processing notice instead of mounting video preview while a video is still transcoding and polls for readiness', () => {
+    vi.useFakeTimers();
+    try {
+      const refetch = vi.fn();
+      mocks.evidenceQuery = {
+        data: [
+          {
+            ...imageEvidence(),
+            id: 'video-1',
+            fileName: 'flight-20261220.mp4',
+            contentType: 'video/mp4',
+            processingStatus: 'PROCESSING',
+          },
+        ],
+        isLoading: false,
+        error: null,
+        refetch,
+      };
+      mocks.findingsQuery = {
+        data: [],
+        isLoading: false,
+        isError: false,
+        error: null,
+        refetch: vi.fn(),
+      };
+
+      renderWithRouter(<InspectionFindingsPage />);
+
+      expect(
+        screen.getByText(
+          'Video is being processed into a streamable 1080p rendition. Playback will become available once ready.',
+        ),
+      ).toBeTruthy();
+      expect(screen.queryByText('Could not load preview')).toBeNull();
+
+      vi.advanceTimersByTime(4000);
+      expect(refetch).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

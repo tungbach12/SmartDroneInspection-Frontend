@@ -135,6 +135,11 @@ export function EvidenceCaptureGroup(props: EvidenceCaptureGroupProps) {
   const hasFindings = props.findings.length > 0;
   const isImage = Boolean(props.evidence?.contentType.startsWith('image/'));
   const isVideo = props.evidence?.contentType.startsWith('video/');
+  const isVideoPendingOrFailed = Boolean(
+    isVideo &&
+      props.evidence?.processingStatus &&
+      props.evidence.processingStatus !== 'READY',
+  );
   const lat = props.evidence?.latitude;
   const lon = props.evidence?.longitude;
   const hasGps =
@@ -495,32 +500,46 @@ export function EvidenceCaptureGroup(props: EvidenceCaptureGroupProps) {
             )}
 
             {props.evidence && isVideo && (
-              <Box
-                sx={{
-                  borderRadius: '8px',
-                  border: '1px solid',
-                  borderColor: 'divider',
-                  overflow: 'hidden',
-                  bgcolor: 'background.default',
-                }}
-              >
-                <AuthenticatedMedia
-                  src={inspectionApi.evidenceContentUrl(props.inspectionId, props.evidence.id)}
-                  posterSrc={
-                    props.evidence.hasThumbnail
-                      ? inspectionApi.evidenceContentUrl(
-                          props.inspectionId,
-                          props.evidence.id,
-                          'thumb',
-                        )
-                      : undefined
-                  }
-                  alt={`Inspection evidence ${props.evidence.fileName}`}
-                  contentType={props.evidence.contentType}
-                  maxHeight={420}
-                  sx={{ width: '100%', display: 'block' }}
-                />
-              </Box>
+              isVideoPendingOrFailed ? (
+                <Alert
+                  severity={props.evidence.processingStatus === 'FAILED' ? 'error' : 'info'}
+                  sx={{ borderRadius: '8px' }}
+                >
+                  {props.evidence.processingStatus === 'FAILED'
+                    ? props.evidence.processingError ||
+                      t('Video transcoding failed. Retry processing to try again.')
+                    : t(
+                        'Video is being processed into a streamable 1080p rendition. Playback will become available once ready.',
+                      )}
+                </Alert>
+              ) : (
+                <Box
+                  sx={{
+                    borderRadius: '8px',
+                    border: '1px solid',
+                    borderColor: 'divider',
+                    overflow: 'hidden',
+                    bgcolor: 'background.default',
+                  }}
+                >
+                  <AuthenticatedMedia
+                    src={inspectionApi.evidenceContentUrl(props.inspectionId, props.evidence.id)}
+                    posterSrc={
+                      props.evidence.hasThumbnail
+                        ? inspectionApi.evidenceContentUrl(
+                            props.inspectionId,
+                            props.evidence.id,
+                            'thumb',
+                          )
+                        : undefined
+                    }
+                    alt={`Inspection evidence ${props.evidence.fileName}`}
+                    contentType={props.evidence.contentType}
+                    maxHeight={420}
+                    sx={{ width: '100%', display: 'block' }}
+                  />
+                </Box>
+              )
             )}
           </Box>
 

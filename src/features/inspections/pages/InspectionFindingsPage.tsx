@@ -113,6 +113,16 @@ export default function InspectionFindingsPage() {
     () => (evidence.data ?? []).filter((item) => !item.isDeleted),
     [evidence.data],
   );
+  const hasPendingProcessing = activeEvidenceItems.some(
+    (item) => item.processingStatus === 'PENDING' || item.processingStatus === 'PROCESSING',
+  );
+  useEffect(() => {
+    if (!hasPendingProcessing) return;
+    const timer = window.setInterval(() => {
+      void evidence.refetch();
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [hasPendingProcessing, evidence]);
   const activeEvidenceIds = useMemo(
     () => new Set(activeEvidenceItems.map((item) => item.id)),
     [activeEvidenceItems],
