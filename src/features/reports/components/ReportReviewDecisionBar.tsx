@@ -122,22 +122,6 @@ export function ReportReviewDecisionBar({
             />
             <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', justifyContent: 'flex-end' }}>
               <Button
-                variant="text"
-                size="small"
-                disabled={isPending}
-                onClick={() => {
-                  setRevisionStep('evidence');
-                  setReviewReason(
-                    t(
-                      'Please attach clearer close-up evidence for Defect #1 and verify severity rating before resubmitting.',
-                    ),
-                  );
-                }}
-                sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600, mr: 'auto' }}
-              >
-                {t('Quick fill')}
-              </Button>
-              <Button
                 variant="outlined"
                 color="inherit"
                 disabled={isPending}
