@@ -3928,6 +3928,9 @@
   "Show unconfirmed": "Xem chưa xác nhận",
   "Review captures below. Editing belongs to the assigned Inspector.":
     "Xem danh sách bằng chứng bên dưới. Quyền chỉnh sửa thuộc về Kiểm định viên được phân công.",
+  "Download image": "Tải ảnh",
+  "Download PNG with defect box, GPS, and timestamp":
+    "Tải ảnh PNG kèm khung lỗi, tọa độ GPS và thời gian chụp",
   "Could not download stamped image.": "Không thể tải xuống ảnh gắn nhãn.",
   "e.g., Main span Pier T1, 12m": "VD: Nhịp chính Trụ T1, cao độ 12m",
   "Cycle total (VND)": "Tổng giá mỗi chu kỳ (VND)",

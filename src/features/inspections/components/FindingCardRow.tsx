@@ -8,6 +8,7 @@ import {
   MenuItem,
   Stack,
   TextField,
+  Tooltip,
   Typography,
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
@@ -397,30 +398,33 @@ export function FindingCardRow({
               </Typography>
             )}
             {isImage && finding.evidenceId && (
-              <Button
-                size="small"
-                variant="text"
-                disabled={isDownloadingStamped}
-                startIcon={
-                  isDownloadingStamped ? (
-                    <CircularProgress size={12} />
-                  ) : (
-                    <DownloadRounded sx={{ fontSize: 15 }} />
-                  )
-                }
-                onClick={() => onDownloadStamped(finding)}
-                sx={{
-                  ml: { sm: 'auto' },
-                  textTransform: 'none',
-                  fontWeight: 600,
-                  fontSize: '0.75rem',
-                  minHeight: 26,
-                  px: 0.75,
-                  borderRadius: '6px',
-                }}
-              >
-                {t('Stamped PNG')}
-              </Button>
+              <Tooltip title={t('Download PNG with defect box, GPS, and timestamp')}>
+                <Box component="span" sx={{ ml: { sm: 'auto' }, display: 'inline-flex' }}>
+                  <Button
+                    size="small"
+                    variant="text"
+                    disabled={isDownloadingStamped}
+                    startIcon={
+                      isDownloadingStamped ? (
+                        <CircularProgress size={12} />
+                      ) : (
+                        <DownloadRounded sx={{ fontSize: 15 }} />
+                      )
+                    }
+                    onClick={() => onDownloadStamped(finding)}
+                    sx={{
+                      textTransform: 'none',
+                      fontWeight: 600,
+                      fontSize: '0.75rem',
+                      minHeight: 26,
+                      px: 0.75,
+                      borderRadius: '6px',
+                    }}
+                  >
+                    {t('Download image')}
+                  </Button>
+                </Box>
+              </Tooltip>
             )}
           </Stack>
 

@@ -1253,34 +1253,36 @@ export function ReportDerivedSections({
                                     {idx === 0 && (hasSourceVideo || hasGps || (item.contentType.startsWith('image/') && Boolean(finding.id))) && (
                                       <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexShrink: 0, flexWrap: 'wrap' }}>
                                         {item.contentType.startsWith('image/') && (
-                                          <Button
-                                            size="small"
-                                            variant="outlined"
-                                            startIcon={<DownloadRounded sx={{ fontSize: '0.95rem !important' }} />}
-                                            onClick={() => {
-                                              void inspectionApi
-                                                .downloadStampedFindingImage(inspectionId, finding.id)
-                                                .then((blob) => {
-                                                  const url = URL.createObjectURL(blob);
-                                                  const a = document.createElement('a');
-                                                  a.href = url;
-                                                  a.download = `${finding.findingCode || 'finding'}-stamped.png`;
-                                                  document.body.appendChild(a);
-                                                  a.click();
-                                                  a.remove();
-                                                  URL.revokeObjectURL(url);
-                                                });
-                                            }}
-                                            sx={{
-                                              py: 0.25,
-                                              px: 1,
-                                              fontSize: '0.72rem',
-                                              fontWeight: 600,
-                                              textTransform: 'none',
-                                            }}
-                                          >
-                                            {t('Stamped PNG')}
-                                          </Button>
+                                          <Tooltip title={t('Download PNG with defect box, GPS, and timestamp')}>
+                                            <Button
+                                              size="small"
+                                              variant="outlined"
+                                              startIcon={<DownloadRounded sx={{ fontSize: '0.95rem !important' }} />}
+                                              onClick={() => {
+                                                void inspectionApi
+                                                  .downloadStampedFindingImage(inspectionId, finding.id)
+                                                  .then((blob) => {
+                                                    const url = URL.createObjectURL(blob);
+                                                    const a = document.createElement('a');
+                                                    a.href = url;
+                                                    a.download = `${finding.findingCode || 'finding'}-stamped.png`;
+                                                    document.body.appendChild(a);
+                                                    a.click();
+                                                    a.remove();
+                                                    URL.revokeObjectURL(url);
+                                                  });
+                                              }}
+                                              sx={{
+                                                py: 0.25,
+                                                px: 1,
+                                                fontSize: '0.72rem',
+                                                fontWeight: 600,
+                                                textTransform: 'none',
+                                              }}
+                                            >
+                                              {t('Download image')}
+                                            </Button>
+                                          </Tooltip>
                                         )}
                                         {hasSourceVideo && (
                                           <Button
