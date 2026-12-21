@@ -442,21 +442,6 @@ export default function CustomerReportDeliverablePage({
           </Stack>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
-          {priorClarificationCount < 2 && (
-            <Button
-              size="small"
-              onClick={() =>
-                setDisputeReason(
-                  t(
-                    'Please clarify the severity rating and exact facade location of the confirmed crack defect.',
-                  ),
-                )
-              }
-              sx={{ textTransform: 'none', fontWeight: 600, mr: 'auto' }}
-            >
-              {t('Quick fill')}
-            </Button>
-          )}
           <Button onClick={() => setDisputeOpen(false)} color="inherit" sx={{ textTransform: 'none' }}>
             {t('Cancel')}
           </Button>
