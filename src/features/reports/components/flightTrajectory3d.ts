@@ -60,6 +60,30 @@ function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
 
+export function extractFallbackGeoCoords(
+  rawSamples: TrajectoryInputSample[],
+  geoEvidence: Array<{ latitude?: number | null; longitude?: number | null }>,
+): Array<{ lat: number; lon: number }> {
+  const hasGpsSample = rawSamples.some(
+    (s) =>
+      Number.isFinite(s.latitude) &&
+      Number.isFinite(s.longitude) &&
+      !(Math.abs(s.latitude) < 1e-6 && Math.abs(s.longitude) < 1e-6),
+  );
+  if (hasGpsSample) {
+    return [];
+  }
+  return geoEvidence
+    .filter((e) => e.latitude != null && e.longitude != null)
+    .map((e) => ({ lat: Number(e.latitude), lon: Number(e.longitude) }))
+    .filter(
+      (c) =>
+        Number.isFinite(c.lat) &&
+        Number.isFinite(c.lon) &&
+        !(Math.abs(c.lat) < 1e-6 && Math.abs(c.lon) < 1e-6),
+    );
+}
+
 export function prepareTrajectoryData(
   rawSamples: TrajectoryInputSample[],
   extraCoords: Array<{ lat: number; lon: number }> = [],

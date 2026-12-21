@@ -5,6 +5,7 @@ import {
   buildDropRibsGeometry,
   buildMiteredTubeGeometry,
   CLEAN_GOOGLE_STREET_TILES,
+  extractFallbackGeoCoords,
   filterDense3DPoints,
   pickNearestSampleIdx,
   prepareTrajectoryData,
@@ -120,5 +121,26 @@ describe('flightTrajectory3d', () => {
       15,
     );
     expect(missed).toBeNull();
+  });
+
+  it('ignores distant geoEvidence when GPS trajectory samples exist and falls back only when trace is empty', () => {
+    const compactFlight = [
+      { idx: 0, latitude: 10.78708, longitude: 106.79646, altitude: 0.5 },
+      { idx: 1, latitude: 10.787156, longitude: 106.796616, altitude: 7.74 },
+    ];
+    const distantEvidence = [
+      { latitude: 10.87562, longitude: 106.80055 },
+      { latitude: null, longitude: null },
+    ];
+
+    const fallbackWithTrack = extractFallbackGeoCoords(compactFlight, distantEvidence);
+    expect(fallbackWithTrack).toEqual([]);
+
+    const trajectory = prepareTrajectoryData(compactFlight, fallbackWithTrack);
+    expect(trajectory.footprintSpanM).toBeLessThan(25);
+    expect(trajectory.maxLat).toBeCloseTo(10.787156, 6);
+
+    const fallbackWithoutTrack = extractFallbackGeoCoords([], distantEvidence);
+    expect(fallbackWithoutTrack).toEqual([{ lat: 10.87562, lon: 106.80055 }]);
   });
 });
