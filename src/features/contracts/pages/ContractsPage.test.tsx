@@ -2500,13 +2500,13 @@ describe('ContractsPage', () => {
       target: { value: '2026-12-31T14:00' },
     });
     fireEvent.change(screen.getByLabelText('First occurrence end'), {
-      target: { value: '2026-12-31T16:00' },
+      target: { value: '2027-01-02T16:00' },
     });
     expect((screen.getByLabelText('First occurrence start') as HTMLInputElement).value).toBe(
       '2026-12-31T14:00',
     );
     expect((screen.getByLabelText('First occurrence end') as HTMLInputElement).value).toBe(
-      '2026-12-31T16:00',
+      '2027-01-02T16:00',
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Pick from catalog' }));
@@ -2523,7 +2523,7 @@ describe('ContractsPage', () => {
     await waitFor(() =>
       expect(mutateAsync).toHaveBeenCalledWith({
         firstOccurrenceStartAt: '2026-12-31T07:00:00.000Z',
-        firstOccurrenceEndAt: '2026-12-31T09:00:00.000Z',
+        firstOccurrenceEndAt: '2027-01-02T09:00:00.000Z',
         pricePerOccurrenceVnd: 10000000,
         requiredDroneFeatureCodes: [],
         inspectionItems: ['Curtain wall panels', 'Rooftop waterproofing'],
