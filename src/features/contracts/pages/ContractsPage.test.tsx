@@ -905,7 +905,7 @@ describe('ContractsPage', () => {
 
   it.each([
     [0, 'The current deposit rate is 0%. No deposit payment is required after signing the paper contract.'],
-    [25.5, 'After signing the paper contract, a 25.5% non-refundable upfront online deposit (3,825,000 ₫) via Sepay VietQR or VNPay is required to unlock dispatch.'],
+    [25.5, 'After signing the paper contract, a 25.5% upfront online deposit (3,825,000 ₫) via Sepay VietQR or VNPay is required to unlock dispatch.'],
     [undefined, 'The deposit rate will be confirmed when you accept the quote.'],
   ] as const)('shows the current deposit policy (%s) and accepts the current quote', (rate, description) => {
     const mutateAsync = vi.fn().mockResolvedValue({ id: 'req-1', status: 'ACCEPTED' });
@@ -982,7 +982,7 @@ describe('ContractsPage', () => {
     expect(screen.getByText('Current quote')).toBeTruthy();
     expect(screen.queryByText('Quoted scope')).toBeNull();
     expect(screen.getByText(description)).toBeTruthy();
-    expect(screen.queryByText(/a 30% non-refundable upfront online deposit/)).toBeNull();
+    expect(screen.queryByText(/a 30% upfront online deposit/)).toBeNull();
     const acceptBtn = screen.getByRole('button', { name: 'Accept quote' });
     expect(acceptBtn).toBeTruthy();
     fireEvent.click(acceptBtn);

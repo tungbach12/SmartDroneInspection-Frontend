@@ -222,7 +222,7 @@ export default function PlatformFinanceSettingsPage({
 
             <SettingsRow
               title={t('Contract deposit rate')}
-              description={t('Upfront non-refundable deposit required after contract signing before crew dispatch (default 30%).')}
+              description={t('Upfront deposit required after contract signing before crew dispatch (default 30%).')}
             >
               <TextField
                 label={t('Contract Deposit Rate (%)')}

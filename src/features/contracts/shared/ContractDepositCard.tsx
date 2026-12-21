@@ -3,7 +3,6 @@ import {
   Alert,
   Box,
   Button,
-  Chip,
   Stack,
   Table,
   TableBody,
@@ -159,12 +158,6 @@ export function ContractDepositCard({
             <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700 }}>
               {t('Contract deposit')} ({preview.depositRate}%)
             </Typography>
-            <Chip
-              size="small"
-              variant="outlined"
-              label={t('Non-refundable')}
-              sx={{ borderRadius: '6px', fontSize: '0.75rem', fontWeight: 600 }}
-            />
           </Stack>
           <StatusChip
             status={isPaid ? 'paid' : 'pending'}
