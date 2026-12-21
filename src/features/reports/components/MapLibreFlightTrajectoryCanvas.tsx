@@ -15,6 +15,7 @@ import {
   build2DGeoJson,
   CLEAN_GOOGLE_STREET_TILES,
   createTrajectoryThreeController,
+  extractFallbackGeoCoords,
   GOOGLE_HYBRID_SATELLITE_TILES,
   pickNearestSampleIdx,
   prepareTrajectoryData,
@@ -76,12 +77,14 @@ export function MapLibreFlightTrajectoryCanvas({
   const activeSample =
     activeIdx != null && samples[activeIdx] ? samples[activeIdx] : null;
 
-  const trajectory = useMemo(() => {
-    const extraCoords = geoEvidence
-      .map((e) => ({ lat: Number(e.latitude), lon: Number(e.longitude) }))
-      .filter((c) => Number.isFinite(c.lat) && Number.isFinite(c.lon));
-    return prepareTrajectoryData(samples, extraCoords);
-  }, [samples, geoEvidence]);
+  const trajectory = useMemo(
+    () =>
+      prepareTrajectoryData(
+        samples,
+        extractFallbackGeoCoords(samples, geoEvidence),
+      ),
+    [samples, geoEvidence],
+  );
 
   const geo2D = useMemo(
     () => build2DGeoJson(trajectory, activeIdx),
