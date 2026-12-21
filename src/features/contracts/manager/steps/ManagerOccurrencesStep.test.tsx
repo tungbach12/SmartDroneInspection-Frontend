@@ -505,4 +505,66 @@ describe('ManagerOccurrencesStep', () => {
     expect(screen.queryByRole('menuitem', { name: 'Cancel assignment' })).toBeNull();
     expect(screen.getByRole('menuitem', { name: 'Cancel flight' })).toBeTruthy();
   });
+
+  it('enables Find eligible partners and multi-day datetime editing for a multi-day one-time occurrence', () => {
+    const multiDay = assignedRequest();
+    multiDay.status = 'CONTRACT_SIGNED';
+    multiDay.requestedFrom = '2027-01-10';
+    multiDay.requestedUntil = '2027-01-10';
+    multiDay.timezone = 'Asia/Ho_Chi_Minh';
+    multiDay.windowStart = '08:00';
+    multiDay.windowEnd = '17:00';
+    multiDay.currentQuote = {
+      id: 'quote-multi',
+      firstOccurrenceStartAt: '2027-01-10T01:00:00Z',
+      firstOccurrenceEndAt: '2027-01-12T03:00:00Z',
+      inspectorId: '',
+      droneId: '',
+      pricePerOccurrenceVnd: 5000000,
+      pricePerOccurrenceUsd: 0,
+      requiredDroneFeatureCodes: [],
+      issuedByUserId: 'mgr-1',
+      createdAt: '2026-12-21T00:00:00Z',
+      updatedAt: '2026-12-21T00:00:00Z',
+      updatedByUserId: 'mgr-1',
+      rowVersion: 1,
+    };
+    multiDay.occurrences = [
+      {
+        ...multiDay.occurrences[0]!,
+        id: 'occ-multi',
+        status: 'PENDING_ASSIGNMENT',
+        inspectorId: null,
+        droneId: null,
+        inspectionId: null,
+        assignedAt: null,
+        plannedStartAt: '2027-01-10T01:00:00Z',
+        plannedEndAt: '2027-01-12T03:00:00Z',
+      },
+    ];
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <ManagerOccurrencesStep request={multiDay} onChanged={vi.fn()} onError={vi.fn()} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const findPartnersButton = screen.getByRole('button', {
+      name: 'Find eligible partners',
+    }) as HTMLButtonElement;
+    expect(findPartnersButton.disabled).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Adjust schedule' }));
+    const startInput = screen.getByLabelText('Flight start') as HTMLInputElement;
+    const endInput = screen.getByLabelText('Flight end') as HTMLInputElement;
+    expect(startInput.value).toBe('2027-01-10T08:00');
+    expect(endInput.value).toBe('2027-01-12T10:00');
+
+    fireEvent.change(endInput, { target: { value: '2027-01-11T16:00' } });
+    expect(endInput.value).toBe('2027-01-11T16:00');
+    expect(findPartnersButton.disabled).toBe(false);
+  });
 });

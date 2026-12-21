@@ -315,21 +315,41 @@ function ManagerOccurrenceRow({
 
   const defaultStart = instantToDateTimeInput(occurrence.plannedStartAt, request.timezone);
   const defaultEnd = instantToDateTimeInput(occurrence.plannedEndAt, request.timezone);
+  const acceptedFirstStart = request.currentQuote?.firstOccurrenceStartAt
+    ? instantToDateTimeInput(request.currentQuote.firstOccurrenceStartAt, request.timezone)
+    : defaultStart;
+  const acceptedFirstEnd = request.currentQuote?.firstOccurrenceEndAt
+    ? instantToDateTimeInput(request.currentQuote.firstOccurrenceEndAt, request.timezone)
+    : defaultEnd;
   const start = customStart ?? defaultStart;
   const end = customEnd ?? defaultEnd;
+  const acceptedStartDate = acceptedFirstStart.slice(0, 10);
+  const acceptedEndDate = acceptedFirstEnd.slice(0, 10);
   const lockedDate = defaultStart.slice(0, 10);
   const dailyWindowStart = (request.windowStart || '00:00').slice(0, 5);
   const dailyWindowEnd = (request.windowEnd || '23:59').slice(0, 5);
   const startTimePart = start.slice(11, 16);
   const endTimePart = end.slice(11, 16);
   const isOneTimeSchedule = request.requestType === 'ONE_TIME';
+  const isSingleDayOneTime = isOneTimeSchedule && acceptedStartDate === acceptedEndDate;
   const isOneTimeMultiBuilding = isOneTimeSchedule && request.occurrences.length > 1;
   const scheduleValidationError = (() => {
     if (!start || !end) return t('Choose a valid start and end time.');
-    if (start.slice(0, 10) !== end.slice(0, 10) || end <= start) {
+    if (end <= start) {
       return t('The confirmed end time must be after the start time.');
     }
-    if (startTimePart < dailyWindowStart || endTimePart > dailyWindowEnd) {
+    if (
+      isOneTimeSchedule &&
+      (start.slice(0, 10) < acceptedStartDate || end.slice(0, 10) > acceptedEndDate)
+    ) {
+      return `${t('Occurrence must stay inside the accepted quote schedule')} (${acceptedStartDate} – ${acceptedEndDate}).`;
+    }
+    if (
+      startTimePart < dailyWindowStart ||
+      startTimePart > dailyWindowEnd ||
+      endTimePart < dailyWindowStart ||
+      endTimePart > dailyWindowEnd
+    ) {
       return `${t('Must stay within contracted hours')} (${dailyWindowStart}–${dailyWindowEnd}).`;
     }
     return null;
@@ -1115,7 +1135,7 @@ function ManagerOccurrenceRow({
                     spacing={1.25}
                     sx={{ pb: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}
                   >
-                    {isOneTimeSchedule ? (
+                    {isSingleDayOneTime ? (
                       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
                         <TextField
                           fullWidth
@@ -1164,8 +1184,12 @@ function ManagerOccurrenceRow({
                           onChange={(e) => setCustomStart(e.target.value)}
                           slotProps={{
                             htmlInput: {
-                              min: `${request.requestedFrom}T00:00`,
-                              max: `${request.recurrenceEndDate ?? request.requestedUntil}T23:59`,
+                              min: isOneTimeSchedule
+                                ? `${acceptedStartDate}T${dailyWindowStart}`
+                                : `${request.requestedFrom}T00:00`,
+                              max: isOneTimeSchedule
+                                ? `${acceptedEndDate}T${dailyWindowEnd}`
+                                : `${request.recurrenceEndDate ?? request.requestedUntil}T23:59`,
                             },
                             inputLabel: { shrink: true },
                           }}
@@ -1179,8 +1203,12 @@ function ManagerOccurrenceRow({
                           onChange={(e) => setCustomEnd(e.target.value)}
                           slotProps={{
                             htmlInput: {
-                              min: `${request.requestedFrom}T00:00`,
-                              max: `${request.recurrenceEndDate ?? request.requestedUntil}T23:59`,
+                              min: isOneTimeSchedule
+                                ? `${acceptedStartDate}T${dailyWindowStart}`
+                                : `${request.requestedFrom}T00:00`,
+                              max: isOneTimeSchedule
+                                ? `${acceptedEndDate}T${dailyWindowEnd}`
+                                : `${request.recurrenceEndDate ?? request.requestedUntil}T23:59`,
                             },
                             inputLabel: { shrink: true },
                           }}
@@ -1203,9 +1231,11 @@ function ManagerOccurrenceRow({
                       }}
                     >
                       <Typography variant="caption" color="text.secondary">
-                        {isOneTimeSchedule
+                        {isSingleDayOneTime
                           ? `${t('Contract window')}: ${dailyWindowStart}–${dailyWindowEnd} · ${t('Coordinate changes in Messages')}`
-                          : `${t('Contract window')}: ${request.requestedFrom} – ${request.recurrenceEndDate ?? request.requestedUntil} (${dailyWindowStart}–${dailyWindowEnd})`}
+                          : isOneTimeSchedule
+                            ? `${t('Contract window')}: ${acceptedStartDate} – ${acceptedEndDate} (${dailyWindowStart}–${dailyWindowEnd})`
+                            : `${t('Contract window')}: ${request.requestedFrom} – ${request.recurrenceEndDate ?? request.requestedUntil} (${dailyWindowStart}–${dailyWindowEnd})`}
                       </Typography>
                       <Stack direction="row" spacing={1} sx={{ flexShrink: 0, justifyContent: 'flex-end' }}>
                         <Button

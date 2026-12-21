@@ -542,6 +542,7 @@
   "Objective & Asset": "Mục tiêu & Công trình",
   "Service type": "Loại dịch vụ",
   "Requested window": "Khung thời gian mong muốn",
+  "Scheduled window": "Khung thời gian dự kiến",
   "Created date": "Ngày tạo",
   "One-time": "Một lần",
   "Recurring": "Định kỳ",
