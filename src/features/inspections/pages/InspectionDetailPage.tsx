@@ -745,19 +745,6 @@ export default function InspectionDetailPage() {
   const isExecutionLockedByAssignment =
     isInspectorRole && (isPendingAcceptance || isDeclinedAwaitingReassign);
 
-  const [flightStatusTick, setFlightStatusTick] = useState(0);
-  useEffect(() => {
-    const onFlightUpdated = () => setFlightStatusTick((n) => n + 1);
-    window.addEventListener('sdi-flight-session-updated', onFlightUpdated);
-    return () => window.removeEventListener('sdi-flight-session-updated', onFlightUpdated);
-  }, []);
-
-  void flightStatusTick;
-  const hasLiveFlightInActiveSession = Boolean(
-    openSession?.id &&
-      typeof sessionStorage !== 'undefined' &&
-      sessionStorage.getItem(`sdi_has_flown_${openSession.id}`) === 'true',
-  );
   const activeSessionFlights = openSession?.flights ?? [];
   const hasFlightRecordInPastSessions = Boolean(
     sessionsQuery.data?.some(
@@ -899,7 +886,6 @@ export default function InspectionDetailPage() {
       case 'field-session':
         return (
           ['FIELD_COMPLETED', 'UNDER_REVIEW', 'COMPLETED'].includes(status) ||
-          hasLiveFlightInActiveSession ||
           hasFlightRecordInActiveSession
         );
       case 'post-flight':
@@ -938,8 +924,7 @@ export default function InspectionDetailPage() {
     workflowQuery.data,
   );
   const hasPermitReady = isFlightPermitVerified(inspection, workflowQuery.data);
-  const hasSessionStarted =
-    isFieldWorkComplete || hasLiveFlightInActiveSession || hasFlightRecordInActiveSession;
+  const hasSessionStarted = isFieldWorkComplete || hasFlightRecordInActiveSession;
   const hasEvidence =
     activeEvidenceCount > 0 ||
     ['FIELD_COMPLETED', 'UNDER_REVIEW', 'COMPLETED'].includes(workflowStatus);

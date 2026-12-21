@@ -1390,9 +1390,8 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
       window.dispatchEvent(new Event('sdi-flight-session-updated'));
     }
   }, [liveHasFlown, openSession?.id]);
-  const hasFlown = liveHasFlown || hasStoredFlown;
   const hasFlightRecord =
-    hasFlown || sessionHasFlightReport || completedInSession || pastFlights.length > 0;
+    sessionHasFlightReport || completedInSession || pastFlights.length > 0;
   const canProceedToPostFlight = hasFlightRecord;
 
   const buildChecklistSnapshot = (
