@@ -468,4 +468,29 @@ describe('ReportDetailPage MF3 gates', () => {
     expect(screen.queryByText(/Send to Maintenance \(MF3-12\)/)).toBeNull();
     expect(screen.queryByRole('link', { name: 'Send findings to Maintenance' })).toBeNull();
   });
+
+  it('opens the customer dispute dialog without a Quick fill button', async () => {
+    setRole(['CUSTOMER']);
+    mockedApi.listVersions.mockResolvedValue([
+      version({
+        status: 'PUBLISHED',
+        versionNo: 1,
+        authorUserId: 'someone-else',
+        publishedAt: '2026-10-01T12:00:00Z',
+      }),
+    ]);
+    mockedApi.workflowState.mockResolvedValue({
+      status: 'COMPLETED',
+      findingsConfirmedAt: '2026-10-01T11:00:00Z',
+    });
+    mockedApi.listFindings.mockResolvedValue([finding({ status: 'CONFIRMED' })]);
+
+    renderPage('/client/reports/inspection-1');
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'File a dispute / Request clarification' }),
+    );
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Quick fill' })).toBeNull();
+  });
 });
