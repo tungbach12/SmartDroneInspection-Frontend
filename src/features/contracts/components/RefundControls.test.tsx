@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ServiceRequestOccurrence } from '../api/contractApi';
 import { RefundControls } from './RefundControls';
@@ -31,6 +31,7 @@ vi.mock('@/shared/i18n/LocaleProvider', () => ({
 const occurrence = (overrides: Partial<ServiceRequestOccurrence> = {}): ServiceRequestOccurrence =>
   ({
     id: 'occ-1',
+    totalPrice: 10000000,
     payout: { status: 'ELIGIBLE' },
     refunds: [],
     ...overrides,
@@ -53,26 +54,11 @@ const renderControls = (
 const initiateButton = () =>
   screen.getByRole('button', { name: 'Initiate refund' }) as HTMLButtonElement;
 
-/** Fills every field the initiate guard requires for an ELIGIBLE (not yet paid) payout. */
-const fillRequiredInitiateFields = (amount = '2500000') => {
-  fireEvent.change(screen.getByLabelText('Refund amount (per contract)'), {
-    target: { value: amount },
-  });
+const fillInitiateFields = (amount = '2500000') => {
+  fireEvent.change(screen.getByLabelText('Refund amount'), { target: { value: amount } });
   fireEvent.change(screen.getByLabelText('Request reference'), { target: { value: 'REF-001' } });
-  const [reasonSelect, stageSelect] = screen.getAllByRole('combobox');
-  if (!reasonSelect || !stageSelect) {
-    throw new Error('Expected reason and stage comboboxes');
-  }
-  fireEvent.change(reasonSelect, { target: { value: 'CUSTOMER_CANCELLATION' } });
-  fireEvent.change(stageSelect, { target: { value: 'FIELDWORK_COMPLETED' } });
-  fireEvent.change(screen.getByLabelText('Contract clause/reference'), {
-    target: { value: 'Clause 7.2' },
-  });
-  fireEvent.change(screen.getByLabelText('Supporting evidence reference'), {
-    target: { value: 'mail/refund-1.pdf' },
-  });
-  fireEvent.change(screen.getByLabelText('Case details / reason'), {
-    target: { value: 'Customer withdrew before fieldwork' },
+  fireEvent.change(screen.getByLabelText('Reason'), {
+    target: { value: 'Customer partial refund' },
   });
 };
 
@@ -85,12 +71,14 @@ describe('RefundControls', () => {
 
   afterEach(cleanup);
 
-  it('keeps "Initiate refund" disabled until every required field is filled', () => {
+  it('keeps "Initiate refund" disabled until amount, reference, and reason are filled', () => {
     renderControls();
 
     expect(initiateButton().disabled).toBe(true);
+    expect(screen.queryByLabelText('Reason code')).toBeNull();
+    expect(screen.queryByLabelText('Inspector receivable plan')).toBeNull();
 
-    fillRequiredInitiateFields();
+    fillInitiateFields();
 
     expect(initiateButton().disabled).toBe(false);
   });
@@ -99,59 +87,105 @@ describe('RefundControls', () => {
     mocks.finance.data = undefined;
     renderControls();
 
-    fillRequiredInitiateFields();
+    fillInitiateFields();
 
     expect(initiateButton().disabled).toBe(true);
   });
 
-  it('rejects a zero or negative refund amount before calling the API', () => {
+  it('rejects a zero, negative, or over-limit refund amount before calling the API', () => {
     renderControls();
 
-    fillRequiredInitiateFields('0');
+    fillInitiateFields('0');
+    expect(initiateButton().disabled).toBe(true);
 
+    fillInitiateFields('12000000');
     expect(initiateButton().disabled).toBe(true);
   });
 
-  it('sends the entered amount, reference and plan when an unpaid payout is refunded', async () => {
+  it('sends zero receivable and zero absorbed plan when payout is not yet paid', async () => {
     renderControls();
-    fillRequiredInitiateFields('2500000');
+    fillInitiateFields('2500000');
 
     fireEvent.click(initiateButton());
-    await screen.findByRole('button', { name: 'Initiate refund' });
-
-    expect(mocks.initiate.mutateAsync).toHaveBeenCalledWith(
-      expect.objectContaining({
-        amount: 2500000,
-        requestReference: 'REF-001',
-        reasonCode: 'CUSTOMER_CANCELLATION',
-        serviceStage: 'FIELDWORK_COMPLETED',
-        contractClauseReference: 'Clause 7.2',
-        evidenceReference: 'mail/refund-1.pdf',
-        inspectorReceivableAmount: 0,
-        platformAbsorbedAmount: 0,
-      }),
-    );
+    await waitFor(() => {
+      expect(mocks.initiate.mutateAsync).toHaveBeenCalledWith(
+        expect.objectContaining({
+          amount: 2500000,
+          requestReference: 'REF-001',
+          reason: 'Customer partial refund',
+          inspectorReceivableAmount: 0,
+          platformAbsorbedAmount: 0,
+        }),
+      );
+    });
   });
 
-  it('requires the receivable and absorbed plans to add up to the refund when payout was already paid', () => {
+  it('sends 100% platform absorption with zero inspector receivable when payout was already paid', async () => {
     renderControls({ occurrence: occurrence({ payout: { status: 'PAID' } as never }) });
 
-    fillRequiredInitiateFields('1000000');
-    expect(initiateButton().disabled).toBe(true);
-
-    fireEvent.change(screen.getByLabelText('Inspector receivable plan'), {
-      target: { value: '600000' },
-    });
-    fireEvent.change(screen.getByLabelText('Platform absorbed plan'), {
-      target: { value: '300000' },
-    });
-    // 600000 + 300000 != 1000000 -> still blocked
-    expect(initiateButton().disabled).toBe(true);
-
-    fireEvent.change(screen.getByLabelText('Platform absorbed plan'), {
-      target: { value: '400000' },
-    });
+    fillInitiateFields('1000000');
+    expect(screen.queryByLabelText('Inspector receivable plan')).toBeNull();
+    expect(screen.queryByLabelText('Platform absorbed plan')).toBeNull();
     expect(initiateButton().disabled).toBe(false);
+
+    fireEvent.click(initiateButton());
+    await waitFor(() => {
+      expect(mocks.initiate.mutateAsync).toHaveBeenCalledWith(
+        expect.objectContaining({
+          amount: 1000000,
+          requestReference: 'REF-001',
+          inspectorReceivableAmount: 0,
+          platformAbsorbedAmount: 1000000,
+        }),
+      );
+    });
+  });
+
+  it('completes an INITIATED refund as 100% platform-absorbed with only transfer reference', async () => {
+    mocks.finance.data = {
+      refunds: [{ id: 'r1', status: 'INITIATED', amount: 1500000, requestReference: 'REF-1' }],
+      inspectorReceivables: [],
+    };
+    renderControls();
+
+    expect(screen.queryByLabelText('Inspector payout reduction')).toBeNull();
+    expect(screen.queryByLabelText('Platform commission adjustment')).toBeNull();
+
+    const completeBtn = screen.getByRole('button', { name: 'Complete refund' }) as HTMLButtonElement;
+    expect(completeBtn.disabled).toBe(true);
+
+    fireEvent.change(screen.getByLabelText('External transfer reference'), {
+      target: { value: ' FT-999 ' },
+    });
+    expect(completeBtn.disabled).toBe(false);
+
+    fireEvent.click(completeBtn);
+    await waitFor(() => {
+      expect(mocks.complete.mutateAsync).toHaveBeenCalledWith({
+        inspectorPayoutReduction: 0,
+        platformCommissionAdjustment: 0,
+        platformAbsorbedAmount: 1500000,
+        externalReference: 'FT-999',
+      });
+    });
+  });
+
+  it('cancels an INITIATED refund with cancellation reason', async () => {
+    mocks.finance.data = {
+      refunds: [{ id: 'r1', status: 'INITIATED', amount: 1500000, requestReference: 'REF-1' }],
+      inspectorReceivables: [],
+    };
+    renderControls();
+
+    fireEvent.change(screen.getByLabelText('Cancellation reason'), {
+      target: { value: ' Customer withdrew request ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel refund' }));
+    await waitFor(() => {
+      expect(mocks.cancel.mutateAsync).toHaveBeenCalledWith({
+        reason: 'Customer withdrew request',
+      });
+    });
   });
 
   it('shows the payout-hold warning while a refund is still INITIATED', () => {
@@ -177,10 +211,10 @@ describe('RefundControls', () => {
       }),
     });
 
-    expect(screen.queryByText(/2\. Transfer externally/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Complete refund' })).toBeNull();
   });
 
-  it('surfaces a wallet-style error when the finance ledger fails to load', () => {
+  it('surfaces an error when the finance ledger fails to load', () => {
     mocks.finance.isError = true;
     renderControls();
 
@@ -192,10 +226,10 @@ describe('RefundControls', () => {
     mocks.initiate.mutateAsync.mockRejectedValueOnce(new Error('REFUND_REQUEST_REFERENCE_DUPLICATE'));
     renderControls({ onError });
 
-    fillRequiredInitiateFields();
+    fillInitiateFields();
     fireEvent.click(initiateButton());
-    await screen.findByRole('button', { name: 'Initiate refund' });
-
-    expect(onError).toHaveBeenCalledWith('REFUND_REQUEST_REFERENCE_DUPLICATE');
+    await waitFor(() => {
+      expect(onError).toHaveBeenCalledWith('REFUND_REQUEST_REFERENCE_DUPLICATE');
+    });
   });
 });
