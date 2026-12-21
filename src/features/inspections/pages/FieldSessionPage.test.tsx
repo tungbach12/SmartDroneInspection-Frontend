@@ -576,6 +576,32 @@ describe('FieldSessionPage', () => {
     expect(within(abortDialog).queryByText(/Flight data recorded/i)).toBeNull();
   });
 
+  it('keeps Continue to Post-flight disabled when live flight telemetry is unsaved', async () => {
+    useAuthStore.setState({ roles: ['INSPECTOR'] });
+    sessionStorage.setItem(`sdi_has_flown_${SESSION.id}`, 'true');
+    const unsavedFlight = {
+      id: 'flight-1',
+      fieldSessionId: SESSION.id,
+      flightNumber: 1,
+      flightDate: '2026-10-20',
+      flightLabel: 'Flight #1',
+      startedAt: null,
+      hasFlightReport: false,
+      telemetrySource: null,
+    };
+    mocks.list.mockResolvedValue([
+      { ...SESSION, hasFlightReport: false, telemetrySource: null, flights: [unsavedFlight] },
+    ]);
+
+    renderWithClient('flight');
+
+    const continueBtn = (await screen.findByRole('button', {
+      name: /Continue to Post-flight/,
+    })) as HTMLButtonElement;
+    expect(continueBtn.disabled).toBe(true);
+    sessionStorage.removeItem(`sdi_has_flown_${SESSION.id}`);
+  });
+
   it('shows empty-flight guidance without stale NOT CONNECTED telemetry after deleting the last flight', async () => {
     useAuthStore.setState({ roles: ['INSPECTOR'] });
     const onlyFlight = {

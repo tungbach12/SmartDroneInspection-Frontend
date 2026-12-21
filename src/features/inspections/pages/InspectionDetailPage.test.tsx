@@ -1633,7 +1633,7 @@ describe('InspectionDetailPage', () => {
 
     await waitFor(() => {
       const stageNav = screen.getByRole('navigation', { name: 'Inspection workflow stages' });
-      expect(stageNav.querySelector('a[aria-label="Post-flight & Items: Ready"]')).toBeTruthy();
+      expect(stageNav.querySelector('a[aria-label="Post-flight & Items: Ready"]')).toBeNull();
     });
     expect(screen.getByTestId('current-path').textContent).toBe(
       '/operations/inspections/inspection-1/field-session',
@@ -1704,7 +1704,7 @@ describe('InspectionDetailPage', () => {
 
     await waitFor(() => {
       const stageNav = screen.getByRole('navigation', { name: 'Inspection workflow stages' });
-      expect(stageNav.querySelector('a[aria-label="Post-flight & Items: Ready"]')).toBeTruthy();
+      expect(stageNav.querySelector('a[aria-label="Post-flight & Items: Ready"]')).toBeNull();
     });
     expect(screen.getByTestId('current-path').textContent).toBe(
       '/operations/inspections/inspection-1/field-session',
