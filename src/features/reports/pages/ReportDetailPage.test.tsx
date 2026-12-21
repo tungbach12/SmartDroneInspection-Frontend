@@ -188,6 +188,7 @@ describe('ReportDetailPage MF3 gates', () => {
       name: 'Return with reason',
     });
     fireEvent.click(openReturnBtn);
+    expect(screen.queryByRole('button', { name: 'Quick fill' })).toBeNull();
 
     const returnButton = screen.getByRole('button', {
       name: 'Return with reason',

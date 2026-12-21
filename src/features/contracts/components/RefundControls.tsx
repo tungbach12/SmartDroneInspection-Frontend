@@ -1,5 +1,16 @@
 import { useState } from 'react';
-import { Alert, Box, Stack, TextField, Typography } from '@mui/material';
+import {
+  Alert,
+  Box,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Stack,
+  TextField,
+  Typography,
+} from '@mui/material';
 import { useIsDarkMode } from '@/app/layouts/ColorModeContext';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { getErrorMessage } from '@/shared/api/errorMessage';
@@ -50,10 +61,10 @@ export function RefundControls({ requestId, occurrence, enabled, onChanged, onEr
   const initiate = useInitiateOccurrenceRefund(requestId, occurrenceId);
 
   const [refundAmount, setRefundAmount] = useState('');
-  const [requestReference, setRequestReference] = useState('');
   const [reason, setReason] = useState('');
   const [externalReferences, setExternalReferences] = useState<Record<string, string>>({});
-  const [cancelReasons, setCancelReasons] = useState<Record<string, string>>({});
+  const [deletingRefundId, setDeletingRefundId] = useState<string | null>(null);
+  const [deleteReason, setDeleteReason] = useState('');
   const [legacyPlans, setLegacyPlans] = useState<
     Record<string, { receivable: string; absorbed: string }>
   >({});
@@ -78,6 +89,13 @@ export function RefundControls({ requestId, occurrence, enabled, onChanged, onEr
   const committedRefundTotal = refunds
     .filter((refund) => refund.status === 'INITIATED' || refund.status === 'COMPLETED')
     .reduce((sum, refund) => sum + refund.amount, 0);
+  const hasActiveOrCompletedRefund =
+    refunds.some((refund) => refund.status === 'INITIATED' || refund.status === 'COMPLETED') ||
+    Boolean(
+      occurrence.refunds?.some(
+        (refund) => refund.status === 'INITIATED' || refund.status === 'COMPLETED',
+      ),
+    );
   const remainingRefundable =
     occurrence.totalPrice != null ? Math.max(0, occurrence.totalPrice - committedRefundTotal) : null;
   const refundExceedsRemaining =
@@ -94,6 +112,8 @@ export function RefundControls({ requestId, occurrence, enabled, onChanged, onEr
       ),
     );
   const isPayoutPaid = occurrence.payout?.status === 'PAID';
+  const buildAutoRequestReference = () =>
+    `REF-${occurrenceId.slice(0, 6).toUpperCase()}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
 
   const updateAllocation = (
     current: Record<string, Allocation>,
@@ -137,13 +157,9 @@ export function RefundControls({ requestId, occurrence, enabled, onChanged, onEr
         {t('Record refund')}
       </Typography>
 
-      <Box sx={cardSx}>
-        <Stack spacing={1.5}>
-          <Typography variant="body2" sx={{ fontWeight: 700, color: 'text.primary' }}>
-            {t('1. Initiate refund')}
-          </Typography>
-
-          <Box sx={twoColGridSx}>
+      {!hasActiveOrCompletedRefund && (
+        <Box sx={cardSx}>
+          <Stack spacing={1.5}>
             <TextField
               size="small"
               fullWidth
@@ -165,70 +181,58 @@ export function RefundControls({ requestId, occurrence, enabled, onChanged, onEr
             <TextField
               size="small"
               fullWidth
-              label={t('Request reference')}
-              placeholder="REF-REQ-001"
-              value={requestReference}
-              onChange={(e) => setRequestReference(e.target.value)}
+              multiline
+              minRows={2}
+              label={t('Reason')}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
             />
-            <Box sx={{ gridColumn: { sm: '1 / -1' } }}>
-              <TextField
-                size="small"
-                fullWidth
-                multiline
-                minRows={2}
-                label={t('Reason')}
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-              />
-            </Box>
-          </Box>
 
-          <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <LoadingButton
-              size="small"
-              variant="contained"
-              loading={initiate.isPending}
-              disabled={
-                !finance.data ||
-                !refundAmount ||
-                amount(refundAmount) <= 0 ||
-                refundExceedsRemaining ||
-                !requestReference.trim() ||
-                !reason.trim()
-              }
-              onClick={() =>
-                mutate(
-                  () =>
-                    initiate.mutateAsync({
-                      amount: amount(refundAmount),
-                      requestReference: requestReference.trim(),
-                      reasonCode: '',
-                      serviceStage: '',
-                      reason: reason.trim(),
-                      contractClauseReference: '',
-                      evidenceReference: '',
-                      inspectorReceivableAmount: 0,
-                      platformAbsorbedAmount: isPayoutPaid ? amount(refundAmount) : 0,
-                    }),
-                  () => {
-                    setRefundAmount('');
-                    setRequestReference('');
-                    setReason('');
-                  },
-                )
-              }
-              sx={{
-                textTransform: 'none',
-                fontWeight: 600,
-                borderRadius: '8px',
-                boxShadow: 'none',
-              }}
-            >
-              {t('Initiate refund')}
-            </LoadingButton>
-          </Box>
-        </Stack>
-      </Box>
+            <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <LoadingButton
+                size="small"
+                variant="contained"
+                loading={initiate.isPending}
+                disabled={
+                  !finance.data ||
+                  !refundAmount ||
+                  amount(refundAmount) <= 0 ||
+                  refundExceedsRemaining ||
+                  !reason.trim()
+                }
+                onClick={() =>
+                  mutate(
+                    () =>
+                      initiate.mutateAsync({
+                        amount: amount(refundAmount),
+                        requestReference: buildAutoRequestReference(),
+                        reasonCode: '',
+                        serviceStage: '',
+                        reason: reason.trim(),
+                        contractClauseReference: '',
+                        evidenceReference: '',
+                        inspectorReceivableAmount: 0,
+                        platformAbsorbedAmount: isPayoutPaid ? amount(refundAmount) : 0,
+                      }),
+                    () => {
+                      setRefundAmount('');
+                      setReason('');
+                    },
+                  )
+                }
+                sx={{
+                  textTransform: 'none',
+                  fontWeight: 600,
+                  borderRadius: '8px',
+                  boxShadow: 'none',
+                }}
+              >
+                {t('Initiate refund')}
+              </LoadingButton>
+            </Box>
+          </Stack>
+        </Box>
+      )}
 
       {enabled &&
         refunds.map((refund) => (
@@ -238,21 +242,22 @@ export function RefundControls({ requestId, occurrence, enabled, onChanged, onEr
                 variant="body2"
                 sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}
               >
-                {t('Refund')} {refund.requestReference ?? refund.id} · {refund.status} ·{' '}
-                {formatNumber(Math.round(refund.amount))} ₫
+                {t('Refund')} · {refund.status} · {formatNumber(Math.round(refund.amount))} ₫
               </Typography>
 
               {refund.status === 'INITIATED' && (
                 <>
-                  <Typography variant="caption" color="text.secondary">
-                    {t('Enter the external bank transfer reference after sending the refund.')}
-                  </Typography>
+                  {refund.reason && (
+                    <Typography variant="caption" color="text.secondary">
+                      {refund.reason}
+                    </Typography>
+                  )}
 
                   <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
                     <TextField
                       size="small"
                       fullWidth
-                      label={t('External transfer reference')}
+                      label={t('Transfer reference')}
                       placeholder="FT-REF-001"
                       value={externalReferences[refund.id] ?? ''}
                       onChange={(e) =>
@@ -275,30 +280,24 @@ export function RefundControls({ requestId, occurrence, enabled, onChanged, onEr
                       }
                       t={t}
                     />
-                  </Stack>
-
-                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-                    <TextField
+                    <Button
                       size="small"
-                      fullWidth
-                      label={t('Cancellation reason')}
-                      value={cancelReasons[refund.id] ?? ''}
-                      onChange={(e) =>
-                        setCancelReasons({ ...cancelReasons, [refund.id]: e.target.value })
-                      }
-                    />
-                    <CancelButton
-                      requestId={requestId}
-                      occurrenceId={occurrenceId}
-                      refundId={refund.id}
-                      reason={cancelReasons[refund.id] ?? ''}
-                      run={(action) =>
-                        mutate(action, () =>
-                          setCancelReasons((prev) => ({ ...prev, [refund.id]: '' })),
-                        )
-                      }
-                      t={t}
-                    />
+                      color="error"
+                      variant="outlined"
+                      onClick={() => {
+                        setDeletingRefundId(refund.id);
+                        setDeleteReason('');
+                      }}
+                      sx={{
+                        textTransform: 'none',
+                        fontWeight: 600,
+                        borderRadius: '8px',
+                        whiteSpace: 'nowrap',
+                        flexShrink: 0,
+                      }}
+                    >
+                      {t('Delete')}
+                    </Button>
                   </Stack>
                 </>
               )}
@@ -505,6 +504,27 @@ export function RefundControls({ requestId, occurrence, enabled, onChanged, onEr
             </Box>
           );
         })}
+
+      {deletingRefundId && (
+        <DeleteRefundDialog
+          requestId={requestId}
+          occurrenceId={occurrenceId}
+          refundId={deletingRefundId}
+          reason={deleteReason}
+          onReasonChange={setDeleteReason}
+          onClose={() => {
+            setDeletingRefundId(null);
+            setDeleteReason('');
+          }}
+          run={(action) =>
+            mutate(action, () => {
+              setDeletingRefundId(null);
+              setDeleteReason('');
+            })
+          }
+          t={t}
+        />
+      )}
     </Stack>
   );
 }
@@ -557,11 +577,13 @@ function CompleteButton({
   );
 }
 
-function CancelButton({
+function DeleteRefundDialog({
   requestId,
   occurrenceId,
   refundId,
   reason,
+  onReasonChange,
+  onClose,
   run,
   t,
 }: {
@@ -569,28 +591,51 @@ function CancelButton({
   occurrenceId: string;
   refundId: string;
   reason: string;
+  onReasonChange: (value: string) => void;
+  onClose: () => void;
   run: (action: () => Promise<unknown>) => Promise<void>;
   t: (key: string) => string;
 }) {
   const cancel = useCancelOccurrenceRefund(requestId, occurrenceId, refundId);
   return (
-    <LoadingButton
-      size="small"
-      color="error"
-      variant="outlined"
-      loading={cancel.isPending}
-      disabled={!reason.trim()}
-      onClick={() => run(() => cancel.mutateAsync({ reason: reason.trim() }))}
-      sx={{
-        textTransform: 'none',
-        fontWeight: 600,
-        borderRadius: '8px',
-        whiteSpace: 'nowrap',
-        flexShrink: 0,
-      }}
-    >
-      {t('Cancel refund')}
-    </LoadingButton>
+    <Dialog open onClose={() => !cancel.isPending && onClose()} maxWidth="xs" fullWidth>
+      <DialogTitle sx={{ fontWeight: 700, fontSize: '1rem' }}>
+        {t('Delete refund request')}
+      </DialogTitle>
+      <DialogContent sx={{ pt: '8px !important' }}>
+        <TextField
+          autoFocus
+          size="small"
+          fullWidth
+          multiline
+          minRows={2}
+          label={t('Reason for deletion')}
+          value={reason}
+          onChange={(e) => onReasonChange(e.target.value)}
+        />
+      </DialogContent>
+      <DialogActions sx={{ px: 3, pb: 2 }}>
+        <Button
+          size="small"
+          onClick={onClose}
+          disabled={cancel.isPending}
+          sx={{ textTransform: 'none', fontWeight: 600 }}
+        >
+          {t('Cancel')}
+        </Button>
+        <LoadingButton
+          size="small"
+          color="error"
+          variant="contained"
+          loading={cancel.isPending}
+          disabled={!reason.trim()}
+          onClick={() => run(() => cancel.mutateAsync({ reason: reason.trim() }))}
+          sx={{ textTransform: 'none', fontWeight: 600, borderRadius: '8px', boxShadow: 'none' }}
+        >
+          {t('Confirm delete')}
+        </LoadingButton>
+      </DialogActions>
+    </Dialog>
   );
 }
 
