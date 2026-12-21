@@ -112,6 +112,7 @@ export default function ManagerReportReviewPage({
   const [financeDrawerTarget, setFinanceDrawerTarget] = useState<{
     requestId: string;
     occurrence: ServiceRequestOccurrence;
+    isOneTime: boolean;
   } | null>(null);
   const [invoiceDetailOpen, setInvoiceDetailOpen] = useState(false);
   const [invoiceDetail, setInvoiceDetail] = useState<OccurrenceFinanceHistoryDetail | null>(null);
@@ -274,7 +275,11 @@ export default function ManagerReportReviewPage({
     for (const req of requests) {
       const occ = req.occurrences?.find((item) => item.inspectionId === inspectionId);
       if (occ) {
-        return { requestId: req.id, occurrence: occ };
+        return {
+          requestId: req.id,
+          occurrence: occ,
+          isOneTime: req.requestType === 'ONE_TIME' && (req.occurrences?.length ?? 0) <= 1,
+        };
       }
     }
     return null;
@@ -1047,6 +1052,7 @@ export default function ManagerReportReviewPage({
         onClose={() => setFinanceDrawerTarget(null)}
         requestId={financeDrawerTarget?.requestId ?? ''}
         occurrence={financeDrawerTarget?.occurrence ?? null}
+        isOneTime={financeDrawerTarget?.isOneTime ?? false}
         onChanged={() => void refreshFinanceContext()}
       />
 
