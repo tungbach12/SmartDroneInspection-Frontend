@@ -78,8 +78,8 @@ export function CustomerReviewQuoteStep({
       : 'The current deposit rate is 0%. No deposit payment is required after signing the paper contract.';
   } else if (depositRate !== undefined && depositPreviewVnd !== null && depositPreviewVnd > 0) {
     depositDescription = locale === 'vi'
-      ? `Sau khi ký hợp đồng giấy, bạn cần đặt cọc trực tuyến ${formatNumber(depositRate)}% tổng giá trị hợp đồng (${formatNumber(depositPreviewVnd)} ₫ · không hoàn lại) qua Sepay VietQR hoặc VNPay để mở khóa điều phối.`
-      : `After signing the paper contract, a ${formatNumber(depositRate)}% non-refundable upfront online deposit (${formatNumber(depositPreviewVnd)} ₫) via Sepay VietQR or VNPay is required to unlock dispatch.`;
+      ? `Sau khi ký hợp đồng giấy, bạn cần đặt cọc trực tuyến ${formatNumber(depositRate)}% tổng giá trị hợp đồng (${formatNumber(depositPreviewVnd)} ₫) qua Sepay VietQR hoặc VNPay để mở khóa điều phối.`
+      : `After signing the paper contract, a ${formatNumber(depositRate)}% upfront online deposit (${formatNumber(depositPreviewVnd)} ₫) via Sepay VietQR or VNPay is required to unlock dispatch.`;
   } else {
     depositDescription = locale === 'vi'
       ? 'Tỷ lệ đặt cọc sẽ được xác nhận theo cấu hình tại thời điểm bạn chấp nhận báo giá.'
