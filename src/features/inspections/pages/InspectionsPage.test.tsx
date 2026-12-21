@@ -471,6 +471,35 @@ describe('InspectionsPage', () => {
     );
   });
 
+  it('renders a multi-day date range on /client/inspections when an inspection spans multiple days', async () => {
+    signInAs(['CUSTOMER']);
+    mocks.listQuery = {
+      data: {
+        items: [
+          {
+            ...listedInspection(),
+            id: 'cust-multiday-1',
+            assetName: 'Landmark Tower Complex',
+            plannedStartAt: '2026-12-20T08:00:00Z',
+            plannedEndAt: '2026-12-22T10:00:00Z',
+          },
+        ],
+        page: 1,
+        pageSize: 10,
+        totalCount: 1,
+        totalPages: 1,
+      },
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    renderPage('/client/inspections');
+
+    expect((await screen.findAllByText('Landmark Tower Complex')).length).toBeGreaterThan(0);
+    expect(screen.getByText(/Dec 20\s*–\s*Dec 22, 2026/)).toBeTruthy();
+  });
+
   it('keeps Customer search editable after a miss and finds Vietnamese names without accents', () => {
     signInAs(['CUSTOMER']);
     mocks.listQuery.data = {

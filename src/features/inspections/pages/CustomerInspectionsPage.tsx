@@ -61,6 +61,52 @@ function parseLocationLabel(raw?: string | null): string | null {
   return trimmed;
 }
 
+function isSameLocalDay(left: Date, right: Date): boolean {
+  return (
+    left.getFullYear() === right.getFullYear() &&
+    left.getMonth() === right.getMonth() &&
+    left.getDate() === right.getDate()
+  );
+}
+
+function formatScheduleDateRange(
+  start: string | null,
+  end: string | null,
+  fallback: string,
+  format: (input: Date | string | number, options?: Intl.DateTimeFormatOptions) => string,
+): string {
+  const primary = start ?? fallback;
+  try {
+    const startDate = new Date(primary);
+    if (Number.isNaN(startDate.getTime())) return primary;
+    if (start && end) {
+      const endDate = new Date(end);
+      if (!Number.isNaN(endDate.getTime()) && !isSameLocalDay(startDate, endDate)) {
+        const sameYear = startDate.getFullYear() === endDate.getFullYear();
+        const startLabel = format(
+          startDate,
+          sameYear
+            ? { month: 'short', day: 'numeric' }
+            : { month: 'short', day: 'numeric', year: 'numeric' },
+        );
+        const endLabel = format(endDate, {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+        });
+        return `${startLabel} – ${endLabel}`;
+      }
+    }
+    return format(startDate, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+  } catch {
+    return primary;
+  }
+}
+
 function formatWindowTime(
   start: string | null,
   end: string | null,
@@ -613,17 +659,12 @@ export function CustomerInspectionsPage() {
                     const isPublished = row.reportStatus === 'PUBLISHED';
                     const feeDisplay = formatVnd(row.resolvedPaymentAmount);
                     const locationLabel = parseLocationLabel(row.assetLocation);
-                    const scheduleDate = row.plannedStartAt
-                      ? formatDate(new Date(row.plannedStartAt), {
-                          month: 'short',
-                          day: 'numeric',
-                          year: 'numeric',
-                        })
-                      : formatDate(new Date(row.updatedAt), {
-                          month: 'short',
-                          day: 'numeric',
-                          year: 'numeric',
-                        });
+                    const scheduleDate = formatScheduleDateRange(
+                      row.plannedStartAt,
+                      row.plannedEndAt,
+                      row.updatedAt,
+                      formatDate,
+                    );
                     const scheduleWindow = formatWindowTime(
                       row.plannedStartAt,
                       row.plannedEndAt,

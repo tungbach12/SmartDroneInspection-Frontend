@@ -610,15 +610,23 @@ export function ManagerQuoteWorkspace({
         onError(t('The first inspection cannot be earlier than the customer-requested date.'));
         return;
       }
-      if (lastDate !== firstDate) {
-        onError(t('The first occurrence must start and end on the same day.'));
-        return;
-      }
       if (request.requestType === 'RECURRING' && request.occurrenceCount == null) {
+        const spanDays = Math.max(
+          0,
+          Math.round(
+            (Date.parse(`${lastDate}T00:00:00Z`) - Date.parse(`${firstDate}T00:00:00Z`)) / 86_400_000,
+          ),
+        );
+        const lastStartIso = recurringDates.at(-1) ?? firstDate;
+        const lastOccurrenceEnd = new Date(
+          Date.parse(`${lastStartIso}T00:00:00Z`) + spanDays * 86_400_000,
+        )
+          .toISOString()
+          .slice(0, 10);
         if (
-          firstDate > customerEndDate ||
+          lastDate > customerEndDate ||
           recurringDates.length < 2 ||
-          (recurringDates.at(-1) ?? firstDate) > customerEndDate
+          lastOccurrenceEnd > customerEndDate
         ) {
           onError(
             t(
