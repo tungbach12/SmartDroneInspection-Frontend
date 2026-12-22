@@ -25,6 +25,7 @@ vi.mock('@/features/inspections/api/inspectionApi', () => ({
     createSepayPaymentLink: vi.fn(),
     createVnPayPaymentUrl: vi.fn(),
     cancelUnpaidPaymentOrder: vi.fn(),
+    requestReportClarification: vi.fn(),
     getAiSummary: vi.fn().mockResolvedValue({
       summary: 'AI summary',
       keyHighlights: [],
@@ -282,7 +283,7 @@ describe('CustomerReportSettlementCard & CustomerReportDeliverablePage', () => {
     expect(screen.getByText('3 days overdue')).toBeTruthy();
   });
 
-  it('renders Accept Report and Dispute directly at Step 2 (report) and prompts Step 2 at Step 3 (settlement) before acceptance', async () => {
+  it('allows a manually entered clarification at Step 2 and prompts Step 2 at Step 3 before acceptance', async () => {
     mockedApi.getById.mockResolvedValue({
       id: 'insp-1',
       assetName: 'Bridge A',
@@ -317,6 +318,7 @@ describe('CustomerReportSettlementCard & CustomerReportDeliverablePage', () => {
       paymentMethod: null,
     });
     mockedApi.acceptReport.mockResolvedValue(undefined as never);
+    mockedApi.requestReportClarification.mockResolvedValue(undefined as never);
 
     const reportClient = new QueryClient({
       defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -344,7 +346,21 @@ describe('CustomerReportSettlementCard & CustomerReportDeliverablePage', () => {
     );
 
     const acceptBtn = await screen.findByRole('button', { name: 'Accept Report' });
-    expect(screen.getByRole('button', { name: 'File a dispute / Request clarification' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'File a dispute / Request clarification' }));
+    expect(await screen.findByRole('heading', { name: 'File a dispute / Request clarification' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Quick fill' })).toBeNull();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Dispute details or questions' }), {
+      target: { value: 'Please clarify the severity rating and facade location.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Submit dispute request' }));
+    await waitFor(() => {
+      expect(mockedApi.requestReportClarification).toHaveBeenCalledWith(
+        'insp-1',
+        'ver-1',
+        'Please clarify the severity rating and facade location.',
+      );
+    });
+    expect(await screen.findByText(/You have submitted a dispute\/clarification request/)).toBeTruthy();
     fireEvent.click(acceptBtn);
     fireEvent.click(await screen.findByRole('button', { name: 'Confirm & Accept Report' }));
     await waitFor(() => {
