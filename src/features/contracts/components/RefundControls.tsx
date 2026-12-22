@@ -102,15 +102,6 @@ export function RefundControls({ requestId, occurrence, enabled, onChanged, onEr
     remainingRefundable != null &&
     refundAmount !== '' &&
     amount(refundAmount) > remainingRefundable;
-  const hasPendingHold =
-    Boolean(occurrence.payout?.heldForRefund) ||
-    Boolean(
-      occurrence.refunds?.some(
-        (refund) =>
-          refund.status === 'INITIATED' ||
-          (refund.status === 'COMPLETED' && refund.inspectorPayoutReduction == null),
-      ),
-    );
   const isPayoutPaid = occurrence.payout?.status === 'PAID';
   const buildAutoRequestReference = () =>
     `REF-${occurrenceId.slice(0, 6).toUpperCase()}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
@@ -147,12 +138,6 @@ export function RefundControls({ requestId, occurrence, enabled, onChanged, onEr
           {t('Refund and receivable ledger could not be loaded. Retry by refreshing the occurrence.')}
         </Alert>
       )}
-      {hasPendingHold && (
-        <Alert severity="warning" sx={{ borderRadius: '8px' }}>
-          {t('Inspector payout is on hold until pending refunds are resolved.')}
-        </Alert>
-      )}
-
       <Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'text.primary' }}>
         {t('Record refund')}
       </Typography>

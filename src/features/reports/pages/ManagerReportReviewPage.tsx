@@ -213,8 +213,7 @@ export default function ManagerReportReviewPage({
     !advance &&
     isAccepted &&
     !isPaid &&
-    !isPayoutSettled &&
-    !advanceFinance.data?.payout?.heldForRefund;
+    !isPayoutSettled;
   const financeBreakdown = resolveInspectorFinanceBreakdown(
     inspectionId,
     inspectionQuery.data,
@@ -784,14 +783,6 @@ export default function ManagerReportReviewPage({
                           </Alert>
                         )}
 
-                        {paymentStatusQuery.data?.payoutHeldForRefund && (
-                          <Alert severity="warning" sx={{ borderRadius: '8px' }}>
-                            {t(
-                              'Inspector payout is currently on hold while a customer refund is pending or awaiting allocation reconciliation.',
-                            )}
-                          </Alert>
-                        )}
-
                         {prePublishPayoutError && (
                           <Alert
                             severity="error"
@@ -829,7 +820,6 @@ export default function ManagerReportReviewPage({
                                 disabled={
                                   !hasCompleteBankDetails ||
                                   hasMissingPayoutRecord ||
-                                  Boolean(paymentStatusQuery.data?.payoutHeldForRefund) ||
                                   (!isPaid && !canSettleOverdueAdvance)
                                 }
                                 onClick={() => void handleOpenSepayPayoutQr()}

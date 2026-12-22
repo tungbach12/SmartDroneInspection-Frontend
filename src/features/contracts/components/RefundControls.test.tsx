@@ -236,7 +236,7 @@ describe('RefundControls', () => {
     });
   });
 
-  it('shows the payout-hold warning while a refund is still INITIATED', () => {
+  it('does not show a payout-hold warning while a refund is still INITIATED', () => {
     renderControls({
       occurrence: occurrence({
         payout: { status: 'ELIGIBLE' } as never,
@@ -244,7 +244,7 @@ describe('RefundControls', () => {
       }),
     });
 
-    expect(screen.getByText(/Inspector payout is on hold/)).toBeTruthy();
+    expect(screen.queryByText(/Inspector payout is on hold/)).toBeNull();
   });
 
   it('does not render the refund ledger when the control is disabled', () => {

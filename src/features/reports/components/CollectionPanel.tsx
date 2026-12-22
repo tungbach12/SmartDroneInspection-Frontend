@@ -38,7 +38,7 @@ export function CollectionPanel({ requestId, occurrenceId, details, canEdit, pai
   const hint = {
     READY: t('Inspector advance outstanding'),
     PENDING: t('Advance unconfirmed. Check the bank statement, SePay and transfer reference before proceeding.'),
-    HELD: t('Advance blocked pending refund reconciliation.'),
+    HELD: t('Advance available. Check refund reconciliation if applicable.'),
     MISSING_BANK: t('Advance blocked. Check the Inspector bank details.'),
     CONFLICT: t('Advance blocked. Check the order and payout eligibility.'),
     NONE: '',

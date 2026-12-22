@@ -336,6 +336,23 @@ describe('ManagerReportReviewPage separate review & payout stages', () => {
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Pay Inspector via SePay (VietQR)' }).disabled).toBe(false);
   });
 
+  it('keeps payout enabled and hides refund-hold warnings even when payoutHeldForRefund is true', () => {
+    mocks.versionsData = [{ id: 'ver-1', versionNo: 1, status: 'PUBLISHED' }];
+    mocks.inspectionData.serviceRequestId = 'req-1';
+    mocks.requestData = { assignedManagerId: 'mgr-1', occurrences: [{ id: 'occ-1', inspectionId: 'insp-1' }] };
+    mocks.paymentStatusData = {
+      reportAccepted: true, paid: true, paymentStatus: 'PAID', payoutStatus: 'ELIGIBLE',
+      payoutHeldForRefund: true,
+      amount: 12000000, inspectorNetPayout: 10200000,
+      inspectorBankName: 'VCB', inspectorBankAccountNumber: '00000001', inspectorBankAccountHolder: 'QA',
+    };
+
+    renderStagePage('payout');
+
+    expect(screen.queryByText(/Inspector payout is currently on hold/)).toBeNull();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Pay Inspector via SePay (VietQR)' }).disabled).toBe(false);
+  });
+
   it('hides advance and disables ordinary payout while an unpaid invoice is still within its term', () => {
     mocks.versionsData = [{ id: 'ver-1', versionNo: 1, status: 'PUBLISHED' }];
     mocks.inspectionData.serviceRequestId = 'req-1';

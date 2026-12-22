@@ -2052,7 +2052,7 @@
   "Payment deadline: {date} (Vietnam time)": "Hạn thanh toán {date} (giờ Việt Nam)",
   "Inspector advance outstanding": "Chưa ứng tiền cho Inspector",
   "Advance unconfirmed. Check the bank statement, SePay and transfer reference before proceeding.": "Chưa xác nhận giao dịch ứng. Kiểm tra sao kê, SePay và mã giao dịch trước khi thao tác tiếp.",
-  "Advance blocked pending refund reconciliation.": "Đang giữ khoản ứng để đối soát hoàn tiền.",
+  "Advance available. Check refund reconciliation if applicable.": "Có thể tạm ứng. Kiểm tra đối soát hoàn tiền nếu có.",
   "Advance blocked. Check the Inspector bank details.": "Chưa thể ứng. Kiểm tra thông tin ngân hàng của Inspector.",
   "Advance blocked. Check the order and payout eligibility.": "Chưa thể ứng. Kiểm tra xung đột lệnh và điều kiện chi.",
   "Long outstanding debt. Manual reconciliation required.": "Công nợ kéo dài. Cần đối soát thủ công.",
@@ -4019,11 +4019,10 @@
   "Service request unassigned.": "Đã bỏ phân công người phụ trách yêu cầu kiểm định.",
   "Service request cancelled.": "Đã hủy yêu cầu kiểm định.",
   "Scheduled flight cancelled.": "Đã hủy chuyến bay đã lên lịch.",
-  "Refund initiated; payout is held until the external transfer is confirmed.":
-    "Đã khởi tạo hoàn tiền; khoản chi trả được tạm giữ cho đến khi xác nhận chuyển khoản.",
+  "Refund initiated. Inspector payout remains available.":
+    "Đã khởi tạo hoàn tiền. Khoản chi trả cho thanh tra viên vẫn không bị tạm giữ.",
   "External refund transfer recorded.": "Đã ghi nhận chuyển khoản hoàn tiền bên ngoài.",
-  "Pending refund cancelled; payout hold recalculated.":
-    "Đã hủy hoàn tiền đang chờ; đã tính lại khoản tạm giữ chi trả.",
+  "Pending refund cancelled.": "Đã hủy hoàn tiền đang chờ.",
   "Legacy refund allocation reconciled.": "Đã đối soát phân bổ hoàn tiền cũ.",
   "Inspector receivable recovery recorded.": "Đã ghi nhận thu hồi công nợ từ thanh tra viên.",
   "Inspector partner payout settled.": "Đã quyết toán chi trả cho thanh tra viên đối tác.",
