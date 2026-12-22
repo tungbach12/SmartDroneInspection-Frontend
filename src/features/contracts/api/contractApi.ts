@@ -118,6 +118,9 @@ export interface CollectionPlan {
 
 export interface CollectionDetails {
   daysOverdue: number;
+  planDays?: number;
+  restrictionDays?: number;
+  advanceDays?: number;
   manualReconciliation: boolean;
   advanceStatus: 'NONE' | 'HELD' | 'MISSING_BANK' | 'CONFLICT' | 'PENDING' | 'READY';
   orderCode: string | null;
@@ -208,6 +211,7 @@ export interface ServiceRefundSummary {
 }
 
 export interface OccurrenceFinanceDetails {
+  refundStatus?: string | null;
   paymentOverdue: boolean;
   payout?: InspectorPayoutSummary | null;
   refunds: ServiceRefundSummary[];
@@ -298,6 +302,7 @@ export interface GatewayTransactionPage {
 }
 
 export interface OccurrenceFinanceHistoryDetail {
+  settlementStatus?: string | null;
   occurrenceId: string;
   requestId: string;
   inspectionId?: string | null;
@@ -307,7 +312,7 @@ export interface OccurrenceFinanceHistoryDetail {
   commissionRate?: number | null;
   commissionAmount: number | null;
   inspectorNetPayout: number | null;
-  paymentStatus: string;
+  paymentStatus: string | null;
   paymentOverdue?: boolean;
   paymentAmount: number | null;
   refundedAmount: number | null;
@@ -317,7 +322,7 @@ export interface OccurrenceFinanceHistoryDetail {
   payoutStatus: string | null;
   payoutReference: string | null;
   payoutRecordedAt: string | null;
-  payment: ServicePaymentSummary;
+  payment: ServicePaymentSummary | null;
   payout: InspectorPayoutSummary | null;
 }
 
@@ -371,7 +376,21 @@ export interface ManagerFinanceHistoryItem {
   payoutAdvanced?: boolean | null;
 }
 
+export interface CashMovement {
+  kind: 'DEPOSIT' | 'SETTLEMENT' | 'PAYOUT' | 'ADVANCE' | 'REFUND';
+  amount: number;
+  reference: string | null;
+  at: string | null;
+  method: string | null;
+  item: ManagerFinanceHistoryItem | null;
+  deposit: ContractDepositHistoryItem | null;
+  hasProof: boolean;
+}
 export interface ManagerFinanceHistoryPage {
+  movements?: CashMovement[];
+  commissionBase?: number;
+  counts?: Record<string, number>;
+  methods?: string[];
   summary: ManagerFinanceSummary;
   content: ManagerFinanceHistoryItem[];
   customerAvatarUrls?: Record<string, string>;
@@ -945,10 +964,16 @@ export const contractApi = {
   async listManagerFinanceHistory(
     page = 0,
     size = 20,
-    scope?: 'REVENUE' | 'PAYOUTS',
-    filters?: FinanceHistoryFilters,
+    scope?: 'REVENUE' | 'PAYOUTS' | 'CASH',
+    filters?: FinanceHistoryFilters & {sort?:string; min?:string; max?:string; proof?:string},
   ): Promise<ManagerFinanceHistoryPage> {
     const q = new URLSearchParams({ page: String(page), size: String(size) });
+    if (scope === 'CASH') {
+      for(const [key,value] of Object.entries(filters ?? {})) if(value && value!=='ALL') q.set(key,value);
+      const {data}=await api.get<ManagerFinanceHistoryPage>(`/contracts/requests/finance-history/ledger?${q}`);
+      const entries=data.movements ?? [];
+      return {...data,content:entries.flatMap(e=>e.item?[e.item]:[]),contractDeposits:entries.flatMap(e=>e.deposit?[e.deposit]:[])};
+    }
     if (scope) q.set('scope', scope);
     if (filters?.status && filters.status !== 'ALL') q.set('status', filters.status);
     if (filters?.kind && filters.kind !== 'ALL') q.set('kind', filters.kind);
@@ -1038,18 +1063,40 @@ export const contractApi = {
     return data;
   },
 
-  async initiateOccurrenceRefund(requestId: string, occurrenceId: string, input: {
-    amount: number; requestReference: string; reasonCode: string; serviceStage: string;
-    reason: string; contractClauseReference: string; evidenceReference: string;
-    inspectorReceivableAmount: number; platformAbsorbedAmount: number;
-  }): Promise<ServiceRequest> {
-    const { data } = await api.post<ServiceRequest>(
-      `/contracts/requests/${requestId}/occurrences/${occurrenceId}/refunds`, input);
+  async refundReview(requestId: string, occurrenceId: string) {
+    const { data } = await api.get<{
+      days: number;
+      deadline: string | null;
+      amount: number;
+      eligible: boolean;
+      inspectorPaid: boolean | null;
+      history: Array<{
+        id: string;
+        status: 'REQUESTED' | 'APPROVED' | 'REJECTED' | 'REFUNDED';
+        amount: number;
+        requestReference: string;
+        requestedAt: string;
+        reason: string;
+        rejection: string | null;
+        transferReference: string | null;
+      }>;
+    }>(`/contracts/requests/${requestId}/occurrences/${occurrenceId}/refunds`);
     return data;
   },
 
+  async requestFullRefund(requestId: string, occurrenceId: string, reason: string, files: File[]) {
+    const body = new FormData();
+    body.append('reason', reason);
+    files.forEach(file => body.append('files', file));
+    return api.post<string>(`/contracts/requests/${requestId}/occurrences/${occurrenceId}/refunds/request`, body);
+  },
+
+  async approveRefund(requestId: string, occurrenceId: string, refundId: string) {
+    return api.post<string>(`/contracts/requests/${requestId}/occurrences/${occurrenceId}/refunds/${refundId}/approve`);
+  },
+
   async completeOccurrenceRefund(requestId: string, occurrenceId: string, refundId: string, input: {
-    inspectorPayoutReduction: number; platformCommissionAdjustment: number;
+    proof: import('../components/TransferReceipt').TransferProof; inspectorPayoutReduction: number; platformCommissionAdjustment: number;
     platformAbsorbedAmount: number;
     externalReference: string;
   }): Promise<ServiceRequest> {
@@ -1086,7 +1133,7 @@ export const contractApi = {
   async recordOccurrencePayoutAdvance(
     requestId: string,
     occurrenceId: string,
-    input: { amount: number; payoutReference: string; reason: string },
+    input: { proof: import('../components/TransferReceipt').TransferProof; amount: number; payoutReference: string; reason: string },
   ): Promise<OccurrenceFinanceDetails> {
     const { data } = await api.post<OccurrenceFinanceDetails>(
       `/contracts/requests/${requestId}/occurrences/${occurrenceId}/payout-advance`,
@@ -1098,7 +1145,7 @@ export const contractApi = {
   async recordOccurrencePayout(
     requestId: string,
     occurrenceId: string,
-    input: { payoutReference: string },
+    input: { proof?: import('../components/TransferReceipt').TransferProof; payoutReference: string },
   ): Promise<ServiceRequest> {
     const { data } = await api.post<ServiceRequest>(
       `/contracts/requests/${requestId}/occurrences/${occurrenceId}/record-payout`,

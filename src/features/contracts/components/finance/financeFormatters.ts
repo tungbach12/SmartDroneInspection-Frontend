@@ -88,6 +88,9 @@ export function resolvePayoutChipMeta(status: string | null | undefined) {
   if (normalized === 'PAID' || normalized === 'SETTLED') {
     return { status: 'settled', label: 'Payout settled', tone: 'success' as const };
   }
+  if (normalized === 'REFUNDED') {
+    return { status: 'refunded', label: 'Refunded', tone: 'default' as const };
+  }
   if (normalized === 'ELIGIBLE') {
     return { status: 'payout_pending', label: 'Payout eligible', tone: 'warning' as const };
   }

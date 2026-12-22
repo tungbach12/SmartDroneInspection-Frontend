@@ -49,6 +49,23 @@ vi.mock('@/shared/i18n/LocaleProvider', () => ({
   }),
 }));
 
+vi.mock('@/shared/api/client', () => ({
+  api: {
+    get: vi.fn(async (path: string) => {
+      if (path !== '/contracts/finance-timeline/occ-1') throw new Error(path);
+      return {
+        data: {
+          entries: [{
+            kind: 'ADVANCED', amount: 12325000, reference: 'SEPAY-2001781611',
+            at: '2026-12-19T12:00:00Z', note: 'SEPAY',
+          }],
+          proofs: [],
+        },
+      };
+    }),
+  },
+}));
+
 vi.mock('@/features/contracts/api/contractApi', () => ({
   contractQueryKeys: {
     requests: () => ['contracts', 'requests'] as const,
@@ -488,9 +505,11 @@ describe('ManagerReportReviewPage separate review & payout stages', () => {
     });
     expect(await screen.findByText('Platform finance details')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Open service request' })).toBeTruthy();
-    expect(screen.getAllByText('SEPAY-2001781611').length).toBeGreaterThanOrEqual(1);
+    fireEvent.click(await screen.findByText(/View transaction history/));
+    fireEvent.click(screen.getByText('Advance paid', { selector: 'summary *' }));
+    expect(screen.getByText('SEPAY-2001781611').closest('details')?.open).toBe(true);
 
-    const [downloadButton] = screen.getAllByRole('button', { name: 'Download invoice PDF' });
+    const [downloadButton] = screen.getAllByRole('button', { name: 'Download payment notice' });
     expect(downloadButton).toBeTruthy();
     fireEvent.click(downloadButton!);
     await waitFor(() => {

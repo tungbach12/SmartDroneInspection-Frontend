@@ -1,3 +1,5 @@
+import { PaymentPolicySettings } from '../components/PaymentPolicySettings';
+import { RefundWindowSetting } from '../components/RefundWindowSetting';
 import { useEffect, useState, type FormEvent } from 'react';
 import {
   Alert,
@@ -30,6 +32,7 @@ export default function PlatformFinanceSettingsPage({
   onDirtyChange,
 }: PlatformFinanceSettingsPageProps) {
   const { formatNumber, t } = useLocale();
+  const [policyDirty, setPolicyDirty] = useState(false);
   const settingsQuery = useInspectionFinanceSettings();
   const updateSettings = useUpdateInspectionFinanceSettings();
 
@@ -68,8 +71,8 @@ export default function PlatformFinanceSettingsPage({
   );
 
   useEffect(() => {
-    onDirtyChange?.(isDirty);
-  }, [isDirty, onDirtyChange]);
+    onDirtyChange?.(isDirty || policyDirty);
+  }, [isDirty, policyDirty, onDirtyChange]);
 
   const isRateOutOfRange = (value: string) => {
     if (value.trim() === '') return false;
@@ -367,10 +370,12 @@ export default function PlatformFinanceSettingsPage({
               </Button>
             </Stack>
           </Box>
+          <PaymentPolicySettings onDirty={setPolicyDirty} />
+          <RefundWindowSetting />
         </Stack>
       </QueryState>
 
-      <UnsavedSettingsGuard isDirty={isDirty} />
+      <UnsavedSettingsGuard isDirty={isDirty || policyDirty} />
 
       <ConfirmDialog
         open={Boolean(pendingSubmit)}

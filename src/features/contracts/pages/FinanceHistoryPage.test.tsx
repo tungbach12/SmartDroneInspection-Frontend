@@ -45,6 +45,9 @@ vi.mock('../api/contractApi', () => ({
     request: (id: string) => ['contracts', 'request', id] as const,
   },
   contractApi: {
+    refundReview: async () => ({
+      eligible: true, amount: 2500000, history: [], days: 7, deadline: null, inspectorPaid: false,
+    }),
     listCustomerFinanceHistory: mocks.listCustomer,
     listInspectorFinanceHistory: mocks.listInspector,
     listManagerFinanceHistory: mocks.listManager,
@@ -125,6 +128,7 @@ describe('finance history page', () => {
     expect(within(dialog).getAllByText(/2,500,000/).length).toBeGreaterThan(0);
     expect(within(dialog).queryByText('Payment reference')).toBeNull();
     expect(within(dialog).queryByText('Refund status')).toBeNull();
+    expect(await within(dialog).findByText('Request full refund')).toBeTruthy();
     expect(mocks.getCustomerDetail).toHaveBeenCalledWith('occ-1');
   });
 
@@ -223,7 +227,7 @@ describe('finance history page', () => {
     expect(await screen.findByText('Platform finance details')).toBeTruthy();
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getAllByText(/2,250,000/).length).toBeGreaterThan(0);
-    expect(mocks.listManager).toHaveBeenCalledWith(0, 20, 'REVENUE');
+    expect(mocks.listManager).toHaveBeenCalledWith(0, 20, 'CASH',{});
     expect(mocks.getManagerDetail).toHaveBeenCalledWith('occ-3');
   });
 
@@ -413,7 +417,7 @@ describe('finance history page', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Search revenue' }), { target: { value: 'SEP-123' } });
     expect(await screen.findByText('Saigon Tower B')).toBeTruthy();
     expect(screen.queryByText('Solar Plant Alpha')).toBeNull();
-    expect(mocks.listManager).toHaveBeenCalledWith(0, 100, 'REVENUE');
+    expect(mocks.listManager).toHaveBeenCalledWith(0, 20, 'CASH',{search:'SEP-123'});
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
     expect(await screen.findByText('Solar Plant Alpha')).toBeTruthy();
@@ -643,11 +647,11 @@ describe('finance history page', () => {
     expect(screen.getByText('Collected (Net cash)')).toBeTruthy();
     expect(screen.getByRole('group', { name: 'Collected (Net cash): 10,000,000\u00A0₫' })).toBeTruthy();
     expect(screen.getByRole('group', { name: 'Commission earned: 1,500,000\u00A0₫' })).toBeTruthy();
-    expect(screen.getByRole('group', { name: 'Total net payout: 8,500,000\u00A0₫' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Inspector payments: 0\u00A0₫' })).toBeTruthy();
     expect(screen.queryByText(/Deposits:.*Remaining balance:/)).toBeNull();
     expect(screen.queryByText(/Recognized upon 100% occurrence settlement/i)).toBeNull();
     expect(screen.queryByText(/Deposit held · Awaiting settlement/i)).toBeNull();
-    expect(screen.getByText('2 transactions')).toBeTruthy();
+    expect(screen.getByText(/2 payments/)).toBeTruthy();
     expect(screen.getByText('SP-WEST-01')).toBeTruthy();
     expect(screen.getByText('VN-7M-1')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Download' })).toBeTruthy();
@@ -655,14 +659,14 @@ describe('finance history page', () => {
 
     fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Type' }));
     expect(await screen.findByRole('option', { name: 'All types (2)' })).toBeTruthy();
-    expect(screen.getByRole('option', { name: 'Contract deposits (30%) (1)' })).toBeTruthy();
-    expect(screen.getByRole('option', { name: 'Remaining settlements (1)' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('option', { name: 'Contract deposits (30%) (1)' }));
+    expect(screen.getByRole('option', { name: 'Contract deposit (1)' })).toBeTruthy();
+    expect(screen.getByRole('option', { name: 'Remaining settlement (1)' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('option', { name: 'Contract deposit (1)' }));
     expect(screen.getByText('West Plant')).toBeTruthy();
     expect(screen.queryByText('East Bridge')).toBeNull();
 
     fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Type' }));
-    fireEvent.click(await screen.findByRole('option', { name: 'Remaining settlements (1)' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Remaining settlement (1)' }));
     expect(screen.getByText('East Bridge')).toBeTruthy();
     expect(screen.queryByText('West Plant')).toBeNull();
 
@@ -737,7 +741,7 @@ describe('finance history page', () => {
     renderPage('revenue');
     expect(await screen.findByText('Alinbabaa Tower')).toBeTruthy();
     expect(screen.getByText('10 occurrences')).toBeTruthy();
-    expect(screen.getByText('1 transactions')).toBeTruthy();
+    expect(screen.getByText(/1 payment/)).toBeTruthy();
     expect(screen.getAllByText(/30,000,000/).length).toBeGreaterThan(0);
     expect(screen.queryByText('No revenue records yet')).toBeNull();
   });

@@ -228,7 +228,7 @@ export function buildConsolidatedOrders({
       const m = managerByOccId.get(occ.id);
       const orderAmount = occ.totalPrice ?? m?.totalContractValue ?? 0;
       const allocated = depositPaid ? getAllocatedDeposit(occ, depositRate) : 0;
-      const settlementAmount = getSettlementAmount(occ, depositPaid, depositRate);
+      const settlementAmount = occ.paymentStatus==='PAID' && m?.settlementPaidAmount!=null ? m.settlementPaidAmount : getSettlementAmount(occ, depositPaid, depositRate);
       return {
         occurrenceId: occ.id,
         occurrenceIndex: occ.occurrenceIndex,
@@ -241,9 +241,9 @@ export function buildConsolidatedOrders({
         paymentMethod: occ.paymentMethod ?? occ.payment?.method ?? m?.paymentMethod ?? null,
         confirmedAt: occ.paymentConfirmedAt ?? occ.payment?.confirmedAt ?? m?.paymentConfirmedAt ?? null,
         reportAccepted: Boolean(occ.reportAcceptedAt),
-        commissionAmount: occ.commissionAmount ?? m?.netCommissionAmount ?? 0,
+        commissionAmount: (m?.refundedAmount??occ.refundedAmount??0)>=orderAmount ? 0 : m?.netCommissionAmount ?? occ.commissionAmount ?? 0,
         inspectorNetPayout: occ.inspectorNetPayout ?? m?.inspectorNetPayout ?? 0,
-        refundedAmount: occ.refundedAmount ?? m?.refundedAmount ?? 0,
+        refundedAmount: m?.refundedAmount ?? occ.refundedAmount ?? 0,
         rawOccurrence: occ,
       };
     });
@@ -942,7 +942,7 @@ export function OrderReconciliationPanel({
                             <StatusChip
                               status={occPaid ? 'paid' : occDue ? 'payment_due' : 'pending'}
                               tone={occPaid ? 'success' : occDue ? 'warning' : 'default'}
-                              label={occPaid ? t('Paid') : occDue ? t('Payment Due') : t('Pending')}
+                              label={occ.refundedAmount>0 ? (locale==='vi'?'Đã hoàn tiền':'Refunded') : occPaid ? t('Paid') : occDue ? t('Payment Due') : t('Pending')}
                             />
                           </Stack>
                           {(metaParts.length > 0 || canDownloadInvoice || (occ.inspectionId && onOpenInspection)) && (
@@ -960,7 +960,7 @@ export function OrderReconciliationPanel({
                                   onClick={() => onDownloadOccurrenceBill(occ.inspectionId!, occPaid)}
                                   sx={{ minWidth: 0, px: 0.5, py: 0, textTransform: 'none', fontWeight: 600, fontSize: '0.75rem' }}
                                 >
-                                  {locale === 'vi' ? 'Hóa đơn' : 'Receipt'}
+                                  {occPaid ? (locale === 'vi' ? 'Biên lai' : 'Receipt') : (locale==='vi'?'Thông báo thu':'Payment notice')}
                                 </Button>
                               )}
                               {occ.inspectionId && onOpenInspection && (
@@ -1018,6 +1018,16 @@ export function OrderReconciliationPanel({
                         {money(selectedOrder.totalPaidToDate, locale, selectedOrder.currency)}
                       </Typography>
                     </Stack>
+                    {selectedOrder.refundedTotal>0 && <>
+                      <Stack direction="row" sx={{justifyContent:'space-between'}}>
+                        <Typography variant="body2">{locale==='vi'?'Đã hoàn tiền':'Refunded'}</Typography>
+                        <Typography variant="body2">{money(selectedOrder.refundedTotal,locale,selectedOrder.currency)}</Typography>
+                      </Stack>
+                      <Stack direction="row" sx={{justifyContent:'space-between'}}>
+                        <Typography variant="body2">{locale==='vi'?'Thực trả sau hoàn':'Net paid'}</Typography>
+                        <Typography variant="body2" sx={{fontWeight:700}}>{money(selectedOrder.totalPaidToDate-selectedOrder.refundedTotal,locale,selectedOrder.currency)}</Typography>
+                      </Stack>
+                    </>}
                     <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
                       <Typography variant="body2" sx={{ fontWeight: 700 }}>
                         {t('Remaining')}

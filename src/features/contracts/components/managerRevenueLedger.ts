@@ -1,4 +1,5 @@
 import type {
+  CashMovement,
   ContractDepositHistoryItem,
   ManagerFinanceHistoryItem,
 } from '../api/contractApi';
@@ -9,6 +10,7 @@ export type RevenueLedgerSortOrder = 'DATE_DESC' | 'DATE_ASC' | 'AMOUNT_DESC' | 
 
 interface LedgerRowBase {
   id: string;
+  movement?: CashMovement;
   kind: 'DEPOSIT' | 'SETTLEMENT';
   requestId: string;
   confirmedAt: string | null;
@@ -211,5 +213,17 @@ export function filterAndSortManagerRevenueLedgerRows(
       return right.commissionAmount - left.commissionAmount;
     }
     return getTimestamp(right.confirmedAt) - getTimestamp(left.confirmedAt);
+  });
+}
+
+export function cashRows(movements:CashMovement[]):ManagerRevenueLedgerRow[] {
+  return movements.map(movement=>{
+    const row=buildManagerRevenueLedgerRows(movement.item?[movement.item]:[],movement.deposit?[movement.deposit]:[])[0];
+    if (!row) throw new Error('Missing ledger record');
+    const payout=movement.kind==='PAYOUT'||movement.kind==='ADVANCE';
+    return {...row,movement,id:movement.kind+'-'+row.id+'-'+movement.reference,confirmedAt:movement.at,
+      method:movement.method,reference:movement.reference,collectedAmount:movement.amount,
+      customerName:payout ? movement.item?.inspectorName ?? null : row.customerName,
+      customerId:payout ? null : row.customerId};
   });
 }

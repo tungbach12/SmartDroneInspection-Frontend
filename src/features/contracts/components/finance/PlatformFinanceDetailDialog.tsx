@@ -1,3 +1,8 @@
+import { ManualPayout } from '../ManualPayout';
+import { FinanceSummary, FinanceTimeline } from '../FinanceTimeline';
+import { useQuery } from '@tanstack/react-query';
+import { contractApi } from '../../api/contractApi';
+import { FullRefundPanel } from '../FullRefundPanel';
 import {
   Alert,
   Box,
@@ -24,9 +29,7 @@ import type {
   ManagerFinanceHistoryItem,
   OccurrenceFinanceHistoryDetail,
 } from '../../api/contractApi';
-import { FinanceLifecycleTimeline } from '../FinanceVisuals';
-import { resolvePaymentMethodLabel } from '../managerRevenueLedger';
-import { money, resolvePayoutChipMeta } from './financeFormatters';
+import { resolvePayoutChipMeta } from './financeFormatters';
 
 interface PlatformFinanceDetailDialogProps {
   open: boolean;
@@ -43,6 +46,7 @@ interface PlatformFinanceDetailDialogProps {
   downloadingPdf?: boolean | undefined;
   onOpenInspection?: ((inspectionId: string) => void) | undefined;
   onOpenServiceRequest: (requestId: string) => void;
+  onRefundChanged?: () => void;
   onClose: () => void;
 }
 
@@ -61,16 +65,34 @@ export function PlatformFinanceDetailDialog({
   downloadingPdf = false,
   onOpenInspection,
   onOpenServiceRequest,
+  onRefundChanged,
   onClose,
 }: PlatformFinanceDetailDialogProps) {
-  const { locale, t, formatDateTime } = useLocale();
-  const formatTime = (value: string | null) => (value ? formatDateTime(value) : '—');
-
-  const detailPayoutStatus = (
+  const { t, locale } = useLocale();
+  const vi = locale === 'vi';
+  const request = useQuery({
+    queryKey: ['finance-parties', detail?.requestId, readOnly],
+    queryFn: () => contractApi.getRequest(detail!.requestId),
+    enabled: Boolean(open && detail?.requestId && (!selectedItem?.assetName || !selectedItem?.customerName || !selectedItem?.inspectorName)),
+    retry: false,
+  }).data;
+  const occurrence = request?.occurrences?.find(row => row.id === detail?.occurrenceId);
+  const assetName = selectedItem?.assetName ?? occurrence?.assetName ?? request?.assetName;
+  const customerName = selectedItem?.customerName ?? request?.ownerCustomerName;
+  const inspectorName = selectedItem?.inspectorName ?? occurrence?.inspectorName;
+  const collection = useQuery({
+    queryKey: ['mf4-collection', detail?.requestId, detail?.occurrenceId],
+    queryFn: () => contractApi.getCollection(detail!.requestId, detail!.occurrenceId),
+    enabled: Boolean(open && isPayoutView && !readOnly && detail?.paymentOverdue && detail.requestId && detail.occurrenceId),
+    retry: false,
+  });
+  const canAdvance = collection.data?.advanceStatus === 'READY' || collection.data?.advanceStatus === 'PENDING';
+  const originalPayoutStatus = (
     detail?.payout?.status ??
     detail?.payoutStatus ??
     'PENDING'
   ).toUpperCase();
+  const detailPayoutStatus = originalPayoutStatus;
   const detailHasCompleteBankDetails = Boolean(
     detail?.payout?.bankName?.trim() &&
       detail?.payout?.bankAccountNumber?.trim() &&
@@ -81,6 +103,8 @@ export function PlatformFinanceDetailDialog({
       !readOnly &&
       detail &&
       detail.payout &&
+      detailPayoutStatus !== 'PAID' &&
+      (!detail.paymentOverdue || canAdvance) &&
       (detailPayoutStatus === 'ELIGIBLE' ||
         (detail.paymentOverdue === true &&
           detailPayoutStatus !== 'PAID' &&
@@ -99,6 +123,7 @@ export function PlatformFinanceDetailDialog({
         paper: {
           sx: {
             borderRadius: '12px',
+            m:{xs:1,sm:4},width:{xs:'calc(100% - 16px)',sm:'calc(100% - 64px)'},maxHeight:{xs:'calc(100% - 16px)',sm:'calc(100% - 48px)'},
             bgcolor: 'background.paper',
           },
         },
@@ -106,18 +131,13 @@ export function PlatformFinanceDetailDialog({
     >
       <DialogTitle sx={{ pr: 6 }}>
         <Typography variant="subtitle1" component="span" sx={{ fontWeight: 700, display: 'block' }}>
-          {t('Platform finance details')}
+          {vi ? 'Chi tiết thu chi' : t('Platform finance details')}
         </Typography>
-        {selectedItem && (
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25 }}>
-            {selectedItem.assetName ?? t('Asset')}
-            {isPayoutView && selectedItem.inspectorName
-              ? ` · ${selectedItem.inspectorName}`
-              : !isPayoutView && selectedItem.customerName
-                ? ` · ${selectedItem.customerName}`
-                : ''}
-          </Typography>
-        )}
+        {assetName && <Typography variant="body2" sx={{fontWeight:600,overflowWrap:'anywhere'}}>{assetName}</Typography>}
+        {(customerName || inspectorName) && <Stack direction="row" sx={{flexWrap:'wrap',columnGap:2,mt:0.5}}>
+          {customerName && <Typography variant="caption" color="text.secondary">{vi?'Khách hàng':'Customer'} · {customerName}</Typography>}
+          {inspectorName && <Typography variant="caption" color="text.secondary">{vi?'Kiểm định viên':'Inspector'} · {inspectorName}</Typography>}
+        </Stack>}
         <IconButton
           size="small"
           onClick={onClose}
@@ -128,7 +148,7 @@ export function PlatformFinanceDetailDialog({
         </IconButton>
       </DialogTitle>
 
-      <DialogContent dividers>
+      <DialogContent dividers sx={{px:{xs:1.75,sm:3},py:1.5}}>
         {loading && (
           <Box sx={{ display: 'grid', placeItems: 'center', py: 5 }}>
             <CircularProgress />
@@ -136,66 +156,15 @@ export function PlatformFinanceDetailDialog({
         )}
         {detail && (
           <Stack spacing={2}>
-            <FinanceLifecycleTimeline detail={detail} />
-            <Box
-              sx={{
-                p: 1.75,
-                borderRadius: '10px',
-                border: '1px solid',
-                borderColor: 'divider',
-                bgcolor: 'background.default',
-              }}
-            >
-              {isPayoutView ? (
-                <Stack direction="row" spacing={2} sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
-                  <Box>
-                    <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                      {t('Inspector net payout')}
-                    </Typography>
-                    <Typography variant="h5" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
-                      {money(detail.inspectorNetPayout, locale, detail.currency)}
-                    </Typography>
-                  </Box>
-                  <StatusChip
-                    status={resolvePayoutChipMeta(detailPayoutStatus).status}
-                    label={resolvePayoutChipMeta(detailPayoutStatus).label}
-                    tone={resolvePayoutChipMeta(detailPayoutStatus).tone}
-                  />
-                </Stack>
-              ) : (
-                (() => {
-                  const detailDepositApplied =
-                    detail.payment?.depositStatus === 'PAID' &&
-                    detail.payment.depositAmount != null &&
-                    detail.payment.depositAmount > 0;
-                  const detailSettlementAmount =
-                    detailDepositApplied && detail.payment.balanceAmount != null
-                      ? detail.payment.balanceAmount
-                      : (detail.paymentAmount ?? detail.totalPrice);
-                  return (
-                    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ justifyContent: 'space-between' }}>
-                      <Box>
-                        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                          {detailDepositApplied ? t('Final balance settled') : t('Total collected')}
-                        </Typography>
-                        <Typography variant="h5" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
-                          {money(detailSettlementAmount, locale, detail.currency)}
-                        </Typography>
-                      </Box>
-                      <Box sx={{ textAlign: { sm: 'right' } }}>
-                        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                          {t('Platform commission')}
-                        </Typography>
-                        <Typography variant="h5" sx={{ fontWeight: 700, color: 'success.main', fontVariantNumeric: 'tabular-nums' }}>
-                          {money(detail.commissionAmount, locale, detail.currency)}
-                        </Typography>
-                      </Box>
-                    </Stack>
-                  );
-                })()
-              )}
-            </Box>
+            <FinanceSummary viewer={readOnly ? 'admin' : 'manager'} detail={detail} />
+            {isPayoutView && <StatusChip
+              status={resolvePayoutChipMeta(detailPayoutStatus).status}
+              tone={resolvePayoutChipMeta(detailPayoutStatus).tone}
+              label={resolvePayoutChipMeta(detailPayoutStatus).label} />}
 
+            {detailCanSettlePayout && detailHasCompleteBankDetails && !detail.paymentOverdue && (
+              <ManualPayout key={'payout-'+detail.occurrenceId} detail={detail} refresh={() => onRefundChanged?.()} />
+            )}
             {detailCanSettlePayout && onOpenSepayPayoutQr && (
               <Box
                 sx={{
@@ -296,76 +265,20 @@ export function PlatformFinanceDetailDialog({
               </Box>
             )}
 
-            {detail.payout?.advance && (
-              <Stack spacing={0.9}>
-                <DetailRow label={t('Paid in advance')} value={money(detail.payout.advance.amount, locale, detail.currency)} />
-                <DetailRow label={t('Advance transfer reference')} value={detail.payout.advance.reference} />
-                <DetailRow label={t('Advance recorded')} value={formatTime(detail.payout.advance.recordedAt)} />
-                <DetailRow label={t('Advance recovered from Customer payment')} value={money(detail.payout.advance.recoveredAmount, locale, detail.currency)} />
-                <DetailRow label={t('Remaining to pay Inspector')} value={money(detail.payout.advance.remainingToPay, locale, detail.currency)} />
-              </Stack>
-            )}
-            {isPayoutView ? (
-              <Stack spacing={0.9}>
-                <DetailRow label={t('Inspector net payout')} value={money(detail.inspectorNetPayout, locale, detail.currency)} />
-                <DetailRow label={t('Payout status')} value={detail.payout?.status ?? detail.payoutStatus} />
-                {detail.payout?.method && (
-                  <DetailRow label={t('Payment method')} value={resolvePaymentMethodLabel(detail.payout.method, t)} />
-                )}
-                <DetailRow label={t('Payout reference')} value={detail.payout?.reference ?? detail.payoutReference} />
-                <DetailRow label={t('Payout recorded')} value={formatTime(detail.payoutRecordedAt)} />
-                <DetailRow label={t('Customer payment')} value={detail.paymentStatus} />
-                <DetailRow label={t('Payment confirmed')} value={formatTime(detail.paymentConfirmedAt)} />
-              </Stack>
-            ) : (
-              <Stack spacing={0.9}>
-                <DetailRow label={t('Status')} value={detail.paymentStatus} />
-                <DetailRow label={t('Payment method')} value={resolvePaymentMethodLabel(detail.payment?.method, t)} />
-                <DetailRow label={t('Payment confirmed')} value={formatTime(detail.paymentConfirmedAt)} />
-                <DetailRow label={t('Payment reference')} value={detail.payment?.reference} />
-                <DetailRow label={t('Contract value')} value={money(detail.totalPrice, locale, detail.currency)} />
-                {detail.payment?.depositStatus === 'PAID' &&
-                  detail.payment.depositAmount != null &&
-                  detail.payment.depositAmount > 0 && (
-                    <>
-                      <DetailRow
-                        label={
-                          detail.payment.depositRate != null
-                            ? `${t('Deposit deducted')} (${detail.payment.depositRate}%)`
-                            : t('Deposit deducted')
-                        }
-                        value={`−${money(detail.payment.depositAmount, locale, detail.currency)}`}
-                      />
-                      <DetailRow
-                        label={t('Final balance settled')}
-                        value={money(detail.payment.balanceAmount, locale, detail.currency)}
-                      />
-                    </>
-                  )}
-                <DetailRow
-                  label={
-                    detail.commissionRate != null
-                      ? `${t('Platform commission')} (${detail.commissionRate}%)`
-                      : t('Platform commission')
-                  }
-                  value={money(detail.commissionAmount, locale, detail.currency)}
-                />
-                <DetailRow label={t('Inspector net payout')} value={money(detail.inspectorNetPayout, locale, detail.currency)} />
-                {((detail.refundStatus && detail.refundStatus !== 'NONE') ||
-                  (detail.refundedAmount ?? 0) > 0) && (
-                  <>
-                    <DetailRow label={t('Refund status')} value={detail.refundStatus} />
-                    <DetailRow label={t('Refunded amount')} value={money(detail.refundedAmount, locale, detail.currency)} />
-                  </>
-                )}
-              </Stack>
+            <FinanceTimeline key={'timeline-'+detail.occurrenceId} viewer={readOnly ? 'admin' : 'manager'} occurrenceId={detail.occurrenceId} />
+            {!readOnly && detail.paymentStatus === 'PAID' && (
+              <FullRefundPanel actionsOnly key={detail.occurrenceId} requestId={detail.requestId}
+                occurrenceId={detail.occurrenceId} onChanged={() => onRefundChanged?.()} />
             )}
           </Stack>
         )}
       </DialogContent>
 
-      <DialogActions sx={{ px: 3, py: 1.75, justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+      <DialogActions disableSpacing sx={{
+        display: {xs:'grid',sm:'flex'}, gridTemplateColumns:'repeat(2,minmax(0,1fr))',
+        px: {xs:1.5,sm:3}, py: 1.25, justifyContent: 'space-between', flexWrap: 'wrap', gap: 1,
+      }}>
+        <Stack direction="row" sx={{ display:{xs:'contents',sm:'flex'}, alignItems: 'center', flexWrap: 'wrap', gap:1 }}>
           {detail?.inspectionId && onOpenInspection && (
             <Button
               size="small"
@@ -379,7 +292,7 @@ export function PlatformFinanceDetailDialog({
                 fontWeight: 600,
               }}
             >
-              {t('Open inspection')}
+              {vi?'Xem kiểm định':t('Open inspection')}
             </Button>
           )}
           {detail && (
@@ -397,7 +310,7 @@ export function PlatformFinanceDetailDialog({
                 fontWeight: 600,
               }}
             >
-              {t('Open service request')}
+              {vi?'Xem yêu cầu':t('Open service request')}
             </Button>
           )}
           {onDownloadInvoicePdf && (
@@ -414,7 +327,7 @@ export function PlatformFinanceDetailDialog({
                 fontWeight: 600,
               }}
             >
-              {t('Download invoice PDF')}
+              {detail?.paymentStatus==='PAID' ? t('Download receipt (PDF)') : vi?'Tải thông báo thu':'Download payment notice'}
             </LoadingButton>
           )}
         </Stack>
@@ -423,14 +336,5 @@ export function PlatformFinanceDetailDialog({
         </Button>
       </DialogActions>
     </Dialog>
-  );
-}
-
-function DetailRow({ label, value }: { label: string; value: string | number | null | undefined }) {
-  return (
-    <Stack direction="row" sx={{ justifyContent: 'space-between', gap: 2 }}>
-      <Typography color="text.secondary">{label}</Typography>
-      <Typography sx={{ textAlign: 'right', fontWeight: 500 }}>{value ?? '—'}</Typography>
-    </Stack>
   );
 }

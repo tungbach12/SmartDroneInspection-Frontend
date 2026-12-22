@@ -18,7 +18,7 @@ interface Props {
 }
 
 export function CollectionPanel({ requestId, occurrenceId, details, canEdit, paid, inspectorPaid }: Props) {
-  const { t, formatDateTime } = useLocale();
+  const { t, formatDateTime, locale } = useLocale();
   const client = useQueryClient();
   const [plan, setPlan] = useState('');
   const [owner, setOwner] = useState('');
@@ -44,7 +44,8 @@ export function CollectionPanel({ requestId, occurrenceId, details, canEdit, pai
     NONE: '',
   }[details.advanceStatus];
 
-  if (!days && !details.history.length) return null;
+  const waiting = canEdit && !paid && !inspectorPaid && days < (details.advanceDays ?? 0);
+  if (!days && !details.history.length && !waiting) return null;
   return (
     <Stack spacing={1.5} sx={{ my: 2 }}>
       {days > 0 && (
@@ -56,7 +57,13 @@ export function CollectionPanel({ requestId, occurrenceId, details, canEdit, pai
       {canEdit && days > 0 && !inspectorPaid && hint && (
         <Alert severity="warning">{hint} {details.orderCode && <strong>{details.orderCode}</strong>}</Alert>
       )}
-      {canEdit && days >= 15 && (
+      {waiting && (
+        <Alert severity="info">
+          {locale === 'vi' ? 'Có thể ứng cho Inspector từ ngày quá hạn thứ ' : 'Inspector advances start on overdue day '}
+          {details.advanceDays}.
+        </Alert>
+      )}
+      {canEdit && days >= (details.planDays ?? 15) && (
         <Stack component="form" spacing={1.5} onSubmit={(event) => {
           event.preventDefault();
           if (plan.trim() && owner.trim() && nextReview >= minDate && !save.isPending) {

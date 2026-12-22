@@ -40,6 +40,8 @@ import {
 import { ContractDepositDetailDialog } from '../ContractDepositDetailDialog';
 import { OrderReconciliationPanel } from './OrderReconciliationPanel';
 import { PlatformFinanceDetailDialog } from './PlatformFinanceDetailDialog';
+import { completeHistory } from './financePages';
+import { CashMetrics, type LedgerFilters } from './CashMetrics';
 import { PlatformRevenueLedgerSection } from './PlatformRevenueLedgerSection';
 import {
   buildContractStatementFileName,
@@ -63,20 +65,27 @@ export function AdminFinanceOversightPage() {
   const activeTab: OversightTab =
     rawTab === 'payouts' ? 'PAYOUTS' : rawTab === 'orders' ? 'ORDERS' : 'LEDGER';
 
-  const [hasLedgerFilter, setHasLedgerFilter] = useState(false);
+  const [ledgerFilters, setLedgerFilters] = useState<LedgerFilters>({});
+  const cashView = activeTab === 'LEDGER';
+  const applyFilters = (value:LedgerFilters) => {
+    setLedgerFilters(value);
+    setParams(current=>{const next=new URLSearchParams(current);next.delete('page');return next;},{replace:true});
+  };
   const [requestError, setRequestError] = useState<string | null>(null);
   const [detail, setDetail] = useState<OccurrenceFinanceHistoryDetail | null>(null);
   const [selectedItem, setSelectedItem] = useState<ManagerFinanceHistoryItem | null>(null);
   const [selectedDeposit, setSelectedDeposit] = useState<ContractDepositHistoryItem | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
 
-  const pageSize = hasLedgerFilter ? 100 : 20;
+  const pageSize = 20;
   const queryScope = activeTab === 'PAYOUTS' ? 'PAYOUTS' : 'REVENUE';
 
   const historyQuery = useQuery({
-    queryKey: ['finance-history', 'admin', 'oversight', queryScope, page, pageSize],
-    placeholderData: (prev) => prev,
-    queryFn: () => contractApi.listManagerFinanceHistory(page, pageSize, queryScope),
+    queryKey: ['finance-history', 'admin', 'oversight', queryScope, page, pageSize, activeTab, cashView ? ledgerFilters : null],
+    placeholderData: (prev,query) => cashView && query?.queryKey.includes("LEDGER") ? prev : undefined,
+    queryFn: () => activeTab === 'ORDERS'
+      ? completeHistory((n)=>contractApi.listManagerFinanceHistory(n,100,'REVENUE'))
+      : cashView ? contractApi.listManagerFinanceHistory(page, pageSize, 'CASH',ledgerFilters) : contractApi.listManagerFinanceHistory(page, pageSize, queryScope),
   });
 
   const requestsQuery = useQuery({
@@ -258,7 +267,21 @@ export function AdminFinanceOversightPage() {
               inspectorPaid={detail.payoutStatus === 'PAID'} />
           </Paper>
         )}
-        {summary && (
+        {cashView && historyQuery.data?.summary && !historyQuery.isPlaceholderData && !historyQuery.isError &&
+          <CashMetrics data={historyQuery.data} filters={ledgerFilters} setFilters={applyFilters} openPayouts={()=>setParams({tab:'payouts'})}/>}
+        {activeTab === 'PAYOUTS' && summary && (
+          <Box sx={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,220px),1fr))',gap:2}}>
+            <MetricCard label={locale==='vi'?'Tổng thù lao kiểm định viên':'Inspector fees'}
+              value={summaryMoney(summary.totalInspectorNetPayout, locale, summary.currency)} showTrend={false} iconType="shield"/>
+            <MetricCard label={t('Settled payouts')}
+              value={summaryMoney(summary.paidInspectorPayout,locale,summary.currency)}
+              subtext={t('Unrecovered advances')+' · '+summaryMoney(summary.unrecoveredAdvanceTotal??0,locale,summary.currency)}
+              showTrend={false} iconType="wallet"/>
+            <MetricCard label={locale==='vi'?'Còn phải chi':'Outstanding'}
+              value={summaryMoney(summary.pendingInspectorPayout,locale,summary.currency)} showTrend={false} iconType="clock"/>
+          </Box>
+        )}
+        {activeTab === 'ORDERS' && summary && (
           <Box
             sx={{
               display: 'grid',
@@ -568,7 +591,7 @@ export function AdminFinanceOversightPage() {
                 return next;
               })
             }
-            onFilterActiveChange={setHasLedgerFilter}
+            filters={ledgerFilters} onFilters={applyFilters} ledger={historyQuery.data} busy={historyQuery.isPlaceholderData}
             onSelectDeposit={(deposit) => setSelectedDeposit(deposit)}
             onSelectSettlement={(item) => void openDetail(item)}
             onDownloadDepositReceipt={handleDownloadDepositReceipt}
@@ -580,7 +603,7 @@ export function AdminFinanceOversightPage() {
         open={detailLoading || detail !== null}
         loading={detailLoading}
         detail={detail}
-        selectedItem={selectedItem}
+        selectedItem={selectedItem ?? content.find(row => row.occurrenceId === detail?.occurrenceId) ?? null}
         isPayoutView={activeTab === 'PAYOUTS'}
         readOnly
         onOpenInspection={(inspectionId) => navigate(`/admin/inspections/${inspectionId}`)}

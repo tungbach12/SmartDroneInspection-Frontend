@@ -1,3 +1,4 @@
+import { FinanceSummary, FinanceTimeline } from '../FinanceTimeline';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -11,7 +12,6 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  Divider,
   MenuItem,
   Paper,
   Stack,
@@ -39,7 +39,6 @@ import {
   type OccurrenceFinanceHistoryItem,
 } from '../../api/contractApi';
 import { localizeAutoRequestDescription } from '../../shared/contractStage';
-import { FinanceLifecycleTimeline } from '../FinanceVisuals';
 import { formatPaymentMethodLabel, money } from './financeFormatters';
 
 export function InspectorPayoutsPage() {
@@ -471,57 +470,8 @@ export function InspectorPayoutsPage() {
           )}
           {detail && (
             <Stack spacing={2}>
-              <FinanceLifecycleTimeline detail={detail} />
-              <Box>
-                <Typography variant="overline">{t('Net received')}</Typography>
-                <Typography variant="h4" sx={{ fontWeight: 700 }}>
-                  {money(detail.inspectorNetPayout, locale, detail.currency)}
-                </Typography>
-              </Box>
-              <Divider />
-              <DetailRow label={t('Status')} value={detail.payoutStatus} />
-              <DetailRow
-                label={t('Payment method')}
-                value={formatPaymentMethodLabel(detail.payout?.method ?? detail.payment?.method, t)}
-              />
-              <DetailRow label={t('Payment confirmed')} value={formatTime(detail.paymentConfirmedAt)} />
-              {detail.totalPrice != null && (
-                <DetailRow
-                  label={t('Contract value')}
-                  value={money(detail.totalPrice, locale, detail.currency)}
-                />
-              )}
-              {detail.commissionAmount != null && (
-                <DetailRow
-                  label={
-                    detail.commissionRate != null
-                      ? `${t('Platform commission')} (${detail.commissionRate}%)`
-                      : t('Platform commission')
-                  }
-                  value={money(detail.commissionAmount, locale, detail.currency)}
-                />
-              )}
-              {detail.payout?.advance && (
-                <>
-                  <DetailRow label={t('Paid in advance')} value={money(detail.payout.advance.amount, locale, detail.currency)} />
-                  <DetailRow label={t('Advance transfer reference')} value={detail.payout.advance.reference} />
-                  <DetailRow label={t('Advance recorded')} value={formatTime(detail.payout.advance.recordedAt)} />
-                  <DetailRow label={t('Remaining to pay Inspector')} value={money(detail.payout.advance.remainingToPay, locale, detail.currency)} />
-                </>
-              )}
-              <DetailRow label={t('Payout reference')} value={detail.payoutReference} />
-              <DetailRow label={t('Payout recorded')} value={formatTime(detail.payoutRecordedAt)} />
-              {((detail.refundStatus && detail.refundStatus !== 'NONE') ||
-                (detail.refundedAmount ?? 0) > 0) && (
-                <>
-                  <DetailRow label={t('Refund status')} value={detail.refundStatus} />
-                  <DetailRow
-                    label={t('Refunded amount')}
-                    value={money(detail.refundedAmount, locale, detail.currency)}
-                  />
-                </>
-              )}
-              <DetailRow label={t('Occurrence')} value={`#${detail.occurrenceIndex}`} />
+              <FinanceSummary viewer="inspector" detail={detail} />
+              <FinanceTimeline key={'timeline-'+detail.occurrenceId} viewer="inspector" occurrenceId={detail.occurrenceId} />
             </Stack>
           )}
         </DialogContent>
@@ -562,14 +512,5 @@ export function InspectorPayoutsPage() {
         </DialogActions>
       </Dialog>
     </Box>
-  );
-}
-
-function DetailRow({ label, value }: { label: string; value: string | number | null | undefined }) {
-  return (
-    <Stack direction="row" sx={{ justifyContent: 'space-between', gap: 2 }}>
-      <Typography color="text.secondary">{label}</Typography>
-      <Typography sx={{ textAlign: 'right', fontWeight: 500 }}>{value ?? '—'}</Typography>
-    </Stack>
   );
 }

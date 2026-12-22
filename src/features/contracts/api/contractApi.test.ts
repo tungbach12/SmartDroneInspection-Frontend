@@ -138,26 +138,15 @@ describe('contractApi', () => {
     });
   });
 
-  it('posts refund initiation before external transfer and keeps its own request reference', async () => {
-    vi.mocked(api.post).mockResolvedValue({ data: { id: 'req-1' } } as never);
-    const input = {
-      amount: 250,
-      requestReference: 'REF-REQ-1',
-      reasonCode: 'CUSTOMER_CANCELLATION',
-      serviceStage: 'BEFORE_DISPATCH',
-      reason: 'Service cancelled',
-      contractClauseReference: 'Clause 8.2',
-      evidenceReference: 'drive/refunds/REF-REQ-1/email.pdf',
-      inspectorReceivableAmount: 0,
-      platformAbsorbedAmount: 0,
-    };
-
-    await contractApi.initiateOccurrenceRefund('req-1', 'occ-1', input);
-
+  it('requests a full refund without submitting a user-controlled amount', async () => {
+    vi.mocked(api.post).mockResolvedValue({ data: 'refund-id' } as never);
+    await contractApi.requestFullRefund('req-1', 'occ-1', 'Accepted by mistake', []);
     expect(api.post).toHaveBeenCalledWith(
-      '/contracts/requests/req-1/occurrences/occ-1/refunds',
-      input,
+      '/contracts/requests/req-1/occurrences/occ-1/refunds/request', expect.any(FormData),
     );
+    const body = vi.mocked(api.post).mock.calls.at(-1)?.[1] as FormData;
+    expect(body.get('reason')).toBe('Accepted by mistake');
+    expect(body.has('amount')).toBe(false);
   });
 
   it('completes an initiated refund by its ID with external transfer evidence', async () => {
@@ -167,6 +156,7 @@ describe('contractApi', () => {
       platformCommissionAdjustment: 20,
       platformAbsorbedAmount: 30,
       externalReference: 'BANK-REF-1',
+      proof: { transferredAt: '2026-01-01T00:00:00Z', mediaType: 'application/pdf', content: 'JVBERi0=' },
     };
 
     await contractApi.completeOccurrenceRefund('req-1', 'occ-1', 'refund-1', input);

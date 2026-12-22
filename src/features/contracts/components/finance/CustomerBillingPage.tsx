@@ -1,3 +1,6 @@
+import { completeHistory } from './financePages';
+import { FinanceSummary, FinanceTimeline, settlementLabel } from '../FinanceTimeline';
+import { FullRefundPanel } from '../FullRefundPanel';
 import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -11,7 +14,6 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  Divider,
   IconButton,
   Paper,
   Stack,
@@ -52,7 +54,6 @@ import {
 } from '../../api/contractApi';
 import { localizeAutoRequestDescription } from '../../shared/contractStage';
 import { ContractDepositDetailDialog } from '../ContractDepositDetailDialog';
-import { FinanceLifecycleTimeline } from '../FinanceVisuals';
 import { resolvePaymentMethodLabel, type RevenueTypeFilter } from '../managerRevenueLedger';
 import {
   buildConsolidatedOrders,
@@ -146,7 +147,7 @@ export function CustomerBillingPage() {
 
   const historyQuery = useQuery({
     queryKey: ['finance-history', 'customer', 'unified'],
-    queryFn: () => contractApi.listCustomerFinanceHistory(0, 100),
+    queryFn: () => completeHistory(n=>contractApi.listCustomerFinanceHistory(n, 100)),
   });
 
   const requestsQuery = useQuery({
@@ -481,6 +482,7 @@ export function CustomerBillingPage() {
             />
             <MetricCard
               label={t('Total paid')}
+                {...(consolidatedOrders.some(o=>o.refundedTotal>0)?{subtext:(locale==='vi'?'Thực trả sau hoàn ':'Net paid ')+summaryMoney(kpiMetrics.totalPaid-consolidatedOrders.reduce((n,o)=>n+o.refundedTotal,0),locale,'VND')}:{})}
               value={summaryMoney(kpiMetrics.totalPaid, locale, 'VND')}
               change={locale === 'vi' ? 'Cọc + Tất toán' : 'Deposits + Settlements'}
               showTrend={false}
@@ -813,6 +815,9 @@ export function CustomerBillingPage() {
                               </Typography>
                             </Stack>
                             <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                              {row.kind !== 'DEPOSIT' && row.item.status && row.item.status !== 'PAID' && (
+                                <StatusChip status="info" tone="info" label={settlementLabel(row.item.status,locale)} />
+                              )}
                               <StatusChip
                                 status="paid"
                                 tone={isDeposit ? 'info' : 'success'}
@@ -888,7 +893,7 @@ export function CustomerBillingPage() {
                                       onClick={() =>
                                         handleDownloadPaymentDocument(
                                           matchedInspId,
-                                          row.item.status?.toUpperCase() === 'PAID',
+                                          ['PAID','REFUNDED','REFUND_REQUESTED','REFUND_APPROVED','PARTIALLY_REFUNDED'].includes(row.item.status?.toUpperCase() ?? ''),
                                         )
                                       }
                                       sx={{ textTransform: 'none', fontWeight: 600, fontSize: '0.75rem', borderRadius: '8px' }}
@@ -973,6 +978,9 @@ export function CustomerBillingPage() {
                                 )}
                               </TableCell>
                               <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                                {row.kind !== 'DEPOSIT' && row.item.status && row.item.status !== 'PAID' && (
+                                  <StatusChip status="info" tone="info" label={settlementLabel(row.item.status,locale)} />
+                                )}
                                 <StatusChip
                                   status="paid"
                                   tone={isDeposit ? 'info' : 'success'}
@@ -1073,7 +1081,7 @@ export function CustomerBillingPage() {
                                             event.stopPropagation();
                                             handleDownloadPaymentDocument(
                                               matchedInspId,
-                                              row.item.status?.toUpperCase() === 'PAID',
+                                              ['PAID','REFUNDED','REFUND_REQUESTED','REFUND_APPROVED','PARTIALLY_REFUNDED'].includes(row.item.status?.toUpperCase() ?? ''),
                                             );
                                           }}
                                           sx={{ color: 'primary.main' }}
@@ -1115,81 +1123,19 @@ export function CustomerBillingPage() {
           )}
           {detail &&
             (() => {
-              const depositApplied = Boolean(
-                detail.payment?.depositStatus === 'PAID' &&
-                  detail.payment.depositAmount != null &&
-                  detail.payment.depositAmount > 0,
-              );
-              const balanceSettled =
-                depositApplied && detail.payment?.balanceAmount != null
-                  ? detail.payment.balanceAmount
-                  : detail.paymentAmount;
               return (
                 <Stack spacing={2}>
-                  <FinanceLifecycleTimeline detail={detail} />
-                  {depositApplied ? (
-                    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ justifyContent: 'space-between' }}>
-                      <Box>
-                        <Typography variant="overline">{t('Total paid')}</Typography>
-                        <Typography variant="h4" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
-                          {money(detail.totalPrice ?? detail.paymentAmount, locale, detail.currency)}
-                        </Typography>
-                      </Box>
-                      <Box sx={{ textAlign: { sm: 'right' } }}>
-                        <Typography variant="overline">{t('Final balance settled')}</Typography>
-                        <Typography variant="h5" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
-                          {money(balanceSettled, locale, detail.currency)}
-                        </Typography>
-                      </Box>
-                    </Stack>
-                  ) : (
-                    <Box>
-                      <Typography variant="overline">{t('Amount paid')}</Typography>
-                      <Typography variant="h4" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
-                        {money(detail.paymentAmount, locale, detail.currency)}
-                      </Typography>
-                    </Box>
+                  <FinanceSummary viewer="customer" detail={detail} />
+                  <FinanceTimeline key={'timeline-'+detail.occurrenceId} viewer="customer" occurrenceId={detail.occurrenceId} />
+                  {detail.paymentStatus === 'PAID' && (
+                    <FullRefundPanel actionsOnly key={detail.occurrenceId} customer requestId={detail.requestId}
+                      occurrenceId={detail.occurrenceId}
+                      onChanged={() => {
+                        void contractApi.getCustomerFinanceHistoryDetail(detail.occurrenceId)
+                          .then(updated => setDetail(prev => prev?.occurrenceId === updated.occurrenceId ? updated : prev))
+                          .catch(() => setDetail(null));
+                      }} />
                   )}
-                  <Divider />
-                  <DetailRow label={t('Status')} value={detail.paymentStatus} />
-                  <DetailRow
-                    label={t('Payment method')}
-                    value={resolvePaymentMethodLabel(detail.payment?.method, t)}
-                  />
-                  <DetailRow label={t('Payment confirmed')} value={formatTime(detail.paymentConfirmedAt)} />
-                  {detail.totalPrice != null && (
-                    <DetailRow
-                      label={t('Contract value')}
-                      value={money(detail.totalPrice, locale, detail.currency)}
-                    />
-                  )}
-                  {depositApplied && detail.payment?.depositAmount != null && (
-                    <>
-                      <DetailRow
-                        label={
-                          detail.payment.depositRate != null
-                            ? `${t('Deposit deducted')} (${detail.payment.depositRate}%)`
-                            : t('Deposit deducted')
-                        }
-                        value={`−${money(detail.payment.depositAmount, locale, detail.currency)}`}
-                      />
-                      <DetailRow
-                        label={t('Final balance settled')}
-                        value={money(balanceSettled, locale, detail.currency)}
-                      />
-                    </>
-                  )}
-                  {((detail.refundStatus && detail.refundStatus !== 'NONE') ||
-                    (detail.refundedAmount ?? 0) > 0) && (
-                    <>
-                      <DetailRow label={t('Refund status')} value={detail.refundStatus} />
-                      <DetailRow
-                        label={t('Refunded amount')}
-                        value={money(detail.refundedAmount, locale, detail.currency)}
-                      />
-                    </>
-                  )}
-                  <DetailRow label={t('Occurrence')} value={`#${detail.occurrenceIndex}`} />
                 </Stack>
               );
             })()}
@@ -1262,14 +1208,5 @@ export function CustomerBillingPage() {
         onOpenContract={(requestId) => navigate(`/client/contracts?requestId=${requestId}`)}
       />
     </Box>
-  );
-}
-
-function DetailRow({ label, value }: { label: string; value: string | number | null | undefined }) {
-  return (
-    <Stack direction="row" sx={{ justifyContent: 'space-between', gap: 2 }}>
-      <Typography color="text.secondary">{label}</Typography>
-      <Typography sx={{ textAlign: 'right', fontWeight: 500 }}>{value ?? '—'}</Typography>
-    </Stack>
   );
 }

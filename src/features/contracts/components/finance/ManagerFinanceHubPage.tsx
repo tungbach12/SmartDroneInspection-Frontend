@@ -43,6 +43,8 @@ import { ContractDepositDetailDialog } from '../ContractDepositDetailDialog';
 import { OrderReconciliationPanel } from './OrderReconciliationPanel';
 import { PlatformCommissionPanel } from './PlatformCommissionPanel';
 import { PlatformFinanceDetailDialog } from './PlatformFinanceDetailDialog';
+import { completeHistory } from './financePages';
+import { CashMetrics, type LedgerFilters } from './CashMetrics';
 import { PlatformRevenueLedgerSection } from './PlatformRevenueLedgerSection';
 import {
   buildContractStatementFileName,
@@ -55,7 +57,7 @@ import {
   triggerBlobDownload,
 } from './financeFormatters';
 
-type PayoutFilter = 'ALL' | 'ELIGIBLE' | 'PENDING' | 'PAID' | 'ADVANCED';
+type PayoutFilter = 'ALL' | 'ELIGIBLE' | 'PENDING' | 'PAID' | 'ADVANCED' | 'OUTSTANDING';
 type FinanceSort = 'DATE_DESC' | 'DATE_ASC' | 'AMOUNT_DESC' | 'SECONDARY_DESC';
 type ManagerFinanceTab = 'LEDGER' | 'ORDERS' | 'COMMISSION' | 'PAYOUTS';
 
@@ -99,7 +101,12 @@ export function ManagerFinanceHubPage({
 
   const isPayoutView = activeTab === 'PAYOUTS';
   const isCommissionView = activeTab === 'COMMISSION';
-  const [hasLedgerFilter, setHasLedgerFilter] = useState(false);
+  const [ledgerFilters, setLedgerFilters] = useState<LedgerFilters>({});
+  const cashView = activeTab === 'LEDGER';
+  const applyFilters = (value:LedgerFilters) => {
+    setLedgerFilters(value);
+    setParams(current=>{const next=new URLSearchParams(current);next.delete('page');return next;},{replace:true});
+  };
   const [payoutFilter, setPayoutFilter] = useState<PayoutFilter>('ALL');
   const [payoutInspectorFilter, setPayoutInspectorFilter] = useState<string>('ALL');
   const [search, setSearch] = useState('');
@@ -141,13 +148,15 @@ export function ManagerFinanceHubPage({
       search.trim().length > 0 ||
       sortOrder !== 'DATE_DESC',
   );
-  const managerPageSize = (isPayoutView ? hasPayoutFilter : hasLedgerFilter) ? 100 : 20;
+  const managerPageSize = 20;
   const managerScope = isPayoutView ? 'PAYOUTS' : 'REVENUE';
 
   const managerHistoryQuery = useQuery({
-    queryKey: ['finance-history', 'manager', isPayoutView ? 'payouts' : 'revenue', page, managerPageSize],
-    placeholderData: (previousData) => previousData,
-    queryFn: () => contractApi.listManagerFinanceHistory(page, managerPageSize, managerScope),
+    queryKey: ['finance-history', 'manager', isPayoutView ? 'payouts' : 'revenue', page, managerPageSize, activeTab, cashView ? ledgerFilters : null],
+    placeholderData: (prev,query) => cashView && query?.queryKey.includes("LEDGER") ? prev : undefined,
+    queryFn: () => activeTab === 'ORDERS'
+      ? completeHistory((n)=>contractApi.listManagerFinanceHistory(n,100,'REVENUE'))
+      : cashView ? contractApi.listManagerFinanceHistory(page, managerPageSize, 'CASH',ledgerFilters) : completeHistory(n=>contractApi.listManagerFinanceHistory(n, managerPageSize, managerScope)),
     enabled: !isCommissionView,
   });
 
@@ -199,8 +208,12 @@ export function ManagerFinanceHubPage({
     if (!isPayoutView) return managerContent;
     const query = search.trim().toLowerCase();
     const filtered = managerContent.filter((item) => {
-      if (payoutFilter === 'ADVANCED') {
+      if (payoutFilter==='OUTSTANDING') {
+        if (item.payoutStatus==='PAID' || (item.inspectorNetPayout??0)<=(item.payoutAdvanceAmount??0)) return false;
+      } else if (payoutFilter === 'ADVANCED') {
         if (!isAdvancePayoutItem(item)) return false;
+      } else if(payoutFilter==='PENDING'){
+        if(!['PENDING','HELD'].includes((item.payoutStatus??'PENDING').toUpperCase())) return false;
       } else if (
         payoutFilter !== 'ALL' &&
         (item.payoutStatus ?? 'PENDING').toUpperCase() !== payoutFilter
@@ -263,8 +276,8 @@ export function ManagerFinanceHubPage({
   }, [managerContent]);
 
   const eligibleItemsInPage = useMemo(
-    () => managerContent.filter((item) => (item.payoutStatus ?? '').toUpperCase() === 'ELIGIBLE'),
-    [managerContent],
+    () => filteredManagerItems.filter((item) => (item.payoutStatus ?? '').toUpperCase() === 'ELIGIBLE'),
+    [filteredManagerItems],
   );
   const eligibleCountInPage = eligibleItemsInPage.length;
   const eligibleTotalInPage = useMemo(
@@ -436,8 +449,17 @@ export function ManagerFinanceHubPage({
   const title = isPayoutView ? t('Inspector payouts') : t('Finance & payouts');
   const formatShortDate = (value: string | null) =>
     value ? formatDate(value, { dateStyle: 'medium' }) : '—';
-  const managerSummary = managerHistoryQuery.data?.summary ?? null;
-  const total = managerHistoryQuery.data?.totalElements ?? 0;
+  const baseSummary = managerHistoryQuery.data?.summary;
+  const managerSummary = !baseSummary || !isPayoutView || !hasPayoutFilter ? baseSummary : filteredManagerItems.reduce((sum,item)=>{
+    const amount=item.inspectorNetPayout??0;
+    const paid=item.payoutStatus==='PAID' ? amount : (item.payoutAdvanceAmount??0);
+    sum.totalInspectorNetPayout+=amount;
+    sum.paidInspectorPayout+=paid;
+    sum.pendingInspectorPayout+=Math.max(0,amount-paid);
+    sum.unrecoveredAdvanceTotal+=Math.max(0,(item.payoutAdvanceAmount??0)-(item.payoutAdvanceRecoveredAmount??0));
+    return sum;
+  },{...baseSummary,totalInspectorNetPayout:0,paidInspectorPayout:0,pendingInspectorPayout:0,unrecoveredAdvanceTotal:0});
+  const total = isPayoutView ? filteredManagerItems.length : managerHistoryQuery.data?.totalElements ?? 0;
   const loading = managerHistoryQuery.isLoading;
   const error =
     requestError ??
@@ -476,7 +498,14 @@ export function ManagerFinanceHubPage({
           <Tab value="PAYOUTS" label={t('Inspector payouts')} sx={{ textTransform: 'none', fontWeight: 600 }} />
         </Tabs>
 
-        {!isCommissionView && managerSummary && (
+        {cashView && managerHistoryQuery.data?.summary && !managerHistoryQuery.isPlaceholderData && !managerHistoryQuery.isError &&
+          <CashMetrics data={managerHistoryQuery.data} filters={ledgerFilters} setFilters={applyFilters} openPayouts={()=>{
+                setSearch('');
+                setPayoutInspectorFilter('ALL');
+                setPayoutFilter('OUTSTANDING');
+                handleTabChange('PAYOUTS');
+              }}/>}
+        {!cashView && !isCommissionView && managerSummary && (
               <Box
                 sx={{
                   display: 'grid',
@@ -532,7 +561,7 @@ export function ManagerFinanceHubPage({
                           iconType="wallet"
                         />
                         <MetricCard
-                          label={t('Total net payout')}
+                          label={locale==='vi'?'Tổng thù lao kiểm định viên':t('Total net payout')}
                           value={summaryMoney(
                             managerSummary.totalInspectorNetPayout,
                             locale,
@@ -572,10 +601,6 @@ export function ManagerFinanceHubPage({
                       managerSummary.totalDepositCollected != null
                         ? managerSummary.transactionCount
                         : managerSummary.transactionCount + contractDeposits.length;
-                    const commissionRatio =
-                      settlementCollected > 0 && managerSummary.totalCommissionEarned > 0
-                        ? ((managerSummary.totalCommissionEarned / settlementCollected) * 100).toFixed(1)
-                        : null;
                     const payoutSettledPct =
                       managerSummary.totalInspectorNetPayout > 0
                         ? Math.round(
@@ -628,13 +653,13 @@ export function ManagerFinanceHubPage({
                             locale,
                             managerSummary.currency,
                           )}
-                          change={commissionRatio ? `${commissionRatio}% ${t('of settled')}` : undefined}
+
                           showTrend={managerSummary.totalCommissionEarned > 0}
                           positive
                           iconType="wallet"
                         />
                         <MetricCard
-                          label={t('Total net payout')}
+                          label={locale==='vi'?'Tổng thù lao kiểm định viên':t('Total net payout')}
                           value={summaryMoney(
                             managerSummary.totalInspectorNetPayout,
                             locale,
@@ -704,7 +729,7 @@ export function ManagerFinanceHubPage({
                         return next;
                       })
                     }
-                    onFilterActiveChange={setHasLedgerFilter}
+                    filters={ledgerFilters} onFilters={applyFilters} ledger={managerHistoryQuery.data} busy={managerHistoryQuery.isPlaceholderData}
                     onSelectDeposit={(deposit) => setSelectedDeposit(deposit)}
                     onSelectSettlement={(item) => void openDetail(item)}
                     onDownloadDepositReceipt={handleDownloadDepositReceipt}
@@ -744,8 +769,8 @@ export function ManagerFinanceHubPage({
                             {
                               value: 'ELIGIBLE',
                               label:
-                                eligibleCountInPage > 0
-                                  ? `${t('Payout eligible')} (${eligibleCountInPage})`
+                                payoutStatusCounts.eligible > 0
+                                  ? `${t('Payout eligible')} (${payoutStatusCounts.eligible})`
                                   : t('Payout eligible'),
                             },
                             {
@@ -761,6 +786,10 @@ export function ManagerFinanceHubPage({
                                 payoutStatusCounts.paid > 0
                                   ? `${t('Payout settled')} (${payoutStatusCounts.paid})`
                                   : t('Payout settled'),
+                            },
+                            {
+                              value: 'OUTSTANDING',
+                              label: locale==='vi'?'Còn phải chi':'Outstanding',
                             },
                             {
                               value: 'ADVANCED',
@@ -846,7 +875,7 @@ export function ManagerFinanceHubPage({
                               </TableRow>
                             </TableHead>
                             <TableBody>
-                              {filteredManagerItems.map((item) => {
+                              {filteredManagerItems.slice(page*managerPageSize,(page+1)*managerPageSize).map((item) => {
                                 const chipMeta = resolvePayoutChipMeta(item.payoutStatus);
                                 const isEligible = (item.payoutStatus ?? '').toUpperCase() === 'ELIGIBLE';
                                 const subtitle = formatConciseSubtitle(
@@ -989,10 +1018,16 @@ export function ManagerFinanceHubPage({
       </Stack>
 
       <PlatformFinanceDetailDialog
+        onRefundChanged={() => {
+          void managerHistoryQuery.refetch();
+          if (detail) void contractApi.getManagerFinanceHistoryDetail(detail.occurrenceId)
+            .then(updated => setDetail(prev => prev?.occurrenceId === updated.occurrenceId ? updated : prev))
+            .catch(() => setDetail(null));
+        }}
         open={detailLoading || detail !== null}
         loading={detailLoading}
         detail={detail}
-        selectedItem={selectedManagerItem}
+        selectedItem={selectedManagerItem ?? managerContent.find(row => row.occurrenceId === detail?.occurrenceId) ?? null}
         isPayoutView={isPayoutView}
         payoutBusy={payoutBusy}
         payoutError={payoutError}

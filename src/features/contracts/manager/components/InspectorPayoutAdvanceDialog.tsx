@@ -1,3 +1,4 @@
+import { TransferReceipt, type TransferProof } from '../../components/TransferReceipt';
 import { useState, type FormEvent } from 'react';
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField } from '@mui/material';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
@@ -18,17 +19,18 @@ export function InspectorPayoutAdvanceDialog({ requestId, occurrenceId, fullAmou
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [proof, setProof] = useState<TransferProof | null>(null);
   const valid = Number.isSafeInteger(fullAmount) && fullAmount > 0
     && reference.trim().length > 0 && reason.trim().length > 0;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (busy || !valid) return;
+    if (busy || !valid || !proof) return;
     setBusy(true);
     setError(null);
     try {
       await contractApi.recordOccurrencePayoutAdvance(requestId, occurrenceId, {
-        amount: fullAmount, payoutReference: reference.trim(), reason: reason.trim(),
+        proof, amount: fullAmount, payoutReference: reference.trim(), reason: reason.trim(),
       });
     } catch (err) {
       setError(getErrorMessage(err, t('Could not record advance payout.')));
@@ -54,11 +56,12 @@ export function InspectorPayoutAdvanceDialog({ requestId, occurrenceId, fullAmou
             />
             <TextField required label={t('Transfer reference')} value={reference} onChange={(e) => setReference(e.target.value)} slotProps={{ htmlInput: { maxLength: 255 } }} />
             <TextField required label={t('Reason')} multiline minRows={2} value={reason} onChange={(e) => setReason(e.target.value)} slotProps={{ htmlInput: { maxLength: 500 } }} />
+            <TransferReceipt onChange={setProof} />
           </Stack>
         </DialogContent>
         <DialogActions>
           <Button disabled={busy} onClick={onClose}>{t('Cancel')}</Button>
-          <Button type="submit" disabled={busy || !valid} variant="contained">{t('Save advance payout')}</Button>
+          <Button type="submit" disabled={busy || !valid || !proof} variant="contained">{t('Save advance payout')}</Button>
         </DialogActions>
       </form>
     </Dialog>

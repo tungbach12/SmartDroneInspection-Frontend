@@ -4,6 +4,8 @@ import { LocaleProvider } from '@/shared/i18n/LocaleProvider';
 import type { ServiceRequestOccurrence } from '../../api/contractApi';
 import { OccurrenceFinanceDrawer } from './OccurrenceFinanceDrawer';
 
+vi.mock('../../components/FullRefundPanel', () => ({ FullRefundPanel: () => <div>Full refund review</div> }));
+
 const mocks = vi.hoisted(() => ({
   confirmPayment: { mutateAsync: vi.fn(), isPending: false },
   cancelUnpaidOrder: { mutateAsync: vi.fn(), isPending: false },
@@ -66,7 +68,7 @@ describe('OccurrenceFinanceDrawer', () => {
     expect(screen.queryByText(/VAT/)).toBeNull();
     expect(screen.queryByText(/TNCN/)).toBeNull();
     expect(screen.getAllByText('12,000,000 ₫').length).toBeGreaterThan(0);
-    expect(screen.getByRole('button', { name: 'Initiate refund' })).toBeTruthy();
+    expect(screen.getByText('Full refund review')).toBeTruthy();
 
     expect(screen.queryByPlaceholderText('Bank transfer reference (e.g. UNC-VCB-20261110)')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Settle Inspector payout' })).toBeNull();

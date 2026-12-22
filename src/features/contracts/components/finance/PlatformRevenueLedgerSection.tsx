@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   Avatar,
-  Box,
+  Box, TextField, Alert,
   Button,
   IconButton,
   Paper,
@@ -20,19 +20,19 @@ import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import { AdminTableToolbar } from '@/features/admin/components/AdminTableToolbar';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { PaginationFooter } from '@/shared/ui/PaginationFooter';
-import { StatusChip } from '@/shared/ui/StatusChip';
+import { contractApi, type ManagerFinanceHistoryPage } from '../../api/contractApi';
+import type { LedgerFilters } from './CashMetrics';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import type {
   ContractDepositHistoryItem,
   ManagerFinanceHistoryItem,
 } from '../../api/contractApi';
 import {
-  buildManagerRevenueLedgerRows,
+  buildManagerRevenueLedgerRows, cashRows,
   filterAndSortManagerRevenueLedgerRows,
   getLedgerMethodOptions,
   resolvePaymentMethodLabel,
-  type RevenueStatusFilter,
-  type RevenueTypeFilter,
+
 } from '../managerRevenueLedger';
 import {
   buildDepositReceiptFileName,
@@ -50,7 +50,10 @@ interface PlatformRevenueLedgerSectionProps {
   pageSize: number;
   totalElements: number;
   onPageChange: (nextPage: number) => void;
-  onFilterActiveChange: (active: boolean) => void;
+  ledger:ManagerFinanceHistoryPage | undefined;
+  busy:boolean;
+  filters:LedgerFilters;
+  onFilters:(next:LedgerFilters)=>void;
   onSelectDeposit: (deposit: ContractDepositHistoryItem) => void;
   onSelectSettlement: (item: ManagerFinanceHistoryItem) => void;
   onDownloadDepositReceipt: (requestId: string, fileName: string) => void;
@@ -64,196 +67,106 @@ export function PlatformRevenueLedgerSection({
   pageSize,
   totalElements,
   onPageChange,
-  onFilterActiveChange,
+  filters,onFilters,ledger,busy,
   onSelectDeposit,
   onSelectSettlement,
   onDownloadDepositReceipt,
 }: PlatformRevenueLedgerSectionProps) {
   const { locale, t, formatDate } = useLocale();
-  const [typeFilter, setTypeFilter] = useState<RevenueTypeFilter>('ALL');
-  const [statusFilter, setStatusFilter] = useState<RevenueStatusFilter>('ALL');
-  const [methodFilter, setMethodFilter] = useState<string>('ALL');
-  const [search, setSearch] = useState('');
-  const [sortOrder, setSortOrder] = useState<RevenueSortOrder>('DATE_DESC');
-
-  const ledgerRows = useMemo(
-    () => buildManagerRevenueLedgerRows(items, deposits),
-    [deposits, items],
-  );
-
-  const typeCounts = useMemo(() => {
-    let deposit = 0;
-    let settlement = 0;
-    for (const row of ledgerRows) {
-      if (row.kind === 'DEPOSIT') deposit += 1;
-      else settlement += 1;
-    }
-    return { all: ledgerRows.length, deposit, settlement };
-  }, [ledgerRows]);
-
-  const methodOptions = useMemo(
-    () => getLedgerMethodOptions(ledgerRows, t),
-    [ledgerRows, t],
-  );
-
-  const filteredRows = useMemo(
-    () =>
-      filterAndSortManagerRevenueLedgerRows(ledgerRows, {
-        typeFilter,
-        statusFilter,
-        methodFilter,
-        search,
-        sortOrder,
-      }),
-    [ledgerRows, methodFilter, search, sortOrder, statusFilter, typeFilter],
-  );
-
-  const hasActiveFilter = Boolean(
-    typeFilter !== 'ALL' ||
-      statusFilter !== 'ALL' ||
-      methodFilter !== 'ALL' ||
-      search.trim().length > 0 ||
-      sortOrder !== 'DATE_DESC',
-  );
-
-  const syncFilterState = (next: {
-    type?: RevenueTypeFilter;
-    status?: RevenueStatusFilter;
-    method?: string;
-    searchValue?: string;
-    sort?: RevenueSortOrder;
-  }) => {
-    const nextType = next.type ?? typeFilter;
-    const nextStatus = next.status ?? statusFilter;
-    const nextMethod = next.method ?? methodFilter;
-    const nextSearch = next.searchValue ?? search;
-    const nextSort = next.sort ?? sortOrder;
-    onFilterActiveChange(
-      Boolean(
-        nextType !== 'ALL' ||
-          nextStatus !== 'ALL' ||
-          nextMethod !== 'ALL' ||
-          nextSearch.trim().length > 0 ||
-          nextSort !== 'DATE_DESC',
-      ),
-    );
+  const vi=locale==='vi';
+  const [exporting,setExporting]=useState(false);
+  const [failed,setFailed]=useState(false);
+  const [advanced,setAdvanced]=useState(false);
+  const server=ledger?.movements!==undefined;
+  const ledgerRows=useMemo(()=>ledger?.movements ? cashRows(ledger.movements) : buildManagerRevenueLedgerRows(items,deposits),[items,deposits,ledger]);
+  const change=(key:keyof LedgerFilters,value:string)=>{
+    const next={...filters};
+    if(value && value!=='ALL' && value!=='DATE_DESC') next[key]=value;
+    else delete next[key];
+    onFilters(next);
   };
-
-  const clearAll = () => {
-    setSearch('');
-    setTypeFilter('ALL');
-    setStatusFilter('ALL');
-    setMethodFilter('ALL');
-    setSortOrder('DATE_DESC');
-    onFilterActiveChange(false);
-    onPageChange(1);
+  const clearAll=()=>onFilters({});
+  const hasActiveFilter=Object.keys(filters).length>0;
+  const filteredRows=server?ledgerRows:filterAndSortManagerRevenueLedgerRows(ledgerRows,{
+    typeFilter:filters.kind==='DEPOSIT'||filters.kind==='SETTLEMENT'?filters.kind:'ALL',
+    statusFilter:filters.status==='PAID_ONLY'||filters.status==='REFUNDED'?filters.status:'ALL',
+    methodFilter:filters.method??'ALL',search:filters.search??'',sortOrder:(filters.sort??'DATE_DESC') as RevenueSortOrder,
+  });
+  const methodOptions=ledger?.methods ? [{value:'ALL',label:t('All methods')},...ledger.methods.map(value=>({value,label:resolvePaymentMethodLabel(value,t)}))] : getLedgerMethodOptions(ledgerRows,t);
+  const formatShortDate=(value:string|null)=>value ? formatDate(value,{day:'2-digit',month:'2-digit',year:'numeric',timeZone:'Asia/Ho_Chi_Minh'}) : '—';
+  const counts=ledger?.counts ?? {ALL:ledgerRows.length,DEPOSIT:deposits.length,SETTLEMENT:items.length} as Record<string,number>;
+  const names:Record<string,string>={
+    DEPOSIT:vi?'Đặt cọc':'Contract deposit', SETTLEMENT:vi?'Thanh toán phần còn lại':'Remaining settlement',
+    PAYOUT:vi?'Trả kiểm định viên':'Inspector payout',ADVANCE:vi?'Ứng trước':'Advance',
+    REFUND:vi?'Hoàn tiền':'Refund',IN:vi?'Tiền vào':'Incoming',OUT:vi?'Tiền ra':'Outgoing',
+    DISBURSED:vi?'Đã chi kiểm định viên':'Inspector payments',
   };
-
-  const formatShortDate = (value: string | null) =>
-    value ? formatDate(value, { dateStyle: 'medium' }) : '—';
-
-  if (ledgerRows.length === 0) {
-    return <EmptyState title={t('No revenue records yet')} />;
+  const rangeError=!!((filters.from && filters.to && filters.from>filters.to) || (filters.min && filters.max && Number(filters.min)>Number(filters.max)));
+  async function exportFile(){
+    setExporting(true);setFailed(false);
+    try {
+      const cells=[[vi?'Ngày':'Date',t('Asset / Contract'),vi?'Đối tượng':'Party',t('Type'),t('Method'),vi?'Mã giao dịch':'Reference','VND']];
+      const sheet=(v:string)=>'"'+v.replaceAll('"','""')+'"';
+      let count=0;
+      for(let i=0;count<totalElements;i++){
+        const batch=await contractApi.listManagerFinanceHistory(i,100,'CASH',filters);
+        if(batch.totalElements!==totalElements || !batch.movements?.length) throw new Error();
+        for(const r of cashRows(batch.movements)){
+          cells.push([formatShortDate(r.confirmedAt),r.assetName??'',r.customerName??'',names[r.movement!.kind]??'',resolvePaymentMethodLabel(r.method,t),r.reference??'',String(r.collectedAmount)]);
+          count++;
+        }
+      }
+      const csv=cells.map(row=>row.map((v,i)=>sheet(i!==6 && /^[\s]*[=+@-]/.test(v)?"'"+v:v)).join(',')).join('\r\n');
+      const link=document.createElement('a');
+      link.href=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}));
+      link.download='MF4.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),10000);
+    } catch {setFailed(true);}finally{setExporting(false);}
   }
-
+  if(!server && !ledgerRows.length) return <EmptyState title={t('No revenue records yet')}/>;
   return (
     <Stack spacing={0}>
       <AdminTableToolbar
-        searchValue={search}
-        onSearchChange={(value) => {
-          setSearch(value);
-          syncFilterState({ searchValue: value });
-          onPageChange(1);
-        }}
-        searchPlaceholder={t('Search asset, customer, reference…')}
+        searchValue={filters.search??''}
+        onSearchChange={value=>change('search',value)}
+        searchPlaceholder={vi?'Tên hồ sơ, người nhận, mã giao dịch…':t('Search asset, customer, reference…')}
         searchLabel={t('Search revenue')}
-        visibleCount={filteredRows.length}
-        totalCount={ledgerRows.length}
+        visibleCount={server ? totalElements : filteredRows.length}
+        totalCount={ledger?.counts?.ALL??ledgerRows.length}
         onClearAll={clearAll}
         filters={[
-          {
-            key: 'type',
-            label: t('Type'),
-            value: typeFilter,
-            options: [
-              {
-                value: 'ALL',
-                label:
-                  typeCounts.all > 0
-                    ? `${t('All types')} (${typeCounts.all})`
-                    : t('All types'),
-              },
-              {
-                value: 'DEPOSIT',
-                label: `${t('Contract deposits (30%)')} (${typeCounts.deposit})`,
-              },
-              {
-                value: 'SETTLEMENT',
-                label: `${t('Remaining settlements')} (${typeCounts.settlement})`,
-              },
-            ],
-            onChange: (value) => {
-              const nextType = value as RevenueTypeFilter;
-              setTypeFilter(nextType);
-              syncFilterState({ type: nextType });
-              onPageChange(1);
-            },
-            width: 160,
-          },
-          {
-            key: 'status',
-            label: t('Status'),
-            value: statusFilter,
-            options: [
-              { value: 'ALL', label: t('All statuses') },
-              { value: 'PAID_ONLY', label: t('Paid only') },
-              { value: 'REFUNDED', label: t('Refunded') },
-            ],
-            onChange: (value) => {
-              const nextStatus = value as RevenueStatusFilter;
-              setStatusFilter(nextStatus);
-              syncFilterState({ status: nextStatus });
-              onPageChange(1);
-            },
-            width: 118,
-          },
-          {
-            key: 'method',
-            label: t('Method'),
-            value: methodFilter,
-            options: methodOptions,
-            onChange: (value) => {
-              setMethodFilter(value);
-              syncFilterState({ method: value });
-              onPageChange(1);
-            },
-            width: 122,
-          },
-          {
-            key: 'sort',
-            label: t('Sort'),
-            value: sortOrder,
-            allValue: 'DATE_DESC',
-            options: [
-              { value: 'DATE_DESC', label: t('Newest first') },
-              { value: 'DATE_ASC', label: t('Oldest first') },
-              { value: 'AMOUNT_DESC', label: t('Highest inflow') },
-              { value: 'SECONDARY_DESC', label: t('Highest commission') },
-            ],
-            onChange: (value) => {
-              const nextSort = value as RevenueSortOrder;
-              setSortOrder(nextSort);
-              syncFilterState({ sort: nextSort });
-            },
-            width: 134,
-          },
+          {key:'type',label:t('Type'),value:filters.kind??'ALL',width:175,
+            options:[{value:'ALL',label:t('All types')+' ('+(counts.ALL??0)+')'},...Object.entries(names).map(([value,label])=>({value,label:counts[value]!=null?label+' ('+counts[value]+')':label}))],
+            onChange:v=>change('kind',v)},
+          {key:'status',label:t('Status'),value:filters.status??'ALL',width:130,
+            options:[{value:'ALL',label:t('All statuses')},{value:'PAID_ONLY',label:vi?'Thu chưa hoàn':t('Paid only')},{value:'REFUNDED',label:vi?'Đã hoàn tiền':'Refunded'}],onChange:v=>change('status',v)},
+          {key:'method',label:t('Method'),value:filters.method??'ALL',options:methodOptions,onChange:v=>change('method',v),width:130},
+          {key:'sort',label:t('Sort'),value:filters.sort??'DATE_DESC',width:135,allValue:'DATE_DESC',
+            options:[{value:'DATE_DESC',label:vi?'Mới nhất':'Newest first'},{value:'DATE_ASC',label:vi?'Cũ nhất':'Oldest first'},
+              {value:'AMOUNT_DESC',label:vi?'Số tiền giảm dần':'Amount descending'},{value:'SECONDARY_DESC',label:t('Highest commission')}],onChange:v=>change('sort',v)},
         ]}
       />
-
+      <Stack direction="row" sx={{gap:1,mb:1,alignItems:'center',flexWrap:'wrap'}}>
+        <Button size="small" aria-expanded={advanced} onClick={()=>setAdvanced(!advanced)}>{vi?'Lọc thêm':'More filters'} {advanced?'−':'+'}</Button>
+        {hasActiveFilter && <Button size="small" color="inherit" onClick={clearAll}>{vi?'Đặt lại':'Reset filters'}</Button>}
+        {Object.entries(filters).filter(([k])=>['from','to','min','max','proof'].includes(k)).map(([k,v])=><Button key={k} size="small" onClick={()=>change(k as keyof LedgerFilters,'')}>{({from:vi?'Từ ngày':'From',to:vi?'Đến ngày':'To',min:vi?'Tối thiểu':'Min',max:vi?'Tối đa':'Max',proof:vi?'Chứng từ':'Proof'} as Record<string,string>)[k]} {v==='YES'?(vi?'Có':'Yes'):v==='NO'?(vi?'Thiếu':'Missing'):v} ×</Button>)}
+        <Button size="small" sx={{ml:'auto'}} startIcon={<DownloadRoundedIcon/>} onClick={()=>void exportFile()} disabled={busy||exporting||!totalElements}>{vi?'Xuất CSV':'Export CSV'}</Button>
+      </Stack>
+      {advanced && <Stack direction="row" sx={{gap:1,flexWrap:'wrap',pb:2,pt:1}}>
+        {(['from','to','min','max'] as const).map(k=><TextField key={k} size="small" sx={{width:170}}
+          type={k==='from'||k==='to'?'date':'number'} slotProps={{inputLabel:{shrink:true},htmlInput:{min:k==='min'||k==='max'?0:undefined}}}
+          label={{from:vi?'Từ ngày':'From',to:vi?'Đến ngày':'To',min:vi?'Từ số tiền (₫)':'Min (₫)',max:vi?'Đến số tiền (₫)':'Max (₫)'}[k]}
+          value={filters[k]??''} onChange={e=>change(k,e.target.value)}/>)}
+        <TextField size="small" select slotProps={{select:{native:true},inputLabel:{shrink:true}}} label={vi?'Chứng từ tiền ra':'Transfer proof'} value={filters.proof??'ALL'} onChange={e=>change('proof',e.target.value)}>
+          <option value="ALL">{vi?'Tất cả':'All'}</option><option value="YES">{vi?'Có chứng từ':'Attached'}</option><option value="NO">{vi?'Thiếu chứng từ':'Missing'}</option>
+        </TextField>
+      </Stack>}
+      {rangeError && <Alert severity="warning">{vi?'Giá trị bắt đầu vượt giá trị kết thúc.':'Invalid range.'}</Alert>}
+      {failed && <Alert severity="error">{vi?'Không thể xuất. Hãy tải lại danh sách.':'Refresh the list before exporting.'}</Alert>}
       <Paper
+        aria-busy={busy}
         variant="outlined"
         sx={{
-          borderRadius: '12px',
+          opacity:busy?0.55:1, pointerEvents:busy?"none":"auto",borderRadius: '12px',
           overflow: 'hidden',
           bgcolor: 'background.paper',
           boxShadow: 'none',
@@ -300,10 +213,10 @@ export function PlatformRevenueLedgerSection({
                 <TableRow sx={{ bgcolor: 'background.default' }}>
                   <TableCell>{t('Date')}</TableCell>
                   <TableCell>{t('Asset / Contract')}</TableCell>
-                  <TableCell>{t('Customer')}</TableCell>
+                  <TableCell>{vi?'Đối tượng':'Counterparty'}</TableCell>
                   <TableCell>{t('Payment type')}</TableCell>
                   <TableCell>{t('Method & Reference')}</TableCell>
-                  <TableCell align="right">{t('Collected')}</TableCell>
+                  <TableCell align="right">{vi?'Số tiền':'Amount'}</TableCell>
                   <TableCell align="right">
                     <Box
                       component="span"
@@ -326,7 +239,7 @@ export function PlatformRevenueLedgerSection({
                   const customerAvatar = row.customerId
                     ? customerAvatarUrls?.[row.customerId]
                     : undefined;
-                  const methodLabel = resolvePaymentMethodLabel(row.method, t);
+                  const methodLabel = vi && row.method==='MANUAL_WIRE' ? 'Chuyển khoản' : resolvePaymentMethodLabel(row.method, t);
                   const isDeposit = row.kind === 'DEPOSIT';
                   const balanceSharePct =
                     !isDeposit && row.totalContractValue > 0 && row.depositAllocatedAmount > 0
@@ -366,7 +279,7 @@ export function PlatformRevenueLedgerSection({
                             : `${t('Occurrence')} #${row.occurrenceIndex}`}
                         </Typography>
                       </TableCell>
-                      <TableCell sx={{ maxWidth: { md: 116, xl: 165 }, overflow: 'hidden' }}>
+                      <TableCell sx={{ maxWidth: { md: 148, xl: 180 }, overflow: 'hidden' }}>
                         <Stack direction="row" spacing={0.875} sx={{ alignItems: 'center', minWidth: 0 }}>
                           <Avatar
                             src={customerAvatar}
@@ -390,30 +303,14 @@ export function PlatformRevenueLedgerSection({
                       </TableCell>
                       <TableCell sx={{ whiteSpace: 'nowrap' }}>
                         <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-                          <StatusChip
-                            status="paid"
-                            tone={isDeposit ? 'info' : 'success'}
-                            label={
-                              isDeposit
-                                ? row.depositRate != null
-                                  ? `${t('Deposit')} (${row.depositRate}%)`
-                                  : t('Deposit')
-                                : balanceSharePct != null
-                                  ? `${t('Remaining')} (${balanceSharePct}%)`
-                                  : t('Full settlement')
-                            }
-                          />
-                          {!isDeposit &&
-                            (row.item.payoutAdvanced || (row.item.payoutAdvanceAmount ?? 0) > 0) && (
-                              <StatusChip
-                                status="info"
-                                tone="info"
-                                label={t('Advance recovered')}
-                              />
-                            )}
+                          <Typography variant="body2">
+                            {row.movement ? names[row.movement.kind] : isDeposit ? t('Deposit') : balanceSharePct!=null ? t('Remaining')+' ('+balanceSharePct+'%)':t('Full settlement')}
+                          </Typography>
+                          {row.movement?.kind==='SETTLEMENT' && row.refundedAmount>0 && <Typography variant="caption" color="text.secondary">{vi?'Đã hoàn':'Refunded'}</Typography>}
+                          {row.movement && row.collectedAmount<0 && !row.movement.hasProof && <Typography variant="caption" color="text.secondary">{vi?'Thiếu chứng từ':'Missing proof'}</Typography>}
                         </Stack>
                       </TableCell>
-                      <TableCell sx={{ maxWidth: { md: 115, xl: 155 }, overflow: 'hidden' }}>
+                      <TableCell sx={{ maxWidth: { md: 134, xl: 164 }, overflow: 'hidden' }}>
                         <Typography variant="body2" noWrap sx={{ fontWeight: 500 }}>
                           {methodLabel}
                         </Typography>
@@ -429,25 +326,20 @@ export function PlatformRevenueLedgerSection({
                       </TableCell>
                       <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
                         <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                          {money(isDeposit ? row.collectedAmount : row.netInflowAmount, locale, row.currency)}
+                          {row.movement && row.collectedAmount>0?'+':''}{money(row.collectedAmount, locale, row.currency)}
                         </Typography>
-                        {!isDeposit && row.refundedAmount > 0 && (
-                          <Typography variant="caption" color="error.main" sx={{ display: 'block' }}>
-                            -{money(row.refundedAmount, locale, row.currency)}
-                          </Typography>
-                        )}
                       </TableCell>
                       <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
-                        {isDeposit ? (
+                        {isDeposit || row.collectedAmount<0 ? (
                           <Typography variant="body2" color="text.disabled">
                             —
                           </Typography>
                         ) : (
                           <>
-                            <Typography variant="body2" sx={{ fontWeight: 700, color: 'success.main' }}>
+                            <Typography variant="body2" sx={{ fontWeight: 600 }}>
                               {money(row.commissionAmount, locale, row.currency)}
                             </Typography>
-                            {row.commissionRate != null && (
+                            {row.commissionRate != null && row.commissionAmount>0 && (
                               <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
                                 {row.commissionRate}%
                               </Typography>
@@ -512,7 +404,7 @@ export function PlatformRevenueLedgerSection({
           page={page + 1}
           pageSize={pageSize}
           totalCount={
-            hasActiveFilter ? filteredRows.length : totalElements + deposits.length
+            server ? totalElements : hasActiveFilter ? filteredRows.length : totalElements + deposits.length
           }
           onPageChange={onPageChange}
           ariaLabel={t('Payment history pagination')}
