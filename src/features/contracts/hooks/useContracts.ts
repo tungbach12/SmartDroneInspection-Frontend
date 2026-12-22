@@ -395,7 +395,7 @@ export function useCancelServiceOccurrence(requestId: string, occurrenceId: stri
 export function useInitiateOccurrenceRefund(requestId: string, occurrenceId: string) {
   return useContractMutation<{ amount: number; requestReference: string; reasonCode: string; serviceStage: string; reason: string; contractClauseReference: string; evidenceReference: string; inspectorReceivableAmount: number; platformAbsorbedAmount: number }>(
     (input) => contractApi.initiateOccurrenceRefund(requestId, occurrenceId, input),
-    'Refund initiated; payout is held until the external transfer is confirmed.', requestId);
+    'Refund initiated. Inspector payout remains available.', requestId);
 }
 
 export function useCompleteOccurrenceRefund(requestId: string, occurrenceId: string, refundId: string) {
@@ -407,7 +407,7 @@ export function useCompleteOccurrenceRefund(requestId: string, occurrenceId: str
 export function useCancelOccurrenceRefund(requestId: string, occurrenceId: string, refundId: string) {
   return useContractMutation<{ reason: string }>(
     (input) => contractApi.cancelOccurrenceRefund(requestId, occurrenceId, refundId, input.reason),
-    'Pending refund cancelled; payout hold recalculated.', requestId);
+    'Pending refund cancelled.', requestId);
 }
 
 export function useReconcileRefundAllocation(requestId: string, occurrenceId: string, refundId: string) {

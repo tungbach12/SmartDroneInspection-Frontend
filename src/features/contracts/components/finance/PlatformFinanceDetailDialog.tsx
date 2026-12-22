@@ -81,7 +81,6 @@ export function PlatformFinanceDetailDialog({
       !readOnly &&
       detail &&
       detail.payout &&
-      !detail.payout.heldForRefund &&
       (detailPayoutStatus === 'ELIGIBLE' ||
         (detail.paymentOverdue === true &&
           detailPayoutStatus !== 'PAID' &&
@@ -196,12 +195,6 @@ export function PlatformFinanceDetailDialog({
                 })()
               )}
             </Box>
-
-            {isPayoutView && detail.payout?.heldForRefund && (
-              <Alert severity="warning" sx={{ borderRadius: '8px' }}>
-                {t('Inspector payout is held while a customer refund is recorded and reconciled.')}
-              </Alert>
-            )}
 
             {detailCanSettlePayout && onOpenSepayPayoutQr && (
               <Box
