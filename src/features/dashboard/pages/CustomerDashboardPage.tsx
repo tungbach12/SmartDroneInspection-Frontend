@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
   Box,
   Button,
@@ -20,8 +21,8 @@ import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded';
 import PlaceOutlined from '@mui/icons-material/PlaceOutlined';
 import { useAssets } from '@/features/assets/hooks/useAssets';
 import { useAuthStore } from '@/features/auth/store/authStore';
-import { contractApi, type ServiceRequest } from '@/features/contracts/api/contractApi';
-import { inspectionApi, type InspectionListItem } from '@/features/inspections/api/inspectionApi';
+import { useCustomerBilling } from '@/features/contracts/components/finance/useCustomerBilling';
+import { inspectionApi } from '@/features/inspections/api/inspectionApi';
 import { formatLocation } from '@/shared/airspace/airspaceZones';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { MetricCard } from '@/shared/ui/MetricCard';
@@ -51,26 +52,16 @@ export function CustomerDashboardPage() {
   const assets = useAssets({ page: 1, pageSize: 50 }, true);
   const analytics = useDashboardAnalytics('CUSTOMER');
 
-  const [inspectionsList, setInspectionsList] = useState<InspectionListItem[]>([]);
-  const [serviceRequests, setServiceRequests] = useState<ServiceRequest[]>([]);
-
-  const loadCustomerPortfolioData = useCallback(async () => {
-    if (!accessToken || !accessToken.includes('.')) return;
-    const [inspResult, reqResult] = await Promise.allSettled([
-      inspectionApi.list({ page: 1, pageSize: 50 }),
-      contractApi.listRequests(),
-    ]);
-    if (inspResult.status === 'fulfilled' && inspResult.value?.items) {
-      setInspectionsList(inspResult.value.items);
-    }
-    if (reqResult.status === 'fulfilled' && Array.isArray(reqResult.value)) {
-      setServiceRequests(reqResult.value);
-    }
-  }, [accessToken]);
-
-  useEffect(() => {
-    void loadCustomerPortfolioData();
-  }, [loadCustomerPortfolioData]);
+  const enabled = Boolean(accessToken?.includes('.'));
+  const { serviceRequests, pendingBalances, pendingDepositRequests, kpiMetrics, loading, billingError, refetchBilling } =
+    useCustomerBilling(enabled);
+  const inspections = useQuery({
+    queryKey: ['customer-dashboard', 'inspections', 1, 50],
+    queryFn: () => inspectionApi.list({ page: 1, pageSize: 50 }),
+    enabled,
+  });
+  const inspectionsList = useMemo(() => inspections.data?.items ?? [], [inspections.data]);
+  const billingReady = enabled && !loading && !billingError;
 
   const assetList = useMemo(() => assets.data?.items ?? [], [assets.data?.items]);
   const activeAssetsCount = assetList.filter((a) => a.status === 'ACTIVE').length;
@@ -89,7 +80,6 @@ export function CustomerDashboardPage() {
       {
         description: string;
         totalPrice: number | null;
-        payableAmount: number | null;
         depositPaid: boolean;
         paymentStatus: string;
         reportAccepted: boolean;
@@ -101,21 +91,9 @@ export function CustomerDashboardPage() {
         const depositPaid =
           occ.payment?.depositStatus === 'PAID' ||
           (occ.depositAllocatedAmount != null && occ.depositAllocatedAmount > 0);
-        const grossAmount = occ.totalPrice ?? null;
-        const payableAmount =
-          occ.payment?.depositStatus === 'PAID' && occ.payment.balanceAmount != null
-            ? Math.round(occ.payment.balanceAmount)
-            : occ.depositAllocatedAmount != null &&
-                occ.depositAllocatedAmount > 0 &&
-                grossAmount != null
-              ? Math.max(0, Math.round(grossAmount - occ.depositAllocatedAmount))
-              : grossAmount != null
-                ? Math.round(grossAmount)
-                : null;
         map.set(occ.inspectionId, {
           description: req.description,
           totalPrice: occ.totalPrice ?? null,
-          payableAmount,
           depositPaid,
           paymentStatus: occ.paymentStatus ?? 'PENDING',
           reportAccepted: Boolean(occ.reportAcceptedAt),
@@ -126,13 +104,13 @@ export function CustomerDashboardPage() {
   }, [serviceRequests]);
 
   const enrichedInspections = useMemo(() => {
+    const balances = new Map(pendingBalances.map(item => [item.inspectionId, item]));
     return inspectionsList.map((row) => {
+      const balance = balances.get(row.id);
       const asset = assetMap.get(row.assetId);
       const occ = occurrenceByInspectionId.get(row.id);
-      const amount = row.paymentAmount ?? occ?.totalPrice ?? null;
-      const payableAmount =
-        occ?.payableAmount ?? (row.paymentAmount != null ? Math.round(row.paymentAmount) : null);
-      const paymentStatus = (
+      const amount = balance ? balance.amount : row.paymentAmount ?? occ?.totalPrice ?? null;
+      const paymentStatus = balance ? 'PAYMENT_DUE' : (
         row.paymentStatus ??
         occ?.paymentStatus ??
         'NOT_APPLICABLE'
@@ -148,13 +126,14 @@ export function CustomerDashboardPage() {
         resolvedObjective:
           row.objective || occ?.description || `${t('Inspection')} #${row.id.slice(0, 8)}`,
         resolvedAmount: amount,
-        resolvedPayableAmount: payableAmount,
-        resolvedHasDepositPaid: Boolean(occ?.depositPaid),
-        resolvedPaymentStatus: paymentStatus,
+        feeLabel: balance?.overdue ? t('Overdue') : paymentStatus === 'PAID'
+          ? t('Paid') : t('Awaiting payment'),
+        feeColor: balance?.overdue ? 'error.main' : paymentStatus === 'PAID'
+          ? 'success.main' : paymentStatus === 'PAYMENT_DUE' ? 'warning.main' : 'text.secondary',
         resolvedReportAccepted: reportAccepted,
       };
     });
-  }, [inspectionsList, assetMap, occurrenceByInspectionId, t]);
+  }, [inspectionsList, assetMap, occurrenceByInspectionId, pendingBalances, t]);
 
   const publishedReportsCount = enrichedInspections.filter(
     (item) => item.reportStatus === 'PUBLISHED',
@@ -162,26 +141,41 @@ export function CustomerDashboardPage() {
   const inReviewOrFlightCount = enrichedInspections.filter(
     (item) => item.reportStatus !== 'PUBLISHED' && item.status !== 'CANCELLED',
   ).length;
-  const totalPaidVnd = enrichedInspections
-    .filter((item) => item.resolvedPaymentStatus === 'PAID')
-    .reduce((sum, item) => sum + (item.resolvedAmount ?? 0), 0);
-
   const quotedRequestsCount = serviceRequests.filter((r) => r.status === 'QUOTED').length;
   const pendingAcceptReport = enrichedInspections.find(
     (item) => item.reportStatus === 'PUBLISHED' && !item.resolvedReportAccepted,
   );
-  const paymentDueItems: CustomerPaymentDueItem[] = enrichedInspections
-    .filter((item) => item.resolvedPaymentStatus === 'PAYMENT_DUE')
-    .map((item) => ({
-      id: item.id,
-      assetId: item.assetId,
-      assetName: item.resolvedAssetName,
-      assetCode: item.resolvedAssetCode,
-      objective: item.resolvedObjective,
-      payableAmount: item.resolvedPayableAmount,
-      hasDepositPaid: item.resolvedHasDepositPaid,
-      overdue: Boolean(item.overdue),
-    }));
+  const inspectionsById = new Map(enrichedInspections.map(row => [row.id, row]));
+  const paymentDueItems: CustomerPaymentDueItem[] = billingReady ? [
+    ...pendingDepositRequests.map(req => ({
+      id: `deposit-${req.id}`,
+      target: `/client/contracts?requestId=${req.id}`,
+      deposit: true,
+      detailsOnly: !req.contractFileName,
+      assetId: req.assetId,
+      assetName: req.assetName ?? t('Asset'),
+      assetCode: assetMap.get(req.assetId)?.code ?? null,
+      objective: req.description ?? '',
+      payableAmount: req.depositAmount,
+      hasDepositPaid: false,
+      overdue: false,
+    })),
+    ...pendingBalances.map(item => {
+      const inspection = item.inspectionId ? inspectionsById.get(item.inspectionId) : undefined;
+      const occurrence = item.inspectionId ? occurrenceByInspectionId.get(item.inspectionId) : undefined;
+      return {
+        id: item.occurrenceId,
+        target: item.checkoutTarget,
+        assetId: item.assetId ?? inspection?.assetId ?? '',
+        assetName: item.assetName ?? inspection?.resolvedAssetName ?? t('Asset'),
+        assetCode: inspection?.resolvedAssetCode ?? null,
+        objective: inspection?.resolvedObjective ?? item.requestDescription ?? '',
+        payableAmount: item.amount,
+        hasDepositPaid: Boolean(occurrence?.depositPaid),
+        overdue: item.overdue,
+      };
+    }),
+  ] : [];
 
   const severityTotals = useMemo(() => {
     const channels = analytics.data?.stackedBarChart?.channels ?? [];
@@ -243,7 +237,7 @@ export function CustomerDashboardPage() {
     {
       id: 'settled_fees',
       label: t('Settled fees'),
-      value: totalPaidVnd > 0 ? `${formatNumber(totalPaidVnd)} ₫` : '0 ₫',
+      value: billingReady ? `${formatNumber(kpiMetrics.totalPaid)} ₫` : '—',
       change: t('Paid'),
       positive: true,
       subtext: `${serviceRequests.length} ${t('requests')}`,
@@ -318,7 +312,8 @@ export function CustomerDashboardPage() {
             onRoleChange={() => {}}
             onRefresh={() => {
               void assets.refetch();
-              void loadCustomerPortfolioData();
+              void inspections.refetch();
+              void refetchBilling();
             }}
             onExport={() => {
               window.print();
@@ -357,6 +352,7 @@ export function CustomerDashboardPage() {
       {/* Direct Payment-Due & Action Banner (minimal, icon-free) */}
       <CustomerActionNeededPanel
         paymentDueItems={paymentDueItems}
+        totalDue={kpiMetrics.totalDue}
         quotedRequestsCount={quotedRequestsCount}
         pendingAcceptInspectionId={pendingAcceptReport?.id ?? null}
       />
@@ -574,22 +570,13 @@ export function CustomerDashboardPage() {
                             <Typography
                               variant="caption"
                               sx={{
-                                color:
-                                  item.resolvedPaymentStatus === 'PAID'
-                                    ? 'success.main'
-                                    : item.resolvedPaymentStatus === 'PAYMENT_DUE'
-                                      ? 'warning.main'
-                                      : 'text.secondary',
+                                color: item.feeColor,
                                 fontWeight: 600,
                                 display: 'block',
                                 lineHeight: 1.25,
                               }}
                             >
-                              {item.resolvedPaymentStatus === 'PAID'
-                                ? t('Paid')
-                                : item.resolvedPaymentStatus === 'PAYMENT_DUE'
-                                  ? t('Payment due')
-                                  : t('Awaiting payment')}
+                              {item.feeLabel}
                             </Typography>
                           </TableCell>
 
@@ -710,21 +697,12 @@ export function CustomerDashboardPage() {
                         <Typography
                           variant="caption"
                           sx={{
-                            color:
-                              item.resolvedPaymentStatus === 'PAID'
-                                ? 'success.main'
-                                : item.resolvedPaymentStatus === 'PAYMENT_DUE'
-                                  ? 'warning.main'
-                                  : 'text.secondary',
+                            color: item.feeColor,
                             fontWeight: 600,
                             whiteSpace: 'nowrap',
                           }}
                         >
-                          {item.resolvedPaymentStatus === 'PAID'
-                            ? t('Paid')
-                            : item.resolvedPaymentStatus === 'PAYMENT_DUE'
-                              ? t('Payment due')
-                              : t('Awaiting payment')}
+                          {item.feeLabel}
                         </Typography>
                       </Stack>
                     </Box>

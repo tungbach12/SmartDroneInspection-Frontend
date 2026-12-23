@@ -6,6 +6,9 @@ import { AuthenticatedImage } from '@/shared/ui/AuthenticatedImage';
 
 export interface CustomerPaymentDueItem {
   id: string;
+  target: string;
+  deposit?: boolean;
+  detailsOnly?: boolean;
   assetId: string;
   assetName: string;
   assetCode: string | null;
@@ -17,6 +20,7 @@ export interface CustomerPaymentDueItem {
 
 export interface CustomerActionNeededPanelProps {
   paymentDueItems: CustomerPaymentDueItem[];
+  totalDue: number;
   quotedRequestsCount: number;
   pendingAcceptInspectionId: string | null;
 }
@@ -136,6 +140,7 @@ function AssetPhotoThumbnail({
  */
 export function CustomerActionNeededPanel({
   paymentDueItems,
+  totalDue,
   quotedRequestsCount,
   pendingAcceptInspectionId,
 }: CustomerActionNeededPanelProps) {
@@ -263,6 +268,7 @@ export function CustomerActionNeededPanel({
               `Payments due (${paymentDueItems.length})`,
             )}
           </Typography>
+          <Typography sx={{ fontWeight: 700 }}>{formatNumber(totalDue)} ₫</Typography>
           {hasSecondaryActions && secondaryActionButtons}
         </Box>
       )}
@@ -279,7 +285,7 @@ export function CustomerActionNeededPanel({
             .filter((part): part is string => Boolean(part))
             .join(' · ');
           const accessibleLabel = [
-            tr('Thanh toán phí dịch vụ', 'Pay service fee'),
+            item.detailsOnly ? tr('Xem chi tiết', 'View details') : tr('Thanh toán phí dịch vụ', 'Pay service fee'),
             item.assetName,
             formattedPayable ?? tr('Xem hóa đơn', 'View invoice'),
           ].join(' · ');
@@ -288,7 +294,7 @@ export function CustomerActionNeededPanel({
             <Box
               key={item.id}
               component={RouterLink}
-              to={`/client/inspections/${item.id}/settlement`}
+              to={item.target}
               aria-label={accessibleLabel}
               sx={{
                 display: 'flex',
@@ -379,7 +385,9 @@ export function CustomerActionNeededPanel({
                               : '#92400E',
                       }}
                     >
-                      {item.overdue
+                      {item.deposit
+                        ? tr('Chờ đặt cọc', 'Deposit required')
+                        : item.overdue
                         ? tr('Quá hạn', 'Overdue')
                         : tr('Chờ thanh toán', 'Payment due')}
                     </Box>
@@ -433,7 +441,7 @@ export function CustomerActionNeededPanel({
                         whiteSpace: 'nowrap',
                       }}
                     >
-                      {item.hasDepositPaid
+                      {item.deposit ? tr('Đặt cọc hợp đồng', 'Contract deposit') : item.hasDepositPaid
                         ? tr('Số dư sau đặt cọc', 'Remaining balance')
                         : tr('Cần thanh toán', 'Amount due')}
                     </Typography>
@@ -458,7 +466,7 @@ export function CustomerActionNeededPanel({
                     transition: 'background-color 150ms ease',
                   }}
                 >
-                  {tr('Thanh toán', 'Pay now')}
+                  {item.detailsOnly ? tr('Xem chi tiết', 'View details') : tr('Thanh toán', 'Pay now')}
                 </Box>
               </Box>
             </Box>

@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   useAssetDocuments: vi.fn(),
   inspectionList: vi.fn(),
   listRequests: vi.fn(),
+  history: vi.fn(),
   apiGet: vi.fn(),
 }));
 
@@ -46,6 +47,7 @@ vi.mock('@/features/contracts/api/contractApi', async (importOriginal) => {
     ...actual,
     contractApi: {
       ...actual.contractApi,
+      listCustomerFinanceHistory: (...args: unknown[]) => mocks.history(...args),
       listRequests: (...args: unknown[]) => mocks.listRequests(...args),
     },
   };
@@ -61,6 +63,11 @@ vi.mock('@/shared/api/client', async (importOriginal) => {
     },
   };
 });
+
+const balance = {
+  occurrenceId: 'occ-1', requestId: 'req-1', inspectionId: 'insp-1', assetId: 'asset-1',
+  amount: 7000000, status: 'PAYMENT_DUE', paymentOverdue: false,
+};
 
 const originalCreateObjectUrl = URL.createObjectURL;
 const originalRevokeObjectUrl = URL.revokeObjectURL;
@@ -176,9 +183,12 @@ describe('CustomerDashboardPage payment-due banner', () => {
       totalPages: 1,
     });
 
+    mocks.history.mockReset().mockResolvedValue({ content: [], pendingItems: [balance] });
     mocks.listRequests.mockReset().mockResolvedValue([
       {
         id: 'req-1',
+        depositStatus: 'PAID',
+        depositAmount: 3000000,
         status: 'CONTRACT_SIGNED',
         description: 'Facade structural audit',
         occurrences: [
@@ -219,7 +229,7 @@ describe('CustomerDashboardPage payment-due banner', () => {
     const img = await screen.findByAltText('Landmark Tower');
     expect(img.getAttribute('data-src')).toBe('/assets/asset-1/documents/doc-photo-1/content');
 
-    expect(screen.getByText('7,000,000 ₫')).toBeTruthy();
+    expect(within(region).getByText('7,000,000 ₫')).toBeTruthy();
     expect(screen.getByText('Remaining balance')).toBeTruthy();
 
     const payLink = screen.getByRole('link', {
@@ -229,6 +239,27 @@ describe('CustomerDashboardPage payment-due banner', () => {
 
     fireEvent.click(payLink);
     expect(await screen.findByText('Settlement checkout page')).toBeTruthy();
+  });
+
+  it('includes deposits and balances outside the inspection page in the billing totals', async () => {
+    mocks.inspectionList.mockResolvedValue({ items: [] });
+    mocks.listRequests.mockResolvedValue([
+      { id: 'req-1', depositStatus: 'PAID', depositAmount: 3000000, depositRate: 30 },
+      { id: 'req-2', assetId: 'asset-1', assetName: 'New contract', depositStatus: 'PENDING',
+        depositAmount: 3300000, depositRate: 30 },
+    ]);
+    mocks.history.mockResolvedValue({
+      content: [], pendingItems: [{ ...balance, assetName: 'Old contract', paymentOverdue: true }],
+    });
+    renderCustomerDashboard();
+    const panel = within(await screen.findByRole('region', { name: 'Pending service payments' }));
+    expect(screen.getByText('3,000,000 ₫')).toBeTruthy();
+    expect(panel.getByText('10,300,000 ₫')).toBeTruthy();
+    expect(panel.getByText('Overdue')).toBeTruthy();
+    expect(panel.getByRole('link', { name: /View details · New contract/ }).getAttribute('href'))
+      .toBe('/client/contracts?requestId=req-2');
+    expect(panel.getByRole('link', { name: /Old contract/ }).getAttribute('href'))
+      .toBe('/client/inspections/insp-1/settlement');
   });
 
   it('renders an icon-free monogram fallback when no asset photo is uploaded', async () => {
@@ -277,6 +308,7 @@ describe('CustomerDashboardPage payment-due banner', () => {
       totalPages: 1,
     });
     mocks.listRequests.mockResolvedValue([]);
+    mocks.history.mockResolvedValue({ content: [], pendingItems: [{ ...balance, paymentOverdue: true, amount: 10000000 }] });
 
     renderCustomerDashboard();
 
@@ -337,6 +369,10 @@ describe('CustomerDashboardPage payment-due banner', () => {
       totalPages: 1,
     });
     mocks.listRequests.mockResolvedValue([]);
+    mocks.history.mockResolvedValue({ content: [], pendingItems: [
+        { ...balance, amount: 10000000 },
+        { ...balance, occurrenceId: 'occ-2', inspectionId: 'insp-2', amount: 5500000 },
+      ] });
 
     renderCustomerDashboard();
 
@@ -378,6 +414,7 @@ describe('CustomerDashboardPage payment-due banner', () => {
       totalPages: 1,
     });
     mocks.listRequests.mockResolvedValue([]);
+    mocks.history.mockResolvedValue({ content: [], pendingItems: [{ ...balance, inspectionId: 'insp-pm', amount: 8400000 }] });
 
     renderCustomerDashboard();
 
@@ -413,6 +450,7 @@ describe('CustomerDashboardPage payment-due banner', () => {
       totalCount: 1,
       totalPages: 1,
     });
+    mocks.history.mockResolvedValue({ content: [], pendingItems: [] });
     mocks.listRequests.mockResolvedValue([
       { id: 'req-q', status: 'QUOTED', description: 'Quoted job', occurrences: [] },
     ]);

@@ -48,16 +48,13 @@ import {
   type ContractDepositHistoryItem,
   type OccurrenceFinanceHistoryDetail,
   type OccurrenceFinanceHistoryItem,
-  type ServiceRequest,
 } from '../../api/contractApi';
 import { localizeAutoRequestDescription } from '../../shared/contractStage';
 import { ContractDepositDetailDialog } from '../ContractDepositDetailDialog';
 import { FinanceLifecycleTimeline } from '../FinanceVisuals';
 import { resolvePaymentMethodLabel, type RevenueTypeFilter } from '../managerRevenueLedger';
-import {
-  buildConsolidatedOrders,
-  OrderReconciliationPanel,
-} from './OrderReconciliationPanel';
+import { OrderReconciliationPanel } from './OrderReconciliationPanel';
+import { useCustomerBilling } from './useCustomerBilling';
 import {
   buildContractStatementFileName,
   buildDepositReceiptFileName,
@@ -144,82 +141,10 @@ export function CustomerBillingPage() {
     });
   };
 
-  const historyQuery = useQuery({
-    queryKey: ['finance-history', 'customer', 'unified'],
-    queryFn: () => contractApi.listCustomerFinanceHistory(0, 100),
-  });
-
-  const requestsQuery = useQuery({
-    queryKey: contractQueryKeys?.requests ? contractQueryKeys.requests() : ['contracts', 'requests'],
-    enabled: typeof contractApi.listRequests === 'function',
-    queryFn: async () => (await contractApi.listRequests()) ?? [],
-  });
-
-  const items = historyQuery.data?.content ?? null;
-  const contractDeposits: ContractDepositHistoryItem[] = useMemo(
-    () => historyQuery.data?.contractDeposits ?? [],
-    [historyQuery.data?.contractDeposits],
-  );
-  const pendingItems: OccurrenceFinanceHistoryItem[] = useMemo(
-    () => historyQuery.data?.pendingItems ?? [],
-    [historyQuery.data?.pendingItems],
-  );
-  const serviceRequests: ServiceRequest[] = useMemo(
-    () => (Array.isArray(requestsQuery.data) ? requestsQuery.data : []),
-    [requestsQuery.data],
-  );
-
-  const consolidatedOrders = useMemo(
-    () =>
-      buildConsolidatedOrders({
-        requests: serviceRequests,
-        deposits: contractDeposits,
-        customerSettlements: items ?? [],
-        customerPending: pendingItems,
-      }),
-    [contractDeposits, items, pendingItems, serviceRequests],
-  );
-
-  const inspectionIdByOccurrenceId = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const req of serviceRequests) {
-      for (const occ of req.occurrences ?? []) {
-        if (occ.id && occ.inspectionId) {
-          map.set(occ.id, occ.inspectionId);
-        }
-      }
-    }
-    return map;
-  }, [serviceRequests]);
-
-  const pendingDepositRequests = useMemo(() => {
-    const orders = new Map(consolidatedOrders.map(order => [order.requestId, order]));
-    return serviceRequests.flatMap(req => {
-      const order = orders.get(req.id);
-      if (req.depositStatus !== 'PENDING' || order?.depositStatus !== 'PENDING' || order.depositAmount <= 0) {
-        return [];
-      }
-      return [{ ...req, depositAmount: order.depositAmount }];
-    });
-  }, [consolidatedOrders, serviceRequests]);
-
-  const kpiMetrics = useMemo(() => {
-    const totalDue = pendingItems.reduce((sum, item) => sum + (item.amount ?? 0), 0)
-      + pendingDepositRequests.reduce((sum, req) => sum + req.depositAmount, 0);
-    if (consolidatedOrders.length > 0) {
-      const totalValue = consolidatedOrders.reduce((s, o) => s + o.contractTotal, 0);
-      const totalPaid = consolidatedOrders.reduce((s, o) => s + o.totalPaidToDate, 0);
-      return { totalValue, totalPaid, totalDue, orderCount: consolidatedOrders.length };
-    }
-    const depPaid = contractDeposits.reduce((s, d) => s + (d.amount ?? 0), 0);
-    const settledPaid = (items ?? []).reduce((s, i) => s + (i.amount ?? 0), 0);
-    return {
-      totalValue: depPaid + settledPaid + totalDue,
-      totalPaid: depPaid + settledPaid,
-      totalDue,
-      orderCount: contractDeposits.length,
-    };
-  }, [consolidatedOrders, contractDeposits, items, pendingDepositRequests, pendingItems]);
+  const {
+    items, contractDeposits, pendingItems, pendingBalances, serviceRequests,
+    pendingDepositRequests, inspectionIdByOccurrenceId, kpiMetrics, loading, billingError,
+  } = useCustomerBilling();
 
   const occurrenceRateById = useMemo(() => {
     const map = new Map<string, number>();
@@ -436,8 +361,6 @@ export function CustomerBillingPage() {
   const formatShortTimeOnly = (value: string | null) =>
     value ? formatDate(value, { timeStyle: 'short' }) : '';
 
-  const loading = historyQuery.isLoading || requestsQuery.isLoading;
-  const billingError = historyQuery.error ?? requestsQuery.error;
   const error =
     requestError ??
     (billingError
@@ -569,12 +492,8 @@ export function CustomerBillingPage() {
                       </TableCell>
                     </TableRow>
                   ))}
-                  {pendingItems.map((pItem) => {
-                    const overdue = pItem.paymentOverdue || pItem.status === 'OVERDUE';
-                    const directInspectionId = inspectionIdByOccurrenceId.get(pItem.occurrenceId);
-                    const checkoutTarget = directInspectionId
-                      ? `/client/inspections/${directInspectionId}/settlement`
-                      : `/client/contracts?requestId=${pItem.requestId}`;
+                  {pendingBalances.map((pItem) => {
+                    const { overdue, checkoutTarget } = pItem;
                     return (
                       <TableRow key={pItem.occurrenceId} hover>
                         <TableCell>
