@@ -113,6 +113,41 @@ describe('finance history page', () => {
     });
   });
 
+  it('reconciles contract totals with paid, pending and future amounts', async () => {
+    const requests = Array.from({ length: 14 }, (_, i) => ({
+      id: 'req-' + i,
+      assetName: 'Bridge ' + i,
+      depositStatus: i === 13 ? 'PENDING' : 'PAID',
+      depositAmount: 3300000,
+      depositRate: 30,
+      occurrences: [{
+        id: 'occ-' + i, occurrenceIndex: 1, totalPrice: 11000000,
+        depositAllocatedAmount: 3300000,
+        paymentStatus: i < 7 ? 'PAID' : i < 12 ? 'PAYMENT_DUE' : 'PENDING',
+      }],
+    }));
+    mocks.listRequests.mockResolvedValue(requests);
+    mocks.listCustomer.mockResolvedValue({
+      content: [], page: 0, totalElements: 0, size: 100,
+      pendingItems: requests.slice(7, 12).map((req, i) => ({
+        occurrenceId: req.occurrences[0]!.id, requestId: req.id, occurrenceIndex: 1,
+        assetName: req.assetName, currency: 'VND', amount: 7700000,
+        status: 'PAYMENT_DUE', paymentOverdue: i < 4,
+      })),
+    });
+    renderPage();
+    expect(await screen.findByText('6 due items')).toBeTruthy();
+    for (const total of ['154,000,000', '96,800,000', '41,800,000', '15,400,000']) {
+      expect(screen.getByText(total + ' ₫')).toBeTruthy();
+    }
+    const panel = within(screen.getByTestId('customer-pending-payments'));
+    expect(panel.getAllByRole('row')).toHaveLength(6);
+    expect(panel.getAllByText('Overdue')).toHaveLength(4);
+    expect(panel.getByText('Awaiting payment')).toBeTruthy();
+    expect(panel.getByRole('button', { name: 'View details' })).toBeTruthy();
+    expect(panel.getAllByRole('button', { name: 'Pay now' })).toHaveLength(5);
+  });
+
   it('shows customer payment history without inspector column or internal fields', async () => {
     renderPage();
     expect(screen.queryByRole('tab', { name: 'Platform commission' })).toBeNull();

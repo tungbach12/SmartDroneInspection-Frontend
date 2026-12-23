@@ -1,4 +1,9 @@
 ﻿export const viCatalog: Record<string, string> = {
+  "Operations": "Điều hành",
+  "Pending & overdue payments": "Các khoản chờ thanh toán và quá hạn",
+  "Pay now": "Thanh toán ngay",
+  "Not yet payable": "Chưa đến bước thanh toán",
+  "Balance payment": "Thanh toán phần còn lại",
   "Settings": "Cài đặt",
   "Review & Submit": "Rà soát & Gửi",
   "Verify & Submit": "Xác minh & Gửi",
