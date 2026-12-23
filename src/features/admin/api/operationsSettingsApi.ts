@@ -4,6 +4,7 @@ import { api, setApiRequestTimeoutMs } from '@/shared/api/client';
 
 export const DEFAULT_GEOFENCE_PROXIMITY_BUFFER_METERS = 50;
 export const DEFAULT_PRE_FLIGHT_VALIDITY_HOURS = 2;
+export const DEFAULT_BLOCK_EARLY_INSPECTION_START = false;
 export const GEOCODING_BUFFER_QUERY_KEY = ['platform', 'airspace-safety-policy'] as const;
 
 export interface PlatformOperationsSettings {
@@ -12,6 +13,7 @@ export interface PlatformOperationsSettings {
   apiRequestTimeoutSeconds: number;
   geofenceProximityBufferMeters?: number;
   preFlightValidityHours?: number;
+  blockEarlyInspectionStart?: boolean;
   updatedByUserId: string | null;
   updatedAt: string | null;
 }
@@ -22,12 +24,14 @@ export interface UpdatePlatformOperationsSettingsPayload {
   apiRequestTimeoutSeconds: number;
   geofenceProximityBufferMeters?: number;
   preFlightValidityHours?: number;
+  blockEarlyInspectionStart?: boolean;
 }
 
 export interface ClientTimeoutPolicy {
   apiRequestTimeoutSeconds: number;
   geofenceProximityBufferMeters?: number;
   preFlightValidityHours?: number;
+  blockEarlyInspectionStart?: boolean;
 }
 
 export const operationsSettingsApi = {
@@ -82,4 +86,9 @@ export function usePreFlightValidityHours(): number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 24
     ? value
     : DEFAULT_PRE_FLIGHT_VALIDITY_HOURS;
+}
+
+export function useBlockEarlyInspectionStart(): boolean {
+  const { data } = useOperationsClientPolicy();
+  return data?.blockEarlyInspectionStart === true;
 }
