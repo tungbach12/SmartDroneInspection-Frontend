@@ -1,4 +1,5 @@
-import { Reviews } from './RefundReviews';
+import { contractRateLabel } from '../managerRevenueLedger';
+import { Reviews, RefundTabLabel } from './RefundReviews';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -58,7 +59,11 @@ import {
 
 type PayoutFilter = 'ALL' | 'ELIGIBLE' | 'PENDING' | 'PAID' | 'ADVANCED';
 type FinanceSort = 'DATE_DESC' | 'DATE_ASC' | 'AMOUNT_DESC' | 'SECONDARY_DESC';
-type ManagerFinanceTab = 'LEDGER' | 'ORDERS' | 'COMMISSION' | 'PAYOUTS';
+type ManagerFinanceTab = 'LEDGER' | 'ORDERS' | 'REFUNDS' | 'COMMISSION' | 'PAYOUTS';
+
+function isPayable(item: ManagerFinanceHistoryItem) {
+  return item.payoutStatus?.toUpperCase() === 'ELIGIBLE' && (item.inspectorNetPayout ?? 0) > 0;
+}
 
 function isAdvancePayoutItem(item: ManagerFinanceHistoryItem): boolean {
   return Boolean(item.payoutAdvanced || (item.payoutAdvanceAmount ?? 0) > 0);
@@ -85,7 +90,7 @@ export function ManagerFinanceHubPage({
 
   const tabParam = params.get('tab');
   const resolvedTab: ManagerFinanceTab =
-    mode === 'payouts' || tabParam === 'payouts'
+    params.get('review') || tabParam === 'refunds' ? 'REFUNDS' : mode === 'payouts' || tabParam === 'payouts'
       ? 'PAYOUTS'
       : tabParam === 'orders'
         ? 'ORDERS'
@@ -130,6 +135,7 @@ export function ManagerFinanceHubPage({
     setParams((current) => {
       const next = new URLSearchParams(current);
       next.delete('page');
+      next.delete('review');
       if (nextTab === 'LEDGER') next.delete('tab');
       else next.set('tab', nextTab.toLowerCase());
       return next;
@@ -149,14 +155,14 @@ export function ManagerFinanceHubPage({
     queryKey: ['finance-history', 'manager', activeTab, page, managerPageSize],
     placeholderData: (previousData) => previousData,
     queryFn: async () => {
-      if (!isLedger) {
-        return contractApi.listManagerFinanceHistory(page, managerPageSize, isPayoutView ? 'PAYOUTS' : 'REVENUE');
+      if (isPayoutView) {
+        return contractApi.listManagerFinanceHistory(page, managerPageSize, 'PAYOUTS');
       }
       // The API pages settlements separately and repeats the full deposit list on every page.
       const first = await contractApi.listManagerFinanceHistory(0, managerPageSize, 'REVENUE');
       const content = [...first.content];
       const customerAvatarUrls = { ...first.customerAvatarUrls };
-      const needed = hasLedgerFilter ? first.totalElements : Math.min(first.totalElements, (page + 1) * managerPageSize);
+      const needed = first.totalElements; // Deposits can span multiple pages of settlements.
       for (let index = 1; index * managerPageSize < needed; index++) {
         const batch = await contractApi.listManagerFinanceHistory(index, managerPageSize, 'REVENUE');
         content.push(...batch.content);
@@ -166,12 +172,12 @@ export function ManagerFinanceHubPage({
     },
     refetchInterval: isLedger && page === 0 && !hasLedgerFilter ? 10000 : false,
     refetchOnWindowFocus: isLedger ? 'always' : true,
-    enabled: !isCommissionView,
+    enabled: !isCommissionView && activeTab !== 'REFUNDS',
   });
 
   const requestsQuery = useQuery({
     queryKey: contractQueryKeys?.requests ? contractQueryKeys.requests() : ['contracts', 'requests'],
-    enabled: activeTab === 'ORDERS' && typeof contractApi.listRequests === 'function',
+    enabled: (activeTab === 'ORDERS' || activeTab === 'REFUNDS') && typeof contractApi.listRequests === 'function',
     queryFn: async () => (await contractApi.listRequests()) ?? [],
   });
 
@@ -217,6 +223,7 @@ export function ManagerFinanceHubPage({
     if (!isPayoutView) return managerContent;
     const query = search.trim().toLowerCase();
     const filtered = managerContent.filter((item) => {
+      if (payoutFilter === 'ELIGIBLE' && !isPayable(item)) return false;
       if (payoutFilter === 'ADVANCED') {
         if (!isAdvancePayoutItem(item)) return false;
       } else if (
@@ -272,7 +279,7 @@ export function ManagerFinanceHubPage({
     let advanced = 0;
     for (const item of managerContent) {
       const status = (item.payoutStatus ?? 'PENDING').toUpperCase();
-      if (status === 'ELIGIBLE') eligible += 1;
+      if (isPayable(item)) eligible += 1;
       else if (status === 'PAID' || status === 'SETTLED') paid += 1;
       else pending += 1;
       if (isAdvancePayoutItem(item)) advanced += 1;
@@ -281,7 +288,7 @@ export function ManagerFinanceHubPage({
   }, [managerContent]);
 
   const eligibleItemsInPage = useMemo(
-    () => managerContent.filter((item) => (item.payoutStatus ?? '').toUpperCase() === 'ELIGIBLE'),
+    () => managerContent.filter(isPayable),
     [managerContent],
   );
   const eligibleCountInPage = eligibleItemsInPage.length;
@@ -421,8 +428,10 @@ export function ManagerFinanceHubPage({
     }
   };
 
+  const currentItem = managerContent.find(item => item.occurrenceId === detail?.occurrenceId)
+    ?? (selectedManagerItem?.occurrenceId === detail?.occurrenceId ? selectedManagerItem : null);
   const handleOpenSepayPayoutQr = async () => {
-    if (!detail) return;
+    if (!detail || currentItem?.inspectorNetPayout === 0) return;
     setPayoutBusy(true);
     setPayoutError(null);
     try {
@@ -476,13 +485,21 @@ export function ManagerFinanceHubPage({
         ]}
       />
 
-      <Stack spacing={2}><Reviews manager/>
+      <Stack spacing={2}>
         <Tabs
-          value={activeTab}
+          value={isCommissionView ? 'LEDGER' : activeTab}
           onChange={(_, v: ManagerFinanceTab) => handleTabChange(v)}
           variant="scrollable"
           scrollButtons="auto"
-          sx={{ borderBottom: 1, borderColor: 'divider' }}
+          sx={(theme) => ({
+            borderBottom: 1, borderColor: 'divider',
+            [theme.breakpoints.down('sm')]: {
+              '& .MuiTabs-list': { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' },
+              '& .MuiTab-root': { minWidth: 0, maxWidth: '100%', p: 0.5, fontSize: 12, whiteSpace: 'normal' },
+              '& .MuiTab-root.Mui-selected': { backgroundColor: 'action.selected', borderRadius: 1 },
+              '& .MuiTabs-indicator, & .MuiTabs-scrollButtons': { display: 'none' },
+            },
+          })}
         >
           <Tab value="LEDGER" label={t('Revenue & cashflow')} sx={{ textTransform: 'none', fontWeight: 600 }} />
           <Tab
@@ -490,11 +507,24 @@ export function ManagerFinanceHubPage({
             label={locale === 'vi' ? 'Đối soát theo đơn' : 'Order reconciliation'}
             sx={{ textTransform: 'none', fontWeight: 600 }}
           />
-          <Tab value="COMMISSION" label={t('Platform commission')} sx={{ textTransform: 'none', fontWeight: 600 }} />
+          <Tab value="REFUNDS" label={<RefundTabLabel manager={true} label={locale === 'vi' ? 'Hoàn tiền' : 'Refunds'} />} sx={{textTransform:'none', fontWeight:600}} />
           <Tab value="PAYOUTS" label={t('Inspector payouts')} sx={{ textTransform: 'none', fontWeight: 600 }} />
         </Tabs>
 
-        {!isCommissionView && managerSummary && (
+        <Reviews manager active={activeTab === 'REFUNDS'} requests={serviceRequests} onInvoice={handleDownloadPaymentDocument} onStatement={handleDownloadStatement} onDeposit={handleDownloadDepositReceipt}
+ selected={params.get('review')} onSelect={(id) => setParams(current => {
+   const next=new URLSearchParams(current);
+   next.set('tab','refunds');
+   if(id) next.set('review',id); else next.delete('review');
+   return next;
+ },{replace:true})} />
+        {(isLedger || isCommissionView) && (
+          <Stack direction="row" spacing={0.5} sx={{alignSelf:'flex-start', bgcolor:'action.hover',p:0.5,borderRadius:2}}>
+            <Button size="small" aria-pressed={isLedger} variant={isLedger?'contained':'text'} onClick={()=>handleTabChange('LEDGER')}>{locale==='vi'?'Giao dịch':'Transactions'}</Button>
+            <Button size="small" aria-pressed={isCommissionView} variant={isCommissionView?'contained':'text'} onClick={()=>handleTabChange('COMMISSION')}>{t('Platform commission')}</Button>
+          </Stack>
+        )}
+        {!isCommissionView && activeTab !== 'REFUNDS' && managerSummary && (
               <Box
                 sx={{
                   display: 'grid',
@@ -590,10 +620,7 @@ export function ManagerFinanceHubPage({
                       managerSummary.totalDepositCollected != null
                         ? managerSummary.transactionCount
                         : managerSummary.transactionCount + contractDeposits.length;
-                    const commissionRatio =
-                      settlementCollected > 0 && managerSummary.totalCommissionEarned > 0
-                        ? ((managerSummary.totalCommissionEarned / settlementCollected) * 100).toFixed(1)
-                        : null;
+                    const commissionRatio = contractRateLabel(managerContent, locale);
                     const payoutSettledPct =
                       managerSummary.totalInspectorNetPayout > 0
                         ? Math.round(
@@ -646,7 +673,7 @@ export function ManagerFinanceHubPage({
                             locale,
                             managerSummary.currency,
                           )}
-                          change={commissionRatio ? `${commissionRatio}% ${t('of settled')}` : undefined}
+                          change={commissionRatio ? `${commissionRatio} ${t('contract rate')}` : undefined}
                           showTrend={managerSummary.totalCommissionEarned > 0}
                           positive
                           iconType="wallet"
@@ -673,7 +700,7 @@ export function ManagerFinanceHubPage({
               </Box>
             )}
 
-            {!isCommissionView && error && (
+            {!isCommissionView && activeTab !== 'REFUNDS' && error && (
               <Alert severity="error" onClose={() => setRequestError(null)}>
                 {error}
               </Alert>
@@ -797,7 +824,7 @@ export function ManagerFinanceHubPage({
                         },
                         {
                           key: 'inspector',
-                          label: t('Inspector'),
+                          label: locale === 'vi' ? t('Payout inspector') : t('Inspector'),
                           value: payoutInspectorFilter,
                           options: payoutInspectorOptions,
                           onChange: (value) => {
@@ -857,7 +884,7 @@ export function ManagerFinanceHubPage({
                             <TableHead>
                               <TableRow sx={{ bgcolor: 'background.default' }}>
                                 <TableCell>{t('Date')}</TableCell>
-                                <TableCell>{t('Inspector')}</TableCell>
+                                <TableCell>{locale === 'vi' ? t('Payout inspector') : t('Inspector')}</TableCell>
                                 <TableCell>{t('Inspection')}</TableCell>
                                 <TableCell align="right">{t('Inspector net payout')}</TableCell>
                                 <TableCell>{t('Status')}</TableCell>
@@ -866,8 +893,8 @@ export function ManagerFinanceHubPage({
                             </TableHead>
                             <TableBody>
                               {filteredManagerItems.map((item) => {
-                                const chipMeta = resolvePayoutChipMeta(item.payoutStatus);
-                                const isEligible = (item.payoutStatus ?? '').toUpperCase() === 'ELIGIBLE';
+                                const chipMeta = resolvePayoutChipMeta(item.inspectorNetPayout === 0 && item.payoutStatus !== 'PAID' ? 'NO_PAYOUT' : item.payoutStatus);
+                                const isEligible = isPayable(item);
                                 const subtitle = formatConciseSubtitle(
                                   item.assetName,
                                   item.requestDescription,
@@ -1011,7 +1038,7 @@ export function ManagerFinanceHubPage({
         open={detailLoading || detail !== null}
         loading={detailLoading}
         detail={detail}
-        selectedItem={selectedManagerItem}
+        selectedItem={currentItem}
         isPayoutView={isPayoutView}
         payoutBusy={payoutBusy}
         payoutError={payoutError}

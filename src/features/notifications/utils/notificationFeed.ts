@@ -236,7 +236,7 @@ export function buildUnifiedNotificationEntries(
   locale: Locale = 'en',
 ): UnifiedNotificationEntry[] {
   const entries: UnifiedNotificationEntry[] = notifications.map((item) => {
-    const rawTitle = sanitizeNotificationDisplayText(
+    let rawTitle = sanitizeNotificationDisplayText(
       resolveLocalizedNotificationText(item.title, locale),
       locale,
     );
@@ -245,6 +245,19 @@ export function buildUnifiedNotificationEntries(
       locale,
     );
     const upperEvent = item.eventType.toUpperCase();
+    if (upperEvent.startsWith('REFUND_')) {
+      // Keep the original event amount and any decision note, even after a partial approval.
+      if (locale === 'vi') {
+        body = body.replace(/^([\d,]+)\s+VND\b/, (_, amount: string) =>
+          Number(amount.replaceAll(',', '')).toLocaleString('vi-VN') + ' đ',
+        );
+      }
+      if (item.refundContext?.project) rawTitle += ' · ' + item.refundContext.project;
+      if (portal === 'operations' && body) {
+        body = (locale === 'vi' ? 'Điều chỉnh chi trả · ' : 'Payout adjustment · ') + body;
+      }
+      if (item.refundContext?.customer) body = item.refundContext.customer + ' · ' + body;
+    }
     if (
       portal === 'admin' &&
       (upperEvent.includes('DRONE') ||

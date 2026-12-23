@@ -1,3 +1,4 @@
+import { refundLabels, paymentLabels } from './financeFormatters';
 import {
   Alert,
   Box,
@@ -65,11 +66,15 @@ export function PlatformFinanceDetailDialog({
   const { locale, t, formatDateTime } = useLocale();
   const formatTime = (value: string | null) => (value ? formatDateTime(value) : '—');
 
+  const matchingItem = selectedItem?.occurrenceId === detail?.occurrenceId ? selectedItem : null;
+  const payoutAmount = matchingItem?.inspectorNetPayout ?? detail?.inspectorNetPayout ?? null;
+  const commissionAmount = matchingItem?.netCommissionAmount ?? detail?.commissionAmount ?? null;
   const detailPayoutStatus = (
     detail?.payout?.status ??
     detail?.payoutStatus ??
     'PENDING'
   ).toUpperCase();
+  const payoutChip = resolvePayoutChipMeta(payoutAmount === 0 && detailPayoutStatus !== 'PAID' ? 'NO_PAYOUT' : detailPayoutStatus);
   const detailHasCompleteBankDetails = Boolean(
     detail?.payout?.bankName?.trim() &&
       detail?.payout?.bankAccountNumber?.trim() &&
@@ -79,6 +84,7 @@ export function PlatformFinanceDetailDialog({
     isPayoutView &&
       !readOnly &&
       detail &&
+      payoutAmount !== 0 &&
       detail.payout &&
       (detailPayoutStatus === 'ELIGIBLE' ||
         (detail.paymentOverdue === true &&
@@ -105,7 +111,7 @@ export function PlatformFinanceDetailDialog({
     >
       <DialogTitle sx={{ pr: 6 }}>
         <Typography variant="subtitle1" component="span" sx={{ fontWeight: 700, display: 'block' }}>
-          {t('Platform finance details')}
+          {isPayoutView ? t('Inspector payout details') : t('Platform finance details')}
         </Typography>
         {selectedItem && (
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25 }}>
@@ -151,13 +157,13 @@ export function PlatformFinanceDetailDialog({
                       {t('Inspector net payout')}
                     </Typography>
                     <Typography variant="h5" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
-                      {money(detail.inspectorNetPayout, locale, detail.currency)}
+                      {money(payoutAmount, locale, detail.currency)}
                     </Typography>
                   </Box>
                   <StatusChip
-                    status={resolvePayoutChipMeta(detailPayoutStatus).status}
-                    label={resolvePayoutChipMeta(detailPayoutStatus).label}
-                    tone={resolvePayoutChipMeta(detailPayoutStatus).tone}
+                    status={payoutChip.status}
+                    label={payoutChip.label}
+                    tone={payoutChip.tone}
                   />
                 </Stack>
               ) : (
@@ -185,7 +191,7 @@ export function PlatformFinanceDetailDialog({
                           {t('Platform commission')}
                         </Typography>
                         <Typography variant="h5" sx={{ fontWeight: 700, color: 'success.main', fontVariantNumeric: 'tabular-nums' }}>
-                          {money(detail.commissionAmount, locale, detail.currency)}
+                          {money(commissionAmount, locale, detail.currency)}
                         </Typography>
                       </Box>
                     </Stack>
@@ -305,19 +311,19 @@ export function PlatformFinanceDetailDialog({
             )}
             {isPayoutView ? (
               <Stack spacing={0.9}>
-                <DetailRow label={t('Inspector net payout')} value={money(detail.inspectorNetPayout, locale, detail.currency)} />
-                <DetailRow label={t('Payout status')} value={detail.payout?.status ?? detail.payoutStatus} />
+                <DetailRow label={t('Inspector net payout')} value={money(payoutAmount, locale, detail.currency)} />
+                <DetailRow label={t('Payout status')} value={t(payoutChip.label)} />
                 {detail.payout?.method && (
                   <DetailRow label={t('Payment method')} value={resolvePaymentMethodLabel(detail.payout.method, t)} />
                 )}
                 <DetailRow label={t('Payout reference')} value={detail.payout?.reference ?? detail.payoutReference} />
                 <DetailRow label={t('Payout recorded')} value={formatTime(detail.payoutRecordedAt)} />
-                <DetailRow label={t('Customer payment')} value={detail.paymentStatus} />
+                <DetailRow label={t('Customer payment')} value={locale === 'vi' ? paymentLabels[detail.paymentStatus] ?? detail.paymentStatus : detail.paymentStatus} />
                 <DetailRow label={t('Payment confirmed')} value={formatTime(detail.paymentConfirmedAt)} />
               </Stack>
             ) : (
               <Stack spacing={0.9}>
-                <DetailRow label={t('Status')} value={detail.paymentStatus} />
+                <DetailRow label={t('Status')} value={locale === 'vi' ? paymentLabels[detail.paymentStatus] ?? detail.paymentStatus : detail.paymentStatus} />
                 <DetailRow label={t('Payment method')} value={resolvePaymentMethodLabel(detail.payment?.method, t)} />
                 <DetailRow label={t('Payment confirmed')} value={formatTime(detail.paymentConfirmedAt)} />
                 <DetailRow label={t('Payment reference')} value={detail.payment?.reference} />
@@ -346,13 +352,13 @@ export function PlatformFinanceDetailDialog({
                       ? `${t('Platform commission')} (${detail.commissionRate}%)`
                       : t('Platform commission')
                   }
-                  value={money(detail.commissionAmount, locale, detail.currency)}
+                  value={money(commissionAmount, locale, detail.currency)}
                 />
-                <DetailRow label={t('Inspector net payout')} value={money(detail.inspectorNetPayout, locale, detail.currency)} />
+                <DetailRow label={t('Inspector net payout')} value={money(payoutAmount, locale, detail.currency)} />
                 {((detail.refundStatus && detail.refundStatus !== 'NONE') ||
                   (detail.refundedAmount ?? 0) > 0) && (
                   <>
-                    <DetailRow label={t('Refund status')} value={detail.refundStatus} />
+                    <DetailRow label={t('Refund status')} value={locale === 'vi' && detail.refundStatus ? refundLabels[detail.refundStatus] ?? detail.refundStatus : detail.refundStatus} />
                     <DetailRow label={t('Refunded amount')} value={money(detail.refundedAmount, locale, detail.currency)} />
                   </>
                 )}
@@ -412,7 +418,7 @@ export function PlatformFinanceDetailDialog({
                 fontWeight: 600,
               }}
             >
-              {t('Download invoice PDF')}
+              {t('Download payment receipt')}
             </LoadingButton>
           )}
         </Stack>

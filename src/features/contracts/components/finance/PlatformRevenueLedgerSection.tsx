@@ -433,11 +433,11 @@ export function PlatformRevenueLedgerSection({
                       </TableCell>
                       <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
                         <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                          {money(isDeposit ? row.collectedAmount : row.netInflowAmount, locale, row.currency)}
+                          {money(row.netInflowAmount, locale, row.currency)}
                         </Typography>
-                        {!isDeposit && row.refundedAmount > 0 && (
+                        {row.refundedAmount > 0 && (
                           <Typography variant="caption" color="error.main" sx={{ display: 'block' }}>
-                            -{money(row.refundedAmount, locale, row.currency)}
+                            {t('Refunded')} · -{money(row.refundedAmount, locale, row.currency)}
                           </Typography>
                         )}
                       </TableCell>
@@ -451,7 +451,7 @@ export function PlatformRevenueLedgerSection({
                             <Typography variant="body2" sx={{ fontWeight: 700, color: 'success.main' }}>
                               {money(row.commissionAmount, locale, row.currency)}
                             </Typography>
-                            {row.commissionRate != null && (
+                            {row.commissionRate != null && row.commissionAmount > 0 && (
                               <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
                                 {row.commissionRate}%
                               </Typography>
