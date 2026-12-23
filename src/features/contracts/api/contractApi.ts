@@ -227,6 +227,7 @@ export interface OccurrenceFinanceHistoryItem {
   currency: string;
   amount: number | null;
   status: string;
+  paymentOverdue?: boolean;
   paymentMethod: string | null;
   reference: string | null;
   confirmedAt: string | null;
