@@ -174,6 +174,12 @@ export function resolveInitialStepForRow(
   if (row?.status === 'IN_PROGRESS') {
     return 'field-session';
   }
+  if (
+    row?.status === 'SCHEDULED' &&
+    row?.flightPermitVerificationStatus === 'APPROVED'
+  ) {
+    return 'pre-flight';
+  }
   return 'permit';
 }
 
@@ -267,6 +273,15 @@ export function resolveRowStageSubtitle(
   }
   if (row.status === 'IN_PROGRESS') {
     return `Step 3/${total} · Flight Operation`;
+  }
+  if (
+    row.status === 'SCHEDULED' &&
+    !row.reassignmentRequired &&
+    row.assignmentStatus !== 'DECLINED' &&
+    row.assignmentStatus !== 'PENDING_ACCEPTANCE' &&
+    row.flightPermitVerificationStatus === 'APPROVED'
+  ) {
+    return `Step 2/${total} · Pre-flight Check`;
   }
   return `Step 1/${total} · Permit & Pre-flight`;
 }
