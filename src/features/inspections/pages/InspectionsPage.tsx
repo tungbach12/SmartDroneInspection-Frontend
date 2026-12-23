@@ -27,7 +27,7 @@ import { QueryState } from '@/shared/ui/QueryState';
 import { normalizeSearchText } from '../utils/normalizeSearchText';
 import { InspectionListTable } from '../components/InspectionListTable';
 import { CreateInspectionDialog } from '../components/CreateInspectionDialog';
-import type { InspectionListItem } from '../api/inspectionApi';
+import type { InspectionListItem, InspectionSortOrder } from '../api/inspectionApi';
 import { CustomerInspectionsPage } from './CustomerInspectionsPage';
 import {
   resolveInitialStepForRow,
@@ -123,7 +123,7 @@ export default function InspectionsPage() {
     VALID_STATUS_FILTERS.has(rawStatusParam) ? rawStatusParam : 'ALL',
   );
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortOrder, setSortOrder] = useState<'DEFAULT' | 'SCHEDULE_ASC' | 'SCHEDULE_DESC' | 'AMOUNT_DESC'>('DEFAULT');
+  const [sortOrder, setSortOrder] = useState<InspectionSortOrder>('PRIORITY');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
@@ -140,13 +140,15 @@ export default function InspectionsPage() {
           : 'all';
   const initialAssignmentFilter = rawViewParam === 'pending' ? 'PENDING' : 'ALL';
 
+  const sortParam = sortOrder !== 'PRIORITY' ? { sort: sortOrder } : {};
   const listFilters = useMemo(
     () => ({
       page,
       pageSize,
       ...(view === 'all' && statusFilter !== 'ALL' ? { status: statusFilter } : {}),
+      ...sortParam,
     }),
-    [page, pageSize, view, statusFilter],
+    [page, pageSize, view, statusFilter, sortOrder],
   );
   const allInspections = useInspections(
     view === 'assignments' ? { page: 1, pageSize: 100 } : listFilters,
@@ -155,7 +157,7 @@ export default function InspectionsPage() {
   const normalizedSearch = normalizeSearchText(searchQuery);
   const searchingReports = view === 'reports' && Boolean(normalizedSearch);
   const reportInspections = useInspectionsWithReports(
-    searchingReports ? { page: 1, pageSize: 100 } : listFilters,
+    searchingReports ? { page: 1, pageSize: 100, ...sortParam } : listFilters,
     view === 'reports',
     searchingReports,
   );
@@ -237,18 +239,8 @@ export default function InspectionsPage() {
         item.droneSerialNumber,
       ].some((value) => value && normalizeSearchText(value).includes(normalizedSearch)));
     }
-    if (sortOrder !== 'DEFAULT') {
-      result = [...result].sort((left, right) => {
-        if (sortOrder === 'AMOUNT_DESC') {
-          return (right.paymentAmount ?? 0) - (left.paymentAmount ?? 0);
-        }
-        const leftTs = new Date(left.plannedStartAt ?? left.updatedAt).getTime();
-        const rightTs = new Date(right.plannedStartAt ?? right.updatedAt).getTime();
-        return sortOrder === 'SCHEDULE_ASC' ? leftTs - rightTs : rightTs - leftTs;
-      });
-    }
     return result;
-  }, [visibleItems, statusFilter, normalizedSearch, sortOrder]);
+  }, [visibleItems, statusFilter, normalizedSearch]);
   const resultCount = searchingReports ? displayedItems.length : (inspections.data?.totalCount ?? 0);
   const resultPages = searchingReports ? Math.ceil(resultCount / pageSize) : (inspections.data?.totalPages ?? 0);
   const resultPage = searchingReports ? Math.min(page, Math.max(1, resultPages)) : page;
@@ -522,11 +514,12 @@ export default function InspectionsPage() {
                 setPage(1);
               }}
               sortOrder={sortOrder}
-              onSortOrderChange={(next) =>
-                setSortOrder(next as 'DEFAULT' | 'SCHEDULE_ASC' | 'SCHEDULE_DESC' | 'AMOUNT_DESC')
-              }
+              onSortOrderChange={(next) => {
+                setSortOrder(next as InspectionSortOrder);
+                setPage(1);
+              }}
               sortOptions={[
-                { value: 'DEFAULT', label: t('Default order') },
+                { value: 'PRIORITY', label: t('Priority (default)') },
                 { value: 'SCHEDULE_DESC', label: t('Latest schedule') },
                 { value: 'SCHEDULE_ASC', label: t('Upcoming first') },
                 { value: 'AMOUNT_DESC', label: t('Highest value') },
@@ -581,14 +574,14 @@ export default function InspectionsPage() {
                             : t(view === 'reports' ? 'Inspection reports will appear here.' : 'Inspections you can see will appear here.')
                         }
                         action={
-                          statusFilter !== 'ALL' || searchQuery.trim() || sortOrder !== 'DEFAULT' ? (
+                          statusFilter !== 'ALL' || searchQuery.trim() || sortOrder !== 'PRIORITY' ? (
                             <Button
                               size="small"
                               variant="outlined"
                               onClick={() => {
                                 setStatusFilter('ALL');
                                 setSearchQuery('');
-                                setSortOrder('DEFAULT');
+                                setSortOrder('PRIORITY');
                                 setPage(1);
                               }}
                               sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}

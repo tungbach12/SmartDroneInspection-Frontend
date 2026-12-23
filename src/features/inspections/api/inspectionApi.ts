@@ -481,10 +481,17 @@ export type InspectionStatus =
 
 export type AssignmentStatus = 'PENDING_ACCEPTANCE' | 'ACCEPTED' | 'DECLINED';
 
+export type InspectionSortOrder =
+  | 'PRIORITY'
+  | 'SCHEDULE_ASC'
+  | 'SCHEDULE_DESC'
+  | 'AMOUNT_DESC';
+
 export interface InspectionListFilters {
   page?: number;
   pageSize?: number;
   status?: string | undefined;
+  sort?: InspectionSortOrder | undefined;
 }
 
 /**

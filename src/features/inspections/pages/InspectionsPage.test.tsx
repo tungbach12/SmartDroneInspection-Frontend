@@ -813,4 +813,109 @@ describe('InspectionsPage', () => {
     fireEvent.click(screen.getByText('Admin Active Span'));
     expect(screen.getByTestId('location').textContent).toBe('/admin/inspections/adm-live-1/audit');
   });
+
+  it('sends server-side sort orders with Priority (default) and resets to page 1 without local reordering on InspectionsPage', async () => {
+    signInAs(['MANAGER']);
+    mocks.listQuery = {
+      data: {
+        items: [
+          {
+            ...listedInspection(),
+            id: 'srv-first',
+            assetName: 'Server First Asset',
+            paymentAmount: 5000000,
+            plannedStartAt: '2026-12-20T08:00:00Z',
+          },
+          {
+            ...listedInspection(),
+            id: 'srv-second',
+            assetName: 'Server Second Asset',
+            paymentAmount: 22000000,
+            plannedStartAt: '2026-12-28T08:00:00Z',
+          },
+        ],
+        page: 1,
+        pageSize: 10,
+        totalCount: 15,
+        totalPages: 2,
+      },
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    renderPage('/manager/inspections');
+
+    expect(await screen.findByText('Priority (default)')).toBeTruthy();
+    expect(mocks.useInspectionsArgs?.[0]).toEqual({ page: 1, pageSize: 10 });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Go to page 2' }));
+    expect(mocks.useInspectionsArgs?.[0]).toEqual({ page: 2, pageSize: 10 });
+
+    fireEvent.mouseDown(screen.getByLabelText('Sort inspections'));
+    fireEvent.click(screen.getByRole('option', { name: 'Highest value' }));
+    expect(mocks.useInspectionsArgs?.[0]).toEqual({ page: 1, pageSize: 10, sort: 'AMOUNT_DESC' });
+
+    const renderedRows = screen.getAllByRole('row').slice(1);
+    expect(within(renderedRows[0]!).getByText('Server First Asset')).toBeTruthy();
+    expect(within(renderedRows[1]!).getByText('Server Second Asset')).toBeTruthy();
+
+    fireEvent.mouseDown(screen.getByLabelText('Sort inspections'));
+    fireEvent.click(screen.getByRole('option', { name: 'Upcoming first' }));
+    expect(mocks.useInspectionsArgs?.[0]).toEqual({ page: 1, pageSize: 10, sort: 'SCHEDULE_ASC' });
+
+    fireEvent.mouseDown(screen.getByLabelText('Sort inspections'));
+    fireEvent.click(screen.getByRole('option', { name: 'Latest schedule' }));
+    expect(mocks.useInspectionsArgs?.[0]).toEqual({ page: 1, pageSize: 10, sort: 'SCHEDULE_DESC' });
+
+    fireEvent.mouseDown(screen.getByLabelText('Sort inspections'));
+    fireEvent.click(screen.getByRole('option', { name: 'Priority (default)' }));
+    expect(mocks.useInspectionsArgs?.[0]).toEqual({ page: 1, pageSize: 10 });
+  });
+
+  it('forwards sort orders to backend on CustomerInspectionsPage and preserves server order', async () => {
+    signInAs(['CUSTOMER']);
+    mocks.listQuery = {
+      data: {
+        items: [
+          {
+            ...listedInspection(),
+            id: 'cust-srv-1',
+            assetName: 'Customer Server First',
+            paymentAmount: 4000000,
+          },
+          {
+            ...listedInspection(),
+            id: 'cust-srv-2',
+            assetName: 'Customer Server Second',
+            paymentAmount: 19000000,
+          },
+        ],
+        page: 1,
+        pageSize: 100,
+        totalCount: 2,
+        totalPages: 1,
+      },
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    renderPage('/client/inspections');
+
+    expect(await screen.findByText('Priority (default)')).toBeTruthy();
+    expect(mocks.useInspectionsArgs).toEqual([{ page: 1, pageSize: 100 }, true, true]);
+
+    fireEvent.mouseDown(screen.getByLabelText('Sort inspections'));
+    fireEvent.click(screen.getByRole('option', { name: 'Highest fee' }));
+    expect(mocks.useInspectionsArgs).toEqual([
+      { page: 1, pageSize: 100, sort: 'AMOUNT_DESC' },
+      true,
+      true,
+    ]);
+
+    const renderedRows = screen.getAllByRole('row').slice(1);
+    expect(within(renderedRows[0]!).getByText('Customer Server First')).toBeTruthy();
+    expect(within(renderedRows[1]!).getByText('Customer Server Second')).toBeTruthy();
+  });
 });
