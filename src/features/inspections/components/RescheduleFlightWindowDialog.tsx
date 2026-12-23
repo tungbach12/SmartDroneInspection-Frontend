@@ -5,7 +5,6 @@ import {
   Box,
   Button,
   ButtonBase,
-  Chip,
   CircularProgress,
   Dialog,
   DialogActions,
@@ -20,6 +19,8 @@ import {
 import ChevronLeftRounded from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRounded from '@mui/icons-material/ChevronRightRounded';
 import CloseRounded from '@mui/icons-material/CloseRounded';
+import ErrorOutlineRounded from '@mui/icons-material/ErrorOutlineRounded';
+import CheckCircleOutlineRounded from '@mui/icons-material/CheckCircleOutlineRounded';
 import FlightTakeoffRounded from '@mui/icons-material/FlightTakeoffRounded';
 import { AuthenticatedImage } from '@/shared/ui/AuthenticatedImage';
 import { LoadingButton } from '@/shared/ui/LoadingButton';
@@ -82,6 +83,15 @@ function parseDateAndTime(dateKey: string, timeStr: string): Date | null {
 
 function formatHm(date: Date): string {
   return `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+}
+
+function formatDurationLabel(minutes: number): string {
+  const safe = Math.max(0, Math.round(minutes));
+  const hrs = Math.floor(safe / 60);
+  const mins = safe % 60;
+  if (hrs > 0 && mins > 0) return `${hrs}h ${mins}m`;
+  if (hrs > 0) return `${hrs}h`;
+  return `${mins}m`;
 }
 
 function formatSlotRange(slot: ScheduleBusySlot, dateKey: string): string {
@@ -675,23 +685,6 @@ function RescheduleFlightWindowContent({
           {(availabilityQuery.isLoading || (mode === 'crew' && candidatesQuery.isLoading)) && (
             <CircularProgress size={16} />
           )}
-          {!isInvalidWindow &&
-            (assignedConflicts.length > 0 ? (
-              <Chip
-                size="small"
-                color={canBypassConflict ? 'warning' : 'error'}
-                label={canBypassConflict ? t('Reassign required') : t('Conflict')}
-                sx={{ fontWeight: 600 }}
-              />
-            ) : (
-              <Chip
-                size="small"
-                color="success"
-                variant="outlined"
-                label={t('Available')}
-                sx={{ fontWeight: 600 }}
-              />
-            ))}
           <IconButton
             size="small"
             aria-label={t('Close')}
@@ -804,13 +797,22 @@ function RescheduleFlightWindowContent({
                 </IconButton>
               </Stack>
 
-              {/* Click phase indicator (1-click Start -> 1-click End) */}
-              <Stack direction="row" spacing={0.75} sx={{ mb: 1, justifyContent: 'center' }}>
-                <Chip
-                  size="small"
-                  clickable
-                  variant="outlined"
-                  label={`${t('Start')}: ${startDateKey ? formatDate(parseDateAndTime(startDateKey, '00:00')!, { month: 'short', day: 'numeric' }) : '—'}`}
+              {/* Click phase segmented toggle (1-click Start -> 1-click End) */}
+              <Box
+                sx={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1fr',
+                  gap: 0.5,
+                  p: 0.375,
+                  mb: 1,
+                  borderRadius: '8px',
+                  bgcolor: 'action.hover',
+                  border: '1px solid',
+                  borderColor: 'divider',
+                }}
+              >
+                <ButtonBase
+                  type="button"
                   onClick={() => {
                     setDatePickPhase('START');
                     if (startDateKey) {
@@ -821,19 +823,22 @@ function RescheduleFlightWindowContent({
                     }
                   }}
                   sx={{
-                    height: 24,
-                    fontSize: '0.74rem',
-                    fontWeight: 600,
-                    bgcolor: datePickPhase === 'START' ? SOFT_ACCENT.bg : 'transparent',
-                    borderColor: datePickPhase === 'START' ? SOFT_ACCENT.border : 'divider',
+                    height: 26,
+                    px: 1,
+                    borderRadius: '6px',
+                    fontSize: '0.73rem',
+                    fontWeight: datePickPhase === 'START' ? 700 : 500,
+                    bgcolor: datePickPhase === 'START' ? 'background.paper' : 'transparent',
                     color: datePickPhase === 'START' ? 'primary.main' : 'text.secondary',
+                    boxShadow:
+                      datePickPhase === 'START' ? '0 1px 2px rgba(16, 24, 40, 0.08)' : 'none',
+                    transition: 'background-color 140ms ease, color 140ms ease',
                   }}
-                />
-                <Chip
-                  size="small"
-                  clickable
-                  variant="outlined"
-                  label={`${t('End')}: ${endDateKey ? formatDate(parseDateAndTime(endDateKey, '00:00')!, { month: 'short', day: 'numeric' }) : '—'}`}
+                >
+                  {`${t('Start')}: ${startDateKey ? formatDate(parseDateAndTime(startDateKey, '00:00')!, { month: 'short', day: 'numeric' }) : '—'}`}
+                </ButtonBase>
+                <ButtonBase
+                  type="button"
                   onClick={() => {
                     setDatePickPhase('END');
                     if (endDateKey) {
@@ -844,15 +849,21 @@ function RescheduleFlightWindowContent({
                     }
                   }}
                   sx={{
-                    height: 24,
-                    fontSize: '0.74rem',
-                    fontWeight: 600,
-                    bgcolor: datePickPhase === 'END' ? SOFT_ACCENT.bg : 'transparent',
-                    borderColor: datePickPhase === 'END' ? SOFT_ACCENT.border : 'divider',
+                    height: 26,
+                    px: 1,
+                    borderRadius: '6px',
+                    fontSize: '0.73rem',
+                    fontWeight: datePickPhase === 'END' ? 700 : 500,
+                    bgcolor: datePickPhase === 'END' ? 'background.paper' : 'transparent',
                     color: datePickPhase === 'END' ? 'primary.main' : 'text.secondary',
+                    boxShadow:
+                      datePickPhase === 'END' ? '0 1px 2px rgba(16, 24, 40, 0.08)' : 'none',
+                    transition: 'background-color 140ms ease, color 140ms ease',
                   }}
-                />
-              </Stack>
+                >
+                  {`${t('End')}: ${endDateKey ? formatDate(parseDateAndTime(endDateKey, '00:00')!, { month: 'short', day: 'numeric' }) : '—'}`}
+                </ButtonBase>
+              </Box>
 
               <Box
                 sx={{
@@ -925,6 +936,7 @@ function RescheduleFlightWindowContent({
                       aria-label={key}
                       onClick={() => handleCalendarDayClick(day)}
                       sx={{
+                        width: '100%',
                         minWidth: 0,
                         height: 36,
                         p: 0,
@@ -936,23 +948,38 @@ function RescheduleFlightWindowContent({
                         gap: 0.25,
                         fontSize: '0.8rem',
                         fontWeight: isRangeEndPoint ? 700 : 500,
+                        fontVariantNumeric: 'tabular-nums',
                         opacity: inMonth ? 1 : 0.4,
                         bgcolor: isRangeEndPoint
-                          ? SOFT_ACCENT.bg
+                          ? overlapsSelected
+                            ? 'rgba(239, 68, 68, 0.10)'
+                            : SOFT_ACCENT.bg
                           : overlapsSelected
                             ? 'rgba(239, 68, 68, 0.10)'
                             : isInRange
                               ? SOFT_ACCENT.bgSubtle
                               : 'transparent',
-                        color: isRangeEndPoint ? 'primary.main' : 'text.primary',
+                        color: isRangeEndPoint
+                          ? overlapsSelected
+                            ? 'error.main'
+                            : 'primary.main'
+                          : 'text.primary',
                         border: isRangeEndPoint
                           ? '1.5px solid'
                           : key === todayKey
                             ? '1px dashed'
                             : 'none',
-                        borderColor: isRangeEndPoint ? SOFT_ACCENT.border : SOFT_ACCENT.borderSubtle,
+                        borderColor: isRangeEndPoint
+                          ? overlapsSelected
+                            ? 'error.main'
+                            : SOFT_ACCENT.border
+                          : SOFT_ACCENT.borderSubtle,
                         '&:hover': {
-                          bgcolor: isRangeEndPoint ? SOFT_ACCENT.bgHover : 'action.hover',
+                          bgcolor: isRangeEndPoint
+                            ? overlapsSelected
+                              ? 'rgba(239, 68, 68, 0.16)'
+                              : SOFT_ACCENT.bgHover
+                            : 'action.hover',
                         },
                       }}
                     >
@@ -971,7 +998,9 @@ function RescheduleFlightWindowContent({
 
                   return tooltipTitle ? (
                     <Tooltip key={key} title={<span style={{ whiteSpace: 'pre-line' }}>{tooltipTitle}</span>}>
-                      <span>{dayBtn}</span>
+                      <Box component="span" sx={{ display: 'block', width: '100%', minWidth: 0 }}>
+                        {dayBtn}
+                      </Box>
                     </Tooltip>
                   ) : (
                     dayBtn
@@ -1013,44 +1042,61 @@ function RescheduleFlightWindowContent({
                     year: 'numeric',
                   })}
                 </Typography>
-                <Stack direction="row" spacing={0.5}>
-                  <Chip
-                    size="small"
-                    clickable
-                    variant="outlined"
-                    label={`${t('Start')} · ${startTime || '—'}`}
+                <Box
+                  sx={{
+                    display: 'inline-grid',
+                    gridTemplateColumns: 'auto auto',
+                    gap: 0.375,
+                    p: 0.375,
+                    borderRadius: '8px',
+                    bgcolor: 'action.hover',
+                    border: '1px solid',
+                    borderColor: 'divider',
+                  }}
+                >
+                  <ButtonBase
+                    type="button"
                     onClick={() => {
                       setFocusedDateKey(startDateKey);
                       setHourPickPhase('START');
                     }}
                     sx={{
                       height: 24,
-                      fontWeight: 600,
+                      px: 1.1,
                       borderRadius: '6px',
-                      bgcolor: !editingEndHour ? SOFT_ACCENT.bg : 'transparent',
-                      borderColor: !editingEndHour ? SOFT_ACCENT.border : 'divider',
+                      fontSize: '0.73rem',
+                      fontWeight: !editingEndHour ? 700 : 500,
+                      fontVariantNumeric: 'tabular-nums',
+                      bgcolor: !editingEndHour ? 'background.paper' : 'transparent',
                       color: !editingEndHour ? 'primary.main' : 'text.secondary',
+                      boxShadow: !editingEndHour ? '0 1px 2px rgba(16, 24, 40, 0.08)' : 'none',
+                      transition: 'background-color 140ms ease, color 140ms ease',
                     }}
-                  />
-                  <Chip
-                    size="small"
-                    clickable
-                    variant="outlined"
-                    label={`${t('End')} · ${endTime || '—'}`}
+                  >
+                    {`${t('Start')} · ${startTime || '—'}`}
+                  </ButtonBase>
+                  <ButtonBase
+                    type="button"
                     onClick={() => {
                       setFocusedDateKey(endDateKey || startDateKey);
                       setHourPickPhase('END');
                     }}
                     sx={{
                       height: 24,
-                      fontWeight: 600,
+                      px: 1.1,
                       borderRadius: '6px',
-                      bgcolor: editingEndHour ? SOFT_ACCENT.bg : 'transparent',
-                      borderColor: editingEndHour ? SOFT_ACCENT.border : 'divider',
+                      fontSize: '0.73rem',
+                      fontWeight: editingEndHour ? 700 : 500,
+                      fontVariantNumeric: 'tabular-nums',
+                      bgcolor: editingEndHour ? 'background.paper' : 'transparent',
                       color: editingEndHour ? 'primary.main' : 'text.secondary',
+                      boxShadow: editingEndHour ? '0 1px 2px rgba(16, 24, 40, 0.08)' : 'none',
+                      transition: 'background-color 140ms ease, color 140ms ease',
                     }}
-                  />
-                </Stack>
+                  >
+                    {`${t('End')} · ${endTime || '—'}`}
+                  </ButtonBase>
+                </Box>
               </Stack>
 
               {/* Interactive 16-hour visual point selector (06:00 - 21:00): 1 click = exact Start or End hour */}
@@ -1107,14 +1153,16 @@ function RescheduleFlightWindowContent({
                       aria-label={label}
                       onClick={() => handleHourBlockClick(hour)}
                       sx={{
+                        position: 'relative',
+                        width: '100%',
                         minWidth: 0,
-                        height: 32,
+                        height: 34,
                         px: 0.75,
                         borderRadius: '7px',
                         fontSize: '0.78rem',
                         fontWeight: isSelected || isSecondaryPoint ? 700 : 500,
                         fontVariantNumeric: 'tabular-nums',
-                        border: isSelected ? '1.5px solid' : '1px solid',
+                        border: isSelected || isConflict ? '1.5px solid' : '1px solid',
                         borderColor: isConflict
                           ? 'error.main'
                           : isSelected
@@ -1122,16 +1170,16 @@ function RescheduleFlightWindowContent({
                             : isSecondaryPoint
                               ? SOFT_ACCENT.borderSubtle
                               : isBusy
-                                ? 'rgba(217, 119, 6, 0.55)'
+                                ? 'rgba(217, 119, 6, 0.34)'
                                 : 'divider',
                         bgcolor: isConflict
-                          ? 'rgba(239, 68, 68, 0.12)'
+                          ? 'rgba(239, 68, 68, 0.10)'
                           : isSelected
                             ? SOFT_ACCENT.bg
                             : isSecondaryPoint
                               ? SOFT_ACCENT.bgSubtle
                               : isBusy
-                                ? 'rgba(217, 119, 6, 0.08)'
+                                ? 'rgba(217, 119, 6, 0.06)'
                                 : 'background.paper',
                         color: isConflict
                           ? 'error.main'
@@ -1141,17 +1189,38 @@ function RescheduleFlightWindowContent({
                               ? '#92400E'
                               : 'text.primary',
                         '&:hover': {
-                          bgcolor: isSelected ? SOFT_ACCENT.bgHover : 'action.hover',
+                          bgcolor: isConflict
+                            ? 'rgba(239, 68, 68, 0.15)'
+                            : isSelected
+                              ? SOFT_ACCENT.bgHover
+                              : 'action.hover',
                         },
                       }}
                     >
                       {label}
+                      {isBusy && (
+                        <Box
+                          component="span"
+                          aria-hidden="true"
+                          sx={{
+                            position: 'absolute',
+                            top: 5,
+                            right: 5,
+                            width: 5,
+                            height: 5,
+                            borderRadius: '50%',
+                            bgcolor: isConflict ? '#EF4444' : '#D97706',
+                          }}
+                        />
+                      )}
                     </Button>
                   );
 
                   return tooltip ? (
                     <Tooltip key={hour} title={<span style={{ whiteSpace: 'pre-line' }}>{tooltip}</span>}>
-                      <span>{btn}</span>
+                      <Box component="span" sx={{ display: 'block', width: '100%', minWidth: 0 }}>
+                        {btn}
+                      </Box>
                     </Tooltip>
                   ) : (
                     btn
@@ -1159,32 +1228,91 @@ function RescheduleFlightWindowContent({
                 })}
               </Box>
 
-              {/* Busy slots on active day */}
+              {/* Busy slots on active day: compact 2-column summary list */}
               {activeDaySlots.length > 0 && (
-                <Stack
-                  direction="row"
-                  spacing={0.75}
-                  sx={{ flexWrap: 'wrap', rowGap: 0.75, alignItems: 'center' }}
+                <Box
+                  sx={{
+                    px: 1.25,
+                    py: 0.9,
+                    borderRadius: '8px',
+                    border: '1px solid',
+                    borderColor: 'divider',
+                    bgcolor: 'action.hover',
+                  }}
                 >
-                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                    {t('Busy')}:
+                  <Typography
+                    variant="caption"
+                    color="text.secondary"
+                    sx={{ display: 'block', fontWeight: 600, mb: 0.5 }}
+                  >
+                    {`${t('Busy slots')} (${activeDaySlots.length})`}
                   </Typography>
-                  {activeDaySlots.map((slot, idx) => (
-                    <Chip
-                      key={`${slot.startAt}-${idx}`}
-                      size="small"
-                      color="warning"
-                      variant="outlined"
-                      label={`${formatSlotRange(slot, activeDayKey)}${slot.assetName ? ` · ${slot.assetName}` : ''}`}
-                      sx={{ height: 24, fontSize: '0.75rem', borderRadius: '6px' }}
-                    />
-                  ))}
-                </Stack>
+                  <Box
+                    sx={{
+                      display: 'grid',
+                      gridTemplateColumns:
+                        activeDaySlots.length > 1
+                          ? { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' }
+                          : '1fr',
+                      columnGap: 1.5,
+                      rowGap: 0.4,
+                      maxHeight: 82,
+                      overflowY: 'auto',
+                    }}
+                  >
+                    {activeDaySlots.map((slot, idx) => {
+                      const slotConflicting = Boolean(
+                        startDate &&
+                          endDate &&
+                          endDate.getTime() > startDate.getTime() &&
+                          slotsOverlap(
+                            startDate.getTime(),
+                            endDate.getTime(),
+                            new Date(slot.startAt).getTime(),
+                            new Date(slot.endAt).getTime(),
+                          ),
+                      );
+                      const text = `${formatSlotRange(slot, activeDayKey)}${slot.assetName ? ` · ${slot.assetName}` : ''}`;
+                      return (
+                        <Tooltip key={`${slot.startAt}-${idx}`} title={text}>
+                          <Stack
+                            direction="row"
+                            spacing={0.65}
+                            sx={{ alignItems: 'center', minWidth: 0 }}
+                          >
+                            <Box
+                              component="span"
+                              sx={{
+                                width: 6,
+                                height: 6,
+                                borderRadius: '50%',
+                                flexShrink: 0,
+                                bgcolor: slotConflicting ? '#EF4444' : '#D97706',
+                              }}
+                            />
+                            <Typography
+                              variant="caption"
+                              noWrap
+                              sx={{
+                                fontSize: '0.73rem',
+                                fontVariantNumeric: 'tabular-nums',
+                                fontWeight: slotConflicting ? 600 : 500,
+                                color: slotConflicting ? 'error.main' : 'text.primary',
+                              }}
+                            >
+                              {text}
+                            </Typography>
+                          </Stack>
+                        </Tooltip>
+                      );
+                    })}
+                  </Box>
+                </Box>
               )}
 
               {/* Free arbitrary date + exact time inputs (supports any hour/minute 00:00–23:59) */}
-              <Stack spacing={1.25}>
-                <Stack direction="row" spacing={1.25}>
+              <Stack spacing={1}>
+                <Stack direction="row" spacing={1}>
                   <TextField
                     fullWidth
                     size="small"
@@ -1192,8 +1320,8 @@ function RescheduleFlightWindowContent({
                     type="date"
                     value={startDateKey}
                     onChange={(e) => handleStartDateInput(e.target.value)}
-                    required
                     slotProps={{ inputLabel: { shrink: true } }}
+                    sx={{ '& .MuiInputBase-input': { fontVariantNumeric: 'tabular-nums' } }}
                   />
                   <TextField
                     fullWidth
@@ -1202,11 +1330,11 @@ function RescheduleFlightWindowContent({
                     type="time"
                     value={startTime}
                     onChange={(e) => handleStartTimeInput(e.target.value)}
-                    required
                     slotProps={{ inputLabel: { shrink: true } }}
+                    sx={{ '& .MuiInputBase-input': { fontVariantNumeric: 'tabular-nums' } }}
                   />
                 </Stack>
-                <Stack direction="row" spacing={1.25}>
+                <Stack direction="row" spacing={1}>
                   <TextField
                     fullWidth
                     size="small"
@@ -1214,8 +1342,8 @@ function RescheduleFlightWindowContent({
                     type="date"
                     value={endDateKey}
                     onChange={(e) => handleEndDateInput(e.target.value)}
-                    required
                     slotProps={{ inputLabel: { shrink: true } }}
+                    sx={{ '& .MuiInputBase-input': { fontVariantNumeric: 'tabular-nums' } }}
                   />
                   <TextField
                     fullWidth
@@ -1224,27 +1352,11 @@ function RescheduleFlightWindowContent({
                     type="time"
                     value={endTime}
                     onChange={(e) => setEndTime(e.target.value)}
-                    required
                     slotProps={{ inputLabel: { shrink: true } }}
+                    sx={{ '& .MuiInputBase-input': { fontVariantNumeric: 'tabular-nums' } }}
                   />
                 </Stack>
               </Stack>
-
-              {/* Conflict / validation feedback */}
-              {!isInvalidWindow && assignedConflicts.length > 0 && (
-                <Alert
-                  severity={canBypassConflict ? 'warning' : 'error'}
-                  sx={{ py: 0.5, borderRadius: '8px' }}
-                >
-                  {`${t('Schedule conflict')}: ${conflictSummary(assignedConflicts)}`}
-                </Alert>
-              )}
-
-              {startDate && endDate && endDate.getTime() <= startDate.getTime() && (
-                <Alert severity="error" sx={{ py: 0.5, borderRadius: '8px' }}>
-                  {t('Planned end must be after planned start.')}
-                </Alert>
-              )}
 
               <MutationProblemAlert
                 error={updateDispatchMutation.error}
@@ -1348,24 +1460,89 @@ function RescheduleFlightWindowContent({
         </Stack>
       </DialogContent>
 
-      <DialogActions sx={{ px: 3, py: 1.75 }}>
-        {mode === 'crew' ? (
-          <Button type="button" onClick={() => setMode('schedule')}>
-            {t('Back')}
-          </Button>
-        ) : (
-          <Button type="button" onClick={onClose}>
-            {t('Cancel')}
-          </Button>
-        )}
-        <LoadingButton
-          type="submit"
-          variant="contained"
-          loading={updateDispatchMutation.isPending}
-          disabled={isInvalidWindow || saveBlockedByConflict || saveBlockedForDecline}
-        >
-          {selectedPair ? t('Save changes') : t('Save schedule')}
-        </LoadingButton>
+      <DialogActions
+        sx={{
+          px: 3,
+          py: 1.5,
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: 1.25,
+        }}
+      >
+        <Box sx={{ minWidth: 0, flex: '1 1 240px' }}>
+          {startDate && endDate && endDate.getTime() <= startDate.getTime() ? (
+            <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', minWidth: 0 }}>
+              <ErrorOutlineRounded sx={{ fontSize: 17, color: 'error.main', flexShrink: 0 }} />
+              <Typography variant="body2" noWrap sx={{ color: 'error.main', fontWeight: 500 }}>
+                {t('Planned end must be after planned start.')}
+              </Typography>
+            </Stack>
+          ) : !isInvalidWindow && assignedConflicts.length > 0 ? (
+            <Tooltip title={`${t('Schedule conflict')}: ${conflictSummary(assignedConflicts)}`}>
+              <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', minWidth: 0 }}>
+                <ErrorOutlineRounded
+                  sx={{
+                    fontSize: 17,
+                    color: canBypassConflict ? 'warning.main' : 'error.main',
+                    flexShrink: 0,
+                  }}
+                />
+                <Typography
+                  variant="body2"
+                  noWrap
+                  sx={{
+                    color: canBypassConflict ? 'warning.main' : 'error.main',
+                    fontWeight: 500,
+                    fontVariantNumeric: 'tabular-nums',
+                  }}
+                >
+                  {`${t('Schedule conflict')}: ${conflictSummary(assignedConflicts)}`}
+                </Typography>
+              </Stack>
+            </Tooltip>
+          ) : !isInvalidWindow ? (
+            <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', minWidth: 0 }}>
+              <CheckCircleOutlineRounded
+                sx={{ fontSize: 17, color: 'success.main', flexShrink: 0 }}
+              />
+              <Typography
+                variant="body2"
+                noWrap
+                sx={{ color: 'success.main', fontWeight: 600 }}
+              >
+                {t('Available')}
+              </Typography>
+              <Typography
+                variant="body2"
+                noWrap
+                color="text.secondary"
+                sx={{ fontVariantNumeric: 'tabular-nums' }}
+              >
+                {`· ${formatDurationLabel(durationMinutes)}`}
+              </Typography>
+            </Stack>
+          ) : null}
+        </Box>
+
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexShrink: 0 }}>
+          {mode === 'crew' ? (
+            <Button type="button" onClick={() => setMode('schedule')}>
+              {t('Back')}
+            </Button>
+          ) : (
+            <Button type="button" onClick={onClose}>
+              {t('Cancel')}
+            </Button>
+          )}
+          <LoadingButton
+            type="submit"
+            variant="contained"
+            loading={updateDispatchMutation.isPending}
+            disabled={isInvalidWindow || saveBlockedByConflict || saveBlockedForDecline}
+          >
+            {selectedPair ? t('Save changes') : t('Save schedule')}
+          </LoadingButton>
+        </Stack>
       </DialogActions>
 
       {previewInspection && detailModal && (
