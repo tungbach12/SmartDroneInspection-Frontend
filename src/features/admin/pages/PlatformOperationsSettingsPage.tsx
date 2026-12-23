@@ -4,7 +4,9 @@ import {
   Box,
   Button,
   Divider,
+  FormControlLabel,
   Stack,
+  Switch,
   TextField,
   Typography,
 } from '@mui/material';
@@ -17,6 +19,7 @@ import { SettingsRow, UnsavedSettingsGuard } from '../components/AdminSettingsSh
 import { useLocale } from '@/shared/i18n/LocaleProvider';
 import { contractQueryKeys } from '@/features/contracts/api/contractApi';
 import {
+  DEFAULT_BLOCK_EARLY_INSPECTION_START,
   DEFAULT_GEOFENCE_PROXIMITY_BUFFER_METERS,
   DEFAULT_PRE_FLIGHT_VALIDITY_HOURS,
   GEOCODING_BUFFER_QUERY_KEY,
@@ -69,6 +72,7 @@ export default function PlatformOperationsSettingsPage({
   const [apiTimeoutInput, setApiTimeoutInput] = useState<string | null>(null);
   const [geofenceBufferInput, setGeofenceBufferInput] = useState<string | null>(null);
   const [preFlightHoursInput, setPreFlightHoursInput] = useState<string | null>(null);
+  const [blockEarlyStartInput, setBlockEarlyStartInput] = useState<boolean | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [pendingPayload, setPendingPayload] = useState<
@@ -95,6 +99,10 @@ export default function PlatformOperationsSettingsPage({
     settingsQuery.data?.preFlightValidityHours != null
       ? String(settingsQuery.data.preFlightValidityHours)
       : String(DEFAULT_PRE_FLIGHT_VALIDITY_HOURS);
+  const savedBlockEarlyStart =
+    typeof settingsQuery.data?.blockEarlyInspectionStart === 'boolean'
+      ? settingsQuery.data.blockEarlyInspectionStart
+      : DEFAULT_BLOCK_EARLY_INSPECTION_START;
 
   const effectiveValue = hoursInput !== null ? hoursInput : savedHours;
   const effectiveLeadDaysValue = leadDaysInput !== null ? leadDaysInput : savedLeadDays;
@@ -103,13 +111,16 @@ export default function PlatformOperationsSettingsPage({
     geofenceBufferInput !== null ? geofenceBufferInput : savedGeofenceBuffer;
   const effectivePreFlightHoursValue =
     preFlightHoursInput !== null ? preFlightHoursInput : savedPreFlightHours;
+  const effectiveBlockEarlyStart =
+    blockEarlyStartInput !== null ? blockEarlyStartInput : savedBlockEarlyStart;
 
   const isDirty = Boolean(
     effectiveValue !== savedHours ||
       effectiveLeadDaysValue !== savedLeadDays ||
       effectiveApiTimeoutValue !== savedApiTimeout ||
       effectiveGeofenceBufferValue !== savedGeofenceBuffer ||
-      effectivePreFlightHoursValue !== savedPreFlightHours,
+      effectivePreFlightHoursValue !== savedPreFlightHours ||
+      effectiveBlockEarlyStart !== savedBlockEarlyStart,
   );
 
   useEffect(() => {
@@ -122,6 +133,7 @@ export default function PlatformOperationsSettingsPage({
     setApiTimeoutInput(null);
     setGeofenceBufferInput(null);
     setPreFlightHoursInput(null);
+    setBlockEarlyStartInput(null);
     setValidationError(null);
   };
 
@@ -248,6 +260,7 @@ export default function PlatformOperationsSettingsPage({
       apiRequestTimeoutSeconds: parsedApiTimeout,
       geofenceProximityBufferMeters: parsedGeofenceBuffer,
       preFlightValidityHours: parsedPreFlightHours,
+      blockEarlyInspectionStart: effectiveBlockEarlyStart,
     });
   };
 
@@ -259,6 +272,7 @@ export default function PlatformOperationsSettingsPage({
     setApiTimeoutInput(null);
     setGeofenceBufferInput(null);
     setPreFlightHoursInput(null);
+    setBlockEarlyStartInput(null);
     setPendingPayload(null);
     setSaveSuccess(true);
   };
@@ -535,6 +549,49 @@ export default function PlatformOperationsSettingsPage({
                     step: 1,
                   },
                 }}
+              />
+            </SettingsRow>
+
+            <Divider />
+
+            <SettingsRow
+              title={
+                locale === 'vi'
+                  ? 'Chặn bắt đầu phiên bay trước giờ hẹn'
+                  : 'Block early field session start'
+              }
+              description={
+                locale === 'vi'
+                  ? 'Mặc định tắt (cho phép bắt đầu trước giờ hẹn). Khi bật, Inspector không thể bắt đầu phiên bay thường trước thời điểm đã lên lịch.'
+                  : 'Disabled by default (allows starting ahead of schedule). When enabled, Inspectors cannot start a normal field session before the scheduled start time.'
+              }
+            >
+              <FormControlLabel
+                control={
+                  <Switch
+                    checked={effectiveBlockEarlyStart}
+                    onChange={(event) => setBlockEarlyStartInput(event.target.checked)}
+                    slotProps={{
+                      input: {
+                        'aria-label':
+                          locale === 'vi'
+                            ? 'Chặn bắt đầu phiên bay trước giờ hẹn'
+                            : 'Block early field session start',
+                      },
+                    }}
+                  />
+                }
+                label={
+                  <Typography variant="body2" sx={{ fontWeight: 500 }}>
+                    {effectiveBlockEarlyStart
+                      ? locale === 'vi'
+                        ? 'Đang bật — chặn bắt đầu sớm'
+                        : 'Enabled — block early start'
+                      : locale === 'vi'
+                        ? 'Đang tắt — cho phép bắt đầu sớm'
+                        : 'Disabled — allow early start'}
+                  </Typography>
+                }
               />
             </SettingsRow>
 

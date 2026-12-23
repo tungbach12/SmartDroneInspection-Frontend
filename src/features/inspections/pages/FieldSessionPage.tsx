@@ -87,7 +87,10 @@ import {
   type SmartDroneHubTelemetry,
 } from '../api/smartDroneHubApi';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
-import { usePreFlightValidityHours } from '@/features/admin/api/operationsSettingsApi';
+import {
+  useBlockEarlyInspectionStart,
+  usePreFlightValidityHours,
+} from '@/features/admin/api/operationsSettingsApi';
 import {
   localizeChecklistText,
   localizeInspectionItemLabel,
@@ -720,6 +723,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
     };
   }, []);
   const preFlightValidityHours = usePreFlightValidityHours();
+  const blockEarlyInspectionStart = useBlockEarlyInspectionStart();
   const [preFlightChecked, setPreFlightChecked] = useState<string[]>([]);
   const [turnaroundOpen, setTurnaroundOpen] = useState(false);
   const [turnaroundChecked, setTurnaroundChecked] = useState<string[]>([]);
@@ -1014,6 +1018,8 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
   const plannedStartMs = inspection?.plannedStartAt
     ? new Date(inspection.plannedStartAt).getTime()
     : Number.NaN;
+  const isBeforeScheduledStart =
+    blockEarlyInspectionStart && Number.isFinite(plannedStartMs) && nowMs < plannedStartMs;
   const defaultPermitValidFromIso = new Date(
     Number.isFinite(plannedStartMs) ? Math.min(nowMs, plannedStartMs) : nowMs,
   ).toISOString();
@@ -2587,6 +2593,18 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                             </Alert>
                           )}
 
+                          {!openSession &&
+                            inspection.status === 'SCHEDULED' &&
+                            !isWindowExpired &&
+                            isBeforeScheduledStart && (
+                              <Alert severity="warning" sx={{ borderRadius: '10px' }}>
+                                {tr(
+                                  'Chưa tới giờ hẹn bay. Chính sách hệ thống đang chặn bắt đầu phiên bay sớm.',
+                                  'The scheduled start time has not arrived yet. Early field session start is currently blocked by platform policy.',
+                                )}
+                              </Alert>
+                            )}
+
                           <MutationProblemAlert
                             error={startSession.error}
                             isError={startSession.isError}
@@ -2647,7 +2665,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
                           variant="contained"
                           color={requiresUnsafeWeatherOverride ? 'warning' : 'primary'}
                           loading={startSession.isPending}
-                          disabled={!canStart || !canStartWithWeatherGate}
+                          disabled={!canStart || !canStartWithWeatherGate || isBeforeScheduledStart}
                           onClick={() => {
                             const payload = buildPreFlightPayload();
                             if (!payload) return;
@@ -4007,6 +4025,14 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
               </Paper>
 
               {renderUnsafeWeatherOverrideGate()}
+              {isBeforeScheduledStart && (
+                <Alert severity="warning">
+                  {tr(
+                    'Chưa tới giờ hẹn bay. Chính sách hệ thống đang chặn bắt đầu phiên bay sớm.',
+                    'The scheduled start time has not arrived yet. Early field session start is currently blocked by platform policy.',
+                  )}
+                </Alert>
+              )}
               <Alert severity="info">
                 {t('Starting records the Inspector’s session in software. It does not arm the aircraft or grant flight authorization.')}
               </Alert>
@@ -4039,7 +4065,7 @@ export default function FieldSessionPage({ stage }: FieldSessionPageProps = {}) 
               variant="contained"
               color={requiresUnsafeWeatherOverride ? 'warning' : 'primary'}
               loading={startSession.isPending}
-              disabled={!canStartWithWeatherGate}
+              disabled={!canStartWithWeatherGate || isBeforeScheduledStart}
             >
               {requiresUnsafeWeatherOverride
                 ? tr('Xác nhận & Bắt đầu', 'Override & Start')

@@ -34,6 +34,7 @@ describe('PlatformOperationsSettingsPage', () => {
       apiRequestTimeoutSeconds: 120,
       geofenceProximityBufferMeters: 50,
       preFlightValidityHours: 2,
+      blockEarlyInspectionStart: false,
       updatedByUserId: null,
       updatedAt: null,
     });
@@ -43,6 +44,7 @@ describe('PlatformOperationsSettingsPage', () => {
       apiRequestTimeoutSeconds: 240,
       geofenceProximityBufferMeters: 120,
       preFlightValidityHours: 4,
+      blockEarlyInspectionStart: true,
       updatedByUserId: 'admin-1',
       updatedAt: '2026-11-27T10:00:00Z',
     });
@@ -64,18 +66,23 @@ describe('PlatformOperationsSettingsPage', () => {
     const preFlightHoursInput = screen.getByLabelText(
       /Pre-flight validity window \(hours\)/i,
     ) as HTMLInputElement;
+    const blockEarlySwitch = screen.getByLabelText(
+      /Block early field session start/i,
+    ) as HTMLInputElement;
 
     expect(hoursInput.value).toBe('24');
     expect(leadDaysInput.value).toBe('20');
     expect(apiTimeoutInput.value).toBe('120');
     expect(geofenceInput.value).toBe('50');
     expect(preFlightHoursInput.value).toBe('2');
+    expect(blockEarlySwitch.checked).toBe(false);
 
     fireEvent.change(hoursInput, { target: { value: '36' } });
     fireEvent.change(leadDaysInput, { target: { value: '10' } });
     fireEvent.change(apiTimeoutInput, { target: { value: '240' } });
     fireEvent.change(geofenceInput, { target: { value: '120' } });
     fireEvent.change(preFlightHoursInput, { target: { value: '4' } });
+    fireEvent.click(blockEarlySwitch);
     expect(screen.getByText('Unsaved changes')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Save settings/i }));
     fireEvent.click(await screen.findByRole('button', { name: /Confirm save/i }));
@@ -87,6 +94,7 @@ describe('PlatformOperationsSettingsPage', () => {
         apiRequestTimeoutSeconds: 240,
         geofenceProximityBufferMeters: 120,
         preFlightValidityHours: 4,
+        blockEarlyInspectionStart: true,
       });
     });
 
