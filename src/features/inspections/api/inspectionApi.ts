@@ -482,6 +482,7 @@ export type InspectionStatus =
 export type AssignmentStatus = 'PENDING_ACCEPTANCE' | 'ACCEPTED' | 'DECLINED';
 
 export type InspectionSortOrder =
+  | 'CREATED_DESC'
   | 'PRIORITY'
   | 'SCHEDULE_ASC'
   | 'SCHEDULE_DESC'

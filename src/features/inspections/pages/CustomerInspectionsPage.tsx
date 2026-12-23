@@ -143,7 +143,7 @@ export function CustomerInspectionsPage() {
 
   const [quickFilter, setQuickFilter] = useState<CustomerQuickFilter>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortOrder, setSortOrder] = useState<InspectionSortOrder>('PRIORITY');
+  const [sortOrder, setSortOrder] = useState<InspectionSortOrder>('CREATED_DESC');
   const [page, setPage] = useState(1);
   const [pageSize] = useState(10);
   const [selectedWorkDetailId, setSelectedWorkDetailId] = useState<string | null>(null);
@@ -156,7 +156,7 @@ export function CustomerInspectionsPage() {
     () => ({
       page: 1,
       pageSize: 100,
-      ...(sortOrder !== 'PRIORITY' ? { sort: sortOrder } : {}),
+      ...(sortOrder !== 'CREATED_DESC' ? { sort: sortOrder } : {}),
     }),
     [sortOrder],
   );
@@ -488,7 +488,8 @@ export function CustomerInspectionsPage() {
                 },
               }}
             >
-              <MenuItem value="PRIORITY">{t('Priority (default)')}</MenuItem>
+              <MenuItem value="CREATED_DESC">{t('Newest created (default)')}</MenuItem>
+              <MenuItem value="PRIORITY">{t('Priority')}</MenuItem>
               <MenuItem value="SCHEDULE_DESC">{t('Latest schedule')}</MenuItem>
               <MenuItem value="SCHEDULE_ASC">{t('Upcoming first')}</MenuItem>
               <MenuItem value="AMOUNT_DESC">{t('Highest fee')}</MenuItem>
@@ -548,14 +549,14 @@ export function CustomerInspectionsPage() {
                     : t('Inspections scheduled for your organization will appear here.')
                 }
                 action={
-                  quickFilter !== 'ALL' || searchQuery.trim() || sortOrder !== 'PRIORITY' ? (
+                  quickFilter !== 'ALL' || searchQuery.trim() || sortOrder !== 'CREATED_DESC' ? (
                     <Button
                       size="small"
                       variant="outlined"
                       onClick={() => {
                         setQuickFilter('ALL');
                         setSearchQuery('');
-                        setSortOrder('PRIORITY');
+                        setSortOrder('CREATED_DESC');
                         setPage(1);
                       }}
                       sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}

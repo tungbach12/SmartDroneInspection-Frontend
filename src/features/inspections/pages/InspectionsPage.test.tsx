@@ -814,7 +814,7 @@ describe('InspectionsPage', () => {
     expect(screen.getByTestId('location').textContent).toBe('/admin/inspections/adm-live-1/audit');
   });
 
-  it('sends server-side sort orders with Priority (default) and resets to page 1 without local reordering on InspectionsPage', async () => {
+  it('defaults to Newest created (default) and sends server-side sort orders including Priority on InspectionsPage', async () => {
     signInAs(['MANAGER']);
     mocks.listQuery = {
       data: {
@@ -846,11 +846,15 @@ describe('InspectionsPage', () => {
 
     renderPage('/manager/inspections');
 
-    expect(await screen.findByText('Priority (default)')).toBeTruthy();
+    expect(await screen.findByText('Newest created (default)')).toBeTruthy();
     expect(mocks.useInspectionsArgs?.[0]).toEqual({ page: 1, pageSize: 10 });
 
     fireEvent.click(screen.getByRole('button', { name: 'Go to page 2' }));
     expect(mocks.useInspectionsArgs?.[0]).toEqual({ page: 2, pageSize: 10 });
+
+    fireEvent.mouseDown(screen.getByLabelText('Sort inspections'));
+    fireEvent.click(screen.getByRole('option', { name: 'Priority' }));
+    expect(mocks.useInspectionsArgs?.[0]).toEqual({ page: 1, pageSize: 10, sort: 'PRIORITY' });
 
     fireEvent.mouseDown(screen.getByLabelText('Sort inspections'));
     fireEvent.click(screen.getByRole('option', { name: 'Highest value' }));
@@ -869,7 +873,7 @@ describe('InspectionsPage', () => {
     expect(mocks.useInspectionsArgs?.[0]).toEqual({ page: 1, pageSize: 10, sort: 'SCHEDULE_DESC' });
 
     fireEvent.mouseDown(screen.getByLabelText('Sort inspections'));
-    fireEvent.click(screen.getByRole('option', { name: 'Priority (default)' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Newest created (default)' }));
     expect(mocks.useInspectionsArgs?.[0]).toEqual({ page: 1, pageSize: 10 });
   });
 
@@ -903,8 +907,16 @@ describe('InspectionsPage', () => {
 
     renderPage('/client/inspections');
 
-    expect(await screen.findByText('Priority (default)')).toBeTruthy();
+    expect(await screen.findByText('Newest created (default)')).toBeTruthy();
     expect(mocks.useInspectionsArgs).toEqual([{ page: 1, pageSize: 100 }, true, true]);
+
+    fireEvent.mouseDown(screen.getByLabelText('Sort inspections'));
+    fireEvent.click(screen.getByRole('option', { name: 'Priority' }));
+    expect(mocks.useInspectionsArgs).toEqual([
+      { page: 1, pageSize: 100, sort: 'PRIORITY' },
+      true,
+      true,
+    ]);
 
     fireEvent.mouseDown(screen.getByLabelText('Sort inspections'));
     fireEvent.click(screen.getByRole('option', { name: 'Highest fee' }));

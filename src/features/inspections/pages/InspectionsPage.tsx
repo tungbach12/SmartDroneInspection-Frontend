@@ -184,7 +184,7 @@ export default function InspectionsPage() {
     VALID_STATUS_FILTERS.has(rawStatusParam) ? rawStatusParam : 'ALL',
   );
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortOrder, setSortOrder] = useState<InspectionSortOrder>('PRIORITY');
+  const [sortOrder, setSortOrder] = useState<InspectionSortOrder>('CREATED_DESC');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
@@ -201,7 +201,7 @@ export default function InspectionsPage() {
           : 'all';
   const initialAssignmentFilter = rawViewParam === 'pending' ? 'PENDING' : 'ALL';
 
-  const sortParam = sortOrder !== 'PRIORITY' ? { sort: sortOrder } : {};
+  const sortParam = sortOrder !== 'CREATED_DESC' ? { sort: sortOrder } : {};
   const listFilters = useMemo(
     () => ({
       page,
@@ -582,7 +582,8 @@ export default function InspectionsPage() {
                 setPage(1);
               }}
               sortOptions={[
-                { value: 'PRIORITY', label: t('Priority (default)') },
+                { value: 'CREATED_DESC', label: t('Newest created (default)') },
+                { value: 'PRIORITY', label: t('Priority') },
                 { value: 'SCHEDULE_DESC', label: t('Latest schedule') },
                 { value: 'SCHEDULE_ASC', label: t('Upcoming first') },
                 { value: 'AMOUNT_DESC', label: t('Highest value') },
@@ -639,14 +640,14 @@ export default function InspectionsPage() {
                             : t(view === 'reports' ? 'Inspection reports will appear here.' : 'Inspections you can see will appear here.')
                         }
                         action={
-                          statusFilter !== 'ALL' || searchQuery.trim() || sortOrder !== 'PRIORITY' ? (
+                          statusFilter !== 'ALL' || searchQuery.trim() || sortOrder !== 'CREATED_DESC' ? (
                             <Button
                               size="small"
                               variant="outlined"
                               onClick={() => {
                                 setStatusFilter('ALL');
                                 setSearchQuery('');
-                                setSortOrder('PRIORITY');
+                                setSortOrder('CREATED_DESC');
                                 setPage(1);
                               }}
                               sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}

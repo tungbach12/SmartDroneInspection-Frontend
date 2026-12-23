@@ -2885,6 +2885,7 @@
   "Default (eligibility & name)": "Mặc định (đạt điều kiện & tên)",
   "Default order": "Thứ tự mặc định",
   "Needs action": "Cần xử lý",
+  "Newest created (default)": "Mới tạo nhất (mặc định)",
   "Priority (default)": "Ưu tiên (mặc định)",
   "Latest schedule": "Lịch mới nhất",
   "Upcoming first": "Sắp bay trước",
