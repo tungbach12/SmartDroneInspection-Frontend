@@ -1,5 +1,5 @@
 import { ManualPayout } from '../ManualPayout';
-import { FinanceSummary, FinanceTimeline } from '../FinanceTimeline';
+import { ReceiptMenu, FinanceSummary, FinanceTimeline } from '../FinanceTimeline';
 import { useQuery } from '@tanstack/react-query';
 import { contractApi } from '../../api/contractApi';
 import { FullRefundPanel } from '../FullRefundPanel';
@@ -313,7 +313,10 @@ export function PlatformFinanceDetailDialog({
               {vi?'Xem yêu cầu':t('Open service request')}
             </Button>
           )}
-          {onDownloadInvoicePdf && (
+          {detail && (detail.refundedAmount ?? 0) > 0 ? (
+            <ReceiptMenu key={detail.occurrenceId} occurrenceId={detail.occurrenceId}
+              viewer={readOnly ? 'admin' : 'manager'} onPayment={onDownloadInvoicePdf} busy={downloadingPdf} />
+          ) : onDownloadInvoicePdf && (
             <LoadingButton
               size="small"
               variant="outlined"

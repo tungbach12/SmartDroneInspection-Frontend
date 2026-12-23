@@ -1,5 +1,5 @@
 import { completeHistory } from './financePages';
-import { FinanceSummary, FinanceTimeline, settlementLabel } from '../FinanceTimeline';
+import { ReceiptMenu, FinanceSummary, FinanceTimeline, settlementLabel } from '../FinanceTimeline';
 import { FullRefundPanel } from '../FullRefundPanel';
 import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -1140,9 +1140,14 @@ export function CustomerBillingPage() {
               );
             })()}
         </DialogContent>
-        <DialogActions sx={{ flexWrap: 'wrap', gap: 1, px: 3, py: 1.75 }}>
-          {matchedDetailInspectionId && (
-            <>
+        <DialogActions disableSpacing sx={{
+          display: { xs: 'grid', sm: 'flex' }, gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+          flexWrap: 'wrap', gap: 1, px: { xs: 1.5, sm: 3 }, py: 1.25,
+        }}>
+          {detail && (detail.refundedAmount ?? 0) > 0 ? (
+            <ReceiptMenu key={detail.occurrenceId} occurrenceId={detail.occurrenceId} viewer="customer"
+              onPayment={matchedDetailInspectionId ? () => handleDownloadPaymentDocument(matchedDetailInspectionId, true) : undefined} />
+          ) : matchedDetailInspectionId && (
               <Button
                 size="small"
                 variant="outlined"
@@ -1157,6 +1162,8 @@ export function CustomerBillingPage() {
               >
                 {t('Download receipt (PDF)')}
               </Button>
+          )}
+          {matchedDetailInspectionId && (
               <Button
                 size="small"
                 endIcon={<OpenInNewRoundedIcon fontSize="small" />}
@@ -1167,7 +1174,6 @@ export function CustomerBillingPage() {
               >
                 {t('Open inspection')}
               </Button>
-            </>
           )}
           {detail && (
             <Button

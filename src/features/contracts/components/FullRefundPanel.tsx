@@ -76,8 +76,8 @@ export function FullRefundPanel({ requestId, occurrenceId, customer, actionsOnly
             <Alert severity="info">{data.inspectorPaid
               ? label('Inspector đã nhận tiền. Công ty chịu toàn bộ khoản hoàn.', 'Inspector already paid. The platform covers the full refund.')
               : label('Sau khi hoàn tiền, công ty vẫn trả đủ thù lao cho Inspector.', 'The Inspector remains entitled to the full payout after the refund.')}
-              {' '}{label('Xem bằng chứng nếu có trong trò chuyện hợp đồng theo mã trên.', 'Check the contract chat for evidence using the reference above.')}
             </Alert>
+            <RefundEvidence requestId={requestId} reference={row.requestReference} />
             <Button variant="contained" disabled={busy || !!text.trim()}
               onClick={() => void run(() => contractApi.approveRefund(requestId, occurrenceId, row.id))}>
               {label('Duyệt hoàn 100%', 'Approve full refund')}
@@ -121,4 +121,56 @@ export function FullRefundPanel({ requestId, occurrenceId, customer, actionsOnly
       {!customer && data.eligible && <Typography variant="body2">{label('Chưa có yêu cầu chờ duyệt.', 'No pending requests.')}</Typography>}
     </Stack>
   );
+}
+
+function RefundEvidence({ requestId, reference }: { requestId: string; reference: string }) {
+  const vi = useLocale().locale === 'vi';
+  const [failed, setFailed] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const evidence = useQuery({
+    queryKey: ['refund-evidence', requestId, reference],
+    queryFn: async () => {
+      const request = await contractApi.getRequest(requestId);
+      return request.messages
+        .filter(m => request.ownerCustomerId && m.authorUserId === request.ownerCustomerId
+          && m.body === 'Refund evidence - ' + reference)
+        .flatMap(m => (m.attachments ?? []).map(file => ({ messageId: m.id, file })));
+    },
+    retry: false,
+  });
+
+  async function download(messageId: string, id: string, name: string) {
+    setFailed(false);
+    setLoading(true);
+    try {
+      const blob = await contractApi.downloadMessageAttachment(requestId, messageId, id);
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = name;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+    } catch {
+      setFailed(true);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  if (evidence.isError) return (
+    <Alert severity="warning" action={<Button onClick={() => void evidence.refetch()}>{vi ? 'Thử lại' : 'Retry'}</Button>}>
+      {vi ? 'Không tải được danh sách bằng chứng.' : 'Could not load evidence.'}
+    </Alert>
+  );
+  if (!evidence.data) return <Typography variant="caption">{vi ? 'Đang tải bằng chứng…' : 'Loading evidence…'}</Typography>;
+  if (!evidence.data.length) return <Typography variant="caption">{vi ? 'Khách hàng không đính kèm tệp.' : 'No evidence attached.'}</Typography>;
+  return <Stack spacing={0.5}>
+    {evidence.data.map(({ messageId, file }) => (
+      <Button key={file.id} variant="outlined" size="small" disabled={loading}
+        sx={{ textTransform: 'none', whiteSpace: 'normal', overflowWrap: 'anywhere' }}
+        onClick={() => void download(messageId, file.id, file.fileName)}>
+        {vi ? 'Tải bằng chứng' : 'Download evidence'} · {file.fileName}
+      </Button>
+    ))}
+    {failed && <Alert severity="error">{vi ? 'Không tải được tệp. Vui lòng thử lại.' : 'Could not download the attachment. Try again.'}</Alert>}
+  </Stack>;
 }

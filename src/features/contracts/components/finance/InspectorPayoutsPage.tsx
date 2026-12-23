@@ -475,7 +475,10 @@ export function InspectorPayoutsPage() {
             </Stack>
           )}
         </DialogContent>
-        <DialogActions>
+        <DialogActions disableSpacing sx={{
+          display: { xs: 'grid', sm: 'flex' }, gridTemplateColumns: 'minmax(0, 1fr)',
+          gap: 0.75, px: 2, py: 1.25, flexWrap: 'wrap',
+        }}>
           {detail?.inspectionId && (
             <Button
               variant="outlined"

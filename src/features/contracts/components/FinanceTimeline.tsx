@@ -4,7 +4,8 @@ import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded';
 import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
 import HistoryRounded from '@mui/icons-material/HistoryRounded';
 import { useState } from 'react';
-import { Alert, Box, Button, Stack, Typography } from '@mui/material';
+import DownloadRounded from '@mui/icons-material/DownloadRounded';
+import { Alert, Box, Button, Menu, MenuItem, Stack, Typography } from '@mui/material';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/shared/api/client';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
@@ -170,18 +171,11 @@ export function FinanceTimeline({occurrenceId,viewer}:{occurrenceId:string;viewe
   const vi=locale==='vi';
   const internal=viewer==='manager'||viewer==='admin';
   const [failed,setFailed]=useState(false);
-  const path='/contracts/finance-timeline/'+occurrenceId;
-  const {data,isError,isLoading,refetch}=useQuery({queryKey:['finance-timeline',occurrenceId,viewer],queryFn:async()=>(await api.get<Timeline>(path)).data,retry:false});
-  async function download(id:string,refund=false) {
+  const {data,isError,isLoading,refetch} = useFinanceTimeline(occurrenceId, viewer);
+  async function download(id: string, refund = false) {
     setFailed(false);
-    try {
-      const {data:file}=await api.get<Blob>(path+(refund?'/refunds/'+id+'/receipt':'/proofs/'+id),{responseType:'blob'});
-      const link=document.createElement('a');
-      link.href=URL.createObjectURL(file);
-      link.download=(refund?'refund-':'transfer-')+id+'.'+file.type.split('/')[1];
-      link.click();
-      setTimeout(()=>URL.revokeObjectURL(link.href),10000);
-    } catch {setFailed(true);}
+    try { await downloadDocument(occurrenceId, id, refund); }
+    catch { setFailed(true); }
   }
   const proofs=(data?.proofs ?? []).filter(p=>internal || p.kind===(viewer==='customer'?'REFUND':'PAYOUT'));
   const sectionStyle={
@@ -290,4 +284,75 @@ export function FinanceTimeline({occurrenceId,viewer}:{occurrenceId:string;viewe
       </Stack>)}
     </Box>}
   </Stack>;
+}
+
+function useFinanceTimeline(occurrenceId: string, viewer: Viewer) {
+  return useQuery({
+    queryKey: ['finance-timeline', occurrenceId, viewer],
+    queryFn: async () => (await api.get<Timeline>('/contracts/finance-timeline/' + occurrenceId)).data,
+    retry: false,
+  });
+}
+
+async function downloadDocument(occurrenceId: string, id: string, refund: boolean) {
+  const path = '/contracts/finance-timeline/' + occurrenceId;
+  const suffix = refund ? '/refunds/' + id + '/receipt' : '/proofs/' + id;
+  const { data: file } = await api.get<Blob>(path + suffix, { responseType: 'blob' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(file);
+  link.download = (refund ? 'refund-' : 'transfer-') + id + '.' + file.type.split('/')[1];
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+}
+
+export function ReceiptMenu({ occurrenceId, viewer, onPayment, busy }: {
+  occurrenceId: string;
+  viewer: Exclude<Viewer, 'inspector'>;
+  onPayment?: (() => void) | undefined;
+  busy?: boolean | undefined;
+}) {
+  const vi = useLocale().locale === 'vi';
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const { data, isLoading, refetch } = useFinanceTimeline(occurrenceId, viewer);
+  const refunds = data?.entries.filter(e => e.kind === 'REFUNDED' && e.refundId) ?? [];
+
+  async function downloadRefund(id: string) {
+    setFailed(false);
+    setPending(true);
+    try {
+      await downloadDocument(occurrenceId, id, true);
+      setAnchor(null);
+    } catch {
+      setFailed(true);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return <>
+    <Button variant="outlined" size="small" startIcon={<DownloadRounded fontSize="small" />}
+      aria-haspopup="menu" aria-expanded={!!anchor} disabled={busy || pending}
+      sx={{ textTransform: 'none', borderRadius: '8px', fontWeight: 600 }}
+      onClick={e => { setFailed(false); setAnchor(e.currentTarget); }}>
+      {vi ? 'Tải biên lai' : 'Receipts'}
+    </Button>
+    <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
+      {onPayment && <MenuItem onClick={() => { setAnchor(null); onPayment(); }}>
+        {vi ? 'Biên lai thanh toán gốc (PDF)' : 'Original payment receipt (PDF)'}
+      </MenuItem>}
+      {refunds.map(e => (
+        <MenuItem key={e.refundId} disabled={pending} sx={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}
+          onClick={() => void downloadRefund(e.refundId!)}>
+          {vi ? 'Biên lai hoàn tiền (PDF)' : 'Refund receipt (PDF)'}
+          {refunds.length > 1 && ' · ' + (e.reference || e.at)}
+        </MenuItem>
+      ))}
+      {!refunds.length && <MenuItem disabled={isLoading} onClick={() => void refetch()}>
+        {isLoading ? '…' : vi ? 'Tải lại thông tin hoàn tiền' : 'Reload refund details'}
+      </MenuItem>}
+      {failed && <Alert severity="error">{vi ? 'Không tải được biên lai. Vui lòng thử lại.' : 'Download failed. Try again.'}</Alert>}
+    </Menu>
+  </>;
 }

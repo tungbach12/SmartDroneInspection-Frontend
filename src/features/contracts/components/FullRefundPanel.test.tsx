@@ -6,6 +6,7 @@ import { contractApi } from '../api/contractApi';
 
 vi.mock('../api/contractApi', () => ({
   contractApi: {
+    getRequest: vi.fn(async () => ({ messages: [] })), downloadMessageAttachment: vi.fn(),
     refundReview: vi.fn(), requestFullRefund: vi.fn(), approveRefund: vi.fn(),
     cancelOccurrenceRefund: vi.fn(), completeOccurrenceRefund: vi.fn(),
   },
@@ -74,4 +75,25 @@ it('does not offer another request for a refunded payment', async () => {
   open('REFUNDED', true);
   expect(await screen.findByText(/Refunded/)).toBeTruthy();
   expect(screen.queryByText('Request full refund')).toBeNull();
+});
+
+it('only downloads evidence for the requesting customer and exact refund reference', async () => {
+  const message = (id: string, authorUserId: string, reference: string) => ({
+    id, authorUserId, body: 'Refund evidence - ' + reference,
+    attachments: [{ id: 'file-' + id, fileName: id + '.pdf' }],
+  });
+  vi.mocked(contractApi.getRequest).mockResolvedValueOnce({
+    ownerCustomerId: 'owner',
+    messages: [
+      message('wrong', 'other', 'FULL-1'), message('later', 'owner', 'FULL-10'),
+      message('right', 'owner', 'FULL-1'),
+    ],
+  } as unknown as Awaited<ReturnType<typeof contractApi.getRequest>>);
+  vi.mocked(contractApi.downloadMessageAttachment).mockRejectedValueOnce(new Error('Offline'));
+  open('REQUESTED');
+  fireEvent.click(await screen.findByText(/Download evidence.*right.pdf/));
+  expect(screen.queryByText(/wrong.pdf|later.pdf/)).toBeNull();
+  expect(contractApi.downloadMessageAttachment).toHaveBeenCalledWith('req', 'right', 'file-right');
+  expect(await screen.findByText(/Could not download the attachment/)).toBeTruthy();
+  expect(contractApi.approveRefund).not.toHaveBeenCalled();
 });
