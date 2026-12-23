@@ -918,4 +918,115 @@ describe('InspectionsPage', () => {
     expect(within(renderedRows[0]!).getByText('Customer Server First')).toBeTruthy();
     expect(within(renderedRows[1]!).getByText('Customer Server Second')).toBeTruthy();
   });
+
+  it('filters Manager and Inspector lists with role-aware Needs action status option', async () => {
+    signInAs(['MANAGER']);
+    mocks.listQuery = {
+      data: {
+        items: [
+          {
+            ...listedInspection(),
+            id: 'mgr-review',
+            assetName: 'Review Asset',
+            status: 'UNDER_REVIEW',
+            reportStatus: 'SUBMITTED',
+          },
+          {
+            ...listedInspection(),
+            id: 'mgr-payout',
+            assetName: 'Payout Asset',
+            status: 'COMPLETED',
+            reportStatus: 'PUBLISHED',
+            paymentStatus: 'PAID',
+            payoutStatus: 'ELIGIBLE',
+          },
+          {
+            ...listedInspection(),
+            id: 'mgr-flying',
+            assetName: 'Flying Asset',
+            status: 'IN_PROGRESS',
+          },
+          {
+            ...listedInspection(),
+            id: 'mgr-settled',
+            assetName: 'Settled Asset',
+            status: 'COMPLETED',
+            reportStatus: 'PUBLISHED',
+            paymentStatus: 'PAID',
+            payoutStatus: 'PAID',
+          },
+        ],
+        page: 1,
+        pageSize: 10,
+        totalCount: 4,
+        totalPages: 1,
+      },
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    const firstRender = renderPage('/manager/inspections');
+    fireEvent.mouseDown(screen.getByLabelText('Filter by status'));
+    fireEvent.click(screen.getByRole('option', { name: 'Needs action' }));
+    expect(mocks.useInspectionsArgs?.[0]).toEqual({
+      page: 1,
+      pageSize: 10,
+      status: 'NEEDS_ACTION',
+    });
+    expect(screen.getByText('Review Asset')).toBeTruthy();
+    expect(screen.getByText('Payout Asset')).toBeTruthy();
+    expect(screen.queryByText('Flying Asset')).toBeNull();
+    expect(screen.queryByText('Settled Asset')).toBeNull();
+    firstRender.unmount();
+
+    signInAs(['INSPECTOR']);
+    mocks.listQuery = {
+      data: {
+        items: [
+          {
+            ...listedInspection(),
+            id: 'insp-returned',
+            assetName: 'Returned Asset',
+            status: 'FIELD_COMPLETED',
+            reportStatus: 'RETURNED',
+          },
+          {
+            ...listedInspection(),
+            id: 'insp-review',
+            assetName: 'Waiting Manager Asset',
+            status: 'UNDER_REVIEW',
+            reportStatus: 'SUBMITTED',
+          },
+          {
+            ...listedInspection(),
+            id: 'insp-declined',
+            assetName: 'Declined Asset',
+            status: 'SCHEDULED',
+            assignmentStatus: 'DECLINED',
+            reassignmentRequired: true,
+          },
+        ],
+        page: 1,
+        pageSize: 10,
+        totalCount: 3,
+        totalPages: 1,
+      },
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    renderPage('/operations/inspections');
+    fireEvent.mouseDown(screen.getByLabelText('Filter by status'));
+    fireEvent.click(screen.getByRole('option', { name: 'Needs action' }));
+    expect(mocks.useInspectionsArgs?.[0]).toEqual({
+      page: 1,
+      pageSize: 10,
+      status: 'NEEDS_ACTION',
+    });
+    expect(screen.getByText('Returned Asset')).toBeTruthy();
+    expect(screen.queryByText('Waiting Manager Asset')).toBeNull();
+    expect(screen.queryByText('Declined Asset')).toBeNull();
+  });
 });

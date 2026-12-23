@@ -53,6 +53,7 @@ const EMPTY_ITEMS: never[] = [];
 
 const VALID_STATUS_FILTERS = new Set([
   'ALL',
+  'NEEDS_ACTION',
   'OVERDUE',
   'REASSIGNMENT_REQUIRED',
   'PENDING_ACCEPTANCE',
@@ -86,6 +87,66 @@ function isAbortedRow(item: InspectionListItem): boolean {
   return (
     (item.status === 'SCHEDULED' || item.status === 'FIELD_COMPLETED') &&
     item.latestSessionStatus === 'ABORTED'
+  );
+}
+
+function isSubmittedReviewRow(item: InspectionListItem): boolean {
+  return (
+    item.status !== 'CANCELLED' &&
+    (item.status === 'UNDER_REVIEW' ||
+      item.pendingAction === 'REPORT_REVIEW' ||
+      item.reportStatus === 'SUBMITTED')
+  );
+}
+
+function isNeedsActionRow(item: InspectionListItem, roleView: InspectionRoleView): boolean {
+  if (item.status === 'CANCELLED') {
+    return false;
+  }
+  if (roleView === 'manager') {
+    const payout = (item.payoutStatus ?? '').toUpperCase();
+    const payoutDue =
+      item.reportStatus === 'APPROVED' ||
+      ((item.reportStatus === 'PUBLISHED' || item.status === 'COMPLETED') &&
+        item.paymentStatus === 'PAID' &&
+        Boolean(payout) &&
+        payout !== 'PAID' &&
+        payout !== 'SETTLED');
+    return (
+      isOverdueRow(item) ||
+      isDeclinedRow(item) ||
+      isAbortedRow(item) ||
+      isSubmittedReviewRow(item) ||
+      payoutDue
+    );
+  }
+  if (roleView === 'inspector') {
+    const pendingAcceptance =
+      (item.status === 'SCHEDULED' || item.status === 'FIELD_COMPLETED') &&
+      item.assignmentStatus === 'PENDING_ACCEPTANCE';
+    const returned = item.status !== 'COMPLETED' && item.reportStatus === 'RETURNED';
+    const awaitingSubmission =
+      item.status === 'FIELD_COMPLETED' && !isDeclinedRow(item) && !isSubmittedReviewRow(item);
+    return (
+      isOverdueRow(item) ||
+      isAbortedRow(item) ||
+      pendingAcceptance ||
+      returned ||
+      awaitingSubmission
+    );
+  }
+  if (roleView === 'customer') {
+    return (
+      item.reportStatus === 'PUBLISHED' &&
+      ((!item.reportAccepted && item.paymentStatus !== 'PAID') ||
+        item.paymentStatus === 'PAYMENT_DUE')
+    );
+  }
+  return (
+    isOverdueRow(item) ||
+    isDeclinedRow(item) ||
+    isAbortedRow(item) ||
+    isSubmittedReviewRow(item)
   );
 }
 
@@ -207,7 +268,9 @@ export default function InspectionsPage() {
   const displayedItems = useMemo(() => {
     let result = visibleItems;
     if (statusFilter !== 'ALL') {
-      if (statusFilter === 'OVERDUE') {
+      if (statusFilter === 'NEEDS_ACTION') {
+        result = result.filter((item) => isNeedsActionRow(item, roleView));
+      } else if (statusFilter === 'OVERDUE') {
         result = result.filter(isOverdueRow);
       } else if (statusFilter === 'REASSIGNMENT_REQUIRED') {
         result = result.filter(isDeclinedRow);
@@ -528,6 +591,7 @@ export default function InspectionsPage() {
                 ? {
                     statusOptions: [
                       { value: 'ALL', label: t('All statuses') },
+                      { value: 'NEEDS_ACTION', label: t('Needs action') },
                       { value: 'OVERDUE', label: t('Overdue') },
                       { value: 'REASSIGNMENT_REQUIRED', label: t('Reassignment required') },
                       { value: 'PENDING_ACCEPTANCE', label: t('Pending acceptance') },
@@ -544,6 +608,7 @@ export default function InspectionsPage() {
                   ? {
                       statusOptions: [
                         { value: 'ALL', label: t('All statuses') },
+                        { value: 'NEEDS_ACTION', label: t('Needs action') },
                         { value: 'OVERDUE', label: t('Overdue') },
                         { value: 'PENDING_ACCEPTANCE', label: t('Pending acceptance') },
                         { value: 'REASSIGNMENT_REQUIRED', label: t('Declined') },

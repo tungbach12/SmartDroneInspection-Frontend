@@ -2884,6 +2884,7 @@
   "Sort by": "Sắp xếp theo",
   "Default (eligibility & name)": "Mặc định (đạt điều kiện & tên)",
   "Default order": "Thứ tự mặc định",
+  "Needs action": "Cần xử lý",
   "Priority (default)": "Ưu tiên (mặc định)",
   "Latest schedule": "Lịch mới nhất",
   "Upcoming first": "Sắp bay trước",
