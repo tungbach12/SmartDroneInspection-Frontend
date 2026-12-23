@@ -325,7 +325,8 @@ describe('finance history page', () => {
 
     renderPage(undefined, '/manager/finance-history?tab=commission');
 
-    expect((await screen.findByRole('alert')).textContent).toContain('Unable to load platform commission.');
+    const commissionError = await screen.findByText(/Unable to load platform commission\./);
+    expect(commissionError.closest('[role="alert"]')).toBeTruthy();
     expect(screen.queryByText('Total platform commission')).toBeNull();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
   });

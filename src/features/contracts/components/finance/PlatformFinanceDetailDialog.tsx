@@ -24,7 +24,6 @@ import type {
   ManagerFinanceHistoryItem,
   OccurrenceFinanceHistoryDetail,
 } from '../../api/contractApi';
-import { FinanceLifecycleTimeline } from '../FinanceVisuals';
 import { resolvePaymentMethodLabel } from '../managerRevenueLedger';
 import { money, resolvePayoutChipMeta } from './financeFormatters';
 
@@ -136,7 +135,6 @@ export function PlatformFinanceDetailDialog({
         )}
         {detail && (
           <Stack spacing={2}>
-            <FinanceLifecycleTimeline detail={detail} />
             <Box
               sx={{
                 p: 1.75,

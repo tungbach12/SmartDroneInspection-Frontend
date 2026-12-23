@@ -20,116 +20,14 @@ import {
   useMediaQuery,
   useTheme,
 } from '@mui/material';
-import CheckCircleRounded from '@mui/icons-material/CheckCircleRounded';
 import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
-import RadioButtonUncheckedRounded from '@mui/icons-material/RadioButtonUncheckedRounded';
 import RefreshRounded from '@mui/icons-material/RefreshRounded';
-import WarningAmberRounded from '@mui/icons-material/WarningAmberRounded';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { PaginationFooter } from '@/shared/ui/PaginationFooter';
 import { QueryState } from '@/shared/ui/QueryState';
 import { StatusChip } from '@/shared/ui/StatusChip';
 import { useLocale } from '@/shared/i18n/LocaleProvider';
-import {
-  contractApi,
-  type OccurrenceFinanceHistoryDetail,
-} from '../api/contractApi';
-
-/**
- * Compact 5-step commercial settlement & payout lifecycle timeline shown inside occurrence finance dialogs.
- */
-export function FinanceLifecycleTimeline({
-  detail,
-}: {
-  detail: OccurrenceFinanceHistoryDetail | null;
-}) {
-  const { locale, formatDate } = useLocale();
-  const isVi = locale === 'vi';
-  if (!detail) return null;
-
-  const depositPaid = (detail.payment?.depositStatus ?? '').toUpperCase() === 'PAID';
-  const balancePaid = (detail.paymentStatus ?? '').toUpperCase() === 'PAID';
-  const payoutStatus = (detail.payout?.status ?? detail.payoutStatus ?? 'PENDING').toUpperCase();
-  const payoutPaid = payoutStatus === 'PAID' || payoutStatus === 'SETTLED';
-  const payoutEligible = payoutStatus === 'ELIGIBLE' || payoutPaid;
-  const refunded =
-    (detail.refundedAmount ?? 0) > 0 ||
-    (detail.refundStatus != null && detail.refundStatus !== 'NONE');
-
-  const steps = [
-    {
-      label: isVi ? 'Cọc 30%' : 'Deposit',
-      done: depositPaid,
-      meta: detail.payment?.method ?? null,
-    },
-    {
-      label: isVi ? 'Nghiệm thu' : 'Report OK',
-      done: balancePaid || payoutEligible || detail.paymentStatus === 'PAYMENT_DUE',
-      meta: null,
-    },
-    {
-      label: isVi ? 'Tất toán' : 'Settled',
-      done: balancePaid,
-      meta: detail.paymentConfirmedAt ? formatDate(detail.paymentConfirmedAt, { dateStyle: 'short' }) : null,
-    },
-    {
-      label: isVi ? 'Đủ ĐK chi' : 'Payout Ready',
-      done: payoutEligible,
-      meta: null,
-    },
-    {
-      label: refunded ? (isVi ? 'Hoàn tiền' : 'Refund') : (isVi ? 'Đã chi KĐV' : 'Disbursed'),
-      done: payoutPaid || refunded,
-      warn: refunded,
-      meta: detail.payoutRecordedAt ? formatDate(detail.payoutRecordedAt, { dateStyle: 'short' }) : null,
-    },
-  ];
-
-  return (
-    <Box
-      data-testid="finance-lifecycle-timeline"
-      sx={{ p: 1.5, borderRadius: '10px', bgcolor: 'action.hover' }}
-    >
-      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, display: 'block', mb: 1 }}>
-        {isVi ? 'Tiến trình đối soát' : 'Settlement lifecycle'}
-      </Typography>
-      <Box
-        sx={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
-          gap: 1,
-        }}
-      >
-        {steps.map((step) => (
-          <Stack key={step.label} spacing={0.25} sx={{ alignItems: 'center', textAlign: 'center' }}>
-            {step.warn ? (
-              <WarningAmberRounded fontSize="small" color="warning" />
-            ) : step.done ? (
-              <CheckCircleRounded fontSize="small" color="success" />
-            ) : (
-              <RadioButtonUncheckedRounded fontSize="small" color="disabled" />
-            )}
-            <Typography
-              variant="caption"
-              sx={{
-                fontWeight: step.done ? 700 : 500,
-                color: step.done ? 'text.primary' : 'text.secondary',
-                lineHeight: 1.2,
-              }}
-            >
-              {step.label}
-            </Typography>
-            {step.meta && (
-              <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.75rem' }} noWrap>
-                {step.meta}
-              </Typography>
-            )}
-          </Stack>
-        ))}
-      </Box>
-    </Box>
-  );
-}
+import { contractApi } from '../api/contractApi';
 
 /**
  * Filterable inbound Sepay / VNPay gateway webhook audit log for the Admin Audit & logs hub.

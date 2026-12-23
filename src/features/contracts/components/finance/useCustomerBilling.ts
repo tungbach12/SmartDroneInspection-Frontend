@@ -1,3 +1,23 @@
+import { api } from '@/shared/api/client';
+export type Transfer = {
+  id: string;
+  requestId: string;
+  amount: number;
+  reference: string;
+  confirmedAt: string;
+};
+type Summary = {
+  enabled: boolean;
+  totalValue: number;
+  totalPaid: number;
+  totalDue: number;
+  future: number;
+  refunded: number;
+  net: number;
+  difference: number;
+  orderCount: number;
+  transfers: Transfer[];
+};
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -10,10 +30,22 @@ import {
 import { buildConsolidatedOrders } from './OrderReconciliationPanel';
 
 export function useCustomerBilling(enabled = true) {
+  const summaryQuery = useQuery({
+    queryKey: ['finance-history', 'customer', 'summary'],
+    enabled,
+    queryFn: async () => (await api.get<Summary>('/customer/billing/summary')).data,
+    refetchInterval: 60000,
+  });
   const historyQuery = useQuery({
     queryKey: ['finance-history', 'customer', 'unified'],
     enabled,
-    queryFn: () => contractApi.listCustomerFinanceHistory(0, 100),
+    queryFn: async () => {
+      const first = await contractApi.listCustomerFinanceHistory(0, 100);
+      const content = [...(first.content ?? [])];
+      for (let page = 1; page * 100 < first.totalElements; page++)
+        content.push(...(await contractApi.listCustomerFinanceHistory(page, 100)).content);
+      return { ...first, content };
+    },
   });
 
   const requestsQuery = useQuery({
@@ -60,10 +92,15 @@ export function useCustomerBilling(enabled = true) {
   }, [serviceRequests]);
 
   const pendingDepositRequests = useMemo(() => {
-    const orders = new Map(consolidatedOrders.map(order => [order.requestId, order]));
-    return serviceRequests.flatMap(req => {
+    const orders = new Map(consolidatedOrders.map((order) => [order.requestId, order]));
+    return serviceRequests.flatMap((req) => {
       const order = orders.get(req.id);
-      if (req.depositStatus !== 'PENDING' || order?.depositStatus !== 'PENDING' || order.depositAmount <= 0) {
+      if (
+        req.status === 'CANCELLED' ||
+        req.depositStatus !== 'PENDING' ||
+        order?.depositStatus !== 'PENDING' ||
+        order.depositAmount <= 0
+      ) {
         return [];
       }
       return [{ ...req, depositAmount: order.depositAmount }];
@@ -71,8 +108,9 @@ export function useCustomerBilling(enabled = true) {
   }, [consolidatedOrders, serviceRequests]);
 
   const kpiMetrics = useMemo(() => {
-    const totalDue = pendingItems.reduce((sum, item) => sum + (item.amount ?? 0), 0)
-      + pendingDepositRequests.reduce((sum, req) => sum + req.depositAmount, 0);
+    const totalDue =
+      pendingItems.reduce((sum, item) => sum + (item.amount ?? 0), 0) +
+      pendingDepositRequests.reduce((sum, req) => sum + req.depositAmount, 0);
     if (consolidatedOrders.length > 0) {
       const totalValue = consolidatedOrders.reduce((s, o) => s + o.contractTotal, 0);
       const totalPaid = consolidatedOrders.reduce((s, o) => s + o.totalPaidToDate, 0);
@@ -88,23 +126,36 @@ export function useCustomerBilling(enabled = true) {
     };
   }, [consolidatedOrders, contractDeposits, items, pendingDepositRequests, pendingItems]);
 
-  const pendingBalances = useMemo(() => pendingItems.map(item => {
-    const inspectionId = item.inspectionId ?? inspectionIdByOccurrenceId.get(item.occurrenceId);
-    return {
-      ...item,
-      inspectionId,
-      overdue: Boolean(item.paymentOverdue || item.status === 'OVERDUE'),
-      checkoutTarget: inspectionId
-        ? `/client/inspections/${inspectionId}/settlement`
-        : `/client/contracts?requestId=${item.requestId}`,
-    };
-  }), [pendingItems, inspectionIdByOccurrenceId]);
+  const pendingBalances = useMemo(
+    () =>
+      pendingItems.map((item) => {
+        const inspectionId = item.inspectionId ?? inspectionIdByOccurrenceId.get(item.occurrenceId);
+        return {
+          ...item,
+          inspectionId,
+          overdue: Boolean(item.paymentOverdue || item.status === 'OVERDUE'),
+          checkoutTarget: inspectionId
+            ? `/client/inspections/${inspectionId}/settlement`
+            : `/client/contracts?requestId=${item.requestId}`,
+        };
+      }),
+    [pendingItems, inspectionIdByOccurrenceId],
+  );
 
   return {
-    items, contractDeposits, pendingItems, pendingBalances, serviceRequests,
-    pendingDepositRequests, inspectionIdByOccurrenceId, kpiMetrics,
+    items,
+    contractDeposits,
+    pendingItems,
+    pendingBalances,
+    serviceRequests,
+    pendingDepositRequests,
+    inspectionIdByOccurrenceId,
+    summary: summaryQuery.data,
+    summaryUnavailable: summaryQuery.isError,
+    kpiMetrics: summaryQuery.data ?? kpiMetrics,
     loading: historyQuery.isLoading || requestsQuery.isLoading,
     billingError: historyQuery.error ?? requestsQuery.error,
-    refetchBilling: () => Promise.all([historyQuery.refetch(), requestsQuery.refetch()]),
+    refetchBilling: () =>
+      Promise.all([summaryQuery.refetch(), historyQuery.refetch(), requestsQuery.refetch()]),
   };
 }

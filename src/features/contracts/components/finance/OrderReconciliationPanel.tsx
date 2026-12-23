@@ -1,3 +1,5 @@
+import {RequestRefund} from './RefundReviews';
+import type {Transfer} from './useCustomerBilling';
 import { useMemo, useState } from 'react';
 import {
   Box,
@@ -11,7 +13,7 @@ import {
   Paper,
   Stack,
   Table,
-  TableBody,
+  TableBody, Pagination,
   TableCell,
   TableContainer,
   TableHead,
@@ -42,7 +44,7 @@ import {
 } from './financeFormatters';
 
 export type OrderReconciliationRole = 'CUSTOMER' | 'MANAGER' | 'ADMIN';
-type OrderStatusFilter = 'ALL' | 'ACTION_REQUIRED' | 'IN_PROGRESS' | 'FULLY_PAID';
+type OrderStatusFilter = 'ALL' | 'ACTION_REQUIRED' | 'IN_PROGRESS' | 'FULLY_PAID' | 'CANCELLED';
 
 interface OrderOccurrenceRow {
   occurrenceId: string;
@@ -90,7 +92,7 @@ export interface ConsolidatedOrderRecord {
 }
 
 interface OrderReconciliationPanelProps {
-  role: OrderReconciliationRole;
+  role: OrderReconciliationRole; reviewsEnabled?:boolean;transfers?:Transfer[];
   requests?: readonly ServiceRequest[] | undefined;
   deposits: readonly ContractDepositHistoryItem[];
   customerSettlements?: readonly OccurrenceFinanceHistoryItem[] | undefined;
@@ -130,18 +132,21 @@ function getSettlementAmount(
 }
 
 function resolveOrderStatusMeta(category: Exclude<OrderStatusFilter, 'ALL'>, locale: string) {
+  if (category === 'CANCELLED') {
+    return {status: 'cancelled', tone: 'error' as const, label: locale === 'vi' ? 'Đã hủy' : 'Cancelled'};
+  }
   if (category === 'FULLY_PAID') {
     return {
       status: 'paid',
       tone: 'success' as const,
-      label: locale === 'vi' ? 'Đã tất toán đủ' : 'Fully paid',
+      label: locale === 'vi' ? 'Đã thanh toán' : 'Fully paid',
     };
   }
   if (category === 'ACTION_REQUIRED') {
     return {
       status: 'payment_due',
       tone: 'warning' as const,
-      label: locale === 'vi' ? 'Cần thanh toán' : 'Payment due',
+      label: locale === 'vi' ? 'Chờ thanh toán' : 'Payment due',
     };
   }
   return {
@@ -188,7 +193,7 @@ export function buildConsolidatedOrders({
   // 1. Seed from rich ServiceRequest records when available
   for (const req of requests) {
     const dep = depositByRequest.get(req.id);
-    const activeOccurrences = (req.occurrences ?? []).filter((o) => o.status !== 'CANCELLED');
+    const activeOccurrences = (req.occurrences ?? []).filter((o) => (req.status!=='CANCELLED'&&o.status !== 'CANCELLED') || o.paymentStatus==='PAID');
     const hasCommercialTerms = Boolean(
       req.acceptedQuoteId ||
         req.contractFileName ||
@@ -203,7 +208,7 @@ export function buildConsolidatedOrders({
     const depositStatus: ConsolidatedOrderRecord['depositStatus'] =
       req.depositStatus === 'PAID' || dep
         ? 'PAID'
-        : depositRate === 0
+        : req.status==='CANCELLED'||depositRate === 0
           ? 'WAIVED'
           : 'PENDING';
     const depositPaid = depositStatus === 'PAID';
@@ -253,19 +258,19 @@ export function buildConsolidatedOrders({
       .reduce((sum, o) => sum + o.settlementAmount, 0);
     const effectiveDepositPaid = depositPaid ? depositAmount : 0;
     const totalPaidToDate = effectiveDepositPaid + settledAmount;
-    const remainingDue = Math.max(0, contractTotal - totalPaidToDate);
+    const remainingDue = req.status==="CANCELLED"?0:Math.max(0, contractTotal - totalPaidToDate);
 
     const hasDueOccurrence = occurrences.some(
       (o) => o.paymentStatus === 'PAYMENT_DUE' || o.paymentStatus === 'OVERDUE',
     );
-    const needsDeposit = Boolean(req.contractFileName && depositStatus === 'PENDING');
+    const needsDeposit = Boolean(req.depositStatus==='PENDING' && depositStatus === 'PENDING' && depositAmount>0);
     const allPaid =
       occurrences.length > 0
         ? occurrences.every((o) => o.paymentStatus === 'PAID') && depositStatus !== 'PENDING'
         : depositStatus === 'PAID' && remainingDue === 0;
 
     const statusCategory: ConsolidatedOrderRecord['statusCategory'] =
-      hasDueOccurrence || needsDeposit
+      req.status === 'CANCELLED' ? 'CANCELLED' : hasDueOccurrence || needsDeposit
         ? 'ACTION_REQUIRED'
         : allPaid
           ? 'FULLY_PAID'
@@ -307,7 +312,7 @@ export function buildConsolidatedOrders({
       customerName: dep?.customerName ?? req.ownerCustomerName ?? null,
       requestType: req.requestType,
       currency: dep?.currency ?? 'VND',
-      contractTotal,
+      contractTotal: req.status === 'CANCELLED' ? totalPaidToDate : contractTotal,
       depositRate,
       depositStatus,
       depositAmount,
@@ -439,11 +444,11 @@ export function buildConsolidatedOrders({
     });
   }
 
-  return Array.from(byRequestId.values()).sort((a, b) => b.sortTimestamp - a.sortTimestamp);
+  return Array.from(byRequestId.values()).sort((a, b) => b.sortTimestamp - a.sortTimestamp || a.requestId.localeCompare(b.requestId));
 }
 
 export function OrderReconciliationPanel({
-  role,
+  role,reviewsEnabled,transfers,
   requests,
   deposits,
   customerSettlements,
@@ -456,7 +461,8 @@ export function OrderReconciliationPanel({
   onDownloadStatement,
 }: OrderReconciliationPanelProps) {
   const { locale, t, formatDateTime } = useLocale();
-  const [search, setSearch] = useState('');
+  const [sort,setSort]=useState('NEW');
+  const [page,go]=useState(1);const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<OrderStatusFilter>('ALL');
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
 
@@ -486,19 +492,24 @@ export function OrderReconciliationPanel({
         (order.assetName ?? '').toLowerCase().includes(query) ||
         (order.requestDescription ?? '').toLowerCase().includes(query) ||
         (order.customerName ?? '').toLowerCase().includes(query) ||
-        (order.depositReference ?? '').toLowerCase().includes(query) ||
+        order.occurrences.some(o=>o.rawOccurrence?.paymentReference?.toLowerCase().includes(query)) || transfers?.some(t=>t.requestId===order.requestId&&(t.reference?.toLowerCase().includes(query)||t.id.toLowerCase().includes(query))) || (order.depositReference ?? '').toLowerCase().includes(query) ||
         order.requestId.toLowerCase().includes(query)
       );
+    }).sort((a,b)=>{
+      const delta=sort==='VALUE'? Math.abs(b.contractTotal)-Math.abs(a.contractTotal)
+        :sort==='OLD'?a.sortTimestamp-b.sortTimestamp:b.sortTimestamp-a.sortTimestamp;
+      return delta||a.requestId.localeCompare(b.requestId);
     });
-  }, [orders, search, statusFilter]);
+  }, [orders, search, statusFilter,transfers,sort]);
 
+  const currentPage=Math.min(page,Math.max(1,Math.ceil(filteredOrders.length/10)));
   const showCustomerColumn = role !== 'CUSTOMER';
 
   return (
     <Stack spacing={1.5}>
       <AdminTableToolbar
         searchValue={search}
-        onSearchChange={setSearch}
+        onSearchChange={value=>{go(1);setSearch(value)}}
         searchPlaceholder={
           showCustomerColumn
             ? t('Search asset, customer, reference…')
@@ -508,7 +519,7 @@ export function OrderReconciliationPanel({
         visibleCount={filteredOrders.length}
         totalCount={orders.length}
         onClearAll={() => {
-          setSearch('');
+          go(1);setSearch('');setSort('NEW');
           setStatusFilter('ALL');
         }}
         filters={[
@@ -518,9 +529,10 @@ export function OrderReconciliationPanel({
             value: statusFilter,
             options: [
               { value: 'ALL', label: t('All statuses') },
+              { value: 'CANCELLED', label: locale === 'vi' ? 'Đã hủy' : 'Cancelled' },
               {
                 value: 'ACTION_REQUIRED',
-                label: locale === 'vi' ? 'Cần thanh toán' : 'Payment due',
+                label: locale === 'vi' ? 'Chờ thanh toán' : 'Payment due',
               },
               {
                 value: 'IN_PROGRESS',
@@ -528,12 +540,15 @@ export function OrderReconciliationPanel({
               },
               {
                 value: 'FULLY_PAID',
-                label: locale === 'vi' ? 'Đã tất toán đủ' : 'Fully paid',
+                label: locale === 'vi' ? 'Đã thanh toán' : 'Fully paid',
               },
             ],
-            onChange: (value) => setStatusFilter(value as OrderStatusFilter),
+            onChange: (value) => {go(1);setStatusFilter(value as OrderStatusFilter)},
             width: 175,
           },
+          {key:'order-sort',label:'Sắp xếp',value:sort,options:[
+            {value:'NEW',label:'Mới nhất'},{value:'OLD',label:'Cũ nhất'},{value:'VALUE',label:'Số tiền cao nhất'}
+          ],onChange:value=>{go(1);setSort(value)},width:170},
         ]}
       />
 
@@ -591,12 +606,13 @@ export function OrderReconciliationPanel({
                   <TableCell align="right">{t('Contract value')}</TableCell>
                   <TableCell align="right">{t('Deposit')}</TableCell>
                   <TableCell align="right">{t('Total paid')}</TableCell>
-                  <TableCell align="right">{t('Remaining')}</TableCell>
+                  <TableCell align="right">{locale === 'vi' ? 'Còn lại theo hợp đồng' : t('Remaining')}</TableCell>
                   <TableCell align="right">{t('Actions')}</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
-                {filteredOrders.map((order) => {
+                {filteredOrders.slice((currentPage-1)*10,currentPage*10).map((order) => {
+const returned=transfers?.filter(t=>t.requestId===order.requestId).reduce((s,t)=>s+t.amount,0)??order.refundedTotal;
                   const chipMeta = resolveOrderStatusMeta(order.statusCategory, locale);
                   const subtitle = formatConciseSubtitle(
                     order.assetName,
@@ -647,14 +663,15 @@ export function OrderReconciliationPanel({
                         </Typography>
                         {order.depositStatus === 'PENDING' && order.depositAmount > 0 && (
                           <Typography variant="caption" color="warning.main" sx={{ display: 'block' }}>
-                            {locale === 'vi' ? 'Chờ cọc' : 'Due'}
+                            {locale === 'vi' ? 'Chờ đặt cọc' : 'Due'}
                           </Typography>
                         )}
                       </TableCell>
                       <TableCell data-label={t('Total paid')} align="right" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: 'success.main' }}>
                         {money(order.totalPaidToDate, locale, order.currency)}
+{returned>0&&<Typography variant="caption" sx={{display:"block"}}>{returned===order.totalPaidToDate?'Đã hoàn tiền':'Đã hoàn tiền một phần'} · {money(returned,locale,order.currency)}</Typography>}
                       </TableCell>
-                      <TableCell data-label={t('Remaining')} align="right" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: order.remainingDue > 0 ? 'warning.main' : 'text.secondary' }}>
+                      <TableCell data-label={locale === 'vi' ? 'Còn lại theo hợp đồng' : t('Remaining')} align="right" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: order.remainingDue > 0 ? 'warning.main' : 'text.secondary' }}>
                         {money(order.remainingDue, locale, order.currency)}
                       </TableCell>
                       <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
@@ -690,7 +707,7 @@ export function OrderReconciliationPanel({
                             <Tooltip
                               title={
                                 locale === 'vi'
-                                  ? 'Tải bảng kê tổng hợp đồng (PDF)'
+                                  ? 'Tải bảng kê hợp đồng (PDF)'
                                   : 'Download statement (PDF)'
                               }
                             >
@@ -732,7 +749,8 @@ export function OrderReconciliationPanel({
               </TableBody>
             </Table>
           </TableContainer>
-        </Paper>
+{filteredOrders.length>10&&<Pagination sx={{p:1}} count={Math.ceil(filteredOrders.length/10)} page={currentPage} onChange={(_,n)=>go(n)}/>}
+</Paper>
       )}
 
       <Dialog
@@ -832,7 +850,7 @@ export function OrderReconciliationPanel({
                               ? t('Paid')
                               : selectedOrder.depositStatus === 'WAIVED'
                                 ? t('Waived (0%)')
-                                : t('Pending')
+                                : locale === 'vi' ? 'Chờ đặt cọc' : t('Pending')
                           }
                         />
                       </Stack>
@@ -842,7 +860,7 @@ export function OrderReconciliationPanel({
                             ? `${resolvePaymentMethodLabel(selectedOrder.depositMethod, t)}${selectedOrder.depositConfirmedAt ? ` · ${formatDateTime(selectedOrder.depositConfirmedAt)}` : ''}`
                             : selectedOrder.depositStatus === 'WAIVED'
                               ? locale === 'vi'
-                                ? 'Không cọc'
+                                ? 'Không cần đặt cọc'
                                 : 'No deposit required'
                               : locale === 'vi'
                                 ? 'Chờ đặt cọc'
@@ -875,7 +893,7 @@ export function OrderReconciliationPanel({
                             onClick={() => onOpenContract(selectedOrder.requestId)}
                             sx={{ borderRadius: '6px', py: 0.25, px: 1, textTransform: 'none', fontWeight: 600, fontSize: '0.75rem', boxShadow: 'none' }}
                           >
-                            {t('Pay now')}
+                            {requests?.find(req => req.id === selectedOrder.requestId)?.contractFileName ? t('Pay now') : t('View details')}
                           </Button>
                         ) : null}
                       </Stack>
@@ -942,7 +960,7 @@ export function OrderReconciliationPanel({
                             <StatusChip
                               status={occPaid ? 'paid' : occDue ? 'payment_due' : 'pending'}
                               tone={occPaid ? 'success' : occDue ? 'warning' : 'default'}
-                              label={occPaid ? t('Paid') : occDue ? t('Payment Due') : t('Pending')}
+                              label={occPaid ? t('Paid') : occDue ? t('Payment Due') : locale === 'vi' ? 'Chưa cần thanh toán' : t('Pending')}
                             />
                           </Stack>
                           {(metaParts.length > 0 || canDownloadInvoice || (occ.inspectionId && onOpenInspection)) && (
@@ -1020,7 +1038,7 @@ export function OrderReconciliationPanel({
                     </Stack>
                     <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
                       <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                        {t('Remaining')}
+                        {locale === 'vi' ? 'Còn lại theo hợp đồng' : t('Remaining')}
                       </Typography>
                       <Typography
                         variant="h6"
@@ -1040,6 +1058,14 @@ export function OrderReconciliationPanel({
                       </Typography>
                     )}
                   </Stack>
+                  {role === 'CUSTOMER' && reviewsEnabled && (
+                    <RequestRefund
+                      key={selectedOrder.requestId}
+                      id={selectedOrder.requestId}
+                      title={selectedOrder.assetName ?? t('Asset')}
+                      paid={money(selectedOrder.totalPaidToDate, locale, selectedOrder.currency)}
+                    />
+                  )}
                 </Stack>
               </DialogContent>
 

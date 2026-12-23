@@ -1,3 +1,4 @@
+import { Reviews } from './RefundReviews';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CollectionPanel } from '@/features/reports/components/CollectionPanel';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -239,7 +240,7 @@ export function AdminFinanceOversightPage() {
         }
       />
 
-      <Stack spacing={2}>
+      <Stack spacing={2}><Reviews />
         {detail && collectionQuery.isLoading && <CircularProgress size={20} />}
         {detail && collectionQuery.isError && <Alert severity="error">{t('Unable to load payment details. Please try again.')}</Alert>}
         {detail && selectedCollection && (selectedCollection.daysOverdue > 0 || selectedCollection.history.length > 0) && (

@@ -53,7 +53,7 @@ export function CustomerDashboardPage() {
   const analytics = useDashboardAnalytics('CUSTOMER');
 
   const enabled = Boolean(accessToken?.includes('.'));
-  const { serviceRequests, pendingBalances, pendingDepositRequests, kpiMetrics, loading, billingError, refetchBilling } =
+  const { serviceRequests, pendingBalances, pendingDepositRequests, summary, kpiMetrics, loading, billingError, refetchBilling } =
     useCustomerBilling(enabled);
   const inspections = useQuery({
     queryKey: ['customer-dashboard', 'inspections', 1, 50],
@@ -240,7 +240,7 @@ export function CustomerDashboardPage() {
       value: billingReady ? `${formatNumber(kpiMetrics.totalPaid)} ₫` : '—',
       change: t('Paid'),
       positive: true,
-      subtext: `${serviceRequests.length} ${t('requests')}`,
+      subtext: summary?.refunded ? 'Đã hoàn '+formatNumber(summary.refunded)+' ₫ · Thực trả '+formatNumber(summary.net)+' ₫' : `${serviceRequests.length} ${t('requests')}`,
       iconType: 'shield',
     },
   ];
@@ -343,6 +343,7 @@ export function CustomerDashboardPage() {
             label={st.label}
             value={st.value}
             change={st.change}
+            {...(st.id === 'settled_fees' && summary?.refunded ? {subtext: st.subtext} : {})}
             positive={st.positive}
             iconType={st.iconType}
           />

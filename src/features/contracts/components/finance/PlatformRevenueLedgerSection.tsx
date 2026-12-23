@@ -1,3 +1,4 @@
+import { TransactionDateTime } from './TransactionDateTime';
 import { useMemo, useState } from 'react';
 import {
   Avatar,
@@ -47,6 +48,7 @@ interface PlatformRevenueLedgerSectionProps {
   deposits: readonly ContractDepositHistoryItem[];
   customerAvatarUrls?: Record<string, string> | undefined;
   page: number;
+  paginateMergedRows?: boolean;
   pageSize: number;
   totalElements: number;
   onPageChange: (nextPage: number) => void;
@@ -61,6 +63,7 @@ export function PlatformRevenueLedgerSection({
   deposits,
   customerAvatarUrls,
   page,
+  paginateMergedRows = false,
   pageSize,
   totalElements,
   onPageChange,
@@ -69,7 +72,7 @@ export function PlatformRevenueLedgerSection({
   onSelectSettlement,
   onDownloadDepositReceipt,
 }: PlatformRevenueLedgerSectionProps) {
-  const { locale, t, formatDate } = useLocale();
+  const { locale, t } = useLocale();
   const [typeFilter, setTypeFilter] = useState<RevenueTypeFilter>('ALL');
   const [statusFilter, setStatusFilter] = useState<RevenueStatusFilter>('ALL');
   const [methodFilter, setMethodFilter] = useState<string>('ALL');
@@ -149,8 +152,9 @@ export function PlatformRevenueLedgerSection({
     onPageChange(1);
   };
 
-  const formatShortDate = (value: string | null) =>
-    value ? formatDate(value, { dateStyle: 'medium' }) : '—';
+  const visibleRows = paginateMergedRows
+    ? filteredRows.slice(page * pageSize, (page + 1) * pageSize)
+    : filteredRows;
 
   if (ledgerRows.length === 0) {
     return <EmptyState title={t('No revenue records yet')} />;
@@ -322,7 +326,7 @@ export function PlatformRevenueLedgerSection({
                 </TableRow>
               </TableHead>
               <TableBody>
-                {filteredRows.map((row) => {
+                {visibleRows.map((row) => {
                   const customerAvatar = row.customerId
                     ? customerAvatarUrls?.[row.customerId]
                     : undefined;
@@ -351,8 +355,8 @@ export function PlatformRevenueLedgerSection({
                           : onSelectSettlement(row.item)
                       }
                     >
-                      <TableCell sx={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: 'text.secondary', fontSize: '0.8125rem' }}>
-                        {formatShortDate(row.confirmedAt)}
+                      <TableCell>
+                        <TransactionDateTime value={row.confirmedAt} />
                       </TableCell>
                       <TableCell sx={{ maxWidth: { md: 128, xl: 185 }, overflow: 'hidden' }}>
                         <Typography variant="body2" noWrap title={row.assetName ?? undefined} sx={{ fontWeight: 600 }}>
