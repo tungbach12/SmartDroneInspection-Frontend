@@ -1,3 +1,4 @@
+import { InvoiceCodeChip } from '@/features/contracts/components/finance/InvoiceCodeChip';
 import { useState } from 'react';
 import {
   Alert,
@@ -290,9 +291,6 @@ export function CustomerReportSettlementCard({
       ? Math.round(paymentStatus.depositAmount)
       : 0;
   const hasDepositPaid = depositAmount > 0;
-  const invoiceRef = paymentStatus?.orderCode
-    ? `INV-${paymentStatus.orderCode}`
-    : `INV-${inspectionId.slice(0, 8).toUpperCase()}`;
   const showDeadline =
     isReportAccepted && !isPaid && paymentStatus?.paymentStatus === 'PAYMENT_DUE' &&
     (payableAmount == null || payableAmount > 0);
@@ -324,21 +322,7 @@ export function CustomerReportSettlementCard({
               tone={isPaid ? 'success' : 'info'}
             />
           )}
-          <Chip
-            size="small"
-            variant="outlined"
-            icon={<ReceiptLongOutlined sx={{ fontSize: 13 }} />}
-            label={invoiceRef}
-            sx={{
-              height: 24,
-              borderRadius: '6px',
-              borderColor: 'divider',
-              color: 'text.secondary',
-              fontSize: '0.75rem',
-              fontWeight: 600,
-              fontFamily: 'monospace',
-            }}
-          />
+          <InvoiceCodeChip inspectionId={inspectionId} />
         </Stack>
 
         {showDeadline && paymentStatus?.paymentDueAt && (

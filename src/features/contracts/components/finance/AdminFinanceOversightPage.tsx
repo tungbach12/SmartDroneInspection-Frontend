@@ -1,3 +1,4 @@
+import { useInvoiceLookup } from './useInvoiceLookup';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CollectionPanel } from '@/features/reports/components/CollectionPanel';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -35,7 +36,7 @@ import {
   type ContractDepositHistoryItem,
   type ManagerFinanceHistoryItem,
   type OccurrenceFinanceHistoryDetail,
-  type ServiceRequest,
+  type AdminInvoice,
 } from '../../api/contractApi';
 import { ContractDepositDetailDialog } from '../ContractDepositDetailDialog';
 import { OrderReconciliationPanel } from './OrderReconciliationPanel';
@@ -60,6 +61,7 @@ export function AdminFinanceOversightPage() {
   const { locale, t, formatDate } = useLocale();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
+  const { openInvoice, orderSearch } = useInvoiceLookup();
   const page = Math.max(0, Number(params.get('page') ?? '0') || 0);
   const rawTab = params.get('tab');
   const activeTab: OversightTab =
@@ -68,6 +70,10 @@ export function AdminFinanceOversightPage() {
   const [ledgerFilters, setLedgerFilters] = useState<LedgerFilters>({});
   const cashView = activeTab === 'LEDGER';
   const applyFilters = (value:LedgerFilters) => {
+    if (value.search && openInvoice(value.search)) {
+      setLedgerFilters({ ...value, search: '' });
+      return;
+    }
     setLedgerFilters(value);
     setParams(current=>{const next=new URLSearchParams(current);next.delete('page');return next;},{replace:true});
   };
@@ -102,10 +108,22 @@ export function AdminFinanceOversightPage() {
     () => historyQuery.data?.contractDeposits ?? [],
     [historyQuery.data?.contractDeposits],
   );
-  const serviceRequests: ServiceRequest[] = useMemo(
-    () => (Array.isArray(requestsQuery.data) ? requestsQuery.data : []),
-    [requestsQuery.data],
-  );
+  const invoicesQuery = useQuery({
+    queryKey: ['finance-history', 'admin', 'invoices'],
+    enabled: activeTab === 'ORDERS',
+    queryFn: () => contractApi.listAdminInvoices(),
+  });
+  const serviceRequests = useMemo(() => {
+    const invoices = new Map<string, AdminInvoice[]>();
+    for (const invoice of invoicesQuery.data ?? []) {
+      const rows = invoices.get(invoice.requestId) ?? [];
+      rows.push(invoice);
+      invoices.set(invoice.requestId, rows);
+    }
+    return (requestsQuery.data ?? []).map(req => ({
+      ...req, occurrences: invoices.get(req.id) ?? req.occurrences,
+    }));
+  }, [requestsQuery.data, invoicesQuery.data]);
 
   const handleDownloadDepositReceipt = (requestId: string, fileName: string) =>
     void triggerBlobDownload(
@@ -214,9 +232,13 @@ export function AdminFinanceOversightPage() {
 
   const summary = historyQuery.data?.summary ?? null;
   const total = historyQuery.data?.totalElements ?? 0;
-  const loading = historyQuery.isLoading;
+  const loading = historyQuery.isLoading ||
+    (activeTab === 'ORDERS' && (invoicesQuery.isLoading || requestsQuery.isLoading));
   const error =
     requestError ??
+    (activeTab === 'ORDERS' && (invoicesQuery.isError || requestsQuery.isError)
+      ? getErrorMessage(invoicesQuery.error ?? requestsQuery.error, t('Unable to load payment history. Please try again.'))
+      : null) ??
     (historyQuery.isError
       ? getErrorMessage(historyQuery.error, t('Unable to load payment history. Please try again.'))
       : null);
@@ -562,7 +584,7 @@ export function AdminFinanceOversightPage() {
         )}
 
         {!loading && activeTab === 'ORDERS' && (
-          <OrderReconciliationPanel
+          <OrderReconciliationPanel {...orderSearch}
             role="ADMIN"
             requests={serviceRequests}
             deposits={contractDeposits}

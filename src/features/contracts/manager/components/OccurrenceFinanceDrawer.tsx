@@ -1,3 +1,4 @@
+import { InvoiceCodeChip } from '@/features/contracts/components/finance/InvoiceCodeChip';
 import { useState } from 'react';
 import {
   Alert,
@@ -117,7 +118,6 @@ export function OccurrenceFinanceDrawer({
     occurrence.paymentStatus === 'PAYMENT_DUE' && Boolean(payment?.gatewayOrderCode);
 
   const methodLabel = formatCollectionMethod(payment?.method, t);
-  const invoiceCode = payment?.gatewayOrderCode ? `INV-${payment.gatewayOrderCode}` : null;
   const sectionDividerColor = isDark ? 'rgba(255, 255, 255, 0.14)' : '#D4D4D8';
 
   const statusTone = isPaid
@@ -190,14 +190,7 @@ export function OccurrenceFinanceDrawer({
               ? t('Customer collection & refunds')
               : `${t('Occurrence')} ${occurrence.occurrenceIndex} · ${t('Customer collection & refunds')}`}
           </Typography>
-          {invoiceCode && (
-            <Typography
-              variant="caption"
-              sx={{ fontFamily: 'monospace', fontWeight: 600, color: 'text.secondary' }}
-            >
-              {invoiceCode}
-            </Typography>
-          )}
+          {occurrence.inspectionId && <InvoiceCodeChip inspectionId={occurrence.inspectionId} />}
         </Stack>
         <IconButton size="small" onClick={handleClose} aria-label={t('Close')}>
           <CloseRoundedIcon fontSize="small" />

@@ -21,7 +21,7 @@ describe('PlatformSettlementInvoiceCard', () => {
     render(
       <LocaleProvider>
         <PlatformSettlementInvoiceCard
-          inspectionId="insp-1"
+          inspectionId="7b499ce2-0337-4eda-8091-eeba5161ab58"
           onManageFinance={onManageFinance}
           paymentDetails={{
             reportAccepted: true,
@@ -43,7 +43,7 @@ describe('PlatformSettlementInvoiceCard', () => {
     );
 
     expect(screen.getByText('Customer Settlement')).toBeTruthy();
-    expect(screen.getByText('INV-1858020523')).toBeTruthy();
+    expect(screen.getByText('INV-7B499CE2')).toBeTruthy();
     expect(screen.getByText('Customer paid')).toBeTruthy();
     expect(screen.getByText('Accepted')).toBeTruthy();
     expect(screen.getByText('Paid at')).toBeTruthy();
@@ -59,7 +59,7 @@ describe('PlatformSettlementInvoiceCard', () => {
     expect(screen.queryByPlaceholderText('Bank transfer reference (e.g. UNC-VCB-20261110)')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Download receipt (PDF)' }));
-    expect(vi.mocked(inspectionApi.downloadPaymentDocument)).toHaveBeenCalledWith('insp-1');
+    expect(vi.mocked(inspectionApi.downloadPaymentDocument)).toHaveBeenCalledWith('7b499ce2-0337-4eda-8091-eeba5161ab58');
 
     fireEvent.click(screen.getByRole('button', { name: 'Refunds & adjustments' }));
     expect(onManageFinance).toHaveBeenCalledTimes(1);

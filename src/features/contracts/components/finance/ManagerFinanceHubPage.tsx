@@ -1,3 +1,4 @@
+import { useInvoiceLookup } from './useInvoiceLookup';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -82,6 +83,7 @@ export function ManagerFinanceHubPage({
   const queryClient = useQueryClient();
   const showToast = useToastStore((state) => state.showToast);
   const [params, setParams] = useSearchParams();
+  const { openInvoice, orderSearch } = useInvoiceLookup();
   const page = Math.max(0, Number(params.get('page') ?? '0') || 0);
 
   const tabParam = params.get('tab');
@@ -104,6 +106,10 @@ export function ManagerFinanceHubPage({
   const [ledgerFilters, setLedgerFilters] = useState<LedgerFilters>({});
   const cashView = activeTab === 'LEDGER';
   const applyFilters = (value:LedgerFilters) => {
+    if (value.search && openInvoice(value.search)) {
+      setLedgerFilters({ ...value, search: '' });
+      return;
+    }
     setLedgerFilters(value);
     setParams(current=>{const next=new URLSearchParams(current);next.delete('page');return next;},{replace:true});
   };
@@ -460,7 +466,7 @@ export function ManagerFinanceHubPage({
     return sum;
   },{...baseSummary,totalInspectorNetPayout:0,paidInspectorPayout:0,pendingInspectorPayout:0,unrecoveredAdvanceTotal:0});
   const total = isPayoutView ? filteredManagerItems.length : managerHistoryQuery.data?.totalElements ?? 0;
-  const loading = managerHistoryQuery.isLoading;
+  const loading = managerHistoryQuery.isLoading || (activeTab === 'ORDERS' && requestsQuery.isLoading);
   const error =
     requestError ??
     (managerHistoryQuery.isError
@@ -687,7 +693,7 @@ export function ManagerFinanceHubPage({
             )}
 
             {activeTab === 'ORDERS' && (
-              <OrderReconciliationPanel
+              <OrderReconciliationPanel {...orderSearch}
                 role="MANAGER"
                 requests={serviceRequests}
                 deposits={contractDeposits}

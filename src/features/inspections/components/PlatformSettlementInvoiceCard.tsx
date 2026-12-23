@@ -1,3 +1,4 @@
+import { InvoiceCodeChip } from '@/features/contracts/components/finance/InvoiceCodeChip';
 import { useState } from 'react';
 import { Alert, Box, Button, Divider, Paper, Stack, Typography } from '@mui/material';
 import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded';
@@ -133,11 +134,6 @@ export function PlatformSettlementInvoiceCard({
       ? Math.round(100 - depositRateLabel)
       : null;
 
-  const invoiceRef = paymentDetails?.orderCode
-    ? hasDepositBreakdown
-      ? `${t('Final order')} #${paymentDetails.orderCode}`
-      : `INV-${paymentDetails.orderCode}`
-    : null;
   const methodLabel = formatPaymentMethodLabel(paymentDetails?.paymentMethod, t);
   const depositMethodLabel = formatPaymentMethodLabel(paymentDetails?.depositPaymentMethod, t);
   const isAccepted = Boolean(paymentDetails?.reportAccepted || finance.isPaid);
@@ -267,13 +263,9 @@ export function PlatformSettlementInvoiceCard({
         <Typography variant="h6" sx={{ fontWeight: 700, fontSize: '1rem', color: 'text.primary' }}>
           {t('Customer Settlement')}
         </Typography>
-        {invoiceRef && (
-          <Typography
-            variant="caption"
-            sx={{ fontFamily: 'monospace', fontWeight: 650, color: 'text.secondary' }}
-          >
-            {invoiceRef}
-          </Typography>
+        <InvoiceCodeChip inspectionId={inspectionId} />
+        {hasDepositBreakdown && paymentDetails?.orderCode && (
+          <Typography variant="caption">{t('Final order')} #{paymentDetails.orderCode}</Typography>
         )}
       </Box>
 

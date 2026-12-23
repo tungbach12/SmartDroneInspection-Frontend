@@ -401,6 +401,11 @@ export interface ManagerFinanceHistoryPage {
 }
 
 
+export type AdminInvoice = Pick<ServiceRequestOccurrence,
+  'id' | 'occurrenceIndex' | 'inspectionId' | 'status' | 'totalPrice' | 'depositAllocatedAmount' |
+  'reportAcceptedAt' | 'paymentStatus' | 'paymentMethod' | 'paymentConfirmedAt' | 'refundedAmount'
+> & { requestId: string };
+
 export interface ServiceRequestOccurrence {
   id: string;
   occurrenceIndex: number;
@@ -958,6 +963,11 @@ export const contractApi = {
     const { data } = await api.get<OccurrenceFinanceHistoryDetail>(
       `/contracts/requests/finance-history/inspector/${occurrenceId}`,
     );
+    return data;
+  },
+
+  async listAdminInvoices(): Promise<AdminInvoice[]> {
+    const { data } = await api.get<AdminInvoice[]>('/contracts/requests/finance-history/admin/invoices');
     return data;
   },
 

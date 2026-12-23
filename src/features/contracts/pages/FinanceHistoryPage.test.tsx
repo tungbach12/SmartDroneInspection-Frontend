@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   getCollection: vi.fn(),
   getRequest: vi.fn(),
   listRequests: vi.fn(),
+  listAdminInvoices: vi.fn(),
   recordPayout: vi.fn(),
   createSepayPayoutLink: vi.fn(),
   downloadDepositReceipt: vi.fn(),
@@ -57,6 +58,7 @@ vi.mock('../api/contractApi', () => ({
     getCollection: mocks.getCollection,
     getRequest: mocks.getRequest,
     listRequests: mocks.listRequests,
+    listAdminInvoices: mocks.listAdminInvoices,
     recordOccurrencePayout: mocks.recordPayout,
     createOccurrenceSepayPayoutLink: mocks.createSepayPayoutLink,
     downloadDepositReceipt: mocks.downloadDepositReceipt,
@@ -99,6 +101,7 @@ describe('finance history page', () => {
     mocks.listInspector.mockResolvedValue({ content: [], totalElements: 0, page: 0, size: 20 });
     mocks.getRequest.mockResolvedValue(null);
     mocks.listRequests.mockResolvedValue([]);
+    mocks.listAdminInvoices.mockResolvedValue([]);
     mocks.downloadDepositReceipt.mockResolvedValue(new Blob(['%PDF-1.4'], { type: 'application/pdf' }));
     mocks.downloadContractStatement.mockResolvedValue(new Blob(['%PDF-1.4'], { type: 'application/pdf' }));
     mocks.downloadPaymentDocument.mockResolvedValue(new Blob(['%PDF-1.4'], { type: 'application/pdf' }));
@@ -114,6 +117,27 @@ describe('finance history page', () => {
       inspectorNetPayout: 1900000, payoutStatus: 'PAID', payoutReference: 'PAYOUT-1',
       payoutRecordedAt: '2026-11-14T11:00:00Z', payment: { status: 'PAID', method: 'PAYOS' },
     });
+  });
+
+  it('counts the same pending deposits and settlements shown in the amount due', async () => {
+    mocks.listRequests.mockResolvedValue([
+      { id: 'deposit', assetName: 'Warehouse', depositStatus: 'PENDING', depositAmount: 3300000, depositRate: 30 },
+      { id: 'waived', assetName: 'Office', depositStatus: 'PENDING', depositAmount: 0, depositRate: 0 },
+    ]);
+    mocks.listCustomer.mockResolvedValue({
+      content: [], page: 0, totalElements: 0, size: 100,
+      pendingItems: Array.from({ length: 4 }, (_, i) => ({
+        occurrenceId: 'occ-' + i, requestId: 'req-' + i, occurrenceIndex: 1,
+        assetName: 'Bridge ' + i, currency: 'VND', amount: 7700000, status: 'OVERDUE',
+      })),
+    });
+    renderPage();
+    expect(await screen.findByText('5 due items')).toBeTruthy();
+    expect(screen.getByText('34,100,000 ₫')).toBeTruthy();
+    const table = within(screen.getAllByRole('table')[0]!);
+    expect(table.getAllByRole('row')).toHaveLength(5);
+    expect(table.getAllByText('Overdue')).toHaveLength(4);
+    expect(table.getByRole('button', { name: 'View details' })).toBeTruthy();
   });
 
   it('shows customer payment history without inspector column or internal fields', async () => {
@@ -1037,7 +1061,7 @@ describe('finance history page', () => {
             id: 'occ-o2',
             occurrenceIndex: 2,
             status: 'ASSIGNED',
-            inspectionId: 'insp-o2',
+            inspectionId: '7b499ce2-0337-4eda-8091-eeba5161ab58',
             totalPrice: 10000000,
             depositAllocatedAmount: 3000000,
             paymentStatus: 'PAYMENT_DUE',
@@ -1057,16 +1081,39 @@ describe('finance history page', () => {
     renderPage();
     expect(await screen.findByRole('heading', { level: 1, name: 'Billing & Payments' })).toBeTruthy();
     expect(await screen.findByText('Phu My Cable Bridge')).toBeTruthy();
+    const search = screen.getByLabelText('Search orders');
+    fireEvent.change(search, { target: { value: 'INV-FFFFFFFF' } });
+    expect(screen.queryByText('Phu My Cable Bridge')).toBeNull();
+    fireEvent.change(search, { target: { value: ' inv-7b499ce2 ' } });
+    expect(screen.getByText('Phu My Cable Bridge')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'View order details' }));
     const orderDialog = await screen.findByRole('dialog');
     expect(within(orderDialog).getByText(/Flight #1/)).toBeTruthy();
     expect(within(orderDialog).getByText(/Flight #2/)).toBeTruthy();
+    expect(within(orderDialog).getByRole('button', { name: 'Copy invoice code INV-7B499CE2' })).toBeTruthy();
     expect(within(orderDialog).getByText(/Sepay \(VietQR\) · .*2026.*\d{1,2}:\d{2}/i)).toBeTruthy();
     expect(within(orderDialog).getByText(/10,000,000\s*₫.*−.*3,000,000\s*₫.*2026.*\d{1,2}:\d{2}/)).toBeTruthy();
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Download statement (PDF)' })[0]!);
     expect(mocks.downloadContractStatement).toHaveBeenCalledWith('req-order-1');
+  });
+
+  it('finds an unpaid admin invoice even when the assignment registry omits occurrences', async () => {
+    mocks.roles = ['ADMIN'];
+    mocks.listManager.mockResolvedValue({ content: [], totalElements: 0, page: 0, size: 100 });
+    mocks.listRequests.mockResolvedValue([
+      { id: 'req-unpaid', assetName: 'Harbor', occurrences: [], depositStatus: 'PAID', depositAmount: 3300000 },
+    ]);
+    mocks.listAdminInvoices.mockResolvedValue([{
+      requestId: 'req-unpaid', id: 'occ-1', inspectionId: '7b499ce2-0337-4eda-8091-eeba5161ab58',
+      occurrenceIndex: 1, status: 'ASSIGNED', paymentStatus: 'PAYMENT_DUE', totalPrice: 11000000,
+    }]);
+    renderPage('revenue', '/admin/finance-history?tab=orders');
+    fireEvent.change(await screen.findByLabelText('Search orders'), { target: { value: 'INV-7B499CE2' } });
+    expect(await screen.findByText('Harbor')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'View order details' }));
+    expect(await screen.findByText('INV-7B499CE2')).toBeTruthy();
   });
 
   it('renders Admin Finance oversight in strictly read-only mode with Order reconciliation and Gateway audit shortcut', async () => {

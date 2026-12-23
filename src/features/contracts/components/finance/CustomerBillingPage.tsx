@@ -1,3 +1,5 @@
+import { InvoiceCodeChip } from '@/features/contracts/components/finance/InvoiceCodeChip';
+import { useInvoiceLookup } from './useInvoiceLookup';
 import { completeHistory } from './financePages';
 import { ReceiptMenu, FinanceSummary, FinanceTimeline, settlementLabel } from '../FinanceTimeline';
 import { FullRefundPanel } from '../FullRefundPanel';
@@ -110,6 +112,7 @@ export function CustomerBillingPage() {
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'), { noSsr: true });
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
+  const { openInvoice, orderSearch } = useInvoiceLookup();
   const page = Math.max(1, Number(params.get('page') ?? '1') || 1);
   const rawTab = params.get('tab');
   const activeTab: BillingTab = rawTab === 'transactions' ? 'transactions' : 'orders';
@@ -193,39 +196,34 @@ export function CustomerBillingPage() {
     return map;
   }, [serviceRequests]);
 
-  const pendingDepositRequests = useMemo(
-    () =>
-      serviceRequests.filter(
-        (req) => Boolean(req.contractFileName) && req.depositStatus === 'PENDING',
-      ),
-    [serviceRequests],
-  );
+  const pendingDepositRequests = useMemo(() => {
+    const orders = new Map(consolidatedOrders.map(order => [order.requestId, order]));
+    return serviceRequests.flatMap(req => {
+      const order = orders.get(req.id);
+      if (req.depositStatus !== 'PENDING' || order?.depositStatus !== 'PENDING' || order.depositAmount <= 0) {
+        return [];
+      }
+      return [{ ...req, depositAmount: order.depositAmount }];
+    });
+  }, [consolidatedOrders, serviceRequests]);
 
   const kpiMetrics = useMemo(() => {
+    const totalDue = pendingItems.reduce((sum, item) => sum + (item.amount ?? 0), 0)
+      + pendingDepositRequests.reduce((sum, req) => sum + req.depositAmount, 0);
     if (consolidatedOrders.length > 0) {
       const totalValue = consolidatedOrders.reduce((s, o) => s + o.contractTotal, 0);
       const totalPaid = consolidatedOrders.reduce((s, o) => s + o.totalPaidToDate, 0);
-      const totalDue = consolidatedOrders.reduce((s, o) => {
-        const dueOccurrences = o.occurrences
-          .filter(
-            (occ) => occ.paymentStatus === 'PAYMENT_DUE' || occ.paymentStatus === 'OVERDUE',
-          )
-          .reduce((acc, occ) => acc + occ.settlementAmount, 0);
-        const dueDeposit = o.depositStatus === 'PENDING' ? o.depositAmount : 0;
-        return s + dueOccurrences + dueDeposit;
-      }, 0);
       return { totalValue, totalPaid, totalDue, orderCount: consolidatedOrders.length };
     }
     const depPaid = contractDeposits.reduce((s, d) => s + (d.amount ?? 0), 0);
     const settledPaid = (items ?? []).reduce((s, i) => s + (i.amount ?? 0), 0);
-    const duePending = pendingItems.reduce((s, i) => s + (i.amount ?? 0), 0);
     return {
-      totalValue: depPaid + settledPaid + duePending,
+      totalValue: depPaid + settledPaid + totalDue,
       totalPaid: depPaid + settledPaid,
-      totalDue: duePending,
+      totalDue,
       orderCount: contractDeposits.length,
     };
-  }, [consolidatedOrders, contractDeposits, items, pendingItems]);
+  }, [consolidatedOrders, contractDeposits, items, pendingDepositRequests, pendingItems]);
 
   const occurrenceRateById = useMemo(() => {
     const map = new Map<string, number>();
@@ -442,11 +440,11 @@ export function CustomerBillingPage() {
   const formatShortTimeOnly = (value: string | null) =>
     value ? formatDate(value, { timeStyle: 'short' }) : '';
 
-  const loading = historyQuery.isLoading;
+  const loading = historyQuery.isLoading || requestsQuery.isLoading;
   const error =
     requestError ??
-    (historyQuery.isError
-      ? getErrorMessage(historyQuery.error, t('Unable to load payment history. Please try again.'))
+    (historyQuery.isError || requestsQuery.isError
+      ? getErrorMessage(historyQuery.error ?? requestsQuery.error, t('Unable to load payment history. Please try again.'))
       : null);
   const actionCount = pendingItems.length + pendingDepositRequests.length;
 
@@ -560,7 +558,7 @@ export function CustomerBillingPage() {
                           onClick={() => navigate(`/client/contracts?requestId=${req.id}`)}
                           sx={{ textTransform: 'none', fontWeight: 600, whiteSpace: 'nowrap', boxShadow: 'none' }}
                         >
-                          {t('Pay now')}
+                          {req.contractFileName ? t('Pay now') : t('View details')}
                         </Button>
                       </TableCell>
                     </TableRow>
@@ -581,7 +579,7 @@ export function CustomerBillingPage() {
                           <StatusChip
                             status={pItem.status}
                             tone={pItem.status === 'OVERDUE' ? 'error' : 'warning'}
-                            label={pItem.status}
+                            label={pItem.status === 'OVERDUE' ? t('Overdue') : t('Awaiting payment')}
                           />
                         </TableCell>
                         <TableCell align="right" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
@@ -647,7 +645,7 @@ export function CustomerBillingPage() {
         )}
 
         {!loading && activeTab === 'orders' && (
-          <OrderReconciliationPanel
+          <OrderReconciliationPanel {...orderSearch}
             role="CUSTOMER"
             requests={serviceRequests}
             deposits={contractDeposits}
@@ -669,10 +667,14 @@ export function CustomerBillingPage() {
             <AdminTableToolbar
               searchValue={historySearch}
               onSearchChange={(value) => {
+                if (openInvoice(value)) {
+                  setHistorySearch('');
+                  return;
+                }
                 setHistorySearch(value);
                 resetPageParam();
               }}
-              searchPlaceholder={t('Asset, contract, ref…')}
+              searchPlaceholder={locale === 'vi' ? 'Mã hóa đơn, công trình, mã tham chiếu…' : 'Invoice code, asset, reference…'}
               searchLabel={locale === 'vi' ? 'Tìm giao dịch' : 'Search transactions'}
               visibleCount={totalFiltered}
               totalCount={unifiedRows.length}
@@ -1126,6 +1128,7 @@ export function CustomerBillingPage() {
               return (
                 <Stack spacing={2}>
                   <FinanceSummary viewer="customer" detail={detail} />
+                  {matchedDetailInspectionId && <InvoiceCodeChip inspectionId={matchedDetailInspectionId} />}
                   <FinanceTimeline key={'timeline-'+detail.occurrenceId} viewer="customer" occurrenceId={detail.occurrenceId} />
                   {detail.paymentStatus === 'PAID' && (
                     <FullRefundPanel actionsOnly key={detail.occurrenceId} customer requestId={detail.requestId}

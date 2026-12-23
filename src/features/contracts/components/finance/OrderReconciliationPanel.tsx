@@ -1,3 +1,5 @@
+import { invoiceCode } from './invoiceCode';
+import { InvoiceCodeChip } from '@/features/contracts/components/finance/InvoiceCodeChip';
 import { useMemo, useState } from 'react';
 import {
   Box,
@@ -31,6 +33,7 @@ import type {
   ContractDepositHistoryItem,
   ManagerFinanceHistoryItem,
   OccurrenceFinanceHistoryItem,
+  AdminInvoice,
   ServiceRequest,
   ServiceRequestOccurrence,
 } from '../../api/contractApi';
@@ -43,6 +46,11 @@ import {
 
 export type OrderReconciliationRole = 'CUSTOMER' | 'MANAGER' | 'ADMIN';
 type OrderStatusFilter = 'ALL' | 'ACTION_REQUIRED' | 'IN_PROGRESS' | 'FULLY_PAID';
+
+type BillingOccurrence = Omit<AdminInvoice, 'requestId'> & Pick<ServiceRequestOccurrence,
+  'payment' | 'assetName' | 'commissionAmount' | 'inspectorNetPayout'
+>;
+type BillingRequest = Omit<ServiceRequest, 'occurrences'> & { occurrences: BillingOccurrence[] };
 
 interface OrderOccurrenceRow {
   occurrenceId: string;
@@ -59,7 +67,7 @@ interface OrderOccurrenceRow {
   commissionAmount: number;
   inspectorNetPayout: number;
   refundedAmount: number;
-  rawOccurrence?: ServiceRequestOccurrence | undefined;
+  rawOccurrence?: BillingOccurrence | undefined;
 }
 
 export interface ConsolidatedOrderRecord {
@@ -90,8 +98,10 @@ export interface ConsolidatedOrderRecord {
 }
 
 interface OrderReconciliationPanelProps {
+  search: string;
+  setSearch: (value: string) => void;
   role: OrderReconciliationRole;
-  requests?: readonly ServiceRequest[] | undefined;
+  requests?: readonly BillingRequest[] | undefined;
   deposits: readonly ContractDepositHistoryItem[];
   customerSettlements?: readonly OccurrenceFinanceHistoryItem[] | undefined;
   customerPending?: readonly OccurrenceFinanceHistoryItem[] | undefined;
@@ -105,7 +115,7 @@ interface OrderReconciliationPanelProps {
 }
 
 function getAllocatedDeposit(
-  occ: ServiceRequestOccurrence,
+  occ: BillingOccurrence,
   fallbackRate: number | null,
 ): number {
   const total = occ.totalPrice ?? 0;
@@ -117,7 +127,7 @@ function getAllocatedDeposit(
 }
 
 function getSettlementAmount(
-  occ: ServiceRequestOccurrence,
+  occ: BillingOccurrence,
   depositPaid: boolean,
   fallbackRate: number | null,
 ): number {
@@ -158,7 +168,7 @@ export function buildConsolidatedOrders({
   customerPending = [],
   managerItems = [],
 }: {
-  requests?: readonly ServiceRequest[] | undefined;
+  requests?: readonly BillingRequest[] | undefined;
   deposits: readonly ContractDepositHistoryItem[];
   customerSettlements?: readonly OccurrenceFinanceHistoryItem[] | undefined;
   customerPending?: readonly OccurrenceFinanceHistoryItem[] | undefined;
@@ -367,7 +377,7 @@ export function buildConsolidatedOrders({
         : cItems.map((c) => ({
             occurrenceId: c.occurrenceId,
             occurrenceIndex: c.occurrenceIndex,
-            inspectionId: null,
+            inspectionId: c.inspectionId ?? null,
             assetName: c.assetName,
             orderAmount: c.amount ?? 0,
             depositAllocated: 0,
@@ -443,6 +453,7 @@ export function buildConsolidatedOrders({
 }
 
 export function OrderReconciliationPanel({
+  search, setSearch,
   role,
   requests,
   deposits,
@@ -456,7 +467,6 @@ export function OrderReconciliationPanel({
   onDownloadStatement,
 }: OrderReconciliationPanelProps) {
   const { locale, t, formatDateTime } = useLocale();
-  const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<OrderStatusFilter>('ALL');
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
 
@@ -487,7 +497,8 @@ export function OrderReconciliationPanel({
         (order.requestDescription ?? '').toLowerCase().includes(query) ||
         (order.customerName ?? '').toLowerCase().includes(query) ||
         (order.depositReference ?? '').toLowerCase().includes(query) ||
-        order.requestId.toLowerCase().includes(query)
+        order.requestId.toLowerCase().includes(query) ||
+        order.occurrences.some(occ => occ.inspectionId && invoiceCode(occ.inspectionId).toLowerCase().includes(query))
       );
     });
   }, [orders, search, statusFilter]);
@@ -499,11 +510,7 @@ export function OrderReconciliationPanel({
       <AdminTableToolbar
         searchValue={search}
         onSearchChange={setSearch}
-        searchPlaceholder={
-          showCustomerColumn
-            ? t('Search asset, customer, reference…')
-            : t('Asset, contract, ref…')
-        }
+        searchPlaceholder={locale === 'vi' ? 'Mã hóa đơn, công trình, mã tham chiếu…' : 'Invoice code, asset, reference…'}
         searchLabel={locale === 'vi' ? 'Tìm đơn hàng' : 'Search orders'}
         visibleCount={filteredOrders.length}
         totalCount={orders.length}
@@ -939,6 +946,7 @@ export function OrderReconciliationPanel({
                               {flightLabel}
                               {isMultiBuildingDiffAsset ? ` · ${occ.assetName}` : ''}
                             </Typography>
+                            {occ.inspectionId && <InvoiceCodeChip inspectionId={occ.inspectionId} />}
                             <StatusChip
                               status={occPaid ? 'paid' : occDue ? 'payment_due' : 'pending'}
                               tone={occPaid ? 'success' : occDue ? 'warning' : 'default'}

@@ -40,6 +40,7 @@ describe('OccurrenceFinanceDrawer', () => {
   it('renders a centered customer collection & refunds dialog with rounded VND and no manual UNC payout inputs', () => {
     const occurrence = {
       id: 'occ-1',
+      inspectionId: '7b499ce2-0337-4eda-8091-eeba5161ab58',
       occurrenceIndex: 1,
       paymentStatus: 'PAID',
       totalPrice: 12000000,
@@ -63,7 +64,7 @@ describe('OccurrenceFinanceDrawer', () => {
 
     expect(screen.getByRole('dialog')).toBeTruthy();
     expect(screen.getByText('Customer collection & refunds')).toBeTruthy();
-    expect(screen.getByText('INV-1858020523')).toBeTruthy();
+    expect(screen.getByText('INV-7B499CE2')).toBeTruthy();
     expect(screen.queryByText('Base fee')).toBeNull();
     expect(screen.queryByText(/VAT/)).toBeNull();
     expect(screen.queryByText(/TNCN/)).toBeNull();

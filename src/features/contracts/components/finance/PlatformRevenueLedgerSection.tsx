@@ -128,7 +128,7 @@ export function PlatformRevenueLedgerSection({
       <AdminTableToolbar
         searchValue={filters.search??''}
         onSearchChange={value=>change('search',value)}
-        searchPlaceholder={vi?'Tên hồ sơ, người nhận, mã giao dịch…':t('Search asset, customer, reference…')}
+        searchPlaceholder={vi?'Mã hóa đơn, người nhận, mã giao dịch…':'Invoice code, recipient, reference…'}
         searchLabel={t('Search revenue')}
         visibleCount={server ? totalElements : filteredRows.length}
         totalCount={ledger?.counts?.ALL??ledgerRows.length}
