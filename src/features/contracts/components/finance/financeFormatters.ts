@@ -84,6 +84,9 @@ export function formatPaymentMethodLabel(
 }
 
 export function resolvePayoutChipMeta(status: string | null | undefined) {
+  if (status === 'NO_PAYOUT') {
+    return { status: 'no_payout', label: 'No payout due', tone: 'default' as const };
+  }
   const normalized = (status ?? 'PENDING').toUpperCase();
   if (normalized === 'PAID' || normalized === 'SETTLED') {
     return { status: 'settled', label: 'Payout settled', tone: 'success' as const };
@@ -132,3 +135,19 @@ export async function triggerBlobDownload(
     onError(extractContractErrorText(err, fallbackError));
   }
 }
+
+export const refundLabels: Record<string, string> = {
+  FULL: 'Đã hoàn tiền',
+  PARTIAL: 'Đã hoàn tiền một phần',
+  INITIATED: 'Đang xử lý hoàn tiền',
+  COMPLETED: 'Đã hoàn tiền',
+  CANCELLED: 'Đã hủy hoàn tiền',
+};
+
+export const paymentLabels: Record<string, string> = {
+  PAID: 'Đã thanh toán',
+  PAYMENT_DUE: 'Chờ thanh toán',
+  OVERDUE: 'Quá hạn',
+  PENDING: 'Chưa cần thanh toán',
+  NOT_APPLICABLE: 'Không cần thanh toán',
+};

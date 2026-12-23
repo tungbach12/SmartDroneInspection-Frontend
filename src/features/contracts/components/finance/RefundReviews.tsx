@@ -1,3 +1,8 @@
+import ContentCopyRounded from '@mui/icons-material/ContentCopyRounded';
+import DownloadRounded from '@mui/icons-material/DownloadRounded';
+import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded';
+import { useSearchParams } from 'react-router-dom';
+import { useInspectorImpacts } from '../../api/useInspectorImpacts';
 import AttachFileRounded from '@mui/icons-material/AttachFileRounded';
 import UndoRounded from '@mui/icons-material/UndoRounded';
 import ScheduleRounded from '@mui/icons-material/ScheduleRounded';
@@ -19,13 +24,20 @@ import {
   Accordion,
   AccordionSummary,
   AccordionDetails,
-  Dialog,
+  Drawer,
+  Box,
+  Divider,
+  Chip,
+  ButtonBase,
+  Pagination,
+  RadioGroup,
+  Radio,
   DialogContent,
   DialogTitle,
   DialogActions,
 } from '@mui/material';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { contractQueryKeys } from '../../api/contractApi';
+import { contractApi, contractQueryKeys, type ServiceRequest } from '../../api/contractApi';
 import { api } from '@/shared/api/client';
 const money = (n: number) => n.toLocaleString('vi-VN') + ' đ';
 const time = (t?: string) =>
@@ -177,7 +189,9 @@ function RefundStatus({
             {expanded ? 'Ẩn lý do từ chối' : 'Xem lý do từ chối'}
           </Button>
           {expanded && (
-            <Typography variant="body2">{review.decision_note || 'Chưa có ghi chú từ quản lý.'}</Typography>
+            <Typography variant="body2">
+              {review.decision_note || 'Chưa có ghi chú từ quản lý.'}
+            </Typography>
           )}
         </>
       )}
@@ -211,46 +225,15 @@ export function RequestRefund({ id, title, paid }: RefundProps) {
   const items = scopes.data ?? [];
   const visible = items.filter((s) => items.length === 1 || s.blocked !== 'DEPOSIT_NOT_CANCELLED');
   const eligible = visible.filter((s) => !s.blocked);
-  const cache = useQueryClient();
-  const first = useQuery({
-    queryKey: ['refund-requests', 0, ''],
-    queryFn: () => get<Review[]>('/refund-requests?page=0'),
-  });
-  const current = first.data?.slice(0, 20).filter((v) => v.request_id === id) ?? [];
-  const missing = visible
-    .filter((s) => !current.some((v) => (v.occurrence_id ?? null) === s.occurrenceId))
-    .map(scopeKey);
-  const older = useQuery({
-    queryKey: ['refund-history', id, missing, first.data?.[0]?.id],
-    enabled: (first.data?.length ?? 0) > 20 && missing.length > 0,
-    refetchInterval: (query) => customerInterval(query.state.data),
-    refetchIntervalInBackground: true,
-    queryFn: async () => {
-      const remaining = new Set(missing);
-      const matches: Review[] = [];
-      for (let page = 1; remaining.size; page++) {
-        const data = await cache.fetchQuery({
-          queryKey: ['refund-requests', page, ''],
-          queryFn: () => get<Review[]>('/refund-requests?page=' + page),
-          staleTime: 0,
-        });
-        for (const v of data.slice(0, 20)) {
-          if (v.request_id === id && remaining.delete(v.occurrence_id ?? 'deposit')) matches.push(v);
-        }
-        if (data.length <= 20) break;
-      }
-      return matches;
-    },
-  });
-  useRefundChanges(older.data, 'older');
-  if (!items.length) return scopes.isError ? <Alert severity="error">{errorText(scopes.error)}</Alert> : null;
+  const first = useQuery({ queryKey: headKey, queryFn: fetchReviews });
+  const current = first.data?.filter((v) => v.request_id === id) ?? [];
+  if (!items.length)
+    return scopes.isError ? <Alert severity="error">{errorText(scopes.error)}</Alert> : null;
   return (
     <Stack spacing={0.5} sx={{ alignItems: 'flex-start' }}>
       {sent && <Alert severity="success">Đã gửi yêu cầu hoàn tiền.</Alert>}
       {visible.map((s) => {
-        const review = [...current, ...(older.data ?? [])].find(
-          (v) => (v.occurrence_id ?? null) === s.occurrenceId,
-        );
+        const review = current.find((v) => (v.occurrence_id ?? null) === s.occurrenceId);
         return s.blocked || s.returned > 0 || review?.status === 'REJECTED' ? (
           <RefundStatus key={scopeKey(s)} scope={s} review={review} multiple={visible.length > 1} />
         ) : null;
@@ -285,6 +268,33 @@ export function RequestRefund({ id, title, paid }: RefundProps) {
   );
 }
 
+function useRefundConfirmation() {
+  const [prompt, setPrompt] = useState<{
+    message: string;
+    confirm: () => void;
+  } | null>(null);
+  const ask = (message: string, confirm: () => void) => setPrompt({ message, confirm });
+  const cancel = () => setPrompt(null);
+  const dialog = prompt && (
+    <Stack spacing={1} sx={{ p: 2 }}>
+      <Alert severity="info">{prompt.message}</Alert>
+      <Stack direction="row" sx={{ justifyContent: 'flex-end', gap: 1 }}>
+        <Button onClick={cancel}>Quay lại</Button>
+        <Button
+          variant="contained"
+          onClick={() => {
+            cancel();
+            prompt.confirm();
+          }}
+        >
+          Xác nhận
+        </Button>
+      </Stack>
+    </Stack>
+  );
+  return { ask, dialog };
+}
+
 function RefundForm({
   id,
   title,
@@ -293,6 +303,7 @@ function RefundForm({
   close,
   success,
 }: RefundProps & { items: Scope[]; close: () => void; success: () => void }) {
+  const { ask, dialog } = useRefundConfirmation();
   const save = useSave('/contracts/requests/' + id + '/refund-requests');
   const [selection, select] = useState(() => scopeKey(items.find((x) => !x.blocked)!));
   const [file, attach] = useState<File | null>(null);
@@ -302,13 +313,14 @@ function RefundForm({
   const busy = reading || save.isPending;
   const s = items.find((x) => scopeKey(x) === selection);
   return (
-    <Dialog
+    <Drawer
       open
-      fullWidth
-      maxWidth="sm"
-      aria-labelledby="refund-title"
+      sx={{ zIndex: (theme) => theme.zIndex.modal }}
+      anchor="right"
       onClose={busy ? undefined : close}
-      slotProps={{ paper: { sx: { m: { xs: 1.5, sm: 4 }, width: { xs: 'calc(100% - 24px)', sm: '100%' } } } }}
+      slotProps={{
+        paper: { role: 'dialog', 'aria-labelledby': 'refund-title', sx: { width: 'min(100vw,560px)' } },
+      }}
     >
       <DialogTitle id="refund-title" sx={{ pr: 6 }}>
         Yêu cầu hoàn tiền
@@ -321,7 +333,7 @@ function RefundForm({
           <CloseRounded />
         </IconButton>
       </DialogTitle>
-      <DialogContent dividers>
+      <DialogContent dividers inert={!!dialog}>
         <Stack
           id="refund-form"
           component="form"
@@ -332,26 +344,28 @@ function RefundForm({
             const data = new FormData(e.currentTarget);
             const amount = Number(data.get('amount'));
             const reason = String(data.get('reason')).trim();
-            if (!reason || !window.confirm('Gửi yêu cầu hoàn ' + money(amount) + '?')) return;
-            setReading(true);
-            setReadError(false);
-            try {
-              save.mutate(
-                {
-                  key,
-                  amount,
-                  occurrenceId: s.occurrenceId,
-                  category: data.get('category'),
-                  reason,
-                  evidence: await encode(file),
-                },
-                { onSuccess: success },
-              );
-            } catch {
-              setReadError(true);
-            } finally {
-              setReading(false);
-            }
+            if (!reason) return;
+            ask('Gửi yêu cầu hoàn ' + money(amount) + ' cho ' + scopeLabel(s) + '?', async () => {
+              setReading(true);
+              setReadError(false);
+              try {
+                save.mutate(
+                  {
+                    key,
+                    amount,
+                    occurrenceId: s.occurrenceId,
+                    category: data.get('category'),
+                    reason,
+                    evidence: await encode(file),
+                  },
+                  { onSuccess: success },
+                );
+              } catch {
+                setReadError(true);
+              } finally {
+                setReading(false);
+              }
+            });
           }}
         >
           {title && (
@@ -439,13 +453,24 @@ function RefundForm({
                 slotProps={{ htmlInput: { maxLength: 2000 } }}
               />
               <Stack spacing={0.5} sx={{ alignItems: 'flex-start' }}>
-                <Button component="label" size="small" variant="outlined" startIcon={<AttachFileRounded />}>
+                <Button
+                  component="label"
+                  size="small"
+                  variant="outlined"
+                  startIcon={<AttachFileRounded />}
+                >
                   {file ? 'Đổi tệp' : 'Đính kèm chứng cứ'}
                   <input
                     key={selection + String(!!file)}
                     type="file"
                     accept="image/png,image/jpeg,application/pdf"
-                    style={{ position: 'absolute', inset: 0, width: '100%', opacity: 0, cursor: 'pointer' }}
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      width: '100%',
+                      opacity: 0,
+                      cursor: 'pointer',
+                    }}
                     tabIndex={-1}
                     onChange={(e) => {
                       attach(e.target.files?.[0] ?? null);
@@ -485,20 +510,22 @@ function RefundForm({
           {save.isError && <Alert severity="error">{errorText(save.error)}</Alert>}
         </Stack>
       </DialogContent>
-      <DialogActions sx={{ px: 3, py: 2 }}>
-        <Button disabled={busy} onClick={close}>
-          Hủy
-        </Button>
-        <Button
-          type="submit"
-          form="refund-form"
-          variant="contained"
-          disabled={busy || !s || !!s.blocked || (file?.size ?? 0) > 5242880}
-        >
-          Gửi yêu cầu
-        </Button>
-      </DialogActions>
-    </Dialog>
+      {dialog ?? (
+        <DialogActions sx={{ px: 3, py: 2 }}>
+          <Button disabled={busy} onClick={close}>
+            Hủy
+          </Button>
+          <Button
+            type="submit"
+            form="refund-form"
+            variant="contained"
+            disabled={busy || !s || !!s.blocked || (file?.size ?? 0) > 5242880}
+          >
+            Gửi yêu cầu
+          </Button>
+        </DialogActions>
+      )}
+    </Drawer>
   );
 }
 type Review = {
@@ -532,138 +559,707 @@ type Review = {
   balance_amount: number;
 };
 async function download(id: string, kind: string) {
-  const data = (
-    await api.get<Blob>('/refund-requests/' + id + '/documents/' + kind, { responseType: 'blob' })
-  ).data;
+  const confirmation = kind === 'CONFIRMATION';
+  const path = confirmation ? '/confirmation' : '/documents/' + kind;
+  const { data } = await api.get<Blob>('/refund-requests/' + id + path, { responseType: 'blob' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(data);
-  a.download = kind + '-' + id;
+  a.download = confirmation ? 'hoan-tien-' + id.slice(0, 8) + '.pdf' : kind + '-' + id;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
-function ReviewDetail({ v, manager }: { v: Review; manager: boolean }) {
-  const first = v.status === 'SUBMITTED';
-  const [action, set] = useState(first ? 'APPROVE' : 'COMPLETE'),
-    [file, attach] = useState<File | null>(null);
-  const save = useSave('/refund-requests/' + v.id + '/decision');
+type ReviewProps = {
+  manager?: boolean;
+  customer?: boolean;
+  active?: boolean;
+  requests?: ServiceRequest[];
+  selected?: string | null;
+  onSelect?: (id: string | null) => void;
+  onInvoice?: (id: string, paid: boolean) => void;
+  onStatement?: (id: string) => void;
+  onDeposit?: (id: string, name: string) => void;
+};
+const shortCode = (id: string) => 'RF-' + id.slice(0, 8).toUpperCase();
+function ReviewChip({ status }: { status: string }) {
+  const colors = {
+    SUBMITTED: 'warning',
+    APPROVED: 'info',
+    REJECTED: 'error',
+    COMPLETED: 'success',
+    CANCELLED: 'default',
+  } as const;
   return (
-    <Stack spacing={2} sx={{ overflowWrap: 'anywhere' }}>
-      <Typography>
-        {v.description} · {v.request_id} · {v.payment_reference || v.occurrence_id || 'Cọc ngoại lệ'}
+    <Chip
+      size="small"
+      label={labels[status] ?? status}
+      color={colors[status as keyof typeof colors] ?? 'default'}
+      variant="outlined"
+      sx={{ fontWeight: 600 }}
+    />
+  );
+}
+function Line({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <Box
+      sx={{
+        display: 'grid',
+        gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 3fr)',
+        columnGap: { xs: 1, sm: 2 },
+        alignItems: 'baseline',
+        overflowWrap: 'anywhere',
+      }}
+    >
+      <Typography variant="body2" color="text.secondary">
+        {label}
       </Typography>
-      <Typography>
-        {time(v.submitted_at)} · {categories[v.category]} · {money(v.requested)}
-        <br />
-        {v.reason}
+      <Typography
+        variant="body2"
+        sx={{ fontWeight: 600, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}
+      >
+        {value}
       </Typography>
-      {v.evidence && <Button onClick={() => void download(v.id, 'EVIDENCE')}>Tải chứng cứ</Button>}
-      <Alert severity="info">
-        {labels[v.status]} · {first ? 'Hạn phản hồi ' + time(v.review_by) : time(v.decided_at)}{' '}
-        {v.approved ? money(v.approved) : ''} {v.decision_note}
-      </Alert>
-      {v.approved > 0 && (
-        <Typography>
-          Cọc {money(v.deposit_amount)} · Phần còn lại {money(v.balance_amount)}
+    </Box>
+  );
+}
+function Reference({ code }: { code: string }) {
+  const [result, setResult] = useState('');
+  useEffect(() => {
+    if (!result) return;
+    const timer = setTimeout(() => setResult(''), 2500);
+    return () => clearTimeout(timer);
+  }, [result]);
+  return (
+    <Box
+      component="span"
+      sx={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 0.5,
+        maxWidth: '100%',
+        verticalAlign: 'middle',
+      }}
+    >
+      <span>{code}</span>
+      <IconButton
+        size="small"
+        aria-label={'Sao chép ' + code}
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(code);
+            setResult('Đã sao chép');
+          } catch {
+            setResult('Hãy sao chép thủ công');
+          }
+        }}
+      >
+        <ContentCopyRounded fontSize="inherit" />
+      </IconButton>
+      {result && (
+        <Typography component="span" role="status" variant="caption">
+          {result}
         </Typography>
       )}
-      {v.closed_at && (
-        <Typography>
-          {time(v.transferred_at || v.closed_at)} · {v.transfer_reference || v.cancellation_reason}
-        </Typography>
-      )}
-      {v.receipt && <Button onClick={() => void download(v.id, 'RECEIPT')}>Tải chứng từ</Button>}
-      {v.payout && (
-        <Typography>
-          Inspector · {v.payout} · Còn chi {money(v.transfer_due ?? 0)} · Hoa hồng {money(v.commission ?? 0)}
-          <br />
-          Điều chỉnh Inspector {money(v.inspector_share)} · Giảm hoa hồng {money(v.commission_share)}
-        </Typography>
-      )}
-      {v.internal_note && <Typography>Ghi chú nội bộ · {v.internal_note}</Typography>}
-      {manager && (first || v.status === 'APPROVED') && (
+    </Box>
+  );
+}
+
+type RefundEvent = { label: string; at?: string; note?: string };
+function RefundTimeline({ events, status }: { events: RefundEvent[]; status: string }) {
+  const tone =
+    status === 'COMPLETED'
+      ? 'success.main'
+      : status === 'REJECTED'
+        ? 'error.main'
+        : status === 'CANCELLED'
+          ? 'text.secondary'
+          : 'primary.main';
+  return (
+    <Stack spacing={1.5}>
+      <Typography variant="subtitle2">Lịch sử xử lý</Typography>
+      <Box component="ol" sx={{ listStyle: 'none', m: 0, p: 0 }}>
+        {events.map(({ label, at, note }, index) => {
+          const last = index === events.length - 1;
+          return (
+            <Box
+              component="li"
+              key={label}
+              sx={{
+                position: 'relative',
+                pl: 3,
+                pb: last ? 0 : 1.75,
+                '&::before': {
+                  content: '""',
+                  position: 'absolute',
+                  left: 0,
+                  top: 6,
+                  width: 9,
+                  height: 9,
+                  borderRadius: '50%',
+                  bgcolor: last ? tone : 'text.disabled',
+                },
+                ...(!last && {
+                  '&::after': {
+                    content: '""',
+                    position: 'absolute',
+                    left: 4,
+                    top: 17,
+                    bottom: -4,
+                    width: '1px',
+                    bgcolor: 'divider',
+                  },
+                }),
+              }}
+            >
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: 'space-between',
+                  alignItems: 'baseline',
+                  flexWrap: 'wrap',
+                  columnGap: 1,
+                }}
+              >
+                <Typography variant="body2" sx={{ fontWeight: last ? 700 : 500 }}>
+                  {label}
+                </Typography>
+                {at && (
+                  <Typography
+                    variant="caption"
+                    color="text.secondary"
+                    sx={{ fontVariantNumeric: 'tabular-nums' }}
+                  >
+                    {time(at)}
+                  </Typography>
+                )}
+              </Stack>
+              {note && (
+                <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'pre-wrap' }}>
+                  {note}
+                </Typography>
+              )}
+            </Box>
+          );
+        })}
+      </Box>
+    </Stack>
+  );
+}
+
+function DongField({
+  label,
+  value,
+  onChange,
+  limit,
+}: {
+  label: string;
+  value: number;
+  onChange: (x: number) => void;
+  limit: number;
+}) {
+  return (
+    <TextField
+      label={label}
+      size="small"
+      required
+      value={value.toLocaleString('vi-VN')}
+      onFocus={(e) => e.target.select()}
+      onChange={(e) => {
+        const digits = e.target.value.replaceAll('.', '');
+        if (/^\d{0,14}$/.test(digits)) onChange(Number(digits));
+      }}
+      error={value > limit}
+      helperText={value > limit ? 'Tối đa ' + money(limit) : undefined}
+      slotProps={{ htmlInput: { inputMode: 'numeric' }, input: { endAdornment: '₫' } }}
+    />
+  );
+}
+function ReviewDetail({ v, props, close }: { v: Review; props: ReviewProps; close: () => void }) {
+  const listed = props.requests?.find((r) => r.id === v.request_id);
+  const order = useQuery({
+    queryKey: ['contracts', 'requests', v.request_id],
+    queryFn: () => contractApi.getRequest(v.request_id),
+    enabled: !!v.request_id && !!(props.manager || props.customer) && !listed,
+  });
+  const req = order.data ?? listed;
+  const occ = req?.occurrences?.find((o) => o.id === v.occurrence_id);
+  const paymentReference = v.payment_reference || occ?.paymentReference;
+  const first = v.status === 'SUBMITTED';
+  const events: RefundEvent[] = [{ label: 'Gửi yêu cầu', at: v.submitted_at }];
+  if (!first)
+    events.push({
+      label: v.status === 'REJECTED' ? 'Từ chối' : 'Duyệt yêu cầu',
+      at: v.decided_at,
+      note: v.decision_note,
+    });
+  if (v.status === 'COMPLETED' || v.status === 'CANCELLED')
+    events.push({
+      label: labels[v.status] ?? v.status,
+      at: v.transferred_at || v.closed_at,
+      note: v.cancellation_reason,
+    });
+  const completed = v.status === 'COMPLETED';
+  const hasDocuments =
+    (occ?.inspectionId && props.onInvoice) ||
+    (req?.depositConfirmedAt && props.onDeposit) ||
+    props.onStatement ||
+    completed ||
+    v.receipt ||
+    v.evidence;
+  const canAct = props.manager && (first || v.status === 'APPROVED');
+  const [negative, setNegative] = useState(false);
+  const noteField = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (negative) noteField.current?.focus();
+  }, [negative]);
+  const [amount, setAmount] = useState(v.requested);
+  const [partial, setPartial] = useState(false);
+  const [manual, setManual] = useState<{ inspector: number; commission: number } | null>(null);
+  const [note, setNote] = useState('');
+  const [file, attach] = useState<File | null>(null);
+  const [problem, setProblem] = useState('');
+  const [confirming, setConfirming] = useState(false);
+  const [reading, setReading] = useState(false);
+  const save = useSave('/refund-requests/' + v.id + '/decision');
+  const busy = reading || save.isPending || save.isSuccess;
+  const action = first ? (negative ? 'REJECT' : 'APPROVE') : negative ? 'CANCEL' : 'COMPLETE';
+  const approve = action === 'APPROVE';
+  const reasonNeeded = negative || (approve && amount < v.requested);
+  const commissionLeft = Math.max(
+    0,
+    (v.commission ?? 0) -
+      (occ?.refunds ?? []).reduce(
+        (sum, r) => sum + (r.status === 'COMPLETED' ? (r.platformCommissionAdjustment ?? 0) : 0),
+        0,
+      ),
+  );
+  const inspectorLimit = v.payout === 'PAID' ? amount : Math.min(amount, v.transfer_due ?? 0);
+  const rate =
+    occ?.commissionRate ?? (occ?.totalPrice ? (100 * (v.commission ?? 0)) / occ.totalPrice : null);
+  const suggestedCommission = Math.min(amount, commissionLeft, Math.round((amount * (rate ?? 0)) / 100));
+  const allocation = manual ?? {
+    commission: suggestedCommission,
+    inspector: rate === null ? 0 : Math.min(inspectorLimit, amount - suggestedCommission),
+  };
+  const { inspector, commission } = allocation;
+  const remainder = amount - inspector - commission;
+  const missingAllocation =
+    !!v.occurrence_id && (rate === null || v.commission == null || v.transfer_due == null);
+  const invalid =
+    approve &&
+    (missingAllocation ||
+      amount < 1 ||
+      amount > v.requested ||
+      remainder < 0 ||
+      commission > commissionLeft ||
+      inspector > inspectorLimit);
+  const primary = first
+    ? negative
+      ? 'Từ chối'
+      : 'Duyệt hoàn tiền'
+    : negative
+      ? 'Hủy hoàn tiền'
+      : 'Xác nhận đã chuyển';
+  const message = primary + ' · ' + money(approve ? amount : v.approved || v.requested);
+  const downloadFile = async (kind: string) => {
+    try {
+      await download(v.id, kind);
+    } catch {
+      setProblem('Không tải được tệp. Vui lòng thử lại.');
+    }
+  };
+  return (
+    <Stack
+      component="form"
+      sx={{ flex: 1, minHeight: 0 }}
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!canAct || busy || invalid || (reasonNeeded && !note.trim())) return;
+        const data = new FormData(e.currentTarget);
+        if (!confirming) {
+          setConfirming(true);
+          return;
+        }
+        setProblem('');
+        setReading(true);
+        try {
+          const date = data.get('date');
+          save.mutate(
+            {
+              action,
+              amount: approve ? amount : 0,
+              commission: approve ? commission : 0,
+              inspector: approve ? inspector : 0,
+              note: note.trim(),
+              internal: data.get('internal'),
+              reference: data.get('reference'),
+              transferredAt: date ? date + '+07:00' : null,
+              receipt: action === 'COMPLETE' ? await encode(file) : null,
+            },
+            { onError: () => setConfirming(false) },
+          );
+        } catch {
+          setProblem('Không đọc được chứng từ.');
+          setConfirming(false);
+        } finally {
+          setReading(false);
+        }
+      }}
+    >
+      <Stack
+        spacing={2}
+        useFlexGap
+        sx={{ overflowY: 'auto', overflowWrap: 'anywhere', flex: 1, px: { xs: 2, sm: 3 }, py: 2 }}
+      >
         <Stack
-          component="form"
-          spacing={2}
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const f = new FormData(e.currentTarget);
-            const n = (k: string) => Number(f.get(k));
-            if (window.confirm('Xác nhận thao tác với yêu cầu ' + v.id + '?'))
-              save.mutate({
-                action,
-                note: f.get('note'),
-                amount: n('amount'),
-                inspector: n('inspector'),
-                commission: n('commission'),
-                internal: f.get('internal'),
-                reference: f.get('reference'),
-                transferredAt: f.get('date') ? new Date(f.get('date') + '+07:00').toISOString() : null,
-                receipt: action === 'COMPLETE' ? await encode(file) : null,
-              });
+          spacing={1}
+          sx={{
+            bgcolor: 'action.hover',
+            borderRadius: 1,
+            py: 1.5,
+            mx: { xs: -1, sm: -1.5 },
+            px: { xs: 1, sm: 1.5 },
           }}
         >
-          <TextField select label="Quyết định" value={action} onChange={(e) => set(e.target.value)}>
-            {Object.entries(
-              first
-                ? { APPROVE: 'Duyệt', REJECT: 'Từ chối' }
-                : { COMPLETE: 'Xác nhận đã chuyển', CANCEL: 'Hủy trước khi chuyển' },
-            ).map(([k, t]) => (
-              <MenuItem key={k} value={k}>
-                {t}
-              </MenuItem>
-            ))}
-          </TextField>
-          {action === 'APPROVE' && (
+          <Line
+            label={completed ? 'Đã hoàn' : 'Số tiền yêu cầu'}
+            value={
+              <Box
+                component="span"
+                sx={{
+                  fontWeight: 700,
+                  fontSize: '1.35rem',
+                  color: completed ? 'success.main' : 'text.primary',
+                }}
+              >
+                {money(completed ? v.approved : v.requested)}
+              </Box>
+            }
+          />
+          {first && <Line label="Hạn phản hồi" value={time(v.review_by)} />}
+          {completed && v.approved !== v.requested && (
+            <Line label="Số tiền yêu cầu" value={money(v.requested)} />
+          )}
+          {!completed && v.approved > 0 && <Line label="Số tiền đã duyệt" value={money(v.approved)} />}
+          {v.approved > 0 && (
             <>
-              <TextField
-                type="number"
-                name="amount"
-                slotProps={{ htmlInput: { min: 1, max: v.requested, step: 1 } }}
-                required
-                label="Số tiền duyệt"
-                defaultValue={v.requested}
-              />
-              {v.occurrence_id && (
+              <Line label="Tiền đặt cọc" value={money(v.deposit_amount ?? 0)} />
+              <Line label="Thanh toán còn lại" value={money(v.balance_amount ?? 0)} />
+            </>
+          )}
+          {v.transfer_reference && (
+            <Line label="Mã chuyển khoản" value={<Reference code={v.transfer_reference} />} />
+          )}
+        </Stack>
+        <Stack spacing={1}>
+          <Typography variant="subtitle2">Thông tin đơn hàng</Typography>
+          <Line label="Công trình" value={req?.assetName || v.description} />
+          {props.manager && req?.ownerCustomerName && (
+            <Line label="Khách hàng" value={req.ownerCustomerName} />
+          )}
+          <Line
+            label="Khoản thanh toán"
+            value={
+              paymentReference ? (
+                <Reference code={paymentReference} />
+              ) : v.occurrence_id ? (
+                'Chuyến bay kiểm định'
+              ) : (
+                'Đặt cọc'
+              )
+            }
+          />
+          {!!occ?.totalPrice && <Line label="Giá trị đợt bay" value={money(occ.totalPrice)} />}
+          {occ?.paymentConfirmedAt && (
+            <Line label="Thanh toán lúc" value={time(occ.paymentConfirmedAt)} />
+          )}
+        </Stack>
+        {hasDocuments && (
+          <Stack spacing={1}>
+            <Typography variant="subtitle2">Tài liệu và chứng từ</Typography>
+            <Box
+              sx={{
+                display: 'grid',
+                gap: 1,
+                gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%, 200px),1fr))',
+                '& > :last-child:nth-child(odd)': { gridColumn: '1 / -1' },
+                '& button': { justifyContent: 'flex-start', px: 1.5, minHeight: 40 },
+              }}
+            >
+              {occ?.inspectionId && props.onInvoice && (
+                <Button
+                  startIcon={<DownloadRounded />}
+                  variant="outlined"
+                  size="small"
+                  onClick={() => props.onInvoice?.(occ.inspectionId!, true)}
+                >
+                  Biên lai thanh toán
+                </Button>
+              )}
+              {req?.depositConfirmedAt && props.onDeposit && (
+                <Button
+                  startIcon={<DownloadRounded />}
+                  variant="outlined"
+                  size="small"
+                  onClick={() => props.onDeposit?.(v.request_id, 'bien-lai-dat-coc.pdf')}
+                >
+                  Biên lai đặt cọc
+                </Button>
+              )}
+              {props.onStatement && (
+                <Button
+                  startIcon={<DownloadRounded />}
+                  variant="outlined"
+                  size="small"
+                  onClick={() => props.onStatement?.(v.request_id)}
+                >
+                  Bảng kê hợp đồng
+                </Button>
+              )}
+              {v.evidence && (
+                <Button
+                  variant="outlined"
+                  size="small"
+                  startIcon={<AttachFileRounded />}
+                  onClick={() => void downloadFile('EVIDENCE')}
+                >
+                  Tải chứng cứ
+                </Button>
+              )}
+              {completed && (
+                <Button
+                  variant="outlined"
+                  size="small"
+                  startIcon={<DownloadRounded />}
+                  onClick={() => void downloadFile('CONFIRMATION')}
+                >
+                  Xác nhận hoàn tiền
+                </Button>
+              )}
+              {v.receipt && (
+                <Button
+                  variant="outlined"
+                  size="small"
+                  startIcon={<DownloadRounded />}
+                  onClick={() => void downloadFile('RECEIPT')}
+                >
+                  Chứng từ chuyển khoản
+                </Button>
+              )}
+            </Box>
+          </Stack>
+        )}
+        <Divider />
+        <Stack spacing={0.75}>
+          <Typography variant="subtitle2">Lý do hoàn tiền</Typography>
+          <Typography variant="body2">{categories[v.category] ?? v.category}</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'pre-wrap' }}>
+            {v.reason}
+          </Typography>
+        </Stack>
+        {v.payout && (
+          <Stack spacing={1}>
+            <Line
+              label="Chi trả kiểm định viên"
+              value={
+                v.payout === 'PAID'
+                  ? 'Đã chi trả'
+                  : v.payout === 'ELIGIBLE'
+                    ? 'Đủ điều kiện chi trả'
+                    : 'Chưa chi trả'
+              }
+            />
+            <Line label="Còn phải chi" value={money(v.transfer_due ?? 0)} />
+            <Line label="Hoa hồng gốc" value={money(v.commission ?? 0)} />
+          </Stack>
+        )}
+        {v.approved > 0 && v.payout && (
+          <Stack spacing={1}>
+            <Line label="Điều chỉnh kiểm định viên" value={money(v.inspector_share ?? 0)} />
+            <Line label="Giảm hoa hồng" value={money(v.commission_share ?? 0)} />
+          </Stack>
+        )}
+        <Divider />
+        <RefundTimeline events={events} status={v.status} />
+        {v.internal_note && <Typography variant="body2">Ghi chú nội bộ · {v.internal_note}</Typography>}
+        {canAct && (
+          <>
+            <Divider />
+            <Stack spacing={2} sx={{ pointerEvents: confirming ? 'none' : 'auto' }} inert={confirming}>
+              <Typography variant="subtitle2">
+                {negative ? primary : first ? 'Phương án hoàn tiền' : 'Xác nhận chuyển khoản'}
+              </Typography>
+              {approve && (
                 <>
-                  <TextField
-                    type="number"
-                    name="inspector"
-                    label="Giảm chi hoặc thu hồi Inspector"
-                    defaultValue={0}
-                  />
-                  <TextField type="number" name="commission" label="Giảm hoa hồng" defaultValue={0} />
+                  <RadioGroup
+                    row
+                    value={partial ? 'part' : 'full'}
+                    onChange={(_, x) => {
+                      setPartial(x === 'part');
+                      setAmount(v.requested);
+                      setManual(null);
+                    }}
+                  >
+                    <FormControlLabel
+                      control={<Radio size="small" />}
+                      value="full"
+                      label="Toàn bộ yêu cầu"
+                    />
+                    <FormControlLabel control={<Radio size="small" />} value="part" label="Một phần" />
+                  </RadioGroup>
+                  {partial && (
+                    <DongField
+                      label="Số tiền duyệt"
+                      value={amount}
+                      limit={v.requested}
+                      onChange={(n) => {
+                        setAmount(n);
+                        setManual(null);
+                      }}
+                    />
+                  )}
+                  {missingAllocation ? (
+                    <Alert
+                      severity="info"
+                      action={
+                        !order.isFetching && (
+                          <Button onClick={() => void order.refetch()}>Thử lại</Button>
+                        )
+                      }
+                    >
+                      {order.isFetching
+                        ? 'Đang tải thông tin phân bổ…'
+                        : 'Chưa đủ dữ liệu để phân bổ khoản hoàn.'}
+                    </Alert>
+                  ) : (
+                    <Stack
+                      spacing={1.5}
+                      sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 1.5 }}
+                    >
+                      <Stack
+                        direction="row"
+                        sx={{ alignItems: 'center', justifyContent: 'space-between' }}
+                      >
+                        <Typography variant="subtitle2">Phân bổ khoản hoàn</Typography>
+                        {v.occurrence_id && (
+                          <Button size="small" onClick={() => setManual(manual ? null : allocation)}>
+                            {manual ? 'Đặt lại' : 'Điều chỉnh'}
+                          </Button>
+                        )}
+                      </Stack>
+                      {v.occurrence_id &&
+                        (manual ? (
+                          <>
+                            <DongField
+                              label="Điều chỉnh kiểm định viên"
+                              value={inspector}
+                              limit={inspectorLimit}
+                              onChange={(n) => setManual({ ...manual, inspector: n })}
+                            />
+                            <DongField
+                              label="Giảm hoa hồng"
+                              value={commission}
+                              limit={commissionLeft}
+                              onChange={(n) => setManual({ ...manual, commission: n })}
+                            />
+                          </>
+                        ) : (
+                          <>
+                            <Line
+                              label={
+                                v.payout === 'PAID'
+                                  ? 'Thu hồi từ kiểm định viên'
+                                  : 'Giảm chi trả kiểm định viên'
+                              }
+                              value={money(inspector)}
+                            />
+                            <Line label="Giảm hoa hồng" value={money(commission)} />
+                          </>
+                        ))}
+                      <Line label="Nền tảng chịu thêm" value={money(remainder)} />
+                      <Divider />
+                      <Line label="Tổng hoàn" value={money(amount)} />
+                      {invalid && (
+                        <Alert severity="error">Kiểm tra số tiền và phân bổ trước khi duyệt.</Alert>
+                      )}
+                      {remainder > 0 && (
+                        <Alert severity="warning">Nền tảng sẽ chịu thêm {money(remainder)}.</Alert>
+                      )}
+                    </Stack>
+                  )}
                 </>
               )}
-              <Typography>Phần chưa phân bổ do nền tảng chịu. Cần giải thích nếu duyệt ít hơn.</Typography>
-            </>
-          )}
-          {action === 'COMPLETE' ? (
+              {action === 'COMPLETE' ? (
+                <>
+                  <TextField required label="Mã chuyển khoản" name="reference" />
+                  <TextField
+                    type="datetime-local"
+                    required
+                    name="date"
+                    label="Thời điểm chuyển (giờ Việt Nam)"
+                    slotProps={{ inputLabel: { shrink: true }, htmlInput: { step: 1 } }}
+                  />
+                  <Attachment required onChange={attach} />
+                </>
+              ) : (
+                <TextField
+                  multiline
+                  minRows={2}
+                  required={reasonNeeded}
+                  inputRef={noteField}
+                  label={negative ? 'Lý do gửi khách hàng' : 'Phản hồi cho khách hàng'}
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                />
+              )}
+              {first && <TextField label="Ghi chú nội bộ" name="internal" size="small" />}
+            </Stack>
+          </>
+        )}
+      </Stack>
+      <Stack
+        spacing={1}
+        sx={{ borderTop: '1px solid', borderColor: 'divider', px: { xs: 2, sm: 3 }, py: 1.5 }}
+      >
+        {problem && <Alert severity="error">{problem}</Alert>}
+        {save.isError && <Alert severity="error">{errorText(save.error)}</Alert>}
+        {confirming && (
+          <Alert severity="info">
+            {message}
+            {approve && remainder > 0 ? ' · Nền tảng chịu thêm ' + money(remainder) : ''}
+          </Alert>
+        )}
+        <Stack direction="row" sx={{ justifyContent: 'flex-end', gap: 1, flexWrap: 'wrap' }}>
+          {!canAct ? (
             <>
-              <TextField name="reference" required label="Mã chuyển khoản" />
-              <TextField
-                type="datetime-local"
-                name="date"
-                label="Thời điểm chuyển (giờ Việt Nam)"
-                required
-                slotProps={{ inputLabel: { shrink: true }, htmlInput: { step: 1 } }}
-              />
-              <Attachment required onChange={attach} />
+              <Button variant="outlined" onClick={close}>
+                Đóng
+              </Button>
             </>
           ) : (
-            <TextField
-              name="note"
-              required={action !== 'APPROVE'}
-              label="Phản hồi cho khách hàng"
-              multiline
-            />
+            <>
+              <Button
+                key={confirming ? 'back' : 'toggle'}
+                color={confirming || negative ? 'primary' : 'error'}
+                disabled={busy}
+                onClick={() => {
+                  if (confirming) setConfirming(false);
+                  else setNegative(!negative);
+                }}
+              >
+                {confirming || negative ? 'Quay lại' : first ? 'Từ chối' : 'Hủy trước khi chuyển'}
+              </Button>
+              <Button
+                type="submit"
+                color={negative ? 'error' : 'primary'}
+                variant="contained"
+                disabled={busy || invalid || (reasonNeeded && !note.trim())}
+              >
+                {confirming ? 'Xác nhận' : primary}
+              </Button>
+            </>
           )}
-          {first && <TextField name="internal" label="Ghi chú nội bộ" />}
-          <Button type="submit" variant="contained" disabled={save.isPending || save.isSuccess}>
-            Xác nhận
-          </Button>
-          {save.isError && <Alert severity="error">{errorText(save.error)}</Alert>}
         </Stack>
-      )}
+      </Stack>
     </Stack>
   );
 }
@@ -695,7 +1291,9 @@ function useRefundChanges(rows?: Review[], source?: string) {
       void cache.invalidateQueries({ queryKey: ['review', v.id] });
     }
     void cache.invalidateQueries({ queryKey: ['finance-history', 'customer'] });
-    void cache.invalidateQueries({ queryKey: contractQueryKeys?.requests?.() ?? ['contracts', 'requests'] });
+    void cache.invalidateQueries({
+      queryKey: contractQueryKeys?.requests?.() ?? ['contracts', 'requests'],
+    });
     // A decision can move a row into a previously empty status filter.
     void cache.invalidateQueries({
       queryKey: ['refund-requests'],
@@ -704,144 +1302,350 @@ function useRefundChanges(rows?: Review[], source?: string) {
   }, [cache, rows, source]);
 }
 
-export function Reviews({ manager = false, customer = false }: { manager?: boolean; customer?: boolean }) {
-  const [id, open] = useState<string | null>(() => new URLSearchParams(location.search).get('review')),
-    [page, go] = useState(0),
-    [status, filter] = useState('');
-  const [expanded, setExpanded] = useState(!!id);
-  const [notice, setNotice] = useState(false);
-  const lastHead = useRef<string | null | undefined>(undefined);
-  const atHead = page === 0 && !status;
+const headKey = ['refund-requests', 0, ''] as const;
+export function RefundTabLabel({ manager, label }: { manager: boolean; label: string }) {
+  const { data } = useQuery({
+    queryKey: headKey,
+    queryFn: () => get<Review[]>('/refund-requests?page=0'),
+    enabled: false,
+  });
+  const count = Array.isArray(data)
+    ? data.filter((v) => (manager ? v.status === 'SUBMITTED' : inProgress(v))).length
+    : 0;
+  return (
+    <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 1 }}>
+      {label}
+      {count > 0 && (
+        <Box
+          component="span"
+          sx={{
+            borderRadius: 6,
+            bgcolor: manager ? 'error.main' : 'primary.main',
+            color: 'common.white',
+            fontSize: 12,
+            minWidth: 20,
+            px: 0.75,
+            lineHeight: '20px',
+          }}
+        >
+          {count}
+        </Box>
+      )}
+    </Box>
+  );
+}
+async function fetchReviews() {
+  const rows: Review[] = [];
+  for (let page = 0; ; page++) {
+    const batch = await get<Review[]>('/refund-requests?page=' + page);
+    if (!Array.isArray(batch)) throw new Error('Invalid refund list');
+    rows.push(...batch.slice(0, 20));
+    if (batch.length <= 20) break;
+    if (batch[0]?.id === batch[20]?.id) throw new Error('Repeated refund page');
+  }
+  return [...new Map(rows.map((v) => [v.id, v])).values()];
+}
+export function Reviews(props: ReviewProps) {
+  const { manager = false, customer = false, active = true, requests = [] } = props;
+  const [localId, setId] = useState<string | null>(() =>
+    new URLSearchParams(location.search).get('review'),
+  );
+  const id = props.selected === undefined ? localId : props.selected;
+  const open = props.onSelect ?? setId;
+  const [status, filter] = useState('');
+  const [search, setSearch] = useState('');
+  const [page, go] = useState(1);
   const reviews = useQuery({
-    queryKey: ['refund-requests', page, status],
-    queryFn: () => get<Review[]>('/refund-requests?page=' + page + (status ? '&status=' + status : '')),
-    refetchInterval: (query) =>
-      customer ? customerInterval(query.state.data) : manager && atHead ? 2000 : 60000,
+    queryKey: headKey,
+    queryFn: fetchReviews,
+    refetchInterval: (q) => (manager ? 2000 : customer ? customerInterval(q.state.data) : 60000),
     refetchIntervalInBackground: manager || customer,
   });
-  // Watch recent requests without changing the active page or filter.
-  const inbox = useQuery({
-    queryKey: ['refund-requests', 0, ''],
-    queryFn: () => get<Review[]>('/refund-requests?page=0'),
-    enabled: (manager || customer) && !atHead,
-    refetchInterval: (query) => (customer ? customerInterval(query.state.data) : 2000),
-    refetchIntervalInBackground: true,
-  });
-  const latest = atHead ? reviews.data : inbox.data;
+  const latest = reviews.data;
   useRefundChanges(customer ? latest : undefined, 'head');
-  useRefundChanges(customer && !atHead ? reviews.data : undefined, page + ':' + status);
-  useEffect(() => {
-    if (!manager || !latest) return;
-    const head = latest[0]?.id ?? null;
-    const initial = lastHead.current === undefined;
-    const changed = head !== lastHead.current;
-    lastHead.current = head;
-    if (atHead) setNotice(false);
-    if (
-      !changed ||
-      !(initial ? latest.some((v) => v.status === 'SUBMITTED') : latest[0]?.status === 'SUBMITTED')
-    )
-      return;
-    setExpanded(true);
-    if (!atHead) setNotice(true);
-  }, [manager, latest, atHead]);
   const detail = useQuery({
     queryKey: ['review', id],
-    enabled: !!id,
+    enabled: active && !!id,
     queryFn: () => get<Review>('/refund-requests/' + id),
-    refetchInterval: (query) =>
-      customer && query.state.data && inProgress(query.state.data) && !latest?.some((v) => v.id === id)
-        ? 2000
-        : false,
-    refetchIntervalInBackground: customer,
   });
-  if (reviews.isError && !id)
+  const rows = Array.isArray(latest) ? latest : [];
+  const selected = rows.find((v) => v.id === id);
+  const item = selected ?? detail.data;
+  if (!active) return null;
+  if (!customer && !manager && !rows.length && !id) return null;
+  const orders = new Map(requests.map((r) => [r.id, r]));
+  const results = rows.filter((v) => {
+    const req = orders.get(v.request_id);
     return (
-      <Alert severity="warning">
-        Không tải được yêu cầu hoàn tiền. <Button onClick={() => void reviews.refetch()}>Thử lại</Button>
-      </Alert>
+      (!status || status === v.status) &&
+      [v.description, req?.assetName, req?.ownerCustomerName, v.payment_reference, shortCode(v.id), v.id]
+        .join(' ')
+        .toLowerCase()
+        .includes(search.toLowerCase().trim())
     );
-  if (!id && !status && !page && !reviews.data?.length) return null;
-  return (
-    <>
-      {notice && !atHead && (
-        <Alert
-          severity="info"
-          action={
-            <Button
-              onClick={() => {
-                go(0);
-                filter('');
-                setExpanded(true);
-              }}
-            >
-              Xem ngay
-            </Button>
-          }
-        >
-          Có yêu cầu hoàn tiền mới
+  });
+  const pages = Math.max(1, Math.ceil(results.length / 10));
+  const current = Math.min(page, pages);
+  const pending = rows.filter((v) => v.status === 'SUBMITTED');
+  const approved = rows.filter((v) => v.status === 'APPROVED');
+  const complete = rows.filter((v) => v.status === 'COMPLETED');
+  const body = (
+    <Stack spacing={2}>
+      {reviews.isError && (
+        <Alert severity="warning">
+          Không tải được yêu cầu hoàn tiền.{' '}
+          <Button onClick={() => void reviews.refetch()}>Thử lại</Button>
         </Alert>
       )}
-      <Accordion expanded={expanded} onChange={(_, value) => setExpanded(value)}>
-        <AccordionSummary>Yêu cầu hoàn tiền</AccordionSummary>
-        <AccordionDetails>
-          <Stack spacing={1}>
-            <TextField
-              select
-              size="small"
-              value={status}
-              label="Trạng thái hoàn tiền"
-              onChange={(e) => {
-                filter(e.target.value);
-                go(0);
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, minmax(0,1fr))' },
+          gap: 1.5,
+        }}
+      >
+        {(
+          [
+            ['SUBMITTED', 'Chờ xét duyệt', pending, 'warning.main'],
+            ['APPROVED', 'Chờ chuyển tiền', approved, 'info.main'],
+            ['COMPLETED', 'Đã hoàn tiền', complete, 'success.main'],
+          ] as const
+        ).map(([key, label, items, color]) => (
+          <Paper
+            key={key}
+            variant="outlined"
+            sx={{ overflow: 'hidden', borderColor: status === key ? color : 'divider' }}
+          >
+            <ButtonBase
+              aria-pressed={status === key}
+              onClick={() => {
+                filter(status === key ? '' : key);
+                go(1);
+              }}
+              sx={{
+                width: '100%',
+                p: 2,
+                display: 'flex',
+                flexDirection: { xs: 'row', sm: 'column' },
+                alignItems: { xs: 'center', sm: 'stretch' },
+                justifyContent: 'space-between',
+                gap: 1,
+                textAlign: 'left',
               }}
             >
-              <MenuItem value="">Tất cả</MenuItem>
-              {Object.entries(labels).map(([k, t]) => (
-                <MenuItem key={k} value={k}>
-                  {t}
-                </MenuItem>
-              ))}
-            </TextField>
-            {reviews.data?.slice(0, 20).map((v) => (
-              <Paper variant="outlined" key={v.id} sx={{ p: 1, overflowWrap: 'anywhere' }}>
-                <Button onClick={() => open(v.id)}>
-                  {labels[v.status]} · {money(v.approved || v.requested)}
-                </Button>{' '}
-                {v.description} · {time(v.submitted_at)} · {v.id}
-              </Paper>
+              <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
+                <Box sx={{ width: 9, height: 9, borderRadius: '50%', bgcolor: color }} />
+                <Typography variant="body2">{label}</Typography>
+                <Chip label={items.length} size="small" />
+              </Stack>
+              <Typography sx={{ fontWeight: 700, fontSize: { xs: 15, sm: 21 } }}>
+                {money(items.reduce((sum, v) => sum + (v.approved || v.requested), 0))}
+              </Typography>
+            </ButtonBase>
+          </Paper>
+        ))}
+      </Box>
+      <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
+        <Stack
+          direction={{ xs: 'column', md: 'row' }}
+          sx={{ gap: 1.5, p: 2, alignItems: { md: 'center' } }}
+        >
+          <Typography variant="subtitle1" sx={{ fontWeight: 700, mr: 'auto' }}>
+            Yêu cầu hoàn tiền
+          </Typography>
+          <TextField
+            label="Tìm kiếm"
+            placeholder="Công trình, mã yêu cầu…"
+            size="small"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              go(1);
+            }}
+          />
+          <TextField
+            select
+            size="small"
+            sx={{ minWidth: 195 }}
+            label="Trạng thái hoàn tiền"
+            value={status || 'ALL'}
+            onChange={(e) => {
+              filter(e.target.value === 'ALL' ? '' : e.target.value);
+              go(1);
+            }}
+          >
+            <MenuItem value="ALL">Tất cả trạng thái</MenuItem>
+            {Object.entries(labels).map(([key, t]) => (
+              <MenuItem key={key} value={key}>
+                {t}
+              </MenuItem>
             ))}
-            {!reviews.data?.length && 'Không có yêu cầu phù hợp'}
-            <Stack direction="row">
-              <Button disabled={!page} onClick={() => go(page - 1)}>
-                Trước
+          </TextField>
+        </Stack>
+        <Box
+          sx={{
+            display: { xs: 'none', lg: 'grid' },
+            gridTemplateColumns: manager
+              ? '1fr 1.25fr 1fr 1.1fr 1.1fr 1.35fr 90px'
+              : '1fr 1.25fr 1.1fr 1.1fr 1.35fr 90px',
+            gap: 1.5,
+            px: 2,
+            py: 1.5,
+            bgcolor: 'action.hover',
+            color: 'text.secondary',
+            fontSize: 12,
+            fontWeight: 600,
+            textTransform: 'uppercase',
+          }}
+        >
+          <span>Ngày gửi</span>
+          <span>Công trình</span>
+          {manager && <span>Khách hàng</span>}
+          <Box sx={{ textAlign: 'right' }}>Yêu cầu</Box>
+          <span>Lý do</span>
+          <span>Trạng thái</span>
+          <span>Thao tác</span>
+        </Box>
+        {results.slice((current - 1) * 10, current * 10).map((v) => {
+          const req = orders.get(v.request_id);
+          return (
+            <Box
+              key={v.id}
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: {
+                  xs: 'minmax(0,1fr) auto',
+                  lg: manager
+                    ? '1fr 1.25fr 1fr 1.1fr 1.1fr 1.35fr 90px'
+                    : '1fr 1.25fr 1.1fr 1.1fr 1.35fr 90px',
+                },
+                p: 2,
+                gap: 1.5,
+                alignItems: 'center',
+                fontSize: 14,
+                borderTop: '1px solid',
+                borderColor: 'divider',
+                overflowWrap: 'anywhere',
+                '&:hover': { bgcolor: 'action.hover' },
+              }}
+            >
+              <Box>
+                {v.submitted_at && (
+                  <>
+                    <div>
+                      {new Date(v.submitted_at).toLocaleDateString('vi-VN', {
+                        timeZone: 'Asia/Ho_Chi_Minh',
+                      })}
+                    </div>
+                    <Typography variant="caption" color="text.secondary">
+                      {new Date(v.submitted_at).toLocaleTimeString('vi-VN', {
+                        timeZone: 'Asia/Ho_Chi_Minh',
+                      })}
+                    </Typography>
+                  </>
+                )}
+              </Box>
+              <Box>
+                <strong>{req?.assetName || v.description}</strong>
+                <Typography sx={{ display: 'block' }} variant="caption" color="text.secondary">
+                  {shortCode(v.id)}
+                </Typography>
+              </Box>
+              {manager && <span>{req?.ownerCustomerName || '—'}</span>}
+              <Box sx={{ textAlign: 'right', fontWeight: 600 }}>{money(v.requested)}</Box>
+              <span>{categories[v.category] ?? '—'}</span>
+              <Box>
+                <ReviewChip status={v.status} />
+              </Box>
+              <Button
+                size="small"
+                sx={{ gridColumn: { xs: '1 / -1', lg: 'auto' } }}
+                variant={manager && inProgress(v) ? 'outlined' : 'text'}
+                onClick={() => open(v.id)}
+              >
+                {manager && inProgress(v)
+                  ? v.status === 'SUBMITTED'
+                    ? 'Xem xét'
+                    : 'Xử lý'
+                  : 'Chi tiết'}
               </Button>
-              <Button disabled={(reviews.data?.length ?? 0) <= 20} onClick={() => go(page + 1)}>
-                Tiếp
-              </Button>
+            </Box>
+          );
+        })}
+        {!results.length && (
+          <Typography sx={{ p: 4, textAlign: 'center' }} color="text.secondary">
+            {reviews.isPending
+              ? 'Đang tải…'
+              : rows.length
+                ? 'Không có yêu cầu phù hợp'
+                : 'Chưa có yêu cầu hoàn tiền'}
+          </Typography>
+        )}
+        {pages > 1 && (
+          <Pagination sx={{ p: 2 }} count={pages} page={current} onChange={(_, n) => go(n)} />
+        )}
+      </Paper>
+    </Stack>
+  );
+  return (
+    <>
+      {manager || customer ? (
+        body
+      ) : (
+        <Accordion>
+          <AccordionSummary>Yêu cầu hoàn tiền</AccordionSummary>
+          <AccordionDetails>{body}</AccordionDetails>
+        </Accordion>
+      )}
+      <Drawer
+        anchor="right"
+        open={!!id}
+        onClose={() => open(null)}
+        slotProps={{
+          paper: {
+            role: 'dialog',
+            'aria-label': 'Chi tiết hoàn tiền',
+            sx: { width: 'min(100vw, 596px)', overflow: 'hidden' },
+          },
+        }}
+      >
+        <Stack
+          direction="row"
+          sx={{
+            px: { xs: 2, sm: 3 },
+            py: 1.75,
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            borderBottom: '1px solid',
+            borderColor: 'divider',
+          }}
+        >
+          <Box>
+            <Stack direction="row" sx={{ alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+              <Typography variant="h6" sx={{ fontWeight: 700 }}>
+                Chi tiết hoàn tiền
+              </Typography>
+              {item && <ReviewChip status={item.status} />}
             </Stack>
-          </Stack>
-        </AccordionDetails>
-      </Accordion>
-      <Dialog open={!!id} onClose={() => open(null)} fullWidth>
-        <DialogTitle>Chi tiết yêu cầu</DialogTitle>
-        <DialogContent>
-          {detail.data ? (
-            <ReviewDetail key={detail.data.status} v={detail.data} manager={manager} />
-          ) : detail.isError ? (
-            'Không thể mở hồ sơ'
-          ) : (
-            'Đang tải…'
-          )}
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => open(null)}>Đóng</Button>
-        </DialogActions>
-      </Dialog>
+            {id && (
+              <Typography variant="caption" color="text.secondary">
+                <Reference code={shortCode(id)} />
+              </Typography>
+            )}
+          </Box>
+          <IconButton aria-label="Đóng" onClick={() => open(null)}>
+            <CloseRounded />
+          </IconButton>
+        </Stack>
+        {item ? (
+          <ReviewDetail key={item.id + item.status} v={item} props={props} close={() => open(null)} />
+        ) : (
+          <Typography sx={{ p: 3 }}>{detail.isError ? 'Không thể mở hồ sơ' : 'Đang tải…'}</Typography>
+        )}
+      </Drawer>
     </>
   );
 }
-
 const numbers = {
   paymentDays: 'Hạn tất toán (ngày)',
   depositDays: 'Hạn cọc (ngày)',
@@ -891,7 +1695,14 @@ export function Policies() {
           }}
         >
           {Object.entries(numbers).map(([k, v]) => (
-            <TextField key={k} name={k} label={v} type="number" required defaultValue={current.rules[k]} />
+            <TextField
+              key={k}
+              name={k}
+              label={v}
+              type="number"
+              required
+              defaultValue={current.rules[k]}
+            />
           ))}
           {Object.entries(options).map(([k, v]) => (
             <FormControlLabel
@@ -931,47 +1742,157 @@ export function Policies() {
 }
 
 export function Impacts() {
-  const q = useQuery({
-    queryKey: ['refund-impacts'],
-    queryFn: () =>
-      get<
-        {
-          id: string;
-          occurrence_id: string;
-          inspector_share: number;
-          recovery: number;
-          assessed: boolean;
-          status: string;
-        }[]
-      >('/refund-requests/impacts'),
-  });
-  if (!q.data?.length) return null;
+  const q = useInspectorImpacts();
+  const [params, setParams] = useSearchParams();
+  const id = params.get('review');
+  const selected = q.data?.find((x) => x.id === id);
+  function open(review?: string) {
+    const next = new URLSearchParams(params);
+    if (review) {
+      next.set('review', review);
+      next.delete('occurrence');
+    } else next.delete('review');
+    setParams(next);
+  }
+  if (!id && !q.data?.length) return null;
   return (
-    <Accordion defaultExpanded={location.search.includes('review=')}>
-      <AccordionSummary>Điều chỉnh chi trả</AccordionSummary>
-      <AccordionDetails>
-        {q.data
-          .filter(
-            (x) =>
-              !new URLSearchParams(location.search).get('review') ||
-              x.id === new URLSearchParams(location.search).get('review'),
-          )
-          .map((x) => (
-            <Typography key={x.id} sx={{ overflowWrap: 'anywhere' }}>
-              Kỳ {x.occurrence_id} ·{' '}
-              {x.status === 'APPROVED'
-                ? 'Đang giữ'
-                : x.status === 'CANCELLED'
-                  ? 'Đã giải phóng'
-                  : x.recovery
-                    ? 'Cần thu hồi'
-                    : x.assessed
-                      ? 'Đã thu hồi'
-                      : 'Giảm chi trả'}{' '}
-              · {money(x.assessed ? x.recovery : x.inspector_share)}
-            </Typography>
-          ))}
-      </AccordionDetails>
-    </Accordion>
+    <>
+      <Accordion>
+        <AccordionSummary expandIcon={<ExpandMoreRounded />}>
+          <Typography variant="subtitle2">Điều chỉnh chi trả ({q.data?.length ?? 0})</Typography>
+        </AccordionSummary>
+        <AccordionDetails>
+          <Stack divider={<Divider />}>
+            {q.data?.map((x) => (
+              <ButtonBase
+                key={x.id}
+                onClick={() => open(x.id)}
+                sx={{
+                  textAlign: 'left',
+                  py: 1.5,
+                  gap: 1,
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  '&:hover': { bgcolor: 'action.hover' },
+                }}
+              >
+                <Stack sx={{ overflowWrap: 'anywhere' }}>
+                  <Typography variant="subtitle2">{x.project || shortCode(x.id)}</Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    {shortCode(x.id)} · {time(x.closed_at || x.decided_at)}
+                  </Typography>
+                </Stack>
+                <Stack sx={{ alignItems: 'end', ml: 'auto' }} spacing={0.5}>
+                  <Typography variant="subtitle2">{money(x.inspector_share)}</Typography>
+                  <ReviewChip status={x.status} />
+                </Stack>
+              </ButtonBase>
+            ))}
+          </Stack>
+        </AccordionDetails>
+      </Accordion>
+      <Drawer
+        anchor="right"
+        open={!!id}
+        onClose={() => open()}
+        slotProps={{
+          paper: {
+            role: 'dialog',
+            'aria-label': 'Điều chỉnh chi trả',
+            sx: { width: 'min(100vw,596px)', overflow: 'hidden' },
+          },
+        }}
+      >
+        <Stack
+          direction="row"
+          sx={{ px: { xs: 2, sm: 3 }, py: 1.75, justifyContent: 'space-between', alignItems: 'center' }}
+        >
+          <Box>
+            <Stack direction="row" sx={{ alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+              <Typography variant="h6" sx={{ fontWeight: 700 }}>
+                Điều chỉnh chi trả
+              </Typography>
+              {selected && <ReviewChip status={selected.status} />}
+            </Stack>
+            {selected && (
+              <Typography variant="caption" color="text.secondary">
+                <Reference code={shortCode(selected.id)} />
+              </Typography>
+            )}
+          </Box>
+          <IconButton aria-label="Đóng" onClick={() => open()}>
+            <CloseRounded />
+          </IconButton>
+        </Stack>
+        <Divider />
+        <Stack
+          spacing={2}
+          useFlexGap
+          sx={{ overflowY: 'auto', overflowWrap: 'anywhere', flex: 1, px: { xs: 2, sm: 3 }, py: 2 }}
+        >
+          {selected ? (
+            <>
+              <Stack
+                spacing={1}
+                sx={{
+                  bgcolor: 'action.hover',
+                  borderRadius: 1,
+                  py: 1.5,
+                  mx: { xs: -1, sm: -1.5 },
+                  px: { xs: 1, sm: 1.5 },
+                }}
+              >
+                <Line
+                  label={
+                    selected.status === 'APPROVED'
+                      ? 'Đang giữ'
+                      : selected.status === 'CANCELLED'
+                        ? 'Đã giải phóng'
+                        : selected.assessed
+                          ? 'Khoản thu hồi'
+                          : 'Giảm chi trả'
+                  }
+                  value={
+                    <Box component="span" sx={{ fontWeight: 700, fontSize: '1.35rem' }}>
+                      {money(selected.inspector_share)}
+                    </Box>
+                  }
+                />
+                {selected.assessed && <Line label="Còn phải thu hồi" value={money(selected.recovery)} />}
+              </Stack>
+              <Stack spacing={1}>
+                <Typography variant="subtitle2">Thông tin đơn hàng</Typography>
+                <Line label="Công trình" value={selected.project || '—'} />
+                <Line label="Khách hàng" value={selected.customer || '—'} />
+                <Line label="Đợt bay" value={selected.occurrence_index} />
+              </Stack>
+              <Divider />
+              <RefundTimeline
+                status={selected.status}
+                events={[
+                  { label: 'Duyệt yêu cầu', at: selected.decided_at },
+                  ...(selected.closed_at
+                    ? [
+                        {
+                          label: selected.status === 'CANCELLED' ? 'Đã hủy điều chỉnh' : 'Đã ghi nhận điều chỉnh',
+                          at: selected.closed_at,
+                        },
+                      ]
+                    : []),
+                ]}
+              />
+            </>
+          ) : (
+            <Typography>{q.isLoading ? 'Đang tải…' : 'Không tìm thấy điều chỉnh chi trả.'}</Typography>
+          )}
+        </Stack>
+        <Divider />
+        <Box sx={{ px: { xs: 2, sm: 3 }, py: 1.5, textAlign: 'right' }}>
+          <Button variant="outlined" onClick={() => open()}>
+            Đóng
+          </Button>
+        </Box>
+      </Drawer>
+    </>
   );
 }

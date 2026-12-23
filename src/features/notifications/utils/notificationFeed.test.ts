@@ -7,6 +7,50 @@ import {
 } from './notificationFeed';
 
 describe('notificationFeed', () => {
+  it('labels the inspector share separately from the customer refund', () => {
+    const [entry] = buildUnifiedNotificationEntries(
+      [{
+        id: 'impact',
+        eventType: 'REFUND_COMPLETED',
+        title: 'Đã hoàn tiền',
+        body: '9,350,000 VND',
+        refundContext: { customer: 'QA CUSTOMER', project: 'MF4 10-Refunded' },
+        channel: 'IN_APP',
+        status: 'READ',
+        read: true,
+        readAt: null,
+        createdAt: '2026-12-23T10:00:00Z',
+        targetPath: null,
+      }],
+      undefined, 'operations', ['INSPECTOR'], false, 'vi',
+    );
+    expect(entry?.body).toBe('QA CUSTOMER · Điều chỉnh chi trả · 9.350.000 đ');
+  });
+
+  it('distinguishes refunds with equal amounts and keeps the original decision note', () => {
+    const entries = buildUnifiedNotificationEntries(
+      ['MF4 07-Paid', 'MF4 10-Refunded'].map((project, index) => ({
+        id: String(index),
+        eventType: 'REFUND_SUBMITTED',
+        title: 'Yêu cầu hoàn tiền mới',
+        body: '11,000,000 VND Ghi chú',
+        refundContext: { customer: 'QA CUSTOMER', project },
+        channel: 'IN_APP',
+        status: 'READ',
+        read: true,
+        readAt: null,
+        createdAt: '2026-12-23T10:00:00Z',
+        targetPath: null,
+      })),
+      undefined, 'manager', ['MANAGER'], false, 'vi',
+    );
+    expect(entries.map(entry => entry.title)).toEqual([
+      'Yêu cầu hoàn tiền mới · MF4 07-Paid',
+      'Yêu cầu hoàn tiền mới · MF4 10-Refunded',
+    ]);
+    expect(entries[0]?.body).toBe('QA CUSTOMER · 11.000.000 đ Ghi chú');
+  });
+
   it('selects Vietnamese or English segment when bilingual delimiter is present', () => {
     const raw = 'Có báo giá mới | New quotation available';
     expect(resolveLocalizedNotificationText(raw, 'vi')).toBe('Có báo giá mới');

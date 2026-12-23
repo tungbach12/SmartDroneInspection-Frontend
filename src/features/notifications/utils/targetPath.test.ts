@@ -184,6 +184,20 @@ describe('resolveSafeNotificationRoute', () => {
     expect(resolveSafeNotificationRoute('/client/messages?requestId=req-1&inspectionId=insp-1', 'client', ['CUSTOMER'])).toBeNull();
   });
 
+  it('opens only the targeted refund in the correct portal', () => {
+    const id = 'd6c8282d-d33a-4498-bbe2-54a705843ee1';
+    const path = '/finance-history?review=' + id;
+    expect(resolveSafeNotificationRoute('/manager' + path + '&occurrence=other&tab=payouts', 'manager', ['MANAGER']))
+      .toBe('/manager/finance-history?tab=refunds&review=' + id);
+    expect(resolveSafeNotificationRoute(path, 'client', ['CUSTOMER']))
+      .toBe('/client/finance-history?tab=refunds&review=' + id);
+    expect(resolveSafeNotificationRoute(path, 'operations', ['INSPECTOR'])).toBe('/operations' + path);
+    expect(resolveSafeNotificationRoute(path, 'admin', ['ADMIN'])).toBe('/admin' + path);
+    expect(resolveSafeNotificationRoute('/manager' + path, 'client', ['CUSTOMER'])).toBeNull();
+    expect(resolveSafeNotificationRoute(path + '&review=' + id, 'manager', ['MANAGER'])).toBeNull();
+    expect(resolveSafeNotificationRoute('/finance-history?review=bad%2Fid', 'manager', ['MANAGER'])).toBeNull();
+  });
+
   it('resolves finance-history, payout subroutes, and legacy admin finance-oversight deep links', () => {
     expect(
       resolveSafeNotificationRoute(

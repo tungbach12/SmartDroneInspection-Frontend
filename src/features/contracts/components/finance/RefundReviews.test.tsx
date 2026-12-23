@@ -8,6 +8,20 @@ import type { ServiceRequest } from '../../api/contractApi';
 import { buildConsolidatedOrders } from './OrderReconciliationPanel';
 
 describe('MF4 billing', () => {
+  it('orders contracts by latest payment, breaking simultaneous payments by numeric reference', () => {
+    const paidAt = '2026-12-23T10:54:28.695765+07:00';
+    const requests = ['9', '10', '13', 'deposit', 'unpaid'].map((id) => ({
+      id, depositAmount: 300, createdAt: '2026-12-24T00:00:00Z',
+      depositStatus: id === 'unpaid' ? 'PENDING' : 'PAID',
+      depositConfirmedAt: id === 'deposit' ? paidAt.replace('695765', '695766') : null,
+      occurrences: ['9', '10', '13'].includes(id) ? [
+        {id, paymentStatus: 'PAID', paymentConfirmedAt: paidAt, paymentReference: 'MF4-PAY-' + id},
+        {id: id + '-old', paymentStatus: 'PAID', paymentConfirmedAt: '2026-12-20T00:00:00Z'},
+      ] : [],
+    })) as unknown as ServiceRequest[];
+    expect(buildConsolidatedOrders({ requests, deposits: [] }).map(o => o.requestId))
+      .toEqual(['deposit', '13', '10', '9', 'unpaid']);
+  });
   it('counts unsigned deposits and keeps paid balances separate from refunds', () => {
     const requests = Array.from({ length: 14 }, (_, i) => ({
       id: String(i),
@@ -109,8 +123,9 @@ it('shows an approval separately from completion', async () => {
       <Reviews />
     </QueryClientProvider>,
   );
-  fireEvent.click(await screen.findByText('Yêu cầu hoàn tiền'));
-  expect(await screen.findByText(/Đã duyệt, chờ chuyển · 3.000.000/)).toBeTruthy();
+  fireEvent.click(await screen.findByRole('button', { name: 'Yêu cầu hoàn tiền' }));
+  expect(await screen.findByText('3.000.000 đ')).toBeTruthy();
+  expect(screen.getByText('Đã duyệt, chờ chuyển')).toBeTruthy();
 });
 
 it.each([
@@ -144,40 +159,28 @@ it.each([
   } else expect(screen.queryByText('Yêu cầu hoàn tiền')).toBeNull();
 });
 
-it('opens the manager inbox on arrival and respects a manual collapse until another request arrives', async () => {
+it('shows a new manager request without losing the selected status filter', async () => {
   const client = wrapper();
-  const key = ['refund-requests', 0, ''];
-  const row = { id: 'one', status: 'SUBMITTED', requested: 250000, description: 'MF4 07-Paid' };
   vi.spyOn(api, 'get').mockResolvedValue({ data: [] });
   render(
     <QueryClientProvider client={client}>
       <Reviews manager />
     </QueryClientProvider>,
   );
-  await act(async () => {
-    await client.ensureQueryData({ queryKey: key, queryFn: async () => [] });
-  });
+  await screen.findByText('Chưa có yêu cầu hoàn tiền');
+  fireEvent.click(screen.getByText('Chờ xét duyệt'));
   act(() => {
-    client.setQueryData(key, [row]);
+    client.setQueryData(
+      ['refund-requests', 0, ''],
+      [
+        { id: 'a', status: 'SUBMITTED', requested: 250000, description: 'MF4 07-Paid' },
+        { id: 'b', status: 'REJECTED', requested: 100, description: 'Other' },
+      ],
+    );
   });
-  const header = await screen.findByText('Yêu cầu hoàn tiền');
-  await vi.waitFor(() =>
-    expect(header.closest('[aria-expanded]')?.getAttribute('aria-expanded')).toBe('true'),
-  );
-  fireEvent.click(header);
-  act(() => {
-    client.setQueryData(key, [{ ...row, description: 'Updated' }]);
-  });
-  await screen.findByText(/Updated/);
-  expect(header.closest('[aria-expanded]')?.getAttribute('aria-expanded')).toBe('false');
-  act(() => {
-    client.setQueryData(key, [{ ...row, id: 'two' }, row]);
-  });
-  await vi.waitFor(() =>
-    expect(header.closest('[aria-expanded]')?.getAttribute('aria-expanded')).toBe('true'),
-  );
+  await screen.findByText('MF4 07-Paid');
+  expect(screen.queryByText('Other')).toBeNull();
 });
-
 it.each(['APPROVED', 'REJECTED', 'COMPLETED'])(
   'refreshes customer balances and the open order on %s',
   async (status) => {
@@ -202,7 +205,7 @@ it.each(['APPROVED', 'REJECTED', 'COMPLETED'])(
         <Reviews customer />
       </QueryClientProvider>,
     );
-    await screen.findByText('Yêu cầu hoàn tiền');
+    await screen.findByText('RF-REVIEW');
     act(() => {
       client.setQueryData(['refund-requests', 0, ''], [{ ...row, status }]);
     });
@@ -211,3 +214,58 @@ it.each(['APPROVED', 'REJECTED', 'COMPLETED'])(
     });
   },
 );
+
+it('requires an explicit in-app confirmation before a manager decision', async () => {
+  const row = { id: 'review', status: 'SUBMITTED', requested: 500000, description: 'MF4' };
+  vi.spyOn(api, 'get').mockImplementation(
+    async (url) => ({ data: url.endsWith('/review') ? row : [row] }) as Awaited<ReturnType<typeof api.get>>,
+  );
+  const post = vi.spyOn(api, 'post').mockResolvedValue({ data: 'review' });
+  render(
+    <QueryClientProvider client={wrapper()}>
+      <Reviews manager />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(await screen.findByText('Xem xét'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Duyệt hoàn tiền' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Quay lại' }));
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.click(await screen.findByRole('button', { name: 'Duyệt hoàn tiền' }));
+  await screen.findByText(/Duyệt hoàn tiền · 500.000/);
+  fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận' }));
+  await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+  expect(post).toHaveBeenCalledWith(
+    '/refund-requests/review/decision',
+    expect.objectContaining({ action: 'APPROVE', amount: 500000 }),
+  );
+});
+
+it('waits for the contract before offering to allocate the full refund', async () => {
+  const row = {
+    id: 'qa',
+    request_id: 'order',
+    occurrence_id: 'flight',
+    description: 'MF4',
+    status: 'SUBMITTED',
+    requested: 11000000,
+    transfer_due: 9350000,
+    commission: 1650000,
+  };
+  vi.spyOn(api, 'get').mockResolvedValue({ data: [row] });
+  const client = wrapper();
+  render(
+    <QueryClientProvider client={client}>
+      <Reviews manager selected="qa" />
+    </QueryClientProvider>,
+  );
+  const approve = await screen.findByRole('button', { name: 'Duyệt hoàn tiền' });
+  expect((approve as HTMLButtonElement).disabled).toBe(true);
+  act(() => {
+    client.setQueryData(['contracts', 'requests', 'order'], {
+      occurrences: [{ id: 'flight', commissionRate: 15 }],
+    });
+  });
+  await vi.waitFor(() => expect((approve as HTMLButtonElement).disabled).toBe(false));
+  expect(screen.getByText('9.350.000 đ')).toBeTruthy();
+  expect(screen.getByText('1.650.000 đ')).toBeTruthy();
+});

@@ -57,14 +57,38 @@ export function resolvePaymentMethodLabel(
   return method?.trim() || '—';
 }
 
+export function contractRateLabel(items: readonly ManagerFinanceHistoryItem[], locale: string) {
+  const rates = items.flatMap(item => item.commissionRate == null ? [] : [item.commissionRate]);
+  if (!rates.length) return null;
+  const format = (rate: number) => rate.toLocaleString(locale === 'vi' ? 'vi-VN' : 'en-US') + '%';
+  const low = Math.min(...rates);
+  const high = Math.max(...rates);
+  return low === high ? format(low) : format(low) + '–' + format(high);
+}
+
+// Mirror the server allocation: return the balance first, then the allocated deposit.
+function splitRefund(item: ManagerFinanceHistoryItem) {
+  const collectedAmount = item.settlementPaidAmount ??
+    Math.max(0, (item.totalContractValue ?? item.customerPaidAmount ?? 0) - (item.depositAllocatedAmount ?? 0));
+  const refund = item.refundedAmount ?? 0;
+  const refundedAmount = Math.min(collectedAmount, refund);
+  return { collectedAmount, refundedAmount, depositRefund: refund - refundedAmount };
+}
+
 export function buildManagerRevenueLedgerRows(
   items: readonly ManagerFinanceHistoryItem[],
   deposits: readonly ContractDepositHistoryItem[],
 ): ManagerRevenueLedgerRow[] {
+  const depositRefunds = new Map<string, number>();
+  for (const item of items) {
+    const { depositRefund } = splitRefund(item);
+    depositRefunds.set(item.requestId, (depositRefunds.get(item.requestId) ?? 0) + depositRefund);
+  }
   const depositRows: ManagerDepositLedgerRow[] = deposits
     .filter((deposit) => (deposit.amount ?? 0) > 0)
     .map((deposit) => {
       const amount = deposit.amount ?? 0;
+      const refundedAmount = (depositRefunds.get(deposit.requestId) ?? 0) + (deposit.standaloneRefundedAmount ?? 0);
       const inferredTotal =
         deposit.contractTotalAmount ??
         (deposit.depositRate != null && deposit.depositRate > 0
@@ -83,8 +107,8 @@ export function buildManagerRevenueLedgerRows(
         method: deposit.depositMethod,
         reference: deposit.reference,
         collectedAmount: amount,
-        refundedAmount: 0,
-        netInflowAmount: amount,
+        refundedAmount,
+        netInflowAmount: amount - refundedAmount,
         commissionAmount: 0,
         commissionRate: null,
         depositRate: deposit.depositRate,
@@ -97,9 +121,7 @@ export function buildManagerRevenueLedgerRows(
   const settlementRows: ManagerSettlementLedgerRow[] = items.map((item) => {
     const totalContractValue = item.totalContractValue ?? item.customerPaidAmount ?? 0;
     const depositAllocatedAmount = item.depositAllocatedAmount ?? 0;
-    const collectedAmount =
-      item.settlementPaidAmount ?? Math.max(0, totalContractValue - depositAllocatedAmount);
-    const refundedAmount = item.refundedAmount ?? 0;
+    const { collectedAmount, refundedAmount } = splitRefund(item);
     const netInflowAmount = Math.max(0, collectedAmount - refundedAmount);
 
     return {
@@ -154,7 +176,9 @@ export function getLedgerMethodOptions(
 
 const referenceOrder = new Intl.Collator('en', { numeric: true });
 
-function comparePaymentTime(left: ManagerRevenueLedgerRow, right: ManagerRevenueLedgerRow, newest: boolean) {
+export type PaymentOrderKey = Pick<ManagerRevenueLedgerRow, 'id' | 'confirmedAt' | 'reference'>;
+
+export function comparePaymentTime(left: PaymentOrderKey, right: PaymentOrderKey, newest: boolean) {
   const a = Date.parse(left.confirmedAt ?? '');
   const b = Date.parse(right.confirmedAt ?? '');
   if (Number.isNaN(a) !== Number.isNaN(b)) return Number.isNaN(a) ? 1 : -1;

@@ -1,3 +1,4 @@
+import { comparePaymentTime, type PaymentOrderKey } from '../managerRevenueLedger';
 import {RequestRefund} from './RefundReviews';
 import type {Transfer} from './useCustomerBilling';
 import { useMemo, useState } from 'react';
@@ -85,7 +86,8 @@ export interface ConsolidatedOrderRecord {
   commissionTotal: number;
   payoutTotal: number;
   refundedTotal: number;
-  sortTimestamp: number;
+  latestPayment: PaymentOrderKey;
+  createdAt: string | null;
   statusCategory: Exclude<OrderStatusFilter, 'ALL'>;
   occurrences: OrderOccurrenceRow[];
   depositItem?: ContractDepositHistoryItem | undefined;
@@ -156,6 +158,17 @@ function resolveOrderStatusMeta(category: Exclude<OrderStatusFilter, 'ALL'>, loc
   };
 }
 
+function compareOrderTime(a: ConsolidatedOrderRecord, b: ConsolidatedOrderRecord, newest = true) {
+  if (!a.latestPayment.confirmedAt && !b.latestPayment.confirmedAt) {
+    return comparePaymentTime(
+      { id: a.requestId, confirmedAt: a.createdAt, reference: null },
+      { id: b.requestId, confirmedAt: b.createdAt, reference: null },
+      newest,
+    );
+  }
+  return comparePaymentTime(a.latestPayment, b.latestPayment, newest);
+}
+
 export function buildConsolidatedOrders({
   requests = [],
   deposits,
@@ -171,6 +184,19 @@ export function buildConsolidatedOrders({
 }): ConsolidatedOrderRecord[] {
   const byRequestId = new Map<string, ConsolidatedOrderRecord>();
   const depositByRequest = new Map(deposits.map((d) => [d.requestId, d]));
+  const latest = new Map<string, PaymentOrderKey>();
+  function recordPayment(requestId: string, payment: PaymentOrderKey) {
+    if (!payment.confirmedAt || !Number.isFinite(Date.parse(payment.confirmedAt))) return;
+    const previous = latest.get(requestId);
+    if (!previous || comparePaymentTime(payment, previous, true) < 0) latest.set(requestId, payment);
+  }
+  const latestFor = (id: string) => latest.get(id) ?? { id, confirmedAt: null, reference: null };
+  for (const d of deposits) {
+    recordPayment(d.requestId, { id: 'deposit-' + d.requestId, reference: d.reference, confirmedAt: d.confirmedAt });
+  }
+  for (const item of customerSettlements) {
+    recordPayment(item.requestId, { id: 'settlement-' + item.occurrenceId, reference: item.reference, confirmedAt: item.confirmedAt });
+  }
 
   const customerItemsByReq = new Map<string, OccurrenceFinanceHistoryItem[]>();
   for (const item of [...customerSettlements, ...customerPending]) {
@@ -183,6 +209,7 @@ export function buildConsolidatedOrders({
 
   const managerItemsByReq = new Map<string, ManagerFinanceHistoryItem[]>();
   for (const item of managerItems) {
+    recordPayment(item.requestId, { id: 'settlement-' + item.occurrenceId, reference: item.paymentReference, confirmedAt: item.paymentConfirmedAt });
     const existing = managerItemsByReq.get(item.requestId) ?? [];
     if (!existing.some((e) => e.occurrenceId === item.occurrenceId)) {
       existing.push(item);
@@ -246,9 +273,9 @@ export function buildConsolidatedOrders({
         paymentMethod: occ.paymentMethod ?? occ.payment?.method ?? m?.paymentMethod ?? null,
         confirmedAt: occ.paymentConfirmedAt ?? occ.payment?.confirmedAt ?? m?.paymentConfirmedAt ?? null,
         reportAccepted: Boolean(occ.reportAcceptedAt),
-        commissionAmount: occ.commissionAmount ?? m?.netCommissionAmount ?? 0,
-        inspectorNetPayout: occ.inspectorNetPayout ?? m?.inspectorNetPayout ?? 0,
-        refundedAmount: occ.refundedAmount ?? m?.refundedAmount ?? 0,
+        commissionAmount: m?.netCommissionAmount ?? occ.commissionAmount ?? 0,
+        inspectorNetPayout: m?.inspectorNetPayout ?? occ.inspectorNetPayout ?? 0,
+        refundedAmount: m?.refundedAmount ?? occ.refundedAmount ?? 0,
         rawOccurrence: occ,
       };
     });
@@ -276,12 +303,18 @@ export function buildConsolidatedOrders({
           ? 'FULLY_PAID'
           : 'IN_PROGRESS';
 
-    const latestTs = Math.max(
-      dep?.confirmedAt ? Date.parse(dep.confirmedAt) : 0,
-      req.depositConfirmedAt ? Date.parse(req.depositConfirmedAt) : 0,
-      req.createdAt ? Date.parse(req.createdAt) : 0,
-      ...occurrences.map((o) => (o.confirmedAt ? Date.parse(o.confirmedAt) : 0)),
-    );
+    // Requests can contain payments beyond the current finance history page.
+    if (depositPaid && !dep?.confirmedAt) {
+      recordPayment(req.id, { id: 'deposit-' + req.id, confirmedAt: req.depositConfirmedAt ?? null, reference: req.depositReference ?? null });
+    }
+    for (const o of activeOccurrences) {
+      if (managerByOccId.get(o.id)?.paymentConfirmedAt || customerItemsByReq.get(req.id)?.some(c => c.occurrenceId === o.id && c.confirmedAt)) continue;
+      recordPayment(req.id, {
+        id: 'settlement-' + o.id,
+        confirmedAt: o.paymentConfirmedAt ?? o.payment?.confirmedAt ?? null,
+        reference: o.paymentReference ?? o.payment?.reference ?? null,
+      });
+    }
 
     const depositItemForOrder: ContractDepositHistoryItem | undefined =
       dep ??
@@ -325,8 +358,9 @@ export function buildConsolidatedOrders({
       remainingDue,
       commissionTotal: occurrences.reduce((sum, o) => sum + o.commissionAmount, 0),
       payoutTotal: occurrences.reduce((sum, o) => sum + o.inspectorNetPayout, 0),
-      refundedTotal: occurrences.reduce((sum, o) => sum + o.refundedAmount, 0),
-      sortTimestamp: Number.isNaN(latestTs) ? 0 : latestTs,
+      refundedTotal: occurrences.reduce((sum, o) => sum + o.refundedAmount, dep?.standaloneRefundedAmount ?? 0),
+      latestPayment: latestFor(req.id),
+      createdAt: req.createdAt ?? null,
       statusCategory,
       occurrences,
       depositItem: depositItemForOrder,
@@ -409,11 +443,6 @@ export function buildConsolidatedOrders({
         ? occurrences.every((o) => o.paymentStatus === 'PAID') && remainingDue === 0
         : Boolean(dep && remainingDue === 0);
 
-    const latestTs = Math.max(
-      dep?.confirmedAt ? Date.parse(dep.confirmedAt) : 0,
-      ...occurrences.map((o) => (o.confirmedAt ? Date.parse(o.confirmedAt) : 0)),
-    );
-
     byRequestId.set(requestId, {
       requestId,
       assetName: dep?.assetName ?? mItems[0]?.assetName ?? cItems[0]?.assetName ?? null,
@@ -436,15 +465,16 @@ export function buildConsolidatedOrders({
       remainingDue,
       commissionTotal: occurrences.reduce((sum, o) => sum + o.commissionAmount, 0),
       payoutTotal: occurrences.reduce((sum, o) => sum + o.inspectorNetPayout, 0),
-      refundedTotal: occurrences.reduce((sum, o) => sum + o.refundedAmount, 0),
-      sortTimestamp: Number.isNaN(latestTs) ? 0 : latestTs,
+      refundedTotal: occurrences.reduce((sum, o) => sum + o.refundedAmount, dep?.standaloneRefundedAmount ?? 0),
+      latestPayment: latestFor(requestId),
+      createdAt: null,
       statusCategory: hasDue ? 'ACTION_REQUIRED' : allPaid ? 'FULLY_PAID' : 'IN_PROGRESS',
       occurrences,
       depositItem: dep,
     });
   }
 
-  return Array.from(byRequestId.values()).sort((a, b) => b.sortTimestamp - a.sortTimestamp || a.requestId.localeCompare(b.requestId));
+  return Array.from(byRequestId.values()).sort(compareOrderTime);
 }
 
 export function OrderReconciliationPanel({
@@ -496,9 +526,8 @@ export function OrderReconciliationPanel({
         order.requestId.toLowerCase().includes(query)
       );
     }).sort((a,b)=>{
-      const delta=sort==='VALUE'? Math.abs(b.contractTotal)-Math.abs(a.contractTotal)
-        :sort==='OLD'?a.sortTimestamp-b.sortTimestamp:b.sortTimestamp-a.sortTimestamp;
-      return delta||a.requestId.localeCompare(b.requestId);
+      if (sort === 'VALUE') return Math.abs(b.contractTotal) - Math.abs(a.contractTotal) || compareOrderTime(a, b);
+      return compareOrderTime(a, b, sort !== 'OLD');
     });
   }, [orders, search, statusFilter,transfers,sort]);
 
@@ -546,7 +575,7 @@ export function OrderReconciliationPanel({
             onChange: (value) => {go(1);setStatusFilter(value as OrderStatusFilter)},
             width: 175,
           },
-          {key:'order-sort',label:'Sắp xếp',value:sort,options:[
+          {key:'order-sort',label:'Sắp xếp',value:sort,allValue:'NEW',options:[
             {value:'NEW',label:'Mới nhất'},{value:'OLD',label:'Cũ nhất'},{value:'VALUE',label:'Số tiền cao nhất'}
           ],onChange:value=>{go(1);setSort(value)},width:170},
         ]}
@@ -768,6 +797,8 @@ const returned=transfers?.filter(t=>t.requestId===order.requestId).reduce((s,t)=
         }}
       >
         {selectedOrder && (() => {
+          const refunded = transfers?.filter(t => t.requestId === selectedOrder.requestId)
+            .reduce((sum, t) => sum + t.amount, 0) ?? selectedOrder.refundedTotal;
           const chipMeta = resolveOrderStatusMeta(selectedOrder.statusCategory, locale);
           const depositFileName = buildDepositReceiptFileName(
             selectedOrder.requestId,
@@ -978,7 +1009,7 @@ const returned=transfers?.filter(t=>t.requestId===order.requestId).reduce((s,t)=
                                   onClick={() => onDownloadOccurrenceBill(occ.inspectionId!, occPaid)}
                                   sx={{ minWidth: 0, px: 0.5, py: 0, textTransform: 'none', fontWeight: 600, fontSize: '0.75rem' }}
                                 >
-                                  {locale === 'vi' ? 'Hóa đơn' : 'Receipt'}
+                                  {occPaid ? t('Payment receipt') : t('Payment notice')}
                                 </Button>
                               )}
                               {occ.inspectionId && onOpenInspection && (
@@ -1051,7 +1082,17 @@ const returned=transfers?.filter(t=>t.requestId===order.requestId).reduce((s,t)=
                         {money(selectedOrder.remainingDue, locale, selectedOrder.currency)}
                       </Typography>
                     </Stack>
-                    {showCustomerColumn && (selectedOrder.commissionTotal > 0 || selectedOrder.payoutTotal > 0) && (
+                    {refunded > 0 && <>
+                      <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
+                        <Typography>{t('Refunded amount')}</Typography>
+                        <Typography>{money(refunded, locale, selectedOrder.currency)}</Typography>
+                      </Stack>
+                      <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
+                        <Typography variant="subtitle2">{t('Net paid after refunds')}</Typography>
+                        <Typography variant="subtitle2">{money(selectedOrder.totalPaidToDate - refunded, locale, selectedOrder.currency)}</Typography>
+                      </Stack>
+                    </>}
+                    {showCustomerColumn && (refunded > 0 || selectedOrder.commissionTotal > 0 || selectedOrder.payoutTotal > 0) && (
                       <Typography variant="caption" color="text.secondary" sx={{ pt: 0.25, fontVariantNumeric: 'tabular-nums' }}>
                         {t('Platform commission')}: {money(selectedOrder.commissionTotal, locale, selectedOrder.currency)} ·{' '}
                         {t('Inspector net payout')}: {money(selectedOrder.payoutTotal, locale, selectedOrder.currency)}

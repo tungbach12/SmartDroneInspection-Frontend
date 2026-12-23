@@ -1,11 +1,15 @@
+import { useInspectorImpacts } from '@/features/contracts/api/useInspectorImpacts';
 ﻿import { useEffect, useRef } from 'react';
 import {
   useMutation,
+  useQueries,
   useQuery,
   useQueryClient,
   type QueryClient,
 } from '@tanstack/react-query';
 import { useAuthStore } from '@/features/auth/store/authStore';
+import { api } from '@/shared/api/client';
+import { resolveSafeNotificationRoute } from '../utils/targetPath';
 import {
   notificationApi,
   type NotificationFilters,
@@ -35,11 +39,60 @@ export function useNotifications(
   const isEnabled =
     (options?.enabled ?? true) && status === 'authenticated' && Boolean(userId);
 
-  return useQuery({
+  const roles = useAuthStore((state) => state.roles);
+  const userName = useAuthStore((state) => state.userName);
+  const query = useQuery({
     queryKey: notificationKeys.list(userId, filters),
     queryFn: () => notificationApi.list(filters),
     enabled: isEnabled,
   });
+  // Older refund notifications contain only the amount and a link to the review.
+  const impactIds = new Map<string,string>();
+  const byItem = new Map<string, string>();
+  for (const item of query.data?.items ?? []) {
+    if (!item.eventType.startsWith('REFUND_')) continue;
+    const route = resolveSafeNotificationRoute(item.targetPath, null, roles);
+    if (route?.startsWith('/operations/finance-history?')) {
+      const review = new URLSearchParams(route.split('?')[1]).get('review');
+      if (review) impactIds.set(item.id, review);
+      continue;
+    }
+    if (!route || !/^\/(manager|client|admin)\/finance-history\?/.test(route)) continue;
+    const review = new URLSearchParams(route.split('?')[1]).get('review');
+    if (review) byItem.set(item.id, review);
+  }
+  const ids = [...new Set(byItem.values())];
+  const contexts = useQueries({
+    queries: ids.map((id) => ({
+      queryKey: [...notificationKeys.user(userId), 'refund-context', id],
+      enabled: isEnabled,
+      staleTime: 300_000,
+      retry: false,
+      queryFn: async ({ signal }: { signal: AbortSignal }) => {
+        const { data: review } = await api.get<{ request_id: string; description: string }>(
+          '/refund-requests/' + id, { signal },
+        );
+        const { data: order } = await api.get<{ ownerCustomerName?: string; assetName?: string }>(
+          '/contracts/requests/' + encodeURIComponent(review.request_id), { signal },
+        );
+        return {
+          project: order.assetName?.trim() || review.description,
+          customer: order.ownerCustomerName?.trim() || (roles.includes('CUSTOMER') ? userName : '') || '',
+        };
+      },
+    })),
+  });
+  const impacts = useInspectorImpacts(isEnabled && impactIds.size > 0);
+  if (!query.data || (!ids.length && !impactIds.size)) return query;
+  const items = query.data.items.map((item) => {
+    const impactId = impactIds.get(item.id);
+    const impact = impactId && impacts.data?.find((row) => row.id === impactId);
+    if (impact) return { ...item, refundContext: { project: impact.project, customer: impact.customer } };
+    const id = byItem.get(item.id);
+    const refundContext = id && contexts[ids.indexOf(id)]?.data;
+    return refundContext ? { ...item, refundContext } : item;
+  });
+  return { ...query, data: { ...query.data, items } };
 }
 
 export function useNotificationUnreadCount(options?: {

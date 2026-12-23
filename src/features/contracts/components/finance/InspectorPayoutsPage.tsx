@@ -1,3 +1,4 @@
+import { refundLabels, resolvePayoutChipMeta } from './financeFormatters';
 import {Impacts} from './RefundReviews';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -478,7 +479,7 @@ export function InspectorPayoutsPage() {
                 </Typography>
               </Box>
               <Divider />
-              <DetailRow label={t('Status')} value={detail.payoutStatus} />
+              <DetailRow label={t('Status')} value={locale === 'vi' ? t(resolvePayoutChipMeta(detail.payoutStatus).label) : detail.payoutStatus} />
               <DetailRow
                 label={t('Payment method')}
                 value={formatPaymentMethodLabel(detail.payout?.method ?? detail.payment?.method, t)}
@@ -513,7 +514,7 @@ export function InspectorPayoutsPage() {
               {((detail.refundStatus && detail.refundStatus !== 'NONE') ||
                 (detail.refundedAmount ?? 0) > 0) && (
                 <>
-                  <DetailRow label={t('Refund status')} value={detail.refundStatus} />
+                  <DetailRow label={t('Refund status')} value={locale === 'vi' && detail.refundStatus ? refundLabels[detail.refundStatus] ?? detail.refundStatus : detail.refundStatus} />
                   <DetailRow
                     label={t('Refunded amount')}
                     value={money(detail.refundedAmount, locale, detail.currency)}

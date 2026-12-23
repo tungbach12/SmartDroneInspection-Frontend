@@ -171,6 +171,22 @@ export function resolveSafeNotificationRoute(
     }
     if (section === 'finance-history' || section === 'payout-settlements') {
       const params = new URLSearchParams(trimmed.split('#')[0]?.split('?')[1] ?? '');
+      if (section === 'finance-history' && params.has('review')) {
+        const reviews = params.getAll('review');
+        const review = reviews[0];
+        if (
+          reviews.length !== 1 ||
+          !review ||
+          !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(review)
+        ) {
+          return null;
+        }
+        // A refund notification targets a single review, never a separate payment dialog.
+        const query = new URLSearchParams();
+        if (targetPortal === 'manager' || targetPortal === 'client') query.set('tab', 'refunds');
+        query.set('review', review.toLowerCase());
+        return `/${targetPortal}/finance-history?${query}`;
+      }
       const nextParams = new URLSearchParams();
       const tab = params.get('tab');
       if (tab && /^[a-zA-Z0-9_-]+$/.test(tab)) {

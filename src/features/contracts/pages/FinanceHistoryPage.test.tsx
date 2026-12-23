@@ -288,7 +288,8 @@ describe('finance history page', () => {
     }));
 
     renderPage(undefined, '/manager/finance-history?tab=orders');
-    fireEvent.click(await screen.findByRole('tab', { name: 'Platform commission' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Revenue & cashflow' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Platform commission' }));
 
     const panel = within(await screen.findByRole('tabpanel', { name: 'Platform commission' }));
     expect(panel.getByRole('group', { name: /Total platform commission.*2,300,000/ })).toBeTruthy();

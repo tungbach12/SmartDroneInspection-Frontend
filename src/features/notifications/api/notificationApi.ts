@@ -10,6 +10,7 @@ export interface NotificationItem {
   title: string;
   body: string;
   targetPath: string | null;
+  refundContext?: { customer: string; project: string };
   status: NotificationStatus;
   readAt: string | null;
   createdAt: string;

@@ -1,5 +1,7 @@
+import { refundLabels, paymentLabels } from './financeFormatters';
 import { TransactionDateTime } from './TransactionDateTime';
-import {Reviews} from './RefundReviews';
+import { comparePaymentTime } from '../managerRevenueLedger';
+import { Reviews, RefundTabLabel } from './RefundReviews';
 import type {Transfer} from './useCustomerBilling';
 import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -67,23 +69,7 @@ import {
   triggerBlobDownload,
 } from './financeFormatters';
 
-const paymentLabels: Record<string, string> = {
-  PAID: 'Đã thanh toán',
-  PAYMENT_DUE: 'Chờ thanh toán',
-  OVERDUE: 'Quá hạn',
-  PENDING: 'Chưa cần thanh toán',
-  NOT_APPLICABLE: 'Không cần thanh toán',
-};
-
-const refundLabels: Record<string, string> = {
-  FULL: 'Đã hoàn tiền',
-  PARTIAL: 'Đã hoàn tiền một phần',
-  INITIATED: 'Đang xử lý hoàn tiền',
-  COMPLETED: 'Đã hoàn tiền',
-  CANCELLED: 'Đã hủy hoàn tiền',
-};
-
-type BillingTab = 'orders' | 'transactions';
+type BillingTab = 'orders' | 'transactions' | 'refunds';
 type TransactionSortOrder = 'DATE_DESC' | 'DATE_ASC' | 'AMOUNT_DESC';
 const TRANSACTIONS_PAGE_SIZE = 10;
 
@@ -126,7 +112,7 @@ export function CustomerBillingPage() {
   const [params, setParams] = useSearchParams();
   const page = Math.max(1, Number(params.get('page') ?? '1') || 1);
   const rawTab = params.get('tab');
-  const activeTab: BillingTab = rawTab === 'transactions' ? 'transactions' : 'orders';
+  const activeTab: BillingTab = params.get('review') || rawTab === 'refunds' ? 'refunds' : rawTab === 'transactions' ? 'transactions' : 'orders';
 
   const [historySearch, setHistorySearch] = useState('');
   const [historyTypeFilter, setHistoryTypeFilter] = useState<RevenueTypeFilter|'REFUND'>('ALL');
@@ -232,7 +218,7 @@ export function CustomerBillingPage() {
       item,
     }));
 
-    return [...depositRows,...settlementRows,...(summary?.transfers??[]).map(t=>({...t,kind:'REFUND' as const,assetName:serviceRequests.find(r=>r.id===t.requestId)?.assetName??null,subtitle:'Đã hoàn tiền',ratePct:null,method:'BANK_TRANSFER',currency:'VND',amount:-t.amount}))];
+    return [...depositRows,...settlementRows,...(summary?.transfers??[]).map(t=>({...t,kind:'REFUND' as const,assetName:serviceRequests.find(r=>r.id===t.requestId)?.assetName??null,subtitle:'Đã hoàn tiền',ratePct:null,method:'MANUAL_WIRE',currency:'VND',amount:-t.amount}))];
   }, [contractDeposits, items, locale, occurrenceRateById, t,summary,serviceRequests]);
 
   const typeCounts = useMemo(() => {
@@ -282,9 +268,7 @@ export function CustomerBillingPage() {
       if (historySortOrder === 'AMOUNT_DESC') {
         return Math.abs(b.amount)-Math.abs(a.amount)||a.id.localeCompare(b.id);
       }
-      const tsA = a.confirmedAt ? Date.parse(a.confirmedAt) : 0;
-      const tsB = b.confirmedAt ? Date.parse(b.confirmedAt) : 0;
-      return (historySortOrder === 'DATE_ASC' ? tsA - tsB : tsB - tsA)||a.id.localeCompare(b.id);
+      return comparePaymentTime(a, b, historySortOrder !== 'DATE_ASC');
     });
   }, [historyMethodFilter, historySearch, historySortOrder, historyTypeFilter, unifiedRows]);
 
@@ -404,7 +388,51 @@ const actionCount = pendingItems.length + pendingDepositRequests.length;
       />
 
       <Stack spacing={2}>
-<Reviews customer />
+        <Tabs variant="scrollable" scrollButtons="auto"
+          value={activeTab}
+          onChange={(_, nextTab: BillingTab) => {
+            setParams((current) => {
+              const next = new URLSearchParams(current);
+              next.delete('page');
+              next.delete('review');
+              if (nextTab === 'orders') {
+                next.delete('tab');
+              } else {
+                next.set('tab', nextTab);
+              }
+              return next;
+            });
+          }}
+          sx={(theme) => ({
+            borderBottom: 1, borderColor: 'divider',
+            [theme.breakpoints.down('sm')]: {
+              '& .MuiTabs-list': { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' },
+              '& .MuiTab-root': { minWidth: 0, maxWidth: '100%', p: 0.5, fontSize: 12, whiteSpace: 'normal' },
+              '& .MuiTab-root.Mui-selected': { backgroundColor: 'action.selected', borderRadius: 1 },
+              '& .MuiTabs-indicator, & .MuiTabs-scrollButtons': { display: 'none' },
+            },
+          })}
+        >
+          <Tab
+            value="orders"
+            label={locale === 'vi' ? 'Theo hợp đồng' : 'By Order'}
+            sx={{ textTransform: 'none', fontWeight: 600 }}
+          />
+          <Tab
+            value="transactions"
+            label={locale === 'vi' ? 'Lịch sử giao dịch' : 'Transactions'}
+            sx={{ textTransform: 'none', fontWeight: 600 }}
+          />
+        <Tab value="refunds" label={<RefundTabLabel manager={false} label={locale === 'vi' ? 'Hoàn tiền' : 'Refunds'} />} sx={{textTransform:'none', fontWeight:600}} />
+        </Tabs>
+        <Reviews customer active={activeTab === 'refunds'} requests={serviceRequests} onInvoice={handleDownloadPaymentDocument} onStatement={handleDownloadStatement} onDeposit={handleDownloadDepositReceipt}
+ selected={params.get('review')} onSelect={(id) => setParams(current => {
+   const next=new URLSearchParams(current);
+   next.set('tab','refunds');
+   if(id) next.set('review',id); else next.delete('review');
+   return next;
+ },{replace:true})} />
+        {activeTab !== 'refunds' && <>
 {summaryUnavailable&&<Typography color="warning.main">Không tải được tổng đối soát. Số tạm tính từ lịch sử có thể chưa bao gồm các khoản hoàn.</Typography>}
 <Typography variant="body2">Tổng toàn bộ hợp đồng{summary?.refunded ? ' · Đã hoàn '+money(summary.refunded,locale,'VND')+' · Thực trả sau hoàn '+money(summary.net,locale,'VND'):''}{summary?.difference?' · Chênh lệch cần đối soát '+money(summary.difference,locale,'VND'):''}</Typography>
         {!loading && !billingError && (
@@ -584,41 +612,16 @@ const actionCount = pendingItems.length + pendingDepositRequests.length;
           </Paper>
         )}
 
+        </>}
         {error && (
           <Alert severity="error" onClose={() => setRequestError(null)}>
             {error}
           </Alert>
         )}
 
-        <Tabs
-          value={activeTab}
-          onChange={(_, nextTab: BillingTab) => {
-            setParams((current) => {
-              const next = new URLSearchParams(current);
-              next.delete('page');
-              if (nextTab === 'orders') {
-                next.delete('tab');
-              } else {
-                next.set('tab', nextTab);
-              }
-              return next;
-            });
-          }}
-          sx={{ borderBottom: 1, borderColor: 'divider' }}
-        >
-          <Tab
-            value="orders"
-            label={locale === 'vi' ? 'Theo hợp đồng' : 'By Order'}
-            sx={{ textTransform: 'none', fontWeight: 600 }}
-          />
-          <Tab
-            value="transactions"
-            label={locale === 'vi' ? 'Lịch sử giao dịch' : 'Transactions'}
-            sx={{ textTransform: 'none', fontWeight: 600 }}
-          />
-        </Tabs>
 
-        {loading && (
+
+        {activeTab !== 'refunds' && loading && (
           <Box sx={{ display: 'grid', placeItems: 'center', py: 6 }}>
             <CircularProgress />
           </Box>

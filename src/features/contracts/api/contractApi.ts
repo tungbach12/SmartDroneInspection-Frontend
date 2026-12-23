@@ -234,6 +234,7 @@ export interface OccurrenceFinanceHistoryItem {
 }
 
 export interface ContractDepositHistoryItem {
+  standaloneRefundedAmount?: number;
   requestId: string;
   requestDescription: string | null;
   assetId: string | null;
