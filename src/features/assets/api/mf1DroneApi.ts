@@ -68,6 +68,7 @@ export interface DroneRegistrationApplication {
   reviewNote: string | null;
   droneId: string | null;
   createdAt: string;
+  submittedAt?: string;
 }
 
 export interface InspectorDrone {

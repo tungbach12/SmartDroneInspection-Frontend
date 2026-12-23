@@ -540,6 +540,7 @@ export default function InspectorDroneRegistrationPage() {
           : 'Drone registration application submitted! Manager will verify the documents before activation.',
       );
       setOpenRegisterDialog(false);
+      setApplicationsPage(1);
       setTabIndex('APPLICATIONS');
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['inspector-drone-applications'] }),
@@ -1526,7 +1527,10 @@ export default function InspectorDroneRegistrationPage() {
                                   <strong style={{ fontFamily: 'monospace', color: 'inherit' }}>{app.serialNumber}</strong> ·{' '}
                                   {tr('Số ĐK:', 'Reg No.:')} <strong>{app.registrationNumber}</strong> ·{' '}
                                   {tr('Nộp:', 'Submitted:')}{' '}
-                                  {new Date(app.createdAt).toLocaleDateString(locale === 'vi' ? 'vi-VN' : 'en-US')}
+                                  {new Date(app.submittedAt ?? app.createdAt).toLocaleString(
+                                    locale === 'vi' ? 'vi-VN' : 'en-US',
+                                    { dateStyle: 'medium', timeStyle: 'short' },
+                                  )}
                                 </Typography>
                               </>
                             );
