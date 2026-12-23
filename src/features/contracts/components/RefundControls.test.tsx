@@ -141,7 +141,7 @@ describe('RefundControls', () => {
     });
   });
 
-  it('hides the Initiate refund form when an INITIATED or COMPLETED refund exists, and shows it again if only CANCELLED exists', () => {
+  it('blocks concurrent refunds but allows another after partial completion or cancellation', () => {
     mocks.finance.data = {
       refunds: [{ id: 'r1', status: 'INITIATED', amount: 1500000, requestReference: 'REF-1' }],
       inspectorReceivables: [],
@@ -162,7 +162,7 @@ describe('RefundControls', () => {
         onError={vi.fn()}
       />,
     );
-    expect(screen.queryByRole('button', { name: 'Initiate refund' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Initiate refund' })).toBeTruthy();
 
     mocks.finance.data = {
       refunds: [{ id: 'r1', status: 'CANCELLED', amount: 1500000, cancellationReason: 'Rejected' }],

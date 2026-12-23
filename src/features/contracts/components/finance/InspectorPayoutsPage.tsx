@@ -1,3 +1,4 @@
+import {Impacts} from './RefundReviews';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -39,7 +40,6 @@ import {
   type OccurrenceFinanceHistoryItem,
 } from '../../api/contractApi';
 import { localizeAutoRequestDescription } from '../../shared/contractStage';
-import { FinanceLifecycleTimeline } from '../FinanceVisuals';
 import { formatPaymentMethodLabel, money } from './financeFormatters';
 
 export function InspectorPayoutsPage() {
@@ -201,7 +201,7 @@ export function InspectorPayoutsPage() {
         ]}
       />
 
-      <Stack spacing={2}>
+      <Stack spacing={2}><Impacts/>
         {hasBankSetup && currentUser ? (
           <Paper
             variant="outlined"
@@ -471,7 +471,6 @@ export function InspectorPayoutsPage() {
           )}
           {detail && (
             <Stack spacing={2}>
-              <FinanceLifecycleTimeline detail={detail} />
               <Box>
                 <Typography variant="overline">{t('Net received')}</Typography>
                 <Typography variant="h4" sx={{ fontWeight: 700 }}>

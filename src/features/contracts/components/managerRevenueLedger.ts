@@ -108,7 +108,7 @@ export function buildManagerRevenueLedgerRows(
       requestId: item.requestId,
       occurrenceId: item.occurrenceId,
       occurrenceIndex: item.occurrenceIndex,
-      confirmedAt: item.paymentConfirmedAt ?? item.payoutUpdatedAt ?? null,
+      confirmedAt: item.paymentConfirmedAt ?? null,
       assetName: item.assetName,
       requestDescription: item.requestDescription,
       customerId: item.customerId,
@@ -152,10 +152,20 @@ export function getLedgerMethodOptions(
   ];
 }
 
-function getTimestamp(value: string | null | undefined): number {
-  if (!value) return 0;
-  const parsed = Date.parse(value);
-  return Number.isNaN(parsed) ? 0 : parsed;
+const referenceOrder = new Intl.Collator('en', { numeric: true });
+
+function comparePaymentTime(left: ManagerRevenueLedgerRow, right: ManagerRevenueLedgerRow, newest: boolean) {
+  const a = Date.parse(left.confirmedAt ?? '');
+  const b = Date.parse(right.confirmedAt ?? '');
+  if (Number.isNaN(a) !== Number.isNaN(b)) return Number.isNaN(a) ? 1 : -1;
+
+  // Date.parse loses the microseconds from PostgreSQL payment confirmations.
+  const fraction = (value: string | null) =>
+    (value?.match(/\.(\d+)/)?.[1] ?? '').padEnd(9, '0');
+  const delta = a - b || fraction(left.confirmedAt).localeCompare(fraction(right.confirmedAt))
+    || referenceOrder.compare(left.reference ?? '', right.reference ?? '')
+    || left.id.localeCompare(right.id);
+  return newest ? -delta : delta;
 }
 
 export function filterAndSortManagerRevenueLedgerRows(
@@ -202,7 +212,7 @@ export function filterAndSortManagerRevenueLedgerRows(
 
   return [...filtered].sort((left, right) => {
     if (filters.sortOrder === 'DATE_ASC') {
-      return getTimestamp(left.confirmedAt) - getTimestamp(right.confirmedAt);
+      return comparePaymentTime(left, right, false);
     }
     if (filters.sortOrder === 'AMOUNT_DESC') {
       return right.netInflowAmount - left.netInflowAmount;
@@ -210,6 +220,6 @@ export function filterAndSortManagerRevenueLedgerRows(
     if (filters.sortOrder === 'SECONDARY_DESC') {
       return right.commissionAmount - left.commissionAmount;
     }
-    return getTimestamp(right.confirmedAt) - getTimestamp(left.confirmedAt);
+    return comparePaymentTime(left, right, true);
   });
 }

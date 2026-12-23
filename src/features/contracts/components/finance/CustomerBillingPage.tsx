@@ -1,3 +1,6 @@
+import { TransactionDateTime } from './TransactionDateTime';
+import {Reviews} from './RefundReviews';
+import type {Transfer} from './useCustomerBilling';
 import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -5,7 +8,7 @@ import {
   Alert,
   Box,
   Button,
-  Chip,
+
   CircularProgress,
   Dialog,
   DialogActions,
@@ -51,7 +54,6 @@ import {
 } from '../../api/contractApi';
 import { localizeAutoRequestDescription } from '../../shared/contractStage';
 import { ContractDepositDetailDialog } from '../ContractDepositDetailDialog';
-import { FinanceLifecycleTimeline } from '../FinanceVisuals';
 import { resolvePaymentMethodLabel, type RevenueTypeFilter } from '../managerRevenueLedger';
 import { OrderReconciliationPanel } from './OrderReconciliationPanel';
 import { useCustomerBilling } from './useCustomerBilling';
@@ -65,11 +67,27 @@ import {
   triggerBlobDownload,
 } from './financeFormatters';
 
+const paymentLabels: Record<string, string> = {
+  PAID: 'Đã thanh toán',
+  PAYMENT_DUE: 'Chờ thanh toán',
+  OVERDUE: 'Quá hạn',
+  PENDING: 'Chưa cần thanh toán',
+  NOT_APPLICABLE: 'Không cần thanh toán',
+};
+
+const refundLabels: Record<string, string> = {
+  FULL: 'Đã hoàn tiền',
+  PARTIAL: 'Đã hoàn tiền một phần',
+  INITIATED: 'Đang xử lý hoàn tiền',
+  COMPLETED: 'Đã hoàn tiền',
+  CANCELLED: 'Đã hủy hoàn tiền',
+};
+
 type BillingTab = 'orders' | 'transactions';
 type TransactionSortOrder = 'DATE_DESC' | 'DATE_ASC' | 'AMOUNT_DESC';
 const TRANSACTIONS_PAGE_SIZE = 10;
 
-type CustomerTransactionRow =
+type CustomerTransactionRow = (Transfer & {kind:'REFUND';assetName:string|null;subtitle:string;ratePct:null;method:string;currency:string})
   | {
       id: string;
       kind: 'DEPOSIT';
@@ -101,7 +119,7 @@ type CustomerTransactionRow =
     };
 
 export function CustomerBillingPage() {
-  const { locale, t, formatDate, formatDateTime } = useLocale();
+  const { locale, t, formatDateTime } = useLocale();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'), { noSsr: true });
   const navigate = useNavigate();
@@ -111,12 +129,21 @@ export function CustomerBillingPage() {
   const activeTab: BillingTab = rawTab === 'transactions' ? 'transactions' : 'orders';
 
   const [historySearch, setHistorySearch] = useState('');
-  const [historyTypeFilter, setHistoryTypeFilter] = useState<RevenueTypeFilter>('ALL');
+  const [historyTypeFilter, setHistoryTypeFilter] = useState<RevenueTypeFilter|'REFUND'>('ALL');
   const [historyMethodFilter, setHistoryMethodFilter] = useState('ALL');
   const [historySortOrder, setHistorySortOrder] = useState<TransactionSortOrder>('DATE_DESC');
   const [requestError, setRequestError] = useState<string | null>(null);
 
-  const [detail, setDetail] = useState<OccurrenceFinanceHistoryDetail | null>(null);
+  const [selectedDetail, setDetail] = useState<OccurrenceFinanceHistoryDetail | null>(null);
+  const { data: refreshedDetail } = useQuery({
+    queryKey: ['finance-history', 'customer', 'detail', selectedDetail?.occurrenceId],
+    enabled: !!selectedDetail,
+    queryFn: () => contractApi.getCustomerFinanceHistoryDetail(selectedDetail!.occurrenceId),
+    initialData: selectedDetail ?? undefined,
+    staleTime: Infinity,
+    gcTime: 0,
+  });
+  const detail = selectedDetail ? refreshedDetail ?? selectedDetail : null;
   const [detailLoading, setDetailLoading] = useState(false);
   const [selectedDeposit, setSelectedDeposit] = useState<ContractDepositHistoryItem | null>(null);
 
@@ -133,6 +160,7 @@ export function CustomerBillingPage() {
   };
 
   const resetPageParam = () => {
+    if (!params.has('page')) return;
     setParams((current) => {
       if (!current.has('page')) return current;
       const next = new URLSearchParams(current);
@@ -143,7 +171,7 @@ export function CustomerBillingPage() {
 
   const {
     items, contractDeposits, pendingItems, pendingBalances, serviceRequests,
-    pendingDepositRequests, inspectionIdByOccurrenceId, kpiMetrics, loading, billingError,
+    pendingDepositRequests, inspectionIdByOccurrenceId, kpiMetrics, summary, summaryUnavailable, loading, billingError,
   } = useCustomerBilling();
 
   const occurrenceRateById = useMemo(() => {
@@ -204,15 +232,15 @@ export function CustomerBillingPage() {
       item,
     }));
 
-    return [...depositRows, ...settlementRows];
-  }, [contractDeposits, items, locale, occurrenceRateById, t]);
+    return [...depositRows,...settlementRows,...(summary?.transfers??[]).map(t=>({...t,kind:'REFUND' as const,assetName:serviceRequests.find(r=>r.id===t.requestId)?.assetName??null,subtitle:'Đã hoàn tiền',ratePct:null,method:'BANK_TRANSFER',currency:'VND',amount:-t.amount}))];
+  }, [contractDeposits, items, locale, occurrenceRateById, t,summary,serviceRequests]);
 
   const typeCounts = useMemo(() => {
     let deposit = 0;
     let settlement = 0;
     for (const row of unifiedRows) {
       if (row.kind === 'DEPOSIT') deposit += 1;
-      else settlement += 1;
+      else if(row.kind==='SETTLEMENT') settlement += 1;
     }
     return { all: unifiedRows.length, deposit, settlement };
   }, [unifiedRows]);
@@ -246,17 +274,17 @@ export function CustomerBillingPage() {
         (row.assetName ?? '').toLowerCase().includes(query) ||
         (row.subtitle ?? '').toLowerCase().includes(query) ||
         (row.reference ?? '').toLowerCase().includes(query) ||
-        row.requestId.toLowerCase().includes(query)
+        row.requestId.toLowerCase().includes(query)||row.id.toLowerCase().includes(query)
       );
     });
 
     return [...list].sort((a, b) => {
       if (historySortOrder === 'AMOUNT_DESC') {
-        return b.amount - a.amount;
+        return Math.abs(b.amount)-Math.abs(a.amount)||a.id.localeCompare(b.id);
       }
       const tsA = a.confirmedAt ? Date.parse(a.confirmedAt) : 0;
       const tsB = b.confirmedAt ? Date.parse(b.confirmedAt) : 0;
-      return historySortOrder === 'DATE_ASC' ? tsA - tsB : tsB - tsA;
+      return (historySortOrder === 'DATE_ASC' ? tsA - tsB : tsB - tsA)||a.id.localeCompare(b.id);
     });
   }, [historyMethodFilter, historySearch, historySortOrder, historyTypeFilter, unifiedRows]);
 
@@ -356,17 +384,14 @@ export function CustomerBillingPage() {
   };
 
   const formatTime = (value: string | null) => (value ? formatDateTime(value) : '—');
-  const formatShortDate = (value: string | null) =>
-    value ? formatDate(value, { dateStyle: 'medium' }) : '—';
-  const formatShortTimeOnly = (value: string | null) =>
-    value ? formatDate(value, { timeStyle: 'short' }) : '';
 
   const error =
     requestError ??
     (billingError
       ? getErrorMessage(billingError, t('Unable to load payment history. Please try again.'))
       : null);
-  const actionCount = pendingItems.length + pendingDepositRequests.length;
+  const [pendingFilter,changePending]=useState('ALL');
+const actionCount = pendingItems.length + pendingDepositRequests.length;
 
   return (
     <Box className="workspace-page">
@@ -379,6 +404,9 @@ export function CustomerBillingPage() {
       />
 
       <Stack spacing={2}>
+<Reviews customer />
+{summaryUnavailable&&<Typography color="warning.main">Không tải được tổng đối soát. Số tạm tính từ lịch sử có thể chưa bao gồm các khoản hoàn.</Typography>}
+<Typography variant="body2">Tổng toàn bộ hợp đồng{summary?.refunded ? ' · Đã hoàn '+money(summary.refunded,locale,'VND')+' · Thực trả sau hoàn '+money(summary.net,locale,'VND'):''}{summary?.difference?' · Chênh lệch cần đối soát '+money(summary.difference,locale,'VND'):''}</Typography>
         {!loading && !billingError && (
           <Box
             sx={{
@@ -401,19 +429,19 @@ export function CustomerBillingPage() {
             <MetricCard
               label={t('Total paid')}
               value={summaryMoney(kpiMetrics.totalPaid, locale, 'VND')}
-              change={locale === 'vi' ? 'Cọc + Tất toán' : 'Deposits + Settlements'}
+              change={locale === 'vi' ? 'Bao gồm tiền đặt cọc' : 'Deposits + Settlements'}
               showTrend={false}
               positive
               iconType="wallet"
             />
             <MetricCard
-              label={locale === 'vi' ? 'Cần thanh toán' : 'Amount due'}
+              label={locale === 'vi' ? 'Số tiền cần thanh toán' : 'Amount due'}
               value={summaryMoney(kpiMetrics.totalDue, locale, 'VND')}
               change={
                 actionCount > 0
-                  ? `${actionCount} ${locale === 'vi' ? 'khoản chờ trả' : 'due items'}`
+                  ? `${actionCount} ${locale === 'vi' ? 'khoản chờ thanh toán' : 'due items'}`
                   : locale === 'vi'
-                    ? 'Không có nợ đến hạn'
+                    ? 'Không có khoản nào cần thanh toán'
                     : 'All caught up'
               }
               showTrend={false}
@@ -422,7 +450,7 @@ export function CustomerBillingPage() {
             <MetricCard
               label={t('Not yet payable')}
               value={summaryMoney(
-                Math.max(0, kpiMetrics.totalValue - kpiMetrics.totalPaid - kpiMetrics.totalDue),
+                summary?.future??Math.max(0, kpiMetrics.totalValue - kpiMetrics.totalPaid - kpiMetrics.totalDue),
                 locale,
                 'VND',
               )}
@@ -441,7 +469,7 @@ export function CustomerBillingPage() {
             <Stack
               direction="row"
               sx={{
-                justifyContent: 'space-between',
+                justifyContent: 'space-between', flexWrap:'wrap',gap:1,
                 alignItems: 'center',
                 px: 2,
                 py: 1.25,
@@ -452,12 +480,34 @@ export function CustomerBillingPage() {
               <Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'warning.main' }}>
                 {t('Pending & overdue payments')}
               </Typography>
-              <Chip size="small" color="warning" label={actionCount} />
+              <select style={{maxWidth:"100%",font:"inherit",color:"inherit",backgroundColor:"inherit",padding:6,borderRadius:6}} aria-label="Lọc khoản chờ" value={pendingFilter} onChange={e=>changePending(e.target.value)}><option value="ALL">Tất cả ({actionCount})</option><option value="DEP">Chờ cọc ({pendingDepositRequests.length})</option><option value="BAL">Chờ trả phần còn lại ({pendingBalances.filter(x=>!x.overdue).length})</option><option value="LATE">Quá hạn ({pendingBalances.filter(x=>x.overdue).length})</option></select>
             </Stack>
             <TableContainer sx={{ overflowX: 'auto' }}>
-              <Table size="small">
+              <Table
+                size="small"
+                sx={{
+                  '@media (max-width: 599px)': {
+                    display: 'block',
+                    '& tbody': { display: 'block' },
+                    '& tr': {
+                      display: 'grid',
+                      gridTemplateColumns: 'minmax(0, 1fr) auto',
+                      alignItems: 'center',
+                      gap: 1,
+                      p: 1.5,
+                      borderBottom: 1,
+                      borderColor: 'divider',
+                    },
+                    '& tr:last-child': { borderBottom: 0 },
+                    '& td': { display: 'block', p: 0, border: 0, overflowWrap: 'anywhere' },
+                    '& td:nth-of-type(2)': { textAlign: 'right' },
+                    '& td:nth-of-type(3)': { textAlign: 'left' },
+                    '& td:last-child': { pr: 0 },
+                  },
+                }}
+              >
                 <TableBody>
-                  {pendingDepositRequests.map((req) => (
+                  {['ALL','DEP'].includes(pendingFilter)&&pendingDepositRequests.map((req) => (
                     <TableRow key={`dep-${req.id}`} hover>
                       <TableCell>
                         <Typography variant="body2" sx={{ fontWeight: 600 }}>
@@ -492,7 +542,7 @@ export function CustomerBillingPage() {
                       </TableCell>
                     </TableRow>
                   ))}
-                  {pendingBalances.map((pItem) => {
+                  {pendingBalances.filter(x=>pendingFilter==='ALL'||pendingFilter===(x.overdue?'LATE':'BAL')).map((pItem) => {
                     const { overdue, checkoutTarget } = pItem;
                     return (
                       <TableRow key={pItem.occurrenceId} hover>
@@ -545,6 +595,7 @@ export function CustomerBillingPage() {
           onChange={(_, nextTab: BillingTab) => {
             setParams((current) => {
               const next = new URLSearchParams(current);
+              next.delete('page');
               if (nextTab === 'orders') {
                 next.delete('tab');
               } else {
@@ -557,12 +608,12 @@ export function CustomerBillingPage() {
         >
           <Tab
             value="orders"
-            label={locale === 'vi' ? 'Theo đơn / Hợp đồng' : 'By Order'}
+            label={locale === 'vi' ? 'Theo hợp đồng' : 'By Order'}
             sx={{ textTransform: 'none', fontWeight: 600 }}
           />
           <Tab
             value="transactions"
-            label={locale === 'vi' ? 'Giao dịch chi tiết' : 'Transactions'}
+            label={locale === 'vi' ? 'Lịch sử giao dịch' : 'Transactions'}
             sx={{ textTransform: 'none', fontWeight: 600 }}
           />
         </Tabs>
@@ -574,7 +625,7 @@ export function CustomerBillingPage() {
         )}
 
         {!loading && !billingError && activeTab === 'orders' && (
-          <OrderReconciliationPanel
+          <OrderReconciliationPanel reviewsEnabled={!!summary?.enabled} transfers={summary?.transfers??[]}
             role="CUSTOMER"
             requests={serviceRequests}
             deposits={contractDeposits}
@@ -620,15 +671,15 @@ export function CustomerBillingPage() {
                       value: 'ALL',
                       label:
                         typeCounts.all > 0
-                          ? `${t('All types')} (${typeCounts.all})`
-                          : t('All types'),
+                          ? `${(locale === 'vi' ? 'Tất cả giao dịch' : t('All types'))} (${typeCounts.all})`
+                          : (locale === 'vi' ? 'Tất cả giao dịch' : t('All types')),
                     },
                     {
                       value: 'DEPOSIT',
                       label: `${t('Contract deposits (30%)')} (${typeCounts.deposit})`,
                     },
                     {
-                      value: 'SETTLEMENT',
+                      value:'REFUND',label:'Đã hoàn tiền ('+(summary?.transfers?.length??0)+')'},{value: 'SETTLEMENT',
                       label: `${t('Remaining settlements')} (${typeCounts.settlement})`,
                     },
                   ],
@@ -640,7 +691,7 @@ export function CustomerBillingPage() {
                 },
                 {
                   key: 'method',
-                  label: t('Method'),
+                  label: locale === 'vi' ? t('Payment method') : t('Method'),
                   value: historyMethodFilter,
                   options: methodOptions,
                   onChange: (value) => {
@@ -711,7 +762,8 @@ export function CustomerBillingPage() {
                 {isMobile ? (
                   <Stack spacing={1.25} sx={{ p: 1.5 }}>
                     {paginatedRows.map((row) => {
-                      const methodLabel = resolvePaymentMethodLabel(row.method, t);
+                      if(row.kind==='REFUND')return <Paper key={row.id} variant="outlined" sx={{p:2,overflowWrap:'anywhere'}}>Đã hoàn tiền · {row.assetName} · {money(row.amount,locale,'VND')}<br/>{row.reference}<TransactionDateTime value={row.confirmedAt} /></Paper>;
+const methodLabel = resolvePaymentMethodLabel(row.method, t);
                       const isDeposit = row.kind === 'DEPOSIT';
                       const receiptFileName = isDeposit
                         ? buildDepositReceiptFileName(row.requestId, row.deposit.receiptFileName)
@@ -751,16 +803,17 @@ export function CustomerBillingPage() {
                                       ? `${t('Deposit')} (${row.ratePct}%)`
                                       : t('Deposit')
                                     : row.ratePct != null
-                                      ? `${t('Remaining')} (${row.ratePct}%)`
+                                      ? `${locale === 'vi' ? t('Final balance settled') : t('Remaining')} (${row.ratePct}%)`
                                       : locale === 'vi'
-                                        ? 'Tất toán chuyến'
+                                        ? t('Final balance settled')
                                         : 'Settlement'
                                 }
                               />
                               <Typography variant="caption" color="text.secondary">
-                                {methodLabel} · {formatTime(row.confirmedAt)}
+                                {methodLabel}
                               </Typography>
                             </Stack>
+                            <TransactionDateTime value={row.confirmedAt} />
                             {row.reference && (
                               <Typography variant="caption" color="text.secondary" noWrap sx={{ fontFamily: 'monospace' }}>
                                 {row.reference}
@@ -863,7 +916,8 @@ export function CustomerBillingPage() {
                       </TableHead>
                       <TableBody>
                         {paginatedRows.map((row) => {
-                          const methodLabel = resolvePaymentMethodLabel(row.method, t);
+                          if(row.kind==='REFUND')return <TableRow key={row.id}><TableCell><TransactionDateTime value={row.confirmedAt} /></TableCell><TableCell>{row.assetName||row.requestId}</TableCell><TableCell>Đã hoàn tiền</TableCell><TableCell>Chuyển khoản · {row.reference}</TableCell><TableCell align="right">{money(row.amount,locale,'VND')}</TableCell><TableCell/></TableRow>;
+const methodLabel = resolvePaymentMethodLabel(row.method, t);
                           const isDeposit = row.kind === 'DEPOSIT';
                           const receiptFileName = isDeposit
                             ? buildDepositReceiptFileName(row.requestId, row.deposit.receiptFileName)
@@ -881,15 +935,8 @@ export function CustomerBillingPage() {
                                 isDeposit ? setSelectedDeposit(row.deposit) : void openDetail(row.item)
                               }
                             >
-                              <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                                <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
-                                  {formatShortDate(row.confirmedAt)}
-                                </Typography>
-                                {row.confirmedAt && (
-                                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', whiteSpace: 'nowrap' }}>
-                                    {formatShortTimeOnly(row.confirmedAt)}
-                                  </Typography>
-                                )}
+                              <TableCell>
+                                <TransactionDateTime value={row.confirmedAt} />
                               </TableCell>
                               <TableCell sx={{ maxWidth: 220, overflow: 'hidden' }}>
                                 <Typography variant="body2" noWrap title={row.assetName ?? undefined} sx={{ fontWeight: 650 }}>
@@ -911,9 +958,9 @@ export function CustomerBillingPage() {
                                         ? `${t('Deposit')} (${row.ratePct}%)`
                                         : t('Deposit')
                                       : row.ratePct != null
-                                        ? `${t('Remaining')} (${row.ratePct}%)`
+                                        ? `${locale === 'vi' ? t('Final balance settled') : t('Remaining')} (${row.ratePct}%)`
                                         : locale === 'vi'
-                                          ? 'Tất toán chuyến'
+                                          ? t('Final balance settled')
                                           : 'Settlement'
                                   }
                                 />
@@ -1055,7 +1102,6 @@ export function CustomerBillingPage() {
                   : detail.paymentAmount;
               return (
                 <Stack spacing={2}>
-                  <FinanceLifecycleTimeline detail={detail} />
                   {depositApplied ? (
                     <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ justifyContent: 'space-between' }}>
                       <Box>
@@ -1080,7 +1126,7 @@ export function CustomerBillingPage() {
                     </Box>
                   )}
                   <Divider />
-                  <DetailRow label={t('Status')} value={detail.paymentStatus} />
+                  <DetailRow label={t('Status')} value={locale === 'vi' ? paymentLabels[detail.paymentStatus] ?? detail.paymentStatus : detail.paymentStatus} />
                   <DetailRow
                     label={t('Payment method')}
                     value={resolvePaymentMethodLabel(detail.payment?.method, t)}
@@ -1111,7 +1157,9 @@ export function CustomerBillingPage() {
                   {((detail.refundStatus && detail.refundStatus !== 'NONE') ||
                     (detail.refundedAmount ?? 0) > 0) && (
                     <>
-                      <DetailRow label={t('Refund status')} value={detail.refundStatus} />
+                      <DetailRow label={t('Refund status')} value={locale === 'vi' && detail.refundStatus
+                        ? refundLabels[detail.refundStatus] ?? detail.refundStatus
+                        : detail.refundStatus} />
                       <DetailRow
                         label={t('Refunded amount')}
                         value={money(detail.refundedAmount, locale, detail.currency)}

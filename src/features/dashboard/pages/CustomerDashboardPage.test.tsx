@@ -59,7 +59,7 @@ vi.mock('@/shared/api/client', async (importOriginal) => {
     ...actual,
     api: {
       ...actual.api,
-      get: (...args: unknown[]) => mocks.apiGet(...args),
+      get: (...args: unknown[]) => args[0]==='/customer/billing/summary'? Promise.resolve({data:null}):mocks.apiGet(...args),
     },
   };
 });
@@ -312,7 +312,7 @@ describe('CustomerDashboardPage payment-due banner', () => {
 
     renderCustomerDashboard();
 
-    const region = await screen.findByRole('region', { name: 'Thanh toán chờ xử lý' });
+    const region = await screen.findByRole('region', { name: 'Các khoản chờ thanh toán' });
     expect(within(region).getByText('Quá hạn')).toBeTruthy();
     expect(within(region).getByText('10.000.000 ₫')).toBeTruthy();
     expect(within(region).getByText('Cần thanh toán')).toBeTruthy();

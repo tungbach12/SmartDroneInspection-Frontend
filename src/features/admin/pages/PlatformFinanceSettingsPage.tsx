@@ -1,3 +1,4 @@
+import {Policies} from '@/features/contracts/components/finance/RefundReviews';
 import { useEffect, useState, type FormEvent } from 'react';
 import {
   Alert,
@@ -154,7 +155,7 @@ export default function PlatformFinanceSettingsPage({
         />
       )}
 
-      <QueryState
+      <Policies/><QueryState
         isLoading={settingsQuery.isLoading}
         error={settingsQuery.error}
         onRetry={() => void settingsQuery.refetch()}

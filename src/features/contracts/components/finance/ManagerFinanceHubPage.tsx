@@ -1,3 +1,4 @@
+import { Reviews } from './RefundReviews';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -142,12 +143,29 @@ export function ManagerFinanceHubPage({
       sortOrder !== 'DATE_DESC',
   );
   const managerPageSize = (isPayoutView ? hasPayoutFilter : hasLedgerFilter) ? 100 : 20;
-  const managerScope = isPayoutView ? 'PAYOUTS' : 'REVENUE';
+  const isLedger = activeTab === 'LEDGER';
 
   const managerHistoryQuery = useQuery({
-    queryKey: ['finance-history', 'manager', isPayoutView ? 'payouts' : 'revenue', page, managerPageSize],
+    queryKey: ['finance-history', 'manager', activeTab, page, managerPageSize],
     placeholderData: (previousData) => previousData,
-    queryFn: () => contractApi.listManagerFinanceHistory(page, managerPageSize, managerScope),
+    queryFn: async () => {
+      if (!isLedger) {
+        return contractApi.listManagerFinanceHistory(page, managerPageSize, isPayoutView ? 'PAYOUTS' : 'REVENUE');
+      }
+      // The API pages settlements separately and repeats the full deposit list on every page.
+      const first = await contractApi.listManagerFinanceHistory(0, managerPageSize, 'REVENUE');
+      const content = [...first.content];
+      const customerAvatarUrls = { ...first.customerAvatarUrls };
+      const needed = hasLedgerFilter ? first.totalElements : Math.min(first.totalElements, (page + 1) * managerPageSize);
+      for (let index = 1; index * managerPageSize < needed; index++) {
+        const batch = await contractApi.listManagerFinanceHistory(index, managerPageSize, 'REVENUE');
+        content.push(...batch.content);
+        Object.assign(customerAvatarUrls, batch.customerAvatarUrls);
+      }
+      return { ...first, content, customerAvatarUrls };
+    },
+    refetchInterval: isLedger && page === 0 && !hasLedgerFilter ? 10000 : false,
+    refetchOnWindowFocus: isLedger ? 'always' : true,
     enabled: !isCommissionView,
   });
 
@@ -458,7 +476,7 @@ export function ManagerFinanceHubPage({
         ]}
       />
 
-      <Stack spacing={2}>
+      <Stack spacing={2}><Reviews manager/>
         <Tabs
           value={activeTab}
           onChange={(_, v: ManagerFinanceTab) => handleTabChange(v)}
@@ -690,6 +708,7 @@ export function ManagerFinanceHubPage({
 
                 {!loading && !isPayoutView && (
                   <PlatformRevenueLedgerSection
+                    paginateMergedRows
                     items={managerContent}
                     deposits={contractDeposits}
                     customerAvatarUrls={managerHistoryQuery.data?.customerAvatarUrls}

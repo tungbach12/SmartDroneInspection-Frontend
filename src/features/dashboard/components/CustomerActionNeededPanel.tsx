@@ -234,7 +234,7 @@ export function CustomerActionNeededPanel({
     <Paper
       variant="outlined"
       role="region"
-      aria-label={tr('Thanh toán chờ xử lý', 'Pending service payments')}
+      aria-label={tr('Các khoản chờ thanh toán', 'Pending service payments')}
       sx={{
         mb: 3,
         borderRadius: '12px',
@@ -264,7 +264,7 @@ export function CustomerActionNeededPanel({
             sx={{ fontSize: '0.875rem', fontWeight: 600, color: 'text.primary' }}
           >
             {tr(
-              `Thanh toán chờ xử lý (${paymentDueItems.length})`,
+              `Các khoản chờ thanh toán (${paymentDueItems.length})`,
               `Payments due (${paymentDueItems.length})`,
             )}
           </Typography>
@@ -442,7 +442,7 @@ export function CustomerActionNeededPanel({
                       }}
                     >
                       {item.deposit ? tr('Đặt cọc hợp đồng', 'Contract deposit') : item.hasDepositPaid
-                        ? tr('Số dư sau đặt cọc', 'Remaining balance')
+                        ? tr('Số tiền còn lại sau đặt cọc', 'Remaining balance')
                         : tr('Cần thanh toán', 'Amount due')}
                     </Typography>
                   )}

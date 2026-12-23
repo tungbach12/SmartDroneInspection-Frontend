@@ -29,6 +29,7 @@ interface Props {
   requestId: string;
   occurrence: ServiceRequestOccurrence;
   enabled: boolean;
+  reviewsEnabled?:boolean;
   onChanged: () => void;
   onError: (message: string) => void;
 }
@@ -51,7 +52,7 @@ const allocationPayload = (value: Allocation) =>
     number
   >;
 
-export function RefundControls({ requestId, occurrence, enabled, onChanged, onError }: Props) {
+export function RefundControls({ requestId, occurrence, enabled, reviewsEnabled, onChanged, onError }: Props) {
   const { formatNumber, t } = useLocale();
   const isDark = useIsDarkMode();
   const occurrenceId = occurrence.id;
@@ -89,13 +90,7 @@ export function RefundControls({ requestId, occurrence, enabled, onChanged, onEr
   const committedRefundTotal = refunds
     .filter((refund) => refund.status === 'INITIATED' || refund.status === 'COMPLETED')
     .reduce((sum, refund) => sum + refund.amount, 0);
-  const hasActiveOrCompletedRefund =
-    refunds.some((refund) => refund.status === 'INITIATED' || refund.status === 'COMPLETED') ||
-    Boolean(
-      occurrence.refunds?.some(
-        (refund) => refund.status === 'INITIATED' || refund.status === 'COMPLETED',
-      ),
-    );
+  const activeRefund = refunds.some(r=>r.status==='INITIATED')||occurrence.refunds?.some(r=>r.status==='INITIATED');
   const remainingRefundable =
     occurrence.totalPrice != null ? Math.max(0, occurrence.totalPrice - committedRefundTotal) : null;
   const refundExceedsRemaining =
@@ -142,7 +137,8 @@ export function RefundControls({ requestId, occurrence, enabled, onChanged, onEr
         {t('Record refund')}
       </Typography>
 
-      {!hasActiveOrCompletedRefund && (
+      {reviewsEnabled && <Typography variant="body2"><a href="/manager/finance-history">Xử lý yêu cầu hoàn tiền trong Tài chính</a></Typography>}
+{!reviewsEnabled&&!activeRefund && remainingRefundable!==0 && (
         <Box sx={cardSx}>
           <Stack spacing={1.5}>
             <TextField
@@ -230,7 +226,8 @@ export function RefundControls({ requestId, occurrence, enabled, onChanged, onEr
                 {t('Refund')} · {refund.status} · {formatNumber(Math.round(refund.amount))} ₫
               </Typography>
 
-              {refund.status === 'INITIATED' && (
+              {refund.status==='INITIATED' && refund.reason==='MF4 '+refund.requestReference&&<a href={'/manager/finance-history?review='+refund.requestReference}>Xem yêu cầu hoàn tiền</a>}
+{refund.status === 'INITIATED' && refund.reason!=='MF4 '+refund.requestReference && (
                 <>
                   {refund.reason && (
                     <Typography variant="caption" color="text.secondary">

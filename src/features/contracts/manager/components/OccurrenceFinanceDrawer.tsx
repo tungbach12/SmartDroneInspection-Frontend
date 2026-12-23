@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import {api} from '@/shared/api/client';
+import { useEffect, useState } from 'react';
 import {
   Alert,
   Box,
@@ -95,6 +96,14 @@ export function OccurrenceFinanceDrawer({
   const isDark = useIsDarkMode();
   const [paymentRef, setPaymentRef] = useState('');
   const [drawerError, setDrawerError] = useState('');
+  const [reviewsEnabled, setReviewsEnabled] = useState(false);
+  useEffect(() => {
+    if (!open || occurrence?.paymentStatus !== 'PAID') return;
+    const controller = new AbortController();
+    void api.get<{enabled:boolean}>('/refund-requests/reconciliation', {signal:controller.signal})
+      .then(({data})=>setReviewsEnabled(data.enabled)).catch(()=>undefined);
+    return () => controller.abort();
+  }, [open,occurrence?.paymentStatus]);
   const confirmPayment = useConfirmOccurrencePayment(requestId, occurrence?.id ?? '');
   const cancelUnpaidOrder = useCancelUnpaidPaymentOrder(requestId, occurrence?.id ?? '');
 
@@ -399,7 +408,7 @@ export function OccurrenceFinanceDrawer({
           {/* 2. Refunds & Adjustments Workflow */}
           <Box sx={{ px: { xs: 2.5, sm: 3 }, py: 2.5 }}>
             {isPaid && occurrence.paymentStatus === 'PAID' ? (
-              <RefundControls
+              <RefundControls reviewsEnabled={reviewsEnabled}
                 requestId={requestId}
                 occurrence={occurrence}
                 enabled

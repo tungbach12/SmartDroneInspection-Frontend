@@ -292,7 +292,7 @@ export function ContractDepositDetailDialog({
                                     : `${t('Occurrence')} #${occ.occurrenceIndex}`}
                                 </Typography>
                                 <Typography variant="caption" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                                  {t('Order')}: {money(occ.totalPrice, locale, deposit.currency)}
+                                  {locale === 'vi' ? 'Giá trị đợt kiểm định' : t('Order')}: {money(occ.totalPrice, locale, deposit.currency)}
                                   {allocatedDeposit > 0
                                     ? ` · ${t('Deposit')}: −${money(allocatedDeposit, locale, deposit.currency)}`
                                     : ''}
@@ -304,7 +304,7 @@ export function ContractDepositDetailDialog({
                               <StatusChip
                                 status={occPaid ? 'paid' : occDue ? 'payment_due' : 'pending'}
                                 tone={occPaid ? 'success' : occDue ? 'warning' : 'default'}
-                                label={occPaid ? t('Paid') : occDue ? t('Payment Due') : t('Pending')}
+                                label={occPaid ? t('Paid') : occDue ? t('Payment Due') : locale === 'vi' ? t('Not yet payable') : t('Pending')}
                               />
                             </Stack>
                             {(canDownloadCombinedBill || (inspectionId && onOpenOccurrenceSettlement)) && (
