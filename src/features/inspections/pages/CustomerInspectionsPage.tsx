@@ -37,7 +37,7 @@ import { EmptyState } from '@/shared/ui/EmptyState';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { QueryState } from '@/shared/ui/QueryState';
 import { StatusChip } from '@/shared/ui/StatusChip';
-import type { InspectionListItem } from '../api/inspectionApi';
+import type { InspectionListItem, InspectionSortOrder } from '../api/inspectionApi';
 import { InspectionAssetThumbnail } from '../components/InspectionAssetThumbnail';
 import { InspectionWorkDetailDialog } from '../components/InspectionWorkDetailDialog';
 import { useInspections } from '../hooks/useInspections';
@@ -143,7 +143,7 @@ export function CustomerInspectionsPage() {
 
   const [quickFilter, setQuickFilter] = useState<CustomerQuickFilter>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortOrder, setSortOrder] = useState<'DEFAULT' | 'SCHEDULE_DESC' | 'SCHEDULE_ASC' | 'AMOUNT_DESC'>('DEFAULT');
+  const [sortOrder, setSortOrder] = useState<InspectionSortOrder>('CREATED_DESC');
   const [page, setPage] = useState(1);
   const [pageSize] = useState(10);
   const [selectedWorkDetailId, setSelectedWorkDetailId] = useState<string | null>(null);
@@ -152,7 +152,14 @@ export function CustomerInspectionsPage() {
     row: EnrichedCustomerInspection;
   } | null>(null);
 
-  const listFilters = useMemo(() => ({ page: 1, pageSize: 100 }), []);
+  const listFilters = useMemo(
+    () => ({
+      page: 1,
+      pageSize: 100,
+      ...(sortOrder !== 'CREATED_DESC' ? { sort: sortOrder } : {}),
+    }),
+    [sortOrder],
+  );
   const inspections = useInspections(listFilters, true, true);
   const assetsQuery = useAssets({ page: 1, pageSize: 100 }, true);
   const accessToken = useAuthStore((state) => state.accessToken);
@@ -273,7 +280,7 @@ export function CustomerInspectionsPage() {
 
   const displayedItems = useMemo(() => {
     const query = normalizeSearchText(searchQuery);
-    const filtered = enrichedItems.filter((item) => {
+    return enrichedItems.filter((item) => {
       if (quickFilter === 'IN_PROGRESS' && item.reportStatus === 'PUBLISHED') return false;
       if (quickFilter === 'REPORT_READY' && item.reportStatus !== 'PUBLISHED') return false;
       if (quickFilter === 'ACTION_NEEDED') {
@@ -292,17 +299,7 @@ export function CustomerInspectionsPage() {
         item.id,
       ].some((value) => value && normalizeSearchText(value).includes(query));
     });
-
-    if (sortOrder === 'DEFAULT') return filtered;
-    return [...filtered].sort((left, right) => {
-      if (sortOrder === 'AMOUNT_DESC') {
-        return (right.resolvedPaymentAmount ?? 0) - (left.resolvedPaymentAmount ?? 0);
-      }
-      const leftTs = new Date(left.plannedStartAt ?? left.updatedAt).getTime();
-      const rightTs = new Date(right.plannedStartAt ?? right.updatedAt).getTime();
-      return sortOrder === 'SCHEDULE_ASC' ? leftTs - rightTs : rightTs - leftTs;
-    });
-  }, [enrichedItems, quickFilter, searchQuery, sortOrder]);
+  }, [enrichedItems, quickFilter, searchQuery]);
 
   const pagedItems = useMemo(() => {
     const start = (page - 1) * pageSize;
@@ -468,7 +465,7 @@ export function CustomerInspectionsPage() {
               size="small"
               value={sortOrder}
               onChange={(e) => {
-                setSortOrder(e.target.value as 'DEFAULT' | 'SCHEDULE_DESC' | 'SCHEDULE_ASC' | 'AMOUNT_DESC');
+                setSortOrder(e.target.value as InspectionSortOrder);
                 setPage(1);
               }}
               slotProps={{
@@ -491,7 +488,8 @@ export function CustomerInspectionsPage() {
                 },
               }}
             >
-              <MenuItem value="DEFAULT">{t('Default order')}</MenuItem>
+              <MenuItem value="CREATED_DESC">{t('Newest created (default)')}</MenuItem>
+              <MenuItem value="PRIORITY">{t('Priority')}</MenuItem>
               <MenuItem value="SCHEDULE_DESC">{t('Latest schedule')}</MenuItem>
               <MenuItem value="SCHEDULE_ASC">{t('Upcoming first')}</MenuItem>
               <MenuItem value="AMOUNT_DESC">{t('Highest fee')}</MenuItem>
@@ -551,14 +549,14 @@ export function CustomerInspectionsPage() {
                     : t('Inspections scheduled for your organization will appear here.')
                 }
                 action={
-                  quickFilter !== 'ALL' || searchQuery.trim() || sortOrder !== 'DEFAULT' ? (
+                  quickFilter !== 'ALL' || searchQuery.trim() || sortOrder !== 'CREATED_DESC' ? (
                     <Button
                       size="small"
                       variant="outlined"
                       onClick={() => {
                         setQuickFilter('ALL');
                         setSearchQuery('');
-                        setSortOrder('DEFAULT');
+                        setSortOrder('CREATED_DESC');
                         setPage(1);
                       }}
                       sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 600 }}

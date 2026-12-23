@@ -813,4 +813,232 @@ describe('InspectionsPage', () => {
     fireEvent.click(screen.getByText('Admin Active Span'));
     expect(screen.getByTestId('location').textContent).toBe('/admin/inspections/adm-live-1/audit');
   });
+
+  it('defaults to Newest created (default) and sends server-side sort orders including Priority on InspectionsPage', async () => {
+    signInAs(['MANAGER']);
+    mocks.listQuery = {
+      data: {
+        items: [
+          {
+            ...listedInspection(),
+            id: 'srv-first',
+            assetName: 'Server First Asset',
+            paymentAmount: 5000000,
+            plannedStartAt: '2026-12-20T08:00:00Z',
+          },
+          {
+            ...listedInspection(),
+            id: 'srv-second',
+            assetName: 'Server Second Asset',
+            paymentAmount: 22000000,
+            plannedStartAt: '2026-12-28T08:00:00Z',
+          },
+        ],
+        page: 1,
+        pageSize: 10,
+        totalCount: 15,
+        totalPages: 2,
+      },
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    renderPage('/manager/inspections');
+
+    expect(await screen.findByText('Newest created (default)')).toBeTruthy();
+    expect(mocks.useInspectionsArgs?.[0]).toEqual({ page: 1, pageSize: 10 });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Go to page 2' }));
+    expect(mocks.useInspectionsArgs?.[0]).toEqual({ page: 2, pageSize: 10 });
+
+    fireEvent.mouseDown(screen.getByLabelText('Sort inspections'));
+    fireEvent.click(screen.getByRole('option', { name: 'Priority' }));
+    expect(mocks.useInspectionsArgs?.[0]).toEqual({ page: 1, pageSize: 10, sort: 'PRIORITY' });
+
+    fireEvent.mouseDown(screen.getByLabelText('Sort inspections'));
+    fireEvent.click(screen.getByRole('option', { name: 'Highest value' }));
+    expect(mocks.useInspectionsArgs?.[0]).toEqual({ page: 1, pageSize: 10, sort: 'AMOUNT_DESC' });
+
+    const renderedRows = screen.getAllByRole('row').slice(1);
+    expect(within(renderedRows[0]!).getByText('Server First Asset')).toBeTruthy();
+    expect(within(renderedRows[1]!).getByText('Server Second Asset')).toBeTruthy();
+
+    fireEvent.mouseDown(screen.getByLabelText('Sort inspections'));
+    fireEvent.click(screen.getByRole('option', { name: 'Upcoming first' }));
+    expect(mocks.useInspectionsArgs?.[0]).toEqual({ page: 1, pageSize: 10, sort: 'SCHEDULE_ASC' });
+
+    fireEvent.mouseDown(screen.getByLabelText('Sort inspections'));
+    fireEvent.click(screen.getByRole('option', { name: 'Latest schedule' }));
+    expect(mocks.useInspectionsArgs?.[0]).toEqual({ page: 1, pageSize: 10, sort: 'SCHEDULE_DESC' });
+
+    fireEvent.mouseDown(screen.getByLabelText('Sort inspections'));
+    fireEvent.click(screen.getByRole('option', { name: 'Newest created (default)' }));
+    expect(mocks.useInspectionsArgs?.[0]).toEqual({ page: 1, pageSize: 10 });
+  });
+
+  it('forwards sort orders to backend on CustomerInspectionsPage and preserves server order', async () => {
+    signInAs(['CUSTOMER']);
+    mocks.listQuery = {
+      data: {
+        items: [
+          {
+            ...listedInspection(),
+            id: 'cust-srv-1',
+            assetName: 'Customer Server First',
+            paymentAmount: 4000000,
+          },
+          {
+            ...listedInspection(),
+            id: 'cust-srv-2',
+            assetName: 'Customer Server Second',
+            paymentAmount: 19000000,
+          },
+        ],
+        page: 1,
+        pageSize: 100,
+        totalCount: 2,
+        totalPages: 1,
+      },
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    renderPage('/client/inspections');
+
+    expect(await screen.findByText('Newest created (default)')).toBeTruthy();
+    expect(mocks.useInspectionsArgs).toEqual([{ page: 1, pageSize: 100 }, true, true]);
+
+    fireEvent.mouseDown(screen.getByLabelText('Sort inspections'));
+    fireEvent.click(screen.getByRole('option', { name: 'Priority' }));
+    expect(mocks.useInspectionsArgs).toEqual([
+      { page: 1, pageSize: 100, sort: 'PRIORITY' },
+      true,
+      true,
+    ]);
+
+    fireEvent.mouseDown(screen.getByLabelText('Sort inspections'));
+    fireEvent.click(screen.getByRole('option', { name: 'Highest fee' }));
+    expect(mocks.useInspectionsArgs).toEqual([
+      { page: 1, pageSize: 100, sort: 'AMOUNT_DESC' },
+      true,
+      true,
+    ]);
+
+    const renderedRows = screen.getAllByRole('row').slice(1);
+    expect(within(renderedRows[0]!).getByText('Customer Server First')).toBeTruthy();
+    expect(within(renderedRows[1]!).getByText('Customer Server Second')).toBeTruthy();
+  });
+
+  it('filters Manager and Inspector lists with role-aware Needs action status option', async () => {
+    signInAs(['MANAGER']);
+    mocks.listQuery = {
+      data: {
+        items: [
+          {
+            ...listedInspection(),
+            id: 'mgr-review',
+            assetName: 'Review Asset',
+            status: 'UNDER_REVIEW',
+            reportStatus: 'SUBMITTED',
+          },
+          {
+            ...listedInspection(),
+            id: 'mgr-payout',
+            assetName: 'Payout Asset',
+            status: 'COMPLETED',
+            reportStatus: 'PUBLISHED',
+            paymentStatus: 'PAID',
+            payoutStatus: 'ELIGIBLE',
+          },
+          {
+            ...listedInspection(),
+            id: 'mgr-flying',
+            assetName: 'Flying Asset',
+            status: 'IN_PROGRESS',
+          },
+          {
+            ...listedInspection(),
+            id: 'mgr-settled',
+            assetName: 'Settled Asset',
+            status: 'COMPLETED',
+            reportStatus: 'PUBLISHED',
+            paymentStatus: 'PAID',
+            payoutStatus: 'PAID',
+          },
+        ],
+        page: 1,
+        pageSize: 10,
+        totalCount: 4,
+        totalPages: 1,
+      },
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    const firstRender = renderPage('/manager/inspections');
+    fireEvent.mouseDown(screen.getByLabelText('Filter by status'));
+    fireEvent.click(screen.getByRole('option', { name: 'Needs action' }));
+    expect(mocks.useInspectionsArgs?.[0]).toEqual({
+      page: 1,
+      pageSize: 10,
+      status: 'NEEDS_ACTION',
+    });
+    expect(screen.getByText('Review Asset')).toBeTruthy();
+    expect(screen.getByText('Payout Asset')).toBeTruthy();
+    expect(screen.queryByText('Flying Asset')).toBeNull();
+    expect(screen.queryByText('Settled Asset')).toBeNull();
+    firstRender.unmount();
+
+    signInAs(['INSPECTOR']);
+    mocks.listQuery = {
+      data: {
+        items: [
+          {
+            ...listedInspection(),
+            id: 'insp-returned',
+            assetName: 'Returned Asset',
+            status: 'FIELD_COMPLETED',
+            reportStatus: 'RETURNED',
+          },
+          {
+            ...listedInspection(),
+            id: 'insp-review',
+            assetName: 'Waiting Manager Asset',
+            status: 'UNDER_REVIEW',
+            reportStatus: 'SUBMITTED',
+          },
+          {
+            ...listedInspection(),
+            id: 'insp-declined',
+            assetName: 'Declined Asset',
+            status: 'SCHEDULED',
+            assignmentStatus: 'DECLINED',
+            reassignmentRequired: true,
+          },
+        ],
+        page: 1,
+        pageSize: 10,
+        totalCount: 3,
+        totalPages: 1,
+      },
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+
+    renderPage('/operations/inspections');
+    fireEvent.mouseDown(screen.getByLabelText('Filter by status'));
+    fireEvent.click(screen.getByRole('option', { name: 'Needs action' }));
+    expect(mocks.useInspectionsArgs?.[0]).toEqual({
+      page: 1,
+      pageSize: 10,
+      status: 'NEEDS_ACTION',
+    });
+    expect(screen.getByText('Returned Asset')).toBeTruthy();
+    expect(screen.queryByText('Waiting Manager Asset')).toBeNull();
+    expect(screen.queryByText('Declined Asset')).toBeNull();
+  });
 });
