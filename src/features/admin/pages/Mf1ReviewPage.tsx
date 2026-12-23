@@ -238,6 +238,13 @@ export default function Mf1ReviewPage({
   const { locale, t } = useLocale();
   const tr = (vi: string, en: string) => (locale === 'vi' ? vi : en);
   const dateLocale = locale === 'vi' ? 'vi-VN' : 'en-US';
+  const submissionLabel = (app: DroneRegistrationApplication) => {
+    const time = new Date(app.submittedAt ?? app.createdAt).toLocaleString(dateLocale, {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    });
+    return `${tr('Nộp:', 'Submitted:')} ${time}`;
+  };
 
   const roles = useAuthStore((state) => state.roles);
   const isAdmin = roles.includes('ADMIN');
@@ -525,8 +532,8 @@ export default function Mf1ReviewPage({
           const rightName = stripLegacySpecsFromModel(right.application.model) || right.application.model || '';
           return leftName.localeCompare(rightName, dateLocale, { sensitivity: 'base' });
         }
-        const leftDate = new Date(left.application.createdAt).getTime();
-        const rightDate = new Date(right.application.createdAt).getTime();
+        const leftDate = Date.parse(left.application.submittedAt ?? left.application.createdAt);
+        const rightDate = Date.parse(right.application.submittedAt ?? right.application.createdAt);
         return sort === 'NEWEST' ? rightDate - leftDate : leftDate - rightDate;
       });
   }, [
@@ -1286,6 +1293,9 @@ export default function Mf1ReviewPage({
                             <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
                               {inspectorName} · {application.serialNumber}
                             </Typography>
+                            <Typography variant="caption" color="text.secondary">
+                              {submissionLabel(application)}
+                            </Typography>
                           </Box>
                           <StatusChip
                             status={
@@ -1377,6 +1387,9 @@ export default function Mf1ReviewPage({
                     </Typography>
                     <Typography variant="caption" color="text.secondary">
                       {application.registrationNumber}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                      {submissionLabel(application)}
                     </Typography>
                   </TableCell>
                   <TableCell>

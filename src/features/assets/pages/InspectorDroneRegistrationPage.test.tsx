@@ -112,6 +112,45 @@ describe('InspectorDroneRegistrationPage Capabilities & Safety Checklist', () =>
     expect(within(dialog).getByText('2 selected')).toBeTruthy();
   });
 
+  it('returns to page one and shows the latest submission time after resubmitting from page two', async () => {
+    const { mf1DroneApi } = await import('../api/mf1DroneApi');
+    const rejected = {
+      id: 'correction',
+      serialNumber: 'SN-CORRECTED',
+      model: 'Matrice',
+      manufacturer: 'DJI',
+      registrationNumber: 'REG-1',
+      registrationExpiresAt: '2099-01-01T00:00:00Z',
+      registrationFileKey: 'reg',
+      ownershipFileKey: 'owner',
+      inspectionFileKey: 'inspection',
+      imageFileKeys: ['photo'],
+      status: 'REJECTED',
+      reviewNote: null,
+      droneId: null,
+      createdAt: '2026-12-23T01:00:00Z',
+    };
+    const approved = Array.from({ length: 6 }, (_, i) => ({
+      ...rejected, id: String(i), serialNumber: `SN-${i}`, status: 'APPROVED', createdAt: '2026-12-23T02:00:00Z',
+    }));
+    const updated = { ...rejected, status: 'PENDING', submittedAt: '2026-12-23T03:00:00Z' };
+    vi.mocked(mf1DroneApi.mine)
+      .mockResolvedValueOnce([...approved, rejected])
+      .mockResolvedValueOnce([updated, ...approved]);
+    vi.mocked(mf1DroneApi.resubmit).mockResolvedValueOnce(updated);
+
+    renderPage();
+    fireEvent.click(screen.getByRole('tab', { name: /Submitted Applications/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Go to page 2' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Resubmit Application' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Submit Application' }));
+
+    expect(await screen.findByText('PENDING REVIEW')).toBeTruthy();
+    expect(screen.getAllByText(/^SN-/)[0]?.textContent).toBe('SN-CORRECTED');
+    const label = new Date(updated.submittedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+    expect(screen.getAllByText(/Submitted:/)[0]?.textContent).toContain(label);
+  });
+
   it('opens detail dialog when clicking an approved drone card', async () => {
     const { mf1DroneApi } = await import('../api/mf1DroneApi');
     vi.mocked(mf1DroneApi.drones).mockResolvedValueOnce([

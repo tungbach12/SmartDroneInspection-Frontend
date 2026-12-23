@@ -106,6 +106,26 @@ describe('MF1 review queues', () => {
     ]);
   });
 
+  it('orders same-day registrations by submission time even when a pending application was created earlier', async () => {
+    const [original] = await mf1ReviewApi.pendingDrones();
+    if (!original) throw new Error('Missing pending application fixture');
+    const renewed = { ...original, submittedAt: '2026-10-29T03:00:00Z' };
+    vi.mocked(mf1ReviewApi.pendingDrones).mockResolvedValue([renewed]);
+    vi.mocked(mf1ReviewApi.droneHistory).mockResolvedValue([{
+      ...original,
+      id: 'approved',
+      serialNumber: 'SN-2',
+      status: 'APPROVED',
+      createdAt: '2026-10-29T02:00:00Z',
+    }]);
+
+    renderPage();
+    await screen.findByText('SN-2');
+    expect(screen.getAllByText(/^SN-/).map((node) => node.textContent)).toEqual(['SN-1', 'SN-2']);
+    const label = new Date(renewed.submittedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+    expect(screen.getAllByText(/Submitted:/)[0]?.textContent).toContain(label);
+  });
+
   it('renders drone registrations tab and allows opening drone review modal', async () => {
     renderPage();
     const reviewBtn = await screen.findByRole('button', { name: /Review application|Thẩm định hồ sơ/i });
