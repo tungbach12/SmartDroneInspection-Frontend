@@ -137,6 +137,53 @@ describe('MF1 review queues', () => {
     expect(await screen.findByText(/Drone photos|Hình ảnh thiết bị bay/i)).toBeTruthy();
   });
 
+  it('displays Technical specs alongside registration and ownership documents with DOCX download link', async () => {
+    vi.mocked(mf1ReviewApi.pendingDrones).mockResolvedValue([
+      {
+        id: 'drone-application-specs',
+        inspectorUserId: 'pilot-1',
+        serialNumber: 'SN-SPECS-1',
+        model: 'Matrice 350 RTK',
+        manufacturer: 'DJI',
+        registrationNumber: 'REG-SPECS-1',
+        registrationFileKey: 'drone-registration-applications/pilot-1/evidence/REGISTRATION/reg.pdf',
+        registrationExpiresAt: '2027-12-31T00:00:00Z',
+        ownershipFileKey: 'drone-registration-applications/pilot-1/evidence/OWNERSHIP/own.pdf',
+        documentFiles: {
+          OWNERSHIP: 'drone-registration-applications/pilot-1/evidence/OWNERSHIP/own.pdf',
+          TECH_SPECS: 'drone-registration-applications/pilot-1/evidence/TECH_SPECS/specs.docx',
+          REGISTRATION: 'drone-registration-applications/pilot-1/evidence/REGISTRATION/reg.pdf',
+        },
+        imageFileKeys: ['drone/img-0'],
+        status: 'PENDING',
+        reviewNote: null,
+        droneId: null,
+        createdAt: '2026-10-29T00:00:00Z',
+      },
+    ]);
+    vi.mocked(mf1ReviewApi.droneEvidence).mockImplementation(async (_, type) => {
+      if (type === 'TECH_SPECS') {
+        return new Blob(['docx'], {
+          type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        });
+      }
+      return new Blob(['%PDF-1.7'], { type: 'application/pdf' });
+    });
+
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Review application' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Review Compliance Application' }));
+
+    expect(await dialog.findByText('Drone registration')).toBeTruthy();
+    expect(dialog.getByText('Proof of ownership')).toBeTruthy();
+    expect(dialog.getByText('Technical specs')).toBeTruthy();
+    expect(dialog.getByText('Word document (.docx)')).toBeTruthy();
+    const downloadLink = dialog.getByRole('link', { name: 'Download (.docx)' });
+    expect(downloadLink.getAttribute('download')).toBe('tech_specs.docx');
+    expect(dialog.queryByRole('img', { name: 'Technical specs' })).toBeNull();
+    expect(mf1ReviewApi.droneEvidence).toHaveBeenCalledWith('drone-application-specs', 'TECH_SPECS');
+  });
+
   it('opens a separate drone rejection dialog and submits only a confirmed reason', async () => {
     renderPage();
     fireEvent.click(await screen.findByRole('button', { name: 'Review application' }));

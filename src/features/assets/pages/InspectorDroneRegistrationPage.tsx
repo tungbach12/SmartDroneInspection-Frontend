@@ -32,6 +32,8 @@ import CheckCircleRounded from '@mui/icons-material/CheckCircleRounded';
 import FlightTakeoffRounded from '@mui/icons-material/FlightTakeoffRounded';
 import RefreshRounded from '@mui/icons-material/RefreshRounded';
 import CloseRounded from '@mui/icons-material/CloseRounded';
+import DescriptionOutlined from '@mui/icons-material/DescriptionOutlined';
+import DownloadRounded from '@mui/icons-material/DownloadRounded';
 import VerifiedUserOutlined from '@mui/icons-material/VerifiedUserOutlined';
 import BuildCircleOutlined from '@mui/icons-material/BuildCircleOutlined';
 import AppRegistrationOutlined from '@mui/icons-material/AppRegistrationOutlined';
@@ -62,6 +64,9 @@ import { firstFutureDateInputValue, isFutureDateInputValue } from '@/shared/vali
 
 const FLEET_PAGE_SIZE = 6;
 const APPLICATIONS_PAGE_SIZE = 6;
+const DOCX_CONTENT_TYPE =
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const DRONE_DOC_ORDER = ['REGISTRATION', 'OWNERSHIP', 'TECH_SPECS', 'INSPECTION'];
 const narrowDronePage = '@container my-drones (max-width: 480px)';
 const droneDialogPaper = {
   m: { xs: 1, sm: 4 },
@@ -375,7 +380,14 @@ export default function InspectorDroneRegistrationPage() {
     application?: DroneRegistrationApplication | undefined;
   } | null>(null);
   const [detailDocs, setDetailDocs] = useState<
-    Array<{ label: string; type: string; url: string; isPdf: boolean; failed?: boolean }>
+    Array<{
+      label: string;
+      type: string;
+      url: string;
+      isPdf: boolean;
+      isDocx?: boolean;
+      failed?: boolean;
+    }>
   >([]);
   const [detailDocsLoading, setDetailDocsLoading] = useState(false);
 
@@ -459,6 +471,12 @@ export default function InspectorDroneRegistrationPage() {
               : `Please upload ${doc.titleEn}.`,
           );
         }
+      }
+
+      if (techSpecFile) {
+        uploadedMap['TECH_SPECS'] = await uploadDroneEvidence(techSpecFile, 'TECH_SPECS');
+      } else if (existingFileKeys['TECH_SPECS']) {
+        uploadedMap['TECH_SPECS'] = existingFileKeys['TECH_SPECS']!;
       }
 
       const uploadedImageKeys: string[] = [];
@@ -564,6 +582,7 @@ export default function InspectorDroneRegistrationPage() {
 
   const handleRemoveTechSpecFile = () => {
     setTechSpecFile(null);
+    setExistingFileKeys((current) => ({ ...current, TECH_SPECS: null }));
     setScanError(null);
     setScanResult(null);
   };
@@ -730,7 +749,14 @@ export default function InspectorDroneRegistrationPage() {
   });
 
   const revokeDetailDocs = (
-    docs: Array<{ label: string; type: string; url: string; isPdf: boolean; failed?: boolean }>,
+    docs: Array<{
+      label: string;
+      type: string;
+      url: string;
+      isPdf: boolean;
+      isDocx?: boolean;
+      failed?: boolean;
+    }>,
   ) => {
     docs.forEach((doc) => {
       if (doc.url) URL.revokeObjectURL(doc.url);
@@ -746,30 +772,66 @@ export default function InspectorDroneRegistrationPage() {
     setDetailDocsLoading(false);
   };
 
+  const resolveDocLabel = (code: string) => {
+    const cfg = effectiveConfigs.find((c) => c.code === code);
+    if (cfg) return locale === 'vi' ? cfg.titleVi : cfg.titleEn;
+    switch (code.trim().toUpperCase()) {
+      case 'REGISTRATION':
+        return tr('Đăng ký drone', 'Drone Registration');
+      case 'OWNERSHIP':
+        return tr('Chứng từ sở hữu', 'Proof of Ownership');
+      case 'TECH_SPECS':
+        return tr('Thông số kỹ thuật', 'Technical Specs');
+      case 'INSPECTION':
+        return tr('Kiểm định an toàn', 'Safety Inspection');
+      default:
+        return code;
+    }
+  };
+
   const loadApplicationEvidence = async (application: DroneRegistrationApplication) => {
     setDetailDocsLoading(true);
     try {
-      const docEntries: Array<{ code: string; label: string }> = [];
+      const docEntries: Array<{ code: string; label: string; isDocxKey: boolean }> = [];
       if (application.documentFiles && Object.keys(application.documentFiles).length > 0) {
         Object.entries(application.documentFiles).forEach(([code, key]) => {
           if (!key) return;
-          const cfg = effectiveConfigs.find((c) => c.code === code);
           docEntries.push({
             code,
-            label: cfg ? (locale === 'vi' ? cfg.titleVi : cfg.titleEn) : code,
+            label: resolveDocLabel(code),
+            isDocxKey: key.trim().toLowerCase().endsWith('.docx'),
           });
         });
       } else {
         if (application.registrationFileKey) {
-          docEntries.push({ code: 'REGISTRATION', label: tr('Đăng ký drone', 'Drone Registration') });
+          docEntries.push({
+            code: 'REGISTRATION',
+            label: resolveDocLabel('REGISTRATION'),
+            isDocxKey: false,
+          });
         }
         if (application.ownershipFileKey) {
-          docEntries.push({ code: 'OWNERSHIP', label: tr('Chứng từ sở hữu', 'Proof of Ownership') });
+          docEntries.push({
+            code: 'OWNERSHIP',
+            label: resolveDocLabel('OWNERSHIP'),
+            isDocxKey: false,
+          });
         }
         if (application.inspectionFileKey) {
-          docEntries.push({ code: 'INSPECTION', label: tr('Kiểm định kỹ thuật', 'Technical Inspection') });
+          docEntries.push({
+            code: 'INSPECTION',
+            label: resolveDocLabel('INSPECTION'),
+            isDocxKey: false,
+          });
         }
       }
+      docEntries.sort((a, b) => {
+        const idxA = DRONE_DOC_ORDER.indexOf(a.code.trim().toUpperCase());
+        const idxB = DRONE_DOC_ORDER.indexOf(b.code.trim().toUpperCase());
+        const rankA = idxA === -1 ? DRONE_DOC_ORDER.length : idxA;
+        const rankB = idxB === -1 ? DRONE_DOC_ORDER.length : idxB;
+        return rankA !== rankB ? rankA - rankB : a.code.localeCompare(b.code);
+      });
       if (docEntries.length === 0) {
         setDetailDocs([]);
         return;
@@ -777,11 +839,13 @@ export default function InspectorDroneRegistrationPage() {
       const results = await Promise.allSettled(
         docEntries.map(async (entry) => {
           const blob = await mf1DroneApi.evidence(application.id, entry.code);
+          const isDocx = blob.type === DOCX_CONTENT_TYPE || entry.isDocxKey;
           return {
             label: entry.label,
             type: entry.code,
             url: URL.createObjectURL(blob),
-            isPdf: blob.type === 'application/pdf' || blob.type.endsWith('/pdf'),
+            isPdf: !isDocx && (blob.type === 'application/pdf' || blob.type.endsWith('/pdf')),
+            isDocx,
           };
         }),
       );
@@ -2311,7 +2375,7 @@ export default function InspectorDroneRegistrationPage() {
                     justifyContent: 'space-between',
                     borderRadius: '10px',
                     border: '1.5px solid',
-                    borderColor: techSpecFile ? 'success.main' : 'divider',
+                    borderColor: techSpecFile || existingFileKeys['TECH_SPECS'] ? 'success.main' : 'divider',
                     bgcolor: 'background.paper',
                   }}
                 >
@@ -2327,7 +2391,7 @@ export default function InspectorDroneRegistrationPage() {
                       }}
                     >
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
-                        {techSpecFile ? (
+                        {techSpecFile || existingFileKeys['TECH_SPECS'] ? (
                           <CheckCircleRounded sx={{ color: 'success.main', fontSize: 18, flexShrink: 0 }} />
                         ) : (
                           <CloudUploadOutlined sx={{ color: 'text.secondary', fontSize: 18, flexShrink: 0 }} />
@@ -2349,7 +2413,7 @@ export default function InspectorDroneRegistrationPage() {
                       />
                     </Box>
 
-                    {techSpecFile && (
+                    {techSpecFile ? (
                       <Box sx={{ mb: 1.25, p: 0.75, bgcolor: 'background.default', borderRadius: '8px', border: '1px solid', borderColor: 'divider', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
                         <Typography variant="body2" sx={{ fontWeight: 600, fontSize: '0.75rem' }} noWrap>
                           📄 {techSpecFile.name}
@@ -2363,15 +2427,29 @@ export default function InspectorDroneRegistrationPage() {
                           <DeleteOutlineRounded fontSize="small" />
                         </IconButton>
                       </Box>
-                    )}
+                    ) : existingFileKeys['TECH_SPECS'] ? (
+                      <Box sx={{ mb: 1.25, p: 0.75, bgcolor: 'background.default', borderRadius: '8px', border: '1px solid', borderColor: 'success.light', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+                        <Typography variant="body2" sx={{ fontWeight: 600, fontSize: '0.75rem', color: 'success.main' }} noWrap>
+                          ✓ {tr('Tệp đã lưu', 'Existing uploaded file')}
+                        </Typography>
+                        <IconButton
+                          size="small"
+                          color="error"
+                          aria-label={tr('Xóa tệp thông số', 'Remove spec file')}
+                          onClick={handleRemoveTechSpecFile}
+                        >
+                          <DeleteOutlineRounded fontSize="small" />
+                        </IconButton>
+                      </Box>
+                    ) : null}
                   </Box>
 
                   <Box sx={{ position: 'relative', width: '100%', mt: 1 }}>
                     <Button
                       type="button"
                       fullWidth
-                      variant={techSpecFile ? 'outlined' : 'contained'}
-                      color={techSpecFile ? 'success' : 'primary'}
+                      variant={techSpecFile || existingFileKeys['TECH_SPECS'] ? 'outlined' : 'contained'}
+                      color={techSpecFile || existingFileKeys['TECH_SPECS'] ? 'success' : 'primary'}
                       size="small"
                       disabled={extractSpecsMutation.isPending}
                       startIcon={extractSpecsMutation.isPending ? <CircularProgress size={14} /> : <CloudUploadOutlined />}
@@ -2379,7 +2457,7 @@ export default function InspectorDroneRegistrationPage() {
                     >
                       {extractSpecsMutation.isPending
                         ? tr('Đang trích xuất…', 'Extracting…')
-                        : techSpecFile
+                        : techSpecFile || existingFileKeys['TECH_SPECS']
                           ? tr('Đổi tài liệu khác', 'Replace spec file')
                           : tr('Tải PDF / DOCX / Ảnh', 'Upload PDF / DOCX / Image')}
                     </Button>
@@ -2764,6 +2842,24 @@ export default function InspectorDroneRegistrationPage() {
                                 height={220}
                                 compact
                               />
+                            ) : doc.isDocx ? (
+                              <Stack
+                                spacing={1}
+                                sx={{
+                                  height: 180,
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  borderRadius: '6px',
+                                  bgcolor: 'background.default',
+                                  border: '1px dashed',
+                                  borderColor: 'divider',
+                                }}
+                              >
+                                <DescriptionOutlined sx={{ fontSize: 36, color: 'primary.main' }} />
+                                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                                  {tr('Tài liệu Word (.docx)', 'Word document (.docx)')}
+                                </Typography>
+                              </Stack>
                             ) : (
                               <Box
                                 component="img"
@@ -2778,7 +2874,18 @@ export default function InspectorDroneRegistrationPage() {
                                 }}
                               />
                             )}
-                            {doc.url && !doc.failed && (
+                            {doc.url && !doc.failed && doc.isDocx ? (
+                              <Button
+                                size="small"
+                                component="a"
+                                href={doc.url}
+                                download={`${doc.type.toLowerCase()}.docx`}
+                                startIcon={<DownloadRounded fontSize="small" />}
+                                sx={{ mt: 0.75, textTransform: 'none' }}
+                              >
+                                {tr('Tải tài liệu (.docx)', 'Download (.docx)')}
+                              </Button>
+                            ) : doc.url && !doc.failed ? (
                               <Button
                                 size="small"
                                 startIcon={<OpenInNewRounded fontSize="small" />}
@@ -2791,7 +2898,7 @@ export default function InspectorDroneRegistrationPage() {
                                   ? tr('Xem toàn màn hình', 'Open full size')
                                   : tr('Mở toàn màn hình', 'Open full size')}
                               </Button>
-                            )}
+                            ) : null}
                           </Paper>
                         ))}
                       </Box>

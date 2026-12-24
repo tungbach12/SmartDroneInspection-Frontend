@@ -30,6 +30,8 @@ import {
 } from '@mui/material';
 import CheckCircleOutlineRounded from '@mui/icons-material/CheckCircleOutlineRounded';
 import CloseRounded from '@mui/icons-material/CloseRounded';
+import DescriptionOutlined from '@mui/icons-material/DescriptionOutlined';
+import DownloadRounded from '@mui/icons-material/DownloadRounded';
 import HighlightOffRounded from '@mui/icons-material/HighlightOffRounded';
 import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded';
 import UploadFileRounded from '@mui/icons-material/UploadFileRounded';
@@ -78,7 +80,22 @@ interface EvidenceDoc {
   type: string;
   url: string;
   isPdf: boolean;
+  isDocx?: boolean;
   failed?: boolean;
+}
+
+const DOCX_CONTENT_TYPE =
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const DRONE_DOC_ORDER = ['REGISTRATION', 'OWNERSHIP', 'TECH_SPECS', 'INSPECTION'];
+
+function sortDroneDocEntries(entries: Array<[string, string]>): Array<[string, string]> {
+  return [...entries].sort(([codeA], [codeB]) => {
+    const idxA = DRONE_DOC_ORDER.indexOf(codeA.trim().toUpperCase());
+    const idxB = DRONE_DOC_ORDER.indexOf(codeB.trim().toUpperCase());
+    const rankA = idxA === -1 ? DRONE_DOC_ORDER.length : idxA;
+    const rankB = idxB === -1 ? DRONE_DOC_ORDER.length : idxB;
+    return rankA !== rankB ? rankA - rankB : codeA.localeCompare(codeB);
+  });
 }
 
 function stripLegacySpecsFromModel(rawModel?: string | null): string {
@@ -94,6 +111,10 @@ function formatDroneDocLabel(code: string, tr: (vi: string, en: string) => strin
       return tr('Đăng ký drone', 'Drone registration');
     case 'OWNERSHIP':
       return tr('Chứng từ sở hữu', 'Proof of ownership');
+    case 'TECH_SPECS':
+      return tr('Thông số kỹ thuật', 'Technical specs');
+    case 'INSPECTION':
+      return tr('Kiểm định an toàn', 'Safety inspection');
     case 'INSURANCE':
       return tr('Bảo hiểm trách nhiệm', 'Liability insurance');
     default:
@@ -589,23 +610,41 @@ export default function Mf1ReviewPage({
     setSelected(application);
     setTelemetryLoading(true);
     try {
-      const documents = Object.keys(application.documentFiles ?? {}).length
-        ? Object.keys(application.documentFiles ?? {}).map((code) => ({
+      const docEntries = sortDroneDocEntries(
+        Object.entries(application.documentFiles ?? {}).filter(
+          ([, key]) => typeof key === 'string' && key.trim().length > 0,
+        ),
+      );
+      const documents = docEntries.length
+        ? docEntries.map(([code, key]) => ({
             label: formatDroneDocLabel(code, tr),
             type: code,
+            isDocxKey: key.trim().toLowerCase().endsWith('.docx'),
             load: () => mf1ReviewApi.droneEvidence(application.id, code),
           }))
         : [
             {
               label: tr('Đăng ký drone', 'Drone registration'),
               type: 'REGISTRATION',
+              isDocxKey: false,
               load: () => mf1ReviewApi.droneEvidence(application.id, 'REGISTRATION'),
             },
             {
               label: tr('Chứng từ sở hữu', 'Proof of ownership'),
               type: 'OWNERSHIP',
+              isDocxKey: false,
               load: () => mf1ReviewApi.droneEvidence(application.id, 'OWNERSHIP'),
             },
+            ...(application.inspectionFileKey
+              ? [
+                  {
+                    label: tr('Kiểm định an toàn', 'Safety inspection'),
+                    type: 'INSPECTION',
+                    isDocxKey: false,
+                    load: () => mf1ReviewApi.droneEvidence(application.id, 'INSPECTION'),
+                  },
+                ]
+              : []),
           ];
       const imageEntries = (application.imageFileKeys ?? []).map((_, index) => ({
         label: tr(`Ảnh drone #${index + 1}`, `Drone photo #${index + 1}`),
@@ -616,11 +655,13 @@ export default function Mf1ReviewPage({
         Promise.allSettled(
           documents.map(async (doc) => {
             const blob = await doc.load();
+            const isDocx = blob.type === DOCX_CONTENT_TYPE || doc.isDocxKey;
             return {
               label: doc.label,
               type: doc.type,
               url: URL.createObjectURL(blob),
-              isPdf: blob.type === 'application/pdf' || blob.type.endsWith('/pdf'),
+              isPdf: !isDocx && (blob.type === 'application/pdf' || blob.type.endsWith('/pdf')),
+              isDocx,
             };
           }),
         ),
@@ -1754,6 +1795,24 @@ export default function Mf1ReviewPage({
                                   height={220}
                                   compact
                                 />
+                              ) : doc.isDocx ? (
+                                <Stack
+                                  spacing={1}
+                                  sx={{
+                                    height: 180,
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    borderRadius: '6px',
+                                    bgcolor: 'background.default',
+                                    border: '1px dashed',
+                                    borderColor: 'divider',
+                                  }}
+                                >
+                                  <DescriptionOutlined sx={{ fontSize: 36, color: 'primary.main' }} />
+                                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                                    {tr('Tài liệu Word (.docx)', 'Word document (.docx)')}
+                                  </Typography>
+                                </Stack>
                               ) : (
                                 <Box
                                   component="img"
@@ -1768,7 +1827,18 @@ export default function Mf1ReviewPage({
                                   }}
                                 />
                               )}
-                              {doc.url && (
+                              {doc.url && doc.isDocx ? (
+                                <Button
+                                  size="small"
+                                  component="a"
+                                  href={doc.url}
+                                  download={`${doc.type.toLowerCase()}.docx`}
+                                  startIcon={<DownloadRounded sx={{ fontSize: 14 }} />}
+                                  sx={{ mt: 0.75, px: 0.5, fontSize: '0.75rem', textTransform: 'none' }}
+                                >
+                                  {tr('Tải tài liệu (.docx)', 'Download (.docx)')}
+                                </Button>
+                              ) : doc.url ? (
                                 <Button
                                   size="small"
                                   startIcon={<OpenInNewRounded sx={{ fontSize: 14 }} />}
@@ -1781,7 +1851,7 @@ export default function Mf1ReviewPage({
                                     ? tr('Xem toàn màn hình', 'Open full size')
                                     : tr('Mở toàn màn hình', 'Open full size')}
                                 </Button>
-                              )}
+                              ) : null}
                             </Box>
                           ))}
                         </Box>
