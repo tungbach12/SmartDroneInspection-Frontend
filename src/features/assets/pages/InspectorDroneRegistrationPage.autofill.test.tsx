@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { theme } from '@/app/theme/theme';
-import { mf1DroneApi } from '../api/mf1DroneApi';
+import { mf1DroneApi, uploadDroneEvidence } from '../api/mf1DroneApi';
 import { extractImageText } from '../utils/imageOcr';
 import InspectorDroneRegistrationPage from './InspectorDroneRegistrationPage';
 
@@ -76,10 +76,15 @@ function renderPage() {
   );
 }
 
+const originalCreateObjectUrl = URL.createObjectURL;
+const originalRevokeObjectUrl = URL.revokeObjectURL;
+
 describe('InspectorDroneRegistrationPage auto-fill & presets', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+    URL.createObjectURL = originalCreateObjectUrl;
+    URL.revokeObjectURL = originalRevokeObjectUrl;
   });
 
   it('auto-fills fields when scanning a registration photo/PDF and lets Inspector verify edits', async () => {
@@ -236,5 +241,143 @@ describe('InspectorDroneRegistrationPage auto-fill & presets', () => {
 
     expect(within(dialog).getByText('Registration in document is expired.')).toBeTruthy();
     expect(within(dialog).getByText('Extracted MTOW differs from model baseline.')).toBeTruthy();
+  });
+
+  it('uploads the attached Technical Specs file on submit and includes it in documentFiles', async () => {
+    URL.createObjectURL = vi.fn().mockReturnValue('blob:mock-preview');
+    URL.revokeObjectURL = vi.fn();
+    vi.mocked(uploadDroneEvidence).mockImplementation(async (_, type) => `uploaded/${type}/key.pdf`);
+    vi.mocked(mf1DroneApi.submit).mockResolvedValueOnce({
+      id: 'submitted-1',
+      serialNumber: 'SN-UPLOAD-1',
+      model: 'DJI Matrice 350 RTK',
+      manufacturer: 'DJI',
+      registrationNumber: 'VN-UAV-999',
+      registrationExpiresAt: '2099-12-31T00:00:00Z',
+      registrationFileKey: 'uploaded/REGISTRATION/key.pdf',
+      ownershipFileKey: 'uploaded/OWNERSHIP/key.pdf',
+      documentFiles: {
+        REGISTRATION: 'uploaded/REGISTRATION/key.pdf',
+        OWNERSHIP: 'uploaded/OWNERSHIP/key.pdf',
+        TECH_SPECS: 'uploaded/TECH_SPECS/key.pdf',
+      },
+      imageFileKeys: ['uploaded/DRONE_IMAGE/key.pdf'],
+      status: 'PENDING',
+      reviewNote: null,
+      droneId: null,
+      createdAt: '2026-12-24T00:00:00Z',
+    });
+    vi.mocked(mf1DroneApi.extractSpecs).mockResolvedValue({
+      model: 'DJI Matrice 350 RTK',
+      manufacturer: 'DJI',
+      serialNumber: 'SN-UPLOAD-1',
+      registrationNumber: 'VN-UAV-999',
+      registrationExpiresAt: '2099-12-31',
+      mtowKg: 9.2,
+      maxFlightTimeMinutes: 55,
+      maxWindResistanceMps: 12,
+      maxAltitudeMeters: 7000,
+      opticalZoomLevel: '23',
+      cameraSensor: 'Zenmuse H20T',
+      features: ['RTK_POSITIONING'],
+      visionEnabled: false,
+      extractionSource: 'DOCX_TEXT_AND_PRESET',
+      matchedPresetModel: 'DJI Matrice 350 RTK',
+      suggestedFields: [],
+      notices: [],
+    });
+
+    renderPage();
+    fireEvent.click(screen.getAllByRole('button', { name: /Register New Drone/i })[0]!);
+    const dialog = await screen.findByRole('dialog');
+
+    const regFile = new File(['%PDF-1.4'], 'reg.pdf', { type: 'application/pdf' });
+    const ownFile = new File(['%PDF-1.4'], 'own.pdf', { type: 'application/pdf' });
+    const inspFile = new File(['%PDF-1.4'], 'insp.pdf', { type: 'application/pdf' });
+    const specFile = new File(['PK\u0003\u0004'], 'specs.docx', {
+      type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    });
+    const photoFile = new File(['png-bytes'], 'drone.png', { type: 'image/png' });
+
+    fireEvent.change(within(dialog).getByTestId('doc-input-REGISTRATION'), { target: { files: [regFile] } });
+    fireEvent.change(within(dialog).getByTestId('doc-input-OWNERSHIP'), { target: { files: [ownFile] } });
+    fireEvent.change(within(dialog).getByTestId('doc-input-INSPECTION'), { target: { files: [inspFile] } });
+    fireEvent.change(within(dialog).getByTestId('doc-input-TECH_SPECS'), { target: { files: [specFile] } });
+
+    const photoInput = dialog.querySelector('input[accept*="image/"][multiple]') as HTMLInputElement;
+    if (photoInput) {
+      fireEvent.change(photoInput, { target: { files: [photoFile] } });
+    } else {
+      const fileInputs = Array.from(dialog.querySelectorAll('input[type="file"]')) as HTMLInputElement[];
+      const imgInput = fileInputs.find((el) => !el.dataset['testid']);
+      if (!imgInput) throw new Error('Missing drone image input');
+      fireEvent.change(imgInput, { target: { files: [photoFile] } });
+    }
+
+    await waitFor(() => {
+      expect((within(dialog).getByLabelText(/Drone Model/i) as HTMLInputElement).value).toBe(
+        'DJI Matrice 350 RTK',
+      );
+    });
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Submit Application' }));
+
+    await waitFor(() => {
+      expect(uploadDroneEvidence).toHaveBeenCalledWith(specFile, 'TECH_SPECS');
+      expect(mf1DroneApi.submit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          documentFiles: expect.objectContaining({
+            REGISTRATION: 'uploaded/REGISTRATION/key.pdf',
+            OWNERSHIP: 'uploaded/OWNERSHIP/key.pdf',
+            INSPECTION: 'uploaded/INSPECTION/key.pdf',
+            TECH_SPECS: 'uploaded/TECH_SPECS/key.pdf',
+          }),
+        }),
+      );
+    });
+  });
+
+  it('shows Technical Specs DOCX download link in application detail modal', async () => {
+    URL.createObjectURL = vi.fn().mockReturnValue('blob:mock-doc');
+    URL.revokeObjectURL = vi.fn();
+    vi.mocked(mf1DroneApi.mine).mockResolvedValueOnce([
+      {
+        id: 'app-with-specs',
+        serialNumber: 'SN-DETAIL-1',
+        model: 'DJI Matrice 350 RTK',
+        manufacturer: 'DJI',
+        registrationNumber: 'VN-UAV-100',
+        registrationExpiresAt: '2099-12-31T00:00:00Z',
+        documentFiles: {
+          OWNERSHIP: 'drone-registration-applications/pilot-1/evidence/OWNERSHIP/own.pdf',
+          TECH_SPECS: 'drone-registration-applications/pilot-1/evidence/TECH_SPECS/specs.docx',
+          REGISTRATION: 'drone-registration-applications/pilot-1/evidence/REGISTRATION/reg.pdf',
+        },
+        imageFileKeys: ['drone/img-0'],
+        status: 'PENDING',
+        reviewNote: null,
+        droneId: null,
+        createdAt: '2026-12-24T00:00:00Z',
+      },
+    ]);
+    vi.mocked(mf1DroneApi.evidence).mockImplementation(async (_, type) => {
+      if (type === 'TECH_SPECS') {
+        return new Blob(['docx'], {
+          type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        });
+      }
+      return new Blob(['%PDF-1.7'], { type: 'application/pdf' });
+    });
+
+    renderPage();
+    fireEvent.click(screen.getByRole('tab', { name: /Submitted Applications/i }));
+    fireEvent.click(await screen.findByText('DJI Matrice 350 RTK'));
+
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(await dialog.findByText('Technical Specs')).toBeTruthy();
+    expect(dialog.getByText('Word document (.docx)')).toBeTruthy();
+    expect(dialog.getByRole('link', { name: 'Download (.docx)' }).getAttribute('download')).toBe(
+      'tech_specs.docx',
+    );
   });
 });

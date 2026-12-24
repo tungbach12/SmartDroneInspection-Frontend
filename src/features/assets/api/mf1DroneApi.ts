@@ -22,7 +22,7 @@ export interface DroneRegistrationInput {
   features?: string[] | undefined;
 }
 
-export type DroneEvidenceType = 'REGISTRATION' | 'OWNERSHIP' | 'INSPECTION' | string;
+export type DroneEvidenceType = 'REGISTRATION' | 'OWNERSHIP' | 'INSPECTION' | 'TECH_SPECS' | string;
 
 export async function uploadDroneEvidence(file: File, type: string): Promise<string> {
   const formData = new FormData();
